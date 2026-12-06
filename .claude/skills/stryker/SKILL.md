@@ -6,7 +6,7 @@ argument-hint: "[shard | src file | path to mutation-report.json]"
 
 # Mutation testing with Stryker.NET
 
-[ADR-0020](../../../docs/adr/0020-mutation-testing-of-every-target-branch.md) is binding; this skill is the working manual. Stryker.NET is a local tool pinned to **5.1.0** (`.config/dotnet-tools.json`, `rollForward: false`). Facts about Stryker cite the 5.1.0 source (tag `dotnet-stryker@5.1.0`, commit `7052fa6`; short paths such as `Compiling/…` are under `src/Stryker.Core/Stryker.Core/`, other projects' paths start with the project folder), its docs, or an issue (`sn#N` = stryker-mutator/stryker-net#N).
+[ADR-0020](../../../docs/adr/0020-mutation-testing-of-every-target-branch.md) is binding; this skill is the working manual. Stryker.NET is a local tool pinned to **5.2.0** (`.config/dotnet-tools.json`, `rollForward: false`). Facts about Stryker cite the 5.2.0 source (tag `dotnet-stryker@5.2.0`, commit `66294b6`; short paths such as `Compiling/…` are under `src/Stryker.Core/Stryker.Core/`, other projects' paths start with the project folder), its docs, or an issue (`sn#N` = stryker-mutator/stryker-net#N).
 
 Read a reference file only when its case comes up:
 
@@ -106,7 +106,7 @@ Work file by file from `mutants.py list`. For each Survived or NoCoverage mutant
 3. Only when no such rewrite exists: `// Stryker disable once <Mutator> : <reason>` on the line before the narrowest statement (mutator names: [setup.md](references/setup.md)). Rules (ADR-0020, and the `reviewer` agent checks them):
    - Only for an equivalent mutant or one Stryker can't activate (item 5), never for a missing test.
    - It covers every mutant of the listed kinds in the **whole following statement** (a block statement included). After adding it, diff the reports: only the intended mutants may turn `Ignored`; a killed one turning `Ignored` means the comment hides a test.
-4. **Timeout** counts as detected, but the MTP runner produces false timeouts (sn#3956, sn#3915). A loop that no longer ends (a removed `i++`) is a real one; for any other Timeout in strict code, make the change by hand and check that a test fails, or add one.
+4. **Timeout** counts as detected. Before 5.2.0 the MTP runner produced false timeouts (sn#3956, sn#3915); 5.2.0 fixes both causes (each test's own duration, no contention in `IsActive`), so they should be rare, but keep checking until runs show it. A loop that no longer ends (a removed `i++`) is a real one; for any other Timeout in strict code, make the change by hand and check that a test fails, or add one.
 5. **Static initializers**: the MTP runner reuses one test host across mutants, so a static field initializer's mutant is usually never activated and survives (sn#3897). Check by hand that breaking it fails tests, then disable it with that reason (`NbpConnection.Profile` in `src/OpenUrzednik.Nbp/Common/NbpConnection.cs`).
 
 Report the before/after counts per shard in the PR, as PRs #237, #240 and #247 do.
@@ -119,9 +119,9 @@ Stryker compiles all mutants together. When that fails, it rolls back the mutant
 |---|---|---|
 | Pattern variable `x is { } y`, `value is int code` | Equality `is not` leaves `y` unassigned where it is used (CS0165); for `{ } y` the ternary also declares `y` twice (CS0128, sn#3597). The mutant around the use (`y + 1` → `y - 1`) is blamed. | `HasValue` + `GetValueOrDefault()` for nullable structs; a local + `is not null` for references |
 | Declaration inside a condition (`is { } errors ? … : …`, `TryGet(out var x) ? …`) | Conditional `true`/`false`, Logical, Negate remove or re-scope the declaration | Declare the local (or call `TryGet…`) in its own statement first |
-| `list.Count` property (`IReadOnlyList<T>`) | Linq `Count` → `Sum` on a property: a method group (CS0019/CS0173); the comparison around it is blamed | Read `Count` into a local (`var count = errors.Count;`); the local's own `Sum` mutant stays a harmless CompileError |
+| `list.Count` property (`IReadOnlyList<T>`) | Linq `Count` → `Sum` on a property: a method group (CS0019/CS0173); the comparison around it is blamed | Fixed in 5.2.0 (sn#2762, PR #4007: only invocations are mutated). Before: read `Count` into a local (`var count = errors.Count;`); the existing locals stay until a run shows they can go, in their own PR |
 | `StringBuilder.Append(...)` | Linq `Append` → `Prepend` (no such method) | Leave it: it blames nothing else |
-| `string.Create(provider, $"…")` | String `$""` as `IsActive(n) ? $"" : $"…"` loses the `ref` handler conversion (CS1620) | Leave it: genuine, hides nothing |
+| `string.Create(provider, $"…")` | Before 5.2.0: String `$""` as `IsActive(n) ? $"" : $"…"` lost the `ref` handler conversion (CS1620) | Fixed in 5.2.0 (sn#3984, PR #4046): the mutant wraps the whole call and is tested; `OpenUrzednikValidationException.cs` gets a tested mutant in the `core` shard |
 
 How to tell genuine from collateral: for each CompileError ask **"would this mutant compile on its own?"** If yes (`errors.Count != 1`, `!=` → `==`, a removed statement), it is collateral; find the uncompilable mutant at or inside the same expression or statement (`mutants.py list --file X --all`, then `--diag --verbosity trace` if unclear) and restructure that code. The remaining CompileErrors must be genuinely uncompilable and must not wrap anything; state that in the PR.
 
@@ -129,12 +129,12 @@ Configuration (`ignore-mutations`, `ignore-methods`) can't free collateral; only
 
 ## 6. MTP and xUnit v3 specifics
 
-- `test-runner: mtp` is required (VSTest can't run xUnit v3) and is a preview: if a Stryker bug fails a shard, rerun it, and if it persists, fix or pin the tool before releasing. `concurrency: 1` stays until sn#3897 ships (sn#3832: parallel runs under-report kills; not in 5.1.0).
+- `test-runner: mtp` is required (VSTest can't run xUnit v3) and is a preview: if a Stryker bug fails a shard, rerun it, and if it persists, fix or pin the tool before releasing. `concurrency: 1` stays until sn#3897 ships (sn#3832: parallel runs under-report kills; not in 5.2.0).
 - Only `net10.0` is mutated; Stryker can't run the net472 tests (MTP: sn#3421; VSTest with xUnit v3 activates no mutant, sn#3920). The netstandard2.0 branches of shared source are mutated anyway: the `-netstandard` hosts compile them on net10.0 without the `NET` symbol ([setup.md](references/setup.md), ADR-0020). A test there runs on .NET's runtime, so a branch only .NET Framework reaches (`HttpContentJson`'s `null` content) needs a direct test. `Polyfills/` and net8.0-only branches aren't mutated; the net472 test jobs run the real netstandard2.0 build.
 - Stryker 5 needs the .NET 10 runtime, and restore needs the newest 10.0 SDK (the `global.json` pin). Restore the solution before running: without restored packages Stryker's design-time build drops test projects silently (fewer tests, false NoCoverage). CI does this.
 - A run that tested nothing exits 0 (in a shallow clone, Nerdbank.GitVersioning makes every mutant a RuntimeError); check the summary, not only the exit code, when running Stryker by hand. Keep the test suite green: under MTP one failing test aborts the run.
 
-Every other known bug, with its state in 5.1.0 and the workaround used here: [references/known-issues.md](references/known-issues.md). Check it before blaming the code, and add to it when you find a new one.
+Every other known bug, with its state in 5.2.0 and the workaround used here: [references/known-issues.md](references/known-issues.md). Check it before blaming the code, and add to it when you find a new one.
 
 ## 7. Keep the known issues current
 
@@ -142,4 +142,4 @@ Update [references/known-issues.md](references/known-issues.md) when Stryker.NET
 
 ---
 
-License: MIT ([LICENSE](LICENSE)); copy and adapt it freely. Option advice in section 1 is adapted from Stryker.NET's `run-stryker` agent skill (`.github/skills/run-stryker/SKILL.md`, stryker-mutator/stryker-net at `dotnet-stryker@5.1.0`, commit 7052fa6c646a6bdfb143608e695d11542e2be815; unchanged since 5.0.0), Apache License 2.0; see the notice in [LICENSE](LICENSE).
+License: MIT ([LICENSE](LICENSE)); copy and adapt it freely. Option advice in section 1 is adapted from Stryker.NET's `run-stryker` agent skill (`.github/skills/run-stryker/SKILL.md`, stryker-mutator/stryker-net at `dotnet-stryker@5.2.0`, commit 66294b6cc0c2e924fa03e974d62c09b9ed82c6da; unchanged since 5.0.0), Apache License 2.0; see the notice in [LICENSE](LICENSE).
