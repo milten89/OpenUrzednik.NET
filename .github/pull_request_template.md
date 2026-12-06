@@ -7,10 +7,10 @@ Closes #<issue>
 ## Checklist
 
 - [ ] Targets `develop` (or is a `release/X.Y` → `main` release PR, a `hotfix/*` → `main` PR, a `hotfix/N.x-*` → `release/N.x` security backport, or a `merge/vX.Y.Z` → `develop` back-merge)
-- [ ] `dotnet build`, `dotnet test -f net10.0` and `dotnet format --verify-no-changes` pass locally
+- [ ] `dotnet build -p:TreatWarningsAsErrors=true`, `dotnet test -f net10.0` and `dotnet format --verify-no-changes` pass locally
 - [ ] Tests cover new or changed behaviour, including error paths (unit + WireMock with real API payloads)
 - [ ] Public API has XML docs; breaking changes are called out below
-- [ ] Complies with the [ADRs](../docs/adr/README.md), or adds a new ADR for a new or changed decision (accepted ADRs aren't edited)
+- [ ] Complies with the [ADRs](../docs/adr/README.md), or adds or corrects an ADR for a new or changed decision (only unreleased `accepted` ADRs are corrected in place, with a dated line; released ones are superseded)
 - [ ] If an informational part of a README changed (description, installation, quick start, package table, section names), `README.pl.md` too (ADR-0009)
 - [ ] At least one release label set (`.github/release.yml`; the `release-label` check requires it, and the maintainer sets it if you can't)
 - [ ] A release or hotfix PR into `main`, or a backport into `release/N.x`, adds `docs/release-notes/v<version>.md` (`/release-notes`)

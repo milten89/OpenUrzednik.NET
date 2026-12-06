@@ -27,16 +27,19 @@ internal sealed class ErrorResponseContext
     /// <summary>
     /// Gets the response, e.g. for its headers. Read the body only through <see cref="ReadMessageAsync"/>: the body can be read once,
     /// and the default mapping reads it again (through the same call) when the override returns <see langword="null"/>.
+    /// Never put its request URI (<c>Response.RequestMessage.RequestUri</c>) into messages or telemetry: use <see cref="RequestPath"/>.
     /// </summary>
     public HttpResponseMessage Response { get; }
 
     /// <summary>
-    /// Gets the requested URI, for messages.
+    /// Gets the requested URI, for messages: the URI the executor sent, before any <see cref="DelegatingHandler"/>, without user info and with
+    /// its query as <c>?*</c>. For a request sent with a display path, it is the base address plus the display path, so it carries no
+    /// identifier (ADR-0019). The server's message from <see cref="ReadMessageAsync"/> may still echo one: mask it before use.
     /// </summary>
     public string RequestPath { get; }
 
     /// <summary>
-    /// Gets the delay from the <c>Retry-After</c> header, if any.
+    /// Gets the delay from the <c>Retry-After</c> header of a 429 response, if it has one; <see langword="null"/> for any other status.
     /// </summary>
     public TimeSpan? RetryAfter { get; }
 

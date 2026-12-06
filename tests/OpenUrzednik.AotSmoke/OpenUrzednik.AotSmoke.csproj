@@ -16,8 +16,11 @@
     <ProjectReference Include="..\..\src\OpenUrzednik.Core\OpenUrzednik.Core.csproj" />
     <ProjectReference Include="..\..\src\OpenUrzednik.Diagnostics\OpenUrzednik.Diagnostics.csproj" />
     <ProjectReference Include="..\..\src\OpenUrzednik.Extensions.Logging\OpenUrzednik.Extensions.Logging.csproj" />
+    <ProjectReference Include="..\..\src\OpenUrzednik.MF.WhiteList\OpenUrzednik.MF.WhiteList.csproj" />
+    <ProjectReference Include="..\..\src\OpenUrzednik.MF.WhiteList.DependencyInjection\OpenUrzednik.MF.WhiteList.DependencyInjection.csproj" />
     <ProjectReference Include="..\..\src\OpenUrzednik.Nbp\OpenUrzednik.Nbp.csproj" />
     <ProjectReference Include="..\..\src\OpenUrzednik.Nbp.DependencyInjection\OpenUrzednik.Nbp.DependencyInjection.csproj" />
+    <ProjectReference Include="..\..\src\OpenUrzednik.Transport.Http\OpenUrzednik.Transport.Http.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -29,8 +32,11 @@
     <TrimmerRootAssembly Include="OpenUrzednik.Core" />
     <TrimmerRootAssembly Include="OpenUrzednik.Diagnostics" />
     <TrimmerRootAssembly Include="OpenUrzednik.Extensions.Logging" />
+    <TrimmerRootAssembly Include="OpenUrzednik.MF.WhiteList" />
+    <TrimmerRootAssembly Include="OpenUrzednik.MF.WhiteList.DependencyInjection" />
     <TrimmerRootAssembly Include="OpenUrzednik.Nbp" />
     <TrimmerRootAssembly Include="OpenUrzednik.Nbp.DependencyInjection" />
+    <TrimmerRootAssembly Include="OpenUrzednik.Transport.Http" />
   </ItemGroup>
 
   <!-- Bodies captured from the real NBP API, shared with the WireMock tests. -->
@@ -41,6 +47,18 @@
     <EmbeddedResource Include="..\OpenUrzednik.IntegrationTests\Nbp\Fixtures\tables-a-latest.json" LogicalName="tables-a-latest.json" />
     <EmbeddedResource Include="..\OpenUrzednik.IntegrationTests\Nbp\Fixtures\tables-c-latest.json" LogicalName="tables-c-latest.json" />
     <EmbeddedResource Include="..\OpenUrzednik.IntegrationTests\Nbp\Fixtures\error-404.txt" LogicalName="error-404.txt" />
+  </ItemGroup>
+
+  <!-- Bodies captured from the MF White List API (provenance: WhiteListFixtures in the IntegrationTests). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\OpenUrzednik.IntegrationTests\MF\WhiteList\Fixtures\search-nip.json" LogicalName="wl-search-nip.json" />
+    <EmbeddedResource Include="..\OpenUrzednik.IntegrationTests\MF\WhiteList\Fixtures\search-nip-not-found.json" LogicalName="wl-search-nip-not-found.json" />
+    <EmbeddedResource Include="..\OpenUrzednik.IntegrationTests\MF\WhiteList\Fixtures\search-bank-account.json" LogicalName="wl-search-bank-account.json" />
+    <EmbeddedResource Include="..\OpenUrzednik.IntegrationTests\MF\WhiteList\Fixtures\search-nips.json" LogicalName="wl-search-nips.json" />
+    <EmbeddedResource Include="..\OpenUrzednik.IntegrationTests\MF\WhiteList\Fixtures\check-nip-assigned.json" LogicalName="wl-check-nip-assigned.json" />
+    <EmbeddedResource Include="..\OpenUrzednik.IntegrationTests\MF\WhiteList\Fixtures\check-nip-not-assigned.json" LogicalName="wl-check-nip-not-assigned.json" />
+    <EmbeddedResource Include="..\OpenUrzednik.IntegrationTests\MF\WhiteList\Fixtures\status-nip-active.json" LogicalName="wl-status-nip-active.json" />
+    <EmbeddedResource Include="..\OpenUrzednik.IntegrationTests\MF\WhiteList\Fixtures\status-nip-not-on-list.json" LogicalName="wl-status-nip-not-on-list.json" />
   </ItemGroup>
 
 </Project>

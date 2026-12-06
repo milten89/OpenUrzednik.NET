@@ -10,11 +10,13 @@ using Microsoft.Extensions.Time.Testing;
 
 using NSubstitute;
 
+using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Http.Infrastructure;
 using OpenUrzednik.TestCommon;
 using OpenUrzednik.TestCommon.Extensions;
+using OpenUrzednik.Transport.Http;
 
 using Shouldly;
 
@@ -72,6 +74,98 @@ public partial class RestRequestExecutorTest
     }
 
     [Fact]
+    public async Task GetAsync_AlreadyCancelledToken_SendsNothingAndStartsNoSpan()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK), out var handler);
+        var tracer = Substitute.For<IOpenUrzednikTraceSource>();
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        // Act
+        await Should.ThrowAsync<OperationCanceledException>(() => CreateConnection(httpClient, new ClientTelemetry(traceSource: tracer), _timeProvider)
+            .GetAsync(faker.Internet.UrlRootedPath(), TypeInfo, cts.Token));
+
+        // Assert
+        handler.Request.ShouldBeNull();
+        tracer.DidNotReceive().StartSpan(Arg.Any<string>());
+    }
+
+    public static TheoryData<string> AsynchronousSteps => new() { "send", "body", "error-stream", "error-body", "override" };
+
+    [Theory]
+    [MemberData(nameof(AsynchronousSteps))]
+    public async Task GetAsync_CallerHasSynchronizationContext_NeverResumesOnIt(string asynchronousStep)
+    {
+        // Arrange
+        // Only the given step waits, for a gate opened after GetAsync has returned, so each await on the way to it suspends
+        // while the caller's context is current.
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        HttpMessageHandler handler = asynchronousStep switch
+        {
+            "send" => new GatedHttpMessageHandler(gate.Task, CreateJsonResponse(HttpStatusCode.OK, new TestDto("n", 1))),
+            "body" => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new GatedStream(gate.Task, Encoding.UTF8.GetBytes("""{"name":"n","value":1}""")))
+            }),
+            "error-stream" => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = new GatedContent(gate.Task, Encoding.UTF8.GetBytes("Invalid date range"))
+            }),
+            "error-body" => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = new StreamContent(new GatedStream(gate.Task, Encoding.UTF8.GetBytes("Invalid date range")))
+            }),
+            _ => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.UnprocessableEntity)),
+        };
+        Func<ErrorResponseContext, Task<OpenUrzednikError?>>? mapErrorAsync = asynchronousStep == "override"
+            ? _ => gate.Task.ContinueWith(_ => (OpenUrzednikError?)null, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default)
+            : null;
+        using var httpClient = new HttpClient(handler);
+        var sut = new RestRequestExecutor(httpClient, new Uri("https://api.example.com/api/"), new RestProviderProfile("test", "Test API", mapErrorAsync));
+        var context = new CountingSynchronizationContext();
+        var callerContext = SynchronizationContext.Current;
+
+        // Act
+        Task<OpenUrzednikResult<TestDto>> pending;
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            pending = sut.GetAsync("rates", TypeInfo, TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(callerContext);
+        }
+        var completedBeforeGate = pending.IsCompleted;
+        gate.SetResult(true);
+        var result = await pending;
+
+        // Assert
+        completedBeforeGate.ShouldBeFalse();
+        result.IsSuccess.ShouldBe(asynchronousStep is "send" or "body");
+        context.Posts.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task GetAsync_ValidRequest_DoesNotMarkSpanFailed()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        using var httpClient = CreateHttpClient(faker, CreateJsonResponse(HttpStatusCode.OK, new TestDto("n", 1)));
+        var (telemetryProvider, _, span) = CreateTelemetrySubstitutes();
+
+        // Act
+        await CreateConnection(httpClient, telemetryProvider, _timeProvider).GetAsync(faker.Internet.UrlRootedPath(), TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        span.DidNotReceive().SetStatus(Arg.Any<OpenUrzednikSpanStatus>(), Arg.Any<string?>());
+        span.DidNotReceive().SetTag("error.type", Arg.Any<string>());
+        span.Received(1).Dispose();
+    }
+
+    [Fact]
     public async Task GetAsync_ValidRequest_ReturnDto()
     {
         // Arrange
@@ -103,7 +197,7 @@ public partial class RestRequestExecutorTest
         // Assert
         result.IsFailure.ShouldBeTrue();
         result.Errors.Count.ShouldBe(1);
-        result.Errors[0].ShouldBeOfType<NotFoundError>();
+        result.Errors[0].ShouldBeOfType<HttpNotFoundError>();
     }
 
     [Fact]
@@ -122,7 +216,7 @@ public partial class RestRequestExecutorTest
         // Assert
         result.IsFailure.ShouldBeTrue();
         result.Errors.Count.ShouldBe(1);
-        result.Errors[0].ShouldBeOfType<RateLimitExceededError>()
+        result.Errors[0].ShouldBeOfType<HttpRateLimitExceededError>()
             .RetryAfter.ShouldBe(retryDelay);
     }
 
@@ -145,7 +239,7 @@ public partial class RestRequestExecutorTest
         // Assert
         result.IsFailure.ShouldBeTrue();
         result.Errors.Count.ShouldBe(1);
-        result.Errors[0].ShouldBeOfType<RateLimitExceededError>()
+        result.Errors[0].ShouldBeOfType<HttpRateLimitExceededError>()
             .RetryAfter.ShouldBe(retryDelay);
     }
 
@@ -168,7 +262,7 @@ public partial class RestRequestExecutorTest
         // Assert
         result.IsFailure.ShouldBeTrue();
         result.Errors.Count.ShouldBe(1);
-        result.Errors[0].ShouldBeOfType<RateLimitExceededError>()
+        result.Errors[0].ShouldBeOfType<HttpRateLimitExceededError>()
             .RetryAfter.ShouldBe(retryDelay);
     }
 
@@ -186,24 +280,24 @@ public partial class RestRequestExecutorTest
         // Assert
         result.IsFailure.ShouldBeTrue();
         result.Errors.Count.ShouldBe(1);
-        result.Errors[0].ShouldBeOfType<RateLimitExceededError>()
+        result.Errors[0].ShouldBeOfType<HttpRateLimitExceededError>()
             .RetryAfter.ShouldBeNull();
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.BadRequest, BadRequestError.ErrorCode)]
-    [InlineData(HttpStatusCode.Unauthorized, UnauthorizedError.ErrorCode)]
-    [InlineData(HttpStatusCode.Forbidden, UnauthorizedError.ErrorCode)]
-    [InlineData(HttpStatusCode.NotFound, NotFoundError.ErrorCode)]
-    [InlineData(HttpStatusCode.RequestTimeout, RequestTimeoutError.ErrorCode)]
-    [InlineData((HttpStatusCode)429, RateLimitExceededError.ErrorCode)]
-    [InlineData(HttpStatusCode.InternalServerError, ServiceUnavailableError.ErrorCode)]
-    [InlineData(HttpStatusCode.BadGateway, ServiceUnavailableError.ErrorCode)]
-    [InlineData(HttpStatusCode.ServiceUnavailable, ServiceUnavailableError.ErrorCode)]
-    [InlineData(HttpStatusCode.GatewayTimeout, ServiceUnavailableError.ErrorCode)]
-    [InlineData(HttpStatusCode.Conflict, UnknownError.ErrorCode)]
-    [InlineData(HttpStatusCode.MultipleChoices, UnknownError.ErrorCode)]
-    public async Task GetAsync_UnsuccessfulStatusCode_ReturnsMappedErrorWithStatusCode(HttpStatusCode statusCode, string expectedErrorCode)
+    [InlineData(HttpStatusCode.BadRequest, BadRequestError.ErrorCode, typeof(HttpBadRequestError))]
+    [InlineData(HttpStatusCode.Unauthorized, UnauthorizedError.ErrorCode, typeof(HttpUnauthorizedError))]
+    [InlineData(HttpStatusCode.Forbidden, UnauthorizedError.ErrorCode, typeof(HttpUnauthorizedError))]
+    [InlineData(HttpStatusCode.NotFound, NotFoundError.ErrorCode, typeof(HttpNotFoundError))]
+    [InlineData(HttpStatusCode.RequestTimeout, RequestTimeoutError.ErrorCode, typeof(HttpRequestTimeoutError))]
+    [InlineData((HttpStatusCode)429, RateLimitExceededError.ErrorCode, typeof(HttpRateLimitExceededError))]
+    [InlineData(HttpStatusCode.InternalServerError, ServiceUnavailableError.ErrorCode, typeof(HttpServiceUnavailableError))]
+    [InlineData(HttpStatusCode.BadGateway, ServiceUnavailableError.ErrorCode, typeof(HttpServiceUnavailableError))]
+    [InlineData(HttpStatusCode.ServiceUnavailable, ServiceUnavailableError.ErrorCode, typeof(HttpServiceUnavailableError))]
+    [InlineData(HttpStatusCode.GatewayTimeout, ServiceUnavailableError.ErrorCode, typeof(HttpServiceUnavailableError))]
+    [InlineData(HttpStatusCode.Conflict, UnknownError.ErrorCode, typeof(HttpUnknownError))]
+    [InlineData(HttpStatusCode.MultipleChoices, UnknownError.ErrorCode, typeof(HttpUnknownError))]
+    public async Task GetAsync_UnsuccessfulStatusCode_ReturnsMappedErrorWithStatusCode(HttpStatusCode statusCode, string expectedErrorCode, Type expectedType)
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
@@ -215,9 +309,10 @@ public partial class RestRequestExecutorTest
         // Assert
         result.IsFailure.ShouldBeTrue();
         result.Errors.Count.ShouldBe(1);
+        result.Errors[0].GetType().ShouldBe(expectedType);
         result.Errors[0].Code.ShouldBe(expectedErrorCode);
-        result.Errors[0].Metadata[HttpErrorMetadata.StatusCodeKey].ShouldBe((int)statusCode);
-        result.Errors[0].GetHttpStatusCode().ShouldBe((int)statusCode);
+        result.Errors[0].Metadata[HttpStatusExtensions.StatusCodeMetadataKey].ShouldBe((int)statusCode);
+        result.Errors[0].GetHttpStatus().ShouldBe(statusCode);
     }
 
     [Fact]
@@ -237,7 +332,7 @@ public partial class RestRequestExecutorTest
 
         // Assert
         result.IsFailure.ShouldBeTrue();
-        var error = result.Errors[0].ShouldBeOfType<BadRequestError>();
+        var error = result.Errors[0].ShouldBeOfType<HttpBadRequestError>();
         error.Message.ShouldEndWith($": {serverMessage}");
     }
 
@@ -254,7 +349,7 @@ public partial class RestRequestExecutorTest
 
         // Assert
         result.IsFailure.ShouldBeTrue();
-        var error = result.Errors[0].ShouldBeOfType<BadRequestError>();
+        var error = result.Errors[0].ShouldBeOfType<HttpBadRequestError>();
         error.Message.ShouldStartWith("Test API rejected the request to ");
         error.Message.ShouldEndWith($"{relativePath}.");
     }
@@ -273,7 +368,7 @@ public partial class RestRequestExecutorTest
 
         // Assert
         result.IsFailure.ShouldBeTrue();
-        var error = result.Errors[0].ShouldBeOfType<BadRequestError>();
+        var error = result.Errors[0].ShouldBeOfType<HttpBadRequestError>();
         error.Message.ShouldEndWith($": {new string('x', 500)}");
         error.Message.ShouldNotContain(new string('x', 501));
     }
@@ -296,9 +391,71 @@ public partial class RestRequestExecutorTest
 
         // Assert
         result.IsFailure.ShouldBeTrue();
-        var error = result.Errors[0].ShouldBeOfType<BadRequestError>();
+        var error = result.Errors[0].ShouldBeOfType<HttpBadRequestError>();
         error.Message.ShouldEndWith(".");
         logger.Received(1).Log(OpenUrzednikLogLevel.Debug, RestLogEvents.ErrorBodyUnreadable, Arg.Any<Exception>(), "Could not read {provider} error response body.", "provider", "test");
+    }
+
+    [Fact]
+    public async Task GetAsync_BadRequestWithBodyAnAppHandlerConsumed_ReturnsBadRequestErrorAndLogsDebug()
+    {
+        // Arrange: .NET reports a consumed network stream as InvalidOperationException
+        var faker = new Faker().WithConstantSeed();
+        var (telemetryProvider, logger, _) = CreateTelemetrySubstitutes();
+        logger.IsEnabled(OpenUrzednikLogLevel.Debug).Returns(true);
+        var response = new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new ThrowingContent((_, _) => throw new InvalidOperationException("The stream was already consumed. It cannot be read again."))
+        };
+        using var httpClient = CreateHttpClient(faker, response);
+
+        // Act
+        var result = await CreateConnection(httpClient, telemetryProvider, _timeProvider).GetAsync(faker.Internet.UrlRootedPath(), TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.IsFailure.ShouldBeTrue();
+        var error = result.Errors[0].ShouldBeOfType<HttpBadRequestError>();
+        error.Message.ShouldEndWith(".");
+        logger.Received(1).Log(OpenUrzednikLogLevel.Debug, RestLogEvents.ErrorBodyUnreadable, Arg.Is<Exception>(exception => exception is InvalidOperationException),
+            "Could not read {provider} error response body.", "provider", "test");
+    }
+
+    [Fact]
+    public async Task GetAsync_BadRequestWithClosedBodyStream_ReturnsBadRequestErrorAndLogsDebug()
+    {
+        // Arrange: .NET Framework hands out the closed stream of a consumed body, and a reader over it would throw ArgumentException
+        var faker = new Faker().WithConstantSeed();
+        var (telemetryProvider, logger, _) = CreateTelemetrySubstitutes();
+        logger.IsEnabled(OpenUrzednikLogLevel.Debug).Returns(true);
+        var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new ClosedStreamContent() };
+        using var httpClient = CreateHttpClient(faker, response);
+
+        // Act
+        var result = await CreateConnection(httpClient, telemetryProvider, _timeProvider).GetAsync(faker.Internet.UrlRootedPath(), TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.IsFailure.ShouldBeTrue();
+        result.Errors[0].ShouldBeOfType<HttpBadRequestError>().Message.ShouldEndWith(".");
+        logger.Received(1).Log(OpenUrzednikLogLevel.Debug, RestLogEvents.ErrorBodyUnreadable, null, "Could not read {provider} error response body.", "provider", "test");
+    }
+
+    // Content whose read stream is already closed.
+    private sealed class ClosedStreamContent : HttpContent
+    {
+        protected override Task<Stream> CreateContentReadStreamAsync()
+        {
+            var stream = new MemoryStream();
+            stream.Dispose();
+            return Task.FromResult<Stream>(stream);
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => Task.CompletedTask;
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = -1;
+            return false;
+        }
     }
 
     [Fact]
@@ -320,6 +477,40 @@ public partial class RestRequestExecutorTest
         result.IsSuccess.ShouldBeFalse();
         result.Errors.Count.ShouldBe(1);
         result.Errors[0].ShouldBeOfType<SerializationError>();
+    }
+
+    [Fact]
+    public async Task GetAsync_SuccessfulResponseWithoutContent_ReturnsFailureWithSerializationError()
+    {
+        // Arrange
+        // .NET Framework leaves Content null; .NET sets an empty one.
+        var faker = new Faker().WithConstantSeed();
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK));
+
+        // Act
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync(faker.Internet.UrlRootedPath(), TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<SerializationError>();
+    }
+
+    [Fact]
+    public async Task GetAsync_SuccessfulResponseWithJsonNull_ReturnsSerializationErrorAndMarksSpanFailed()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("null", Encoding.UTF8, MediaTypeNames.Application.Json) };
+        using var httpClient = CreateHttpClient(faker, response);
+        var (telemetryProvider, logger, span) = CreateTelemetrySubstitutes();
+
+        // Act
+        var result = await CreateConnection(httpClient, telemetryProvider, _timeProvider).GetAsync("rates", TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<SerializationError>().Message.ShouldBe("Test API returned an empty response for rates.");
+        logger.Received(1).Log(OpenUrzednikLogLevel.Error, RestLogEvents.EmptyResponse, null, "{provider} returned an empty response for {path}", "provider", "test", "path", "rates");
+        span.Received(1).SetTag("error.type", SerializationError.ErrorCode);
+        span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, "Empty response");
     }
 
     [Fact]
@@ -363,6 +554,49 @@ public partial class RestRequestExecutorTest
         span.Received(1).RecordException(thrown);
         span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, "Network failure");
         logger.Received(1).Log(OpenUrzednikLogLevel.Warning, RestLogEvents.ConnectionFailed, thrown, "{provider} could not be reached for {path}", "provider", "test", "path", Arg.Any<string>());
+    }
+
+    [Fact]
+    public async Task GetAsync_HandlerTimesOutWithItsOwnLimit_LogsAndRecordsTimeoutWithoutLimit()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var thrown = new TaskCanceledException("The operation didn't complete within the allowed timeout of '00:00:30'.");
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(thrown)) { BaseAddress = new Uri(faker.Internet.UrlWithPath("https")) };
+        var (telemetryProvider, logger, span) = CreateTelemetrySubstitutes();
+
+        // Act
+        await CreateConnection(httpClient, telemetryProvider, _timeProvider, TimeSpan.FromSeconds(10)).GetAsync("cenyzlota", TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        logger.Received(1).Log(OpenUrzednikLogLevel.Warning, RestLogEvents.RequestTimedOut, thrown, "{provider} request to {path} timed out", "provider", "test", "path", "cenyzlota");
+        span.Received(1).RecordException(thrown);
+        span.Received(1).SetTag("error.type", RequestTimeoutError.ErrorCode);
+        span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, "Timeout");
+    }
+
+    [Fact]
+    public async Task GetAsync_BodyReadExceedsTimeout_ReturnsErrorNamingTheTimeout()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var timeout = TimeSpan.FromMilliseconds(100);
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new NeverEndingStream()) };
+        using var httpClient = CreateHttpClient(faker, response);
+        var (telemetryProvider, logger, span) = CreateTelemetrySubstitutes();
+
+        // Act
+        var result = await CreateConnection(httpClient, telemetryProvider, _timeProvider, timeout).GetAsync("cenyzlota", TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>();
+        error.Timeout.ShouldBe(timeout);
+        error.Message.ShouldBe("Test API did not respond to cenyzlota within 00:00:00.1000000.");
+        var exception = error.Exception.ShouldBeAssignableTo<OperationCanceledException>().ShouldNotBeNull();
+        logger.Received(1).Log(OpenUrzednikLogLevel.Warning, RestLogEvents.RequestTimedOut, exception, "{provider} request to {path} timed out after {timeout}",
+            "provider", "test", "path", "cenyzlota", "timeout", (TimeSpan?)timeout);
+        span.Received(1).RecordException(exception);
+        span.Received(1).SetTag("error.type", RequestTimeoutError.ErrorCode);
     }
 
     [Fact]
@@ -537,7 +771,7 @@ public partial class RestRequestExecutorTest
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
         tracer.StartSpan(Arg.Any<string>()).Returns(span);
         var logger = Substitute.For<IOpenUrzednikLogger>();
-        var telemetryProvider = new OpenUrzednikTelemetry(logger, tracer);
+        var telemetryProvider = new ClientTelemetry(logger, tracer);
 
         // Act
         await Should.ThrowAsync<OperationCanceledException>(
@@ -564,7 +798,7 @@ public partial class RestRequestExecutorTest
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
         tracer.StartSpan(Arg.Any<string>()).Returns(span);
         var logger = Substitute.For<IOpenUrzednikLogger>();
-        var telemetryProvider = new OpenUrzednikTelemetry(logger, tracer);
+        var telemetryProvider = new ClientTelemetry(logger, tracer);
 
         // Act
         await Should.ThrowAsync<OperationCanceledException>(
@@ -602,12 +836,36 @@ public partial class RestRequestExecutorTest
     }
 
     [Fact]
+    public async Task GetAsync_ConnectionFailsWhileBodyStreams_ReturnsConnectionFailedError()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var thrown = new IOException("Connection reset");
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new FailingStream(thrown)) };
+        using var httpClient = CreateHttpClient(faker, response);
+        var (telemetryProvider, logger, span) = CreateTelemetrySubstitutes();
+
+        // Act
+        var result = await CreateConnection(httpClient, telemetryProvider, _timeProvider).GetAsync("rates", TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ConnectionFailedError>();
+        error.Exception.ShouldBeSameAs(thrown);
+        error.Message.ShouldBe("Test API could not be reached for rates: Connection reset");
+        span.Received(1).RecordException(thrown);
+        span.Received(1).SetTag("error.type", ConnectionFailedError.ErrorCode);
+        span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, "Network failure");
+        logger.Received(1).Log(OpenUrzednikLogLevel.Warning, RestLogEvents.ConnectionFailed, thrown, "{provider} could not be reached for {path}", "provider", "test", "path", "rates");
+    }
+
+    [Fact]
     public async Task GetAsync_ValidRequest_SetsSpanTags()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var dto = new TestDto(faker.Random.Word(), faker.Random.Int());
         var (telemetryProvider, _, span) = CreateTelemetrySubstitutes();
+        span.IsRecording.Returns(true);
         var relativePath = faker.Internet.UrlRootedPath();
         using var httpClient = CreateHttpClient(faker, CreateJsonResponse(HttpStatusCode.OK, dto));
 
@@ -665,6 +923,7 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var (telemetryProvider, _, span) = CreateTelemetrySubstitutes();
+        span.IsRecording.Returns(true);
         using var httpClient = new HttpClient(new StubHttpMessageHandler(CreateJsonResponse(HttpStatusCode.OK, new TestDto("a", 1))))
         {
             BaseAddress = new Uri("https://api.example.com/api/"),
@@ -675,6 +934,44 @@ public partial class RestRequestExecutorTest
 
         // Assert
         span.Received(1).SetTag("url.path", "/api/cenyzlota/last/3");
+    }
+
+    [Fact]
+    public async Task GetAsync_SpanNotRecording_DoesNotSetTheUrlPathOrStatusCodeTags()
+    {
+        // Arrange: a span nobody records gets no url.path or status code, so the request doesn't build or box them (#345)
+        var (telemetryProvider, _, span) = CreateTelemetrySubstitutes();
+        span.IsRecording.Returns(false);
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(CreateJsonResponse(HttpStatusCode.OK, new TestDto("a", 1))))
+        {
+            BaseAddress = new Uri("https://api.example.com/api/"),
+        };
+
+        // Act
+        var result = await CreateConnection(httpClient, telemetryProvider, _timeProvider).GetAsync("/cenyzlota/last/3", TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert: the request still succeeds and the other tags are still set
+        result.IsSuccess.ShouldBeTrue();
+        span.DidNotReceive().SetTag("url.path", Arg.Any<string>());
+        span.DidNotReceive().SetTag("http.response.status_code", Arg.Any<int>());
+        span.Received(1).SetTag("http.request.method", "GET");
+    }
+
+    [Fact]
+    public async Task GetAsync_DisplayPathSpanNotRecording_DoesNotBuildTheUrlPathTag()
+    {
+        // Arrange
+        var handler = new StubHttpMessageHandler(CreateJsonResponse(HttpStatusCode.OK, new TestDto("n", 1)));
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri(DisplayBaseAddress) };
+        var (telemetry, _, span) = CreateTelemetrySubstitutes();
+        span.IsRecording.Returns(false);
+
+        // Act
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider).GetAsync("/" + IdentifierPath, "/" + DisplayPath, TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        span.DidNotReceive().SetTag("url.path", Arg.Any<string>());
     }
 
     [Fact]
@@ -761,6 +1058,7 @@ public partial class RestRequestExecutorTest
 
     [Theory]
     [InlineData(HttpStatusCode.BadRequest, "Bad request")]
+    [InlineData(HttpStatusCode.RequestTimeout, "Timeout")]
     [InlineData(HttpStatusCode.Unauthorized, "Unauthorized")]
     [InlineData(HttpStatusCode.Forbidden, "Unauthorized")]
     [InlineData(HttpStatusCode.InternalServerError, "Service unavailable")]
@@ -860,6 +1158,29 @@ public partial class RestRequestExecutorTest
     }
 
     [Fact]
+    public async Task GetAsync_UnknownCharset_LogsErrorRecordsExceptionAndMarksSpanFailed()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var content = new StringContent("{\"name\":\"n\",\"value\":1}");
+        content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json; charset=foo");
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        var (telemetryProvider, logger, span) = CreateTelemetrySubstitutes();
+
+        // Act
+        var result = await CreateConnection(httpClient, telemetryProvider, _timeProvider).GetAsync("rates", TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<SerializationError>();
+        error.Message.ShouldBe("Error when decoding response from rates");
+        var exception = error.Exception.ShouldBeOfType<InvalidOperationException>();
+        logger.Received(1).Log(OpenUrzednikLogLevel.Error, RestLogEvents.DecodingFailed, exception, "Failed to decode {provider} response from {path}", "provider", "test", "path", "rates");
+        span.Received(1).RecordException(exception);
+        span.Received(1).SetTag("error.type", SerializationError.ErrorCode);
+        span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, "Deserialization failed");
+    }
+
+    [Fact]
     public async Task GetAsync_BadRequestBodyReadTimesOut_ReturnsBadRequestErrorWithoutServerMessage()
     {
         // Arrange
@@ -873,7 +1194,67 @@ public partial class RestRequestExecutorTest
 
         // Assert
         result.IsFailure.ShouldBeTrue();
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<BadRequestError>().Message.ShouldNotContain(": ");
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpBadRequestError>().Message.ShouldNotContain(": ");
+    }
+
+    [Fact]
+    public async Task GetAsync_BadRequestBodyReadTimesOutAfterPartialData_ReturnsBadRequestErrorWithoutServerMessage()
+    {
+        // Arrange
+        // A message cut off by the deadline is dropped, not returned truncated.
+        var faker = new Faker().WithConstantSeed();
+        var body = new PartialStream(Encoding.UTF8.GetBytes("Invalid"), async ct =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            return 0;
+        });
+        var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(body) };
+        using var httpClient = CreateHttpClient(faker, response);
+
+        // Act
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider, TimeSpan.FromMilliseconds(100))
+            .GetAsync(faker.Internet.UrlRootedPath(), TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        var message = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpBadRequestError>().Message;
+        message.ShouldNotContain("Invalid");
+        message.ShouldEndWith(".");
+    }
+
+    [Fact]
+    public async Task GetAsync_BadRequestBodyReadFailsAfterPartialData_ReturnsBadRequestErrorWithoutServerMessage()
+    {
+        // Arrange
+        // A message cut off by a broken connection is dropped, not returned truncated.
+        var faker = new Faker().WithConstantSeed();
+        var body = new PartialStream(Encoding.UTF8.GetBytes("Invalid"), _ => Task.FromException<int>(new IOException("Connection reset.")));
+        var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(body) };
+        using var httpClient = CreateHttpClient(faker, response);
+
+        // Act
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync(faker.Internet.UrlRootedPath(), TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        var message = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpBadRequestError>().Message;
+        message.ShouldNotContain("Invalid");
+        message.ShouldEndWith(".");
+    }
+
+    [Fact]
+    public async Task GetAsync_BadRequestBodyInUtf16WithByteOrderMark_ReturnsDecodedServerMessage()
+    {
+        // Arrange
+        // The body is read as UTF-8 unless its byte order mark names another encoding.
+        var faker = new Faker().WithConstantSeed();
+        byte[] body = [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("Invalid date range")];
+        var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new ByteArrayContent(body) };
+        using var httpClient = CreateHttpClient(faker, response);
+
+        // Act
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync(faker.Internet.UrlRootedPath(), TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpBadRequestError>().Message.ShouldEndWith(": Invalid date range");
     }
 
     [Fact]
@@ -901,7 +1282,7 @@ public partial class RestRequestExecutorTest
         span.IsRecording.Returns(true);
         ErrorResponseContext? received = null;
         string? body = null;
-        var custom = new BadRequestError("Custom.", 422);
+        var custom = new HttpBadRequestError("Custom.", (HttpStatusCode)422);
 
         // Act
         var result = await CreateConnectionWithOverride(httpClient, async context =>
@@ -931,7 +1312,7 @@ public partial class RestRequestExecutorTest
             .GetAsync("path", TypeInfo, TestContext.Current.CancellationToken);
 
         // Assert
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<NotFoundError>();
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpNotFoundError>();
     }
 
     [Fact]
@@ -953,6 +1334,48 @@ public partial class RestRequestExecutorTest
 
         // Assert
         retryAfter.ShouldBe(TimeSpan.FromSeconds(7));
+    }
+
+    [Fact]
+    public async Task GetAsync_OverrideOnServiceUnavailableWithRetryAfter_GetsNoRetryAfter()
+    {
+        // Arrange
+        // Only a 429's Retry-After is read: it is the rate limit's delay (ADR-0002).
+        var faker = new Faker().WithConstantSeed();
+        var response = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(7));
+        using var httpClient = CreateHttpClient(faker, response);
+        TimeSpan? retryAfter = TimeSpan.MaxValue;
+
+        // Act
+        await CreateConnectionWithOverride(httpClient, context =>
+        {
+            retryAfter = context.RetryAfter;
+            return Task.FromResult<OpenUrzednikError?>(null);
+        }).GetAsync("path", TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        retryAfter.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task GetAsync_UnsuccessfulStatusCode_ReturnsMessageWithAbsoluteRequestUri()
+    {
+        // Arrange
+        // Real handlers set the response's RequestMessage; the executor names its URI rather than the relative path.
+        using var response = new HttpResponseMessage(HttpStatusCode.NotFound);
+        var handler = new DelegatingStubHttpMessageHandler((request, _) =>
+        {
+            response.RequestMessage = request;
+            return Task.FromResult(response);
+        });
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.example.com/api/") };
+
+        // Act
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync("/rates", TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpNotFoundError>().Message.ShouldBe("Resource at https://api.example.com/api/rates was not found.");
     }
 
     [Fact]
@@ -986,12 +1409,183 @@ public partial class RestRequestExecutorTest
 
         // Act && Assert
         await Should.ThrowAsync<NotSupportedException>(() => CreateConnection(httpClient, telemetry, _timeProvider).GetAsync("path", TypeInfo, TestContext.Current.CancellationToken));
+        span.Received(1).SetTag("error.type", "_OTHER");
         span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, "Unexpected exception");
         span.Received(1).Dispose();
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.BadRequest)]
+    public async Task GetAsync_HandlerAddsASecretToTheQuery_KeepsItOutOfTheMessageAndLogs(HttpStatusCode statusCode)
+    {
+        // Arrange: an app's DelegatingHandler adds an API key, the pattern RestOptions recommends for query parameters
+        const string secret = "S3CR3T-K3Y-7731";
+        var (telemetry, logger, _) = CreateTelemetrySubstitutes();
+        logger.IsEnabled(Arg.Any<OpenUrzednikLogLevel>()).Returns(true);
+        using var response = new HttpResponseMessage(statusCode);
+        var handler = new DelegatingStubHttpMessageHandler((request, _) =>
+        {
+            request.RequestUri = new Uri(request.RequestUri + "?apikey=" + secret);
+            response.RequestMessage = request;
+            return Task.FromResult(response);
+        });
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.example.com/api/") };
+
+        // Act
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider).GetAsync("rates", TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        var message = result.Errors.ShouldHaveSingleItem().Message;
+        message.ShouldContain("https://api.example.com/api/rates");
+        message.ShouldNotContain(secret);
+        logger.DidNotReceive().Log(Arg.Any<OpenUrzednikLogLevel>(), Arg.Any<OpenUrzednikEventId>(), Arg.Any<Exception?>(), Arg.Any<string>(),
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Is<string>(path => path.Contains(secret)));
+        logger.Received(1).Log(Arg.Any<OpenUrzednikLogLevel>(), Arg.Any<OpenUrzednikEventId>(), Arg.Any<Exception?>(), Arg.Any<string>(),
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), "https://api.example.com/api/rates");
+    }
+
     [Fact]
-    public async Task GetAsync_CallerCancels_DoesNotMarkSpanAsUnexpected()
+    public async Task GetAsync_HandlerAddsASecretToTheQuery_LeaksItNowhere()
+    {
+        // Arrange
+        const string secret = "S3CR3T-K3Y-9902";
+        var recording = new RecordingTelemetry();
+        using var response = new HttpResponseMessage(HttpStatusCode.NotFound);
+        var handler = new DelegatingStubHttpMessageHandler((request, _) =>
+        {
+            request.RequestUri = new Uri(request.RequestUri + "?apikey=" + secret);
+            response.RequestMessage = request;
+            return Task.FromResult(response);
+        });
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.example.com/api/") };
+
+        // Act
+        var result = await CreateConnection(httpClient, new ClientTelemetry(recording, recording), _timeProvider).GetAsync("rates", TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldNotLeak(recording, secret);
+    }
+
+    [Theory]
+    [InlineData("rates?token=abc", "rates?*")]
+    [InlineData("rates?", "rates")]
+    public async Task GetAsync_RequestPathWithQuery_RedactsTheQueryInTheMessage(string relativePath, string expectedPath)
+    {
+        // Arrange
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotFound)))
+        {
+            BaseAddress = new Uri("https://api.example.com:8443/api/")
+        };
+
+        // Act
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync(relativePath, TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().Message.ShouldBe($"Resource at https://api.example.com:8443/api/{expectedPath} was not found.");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("rates/{id}")]
+    public async Task GetAsync_BaseAddressWithUserInfo_KeepsItOutOfTheMessage(string? displayPath)
+    {
+        // Arrange
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotFound)))
+        {
+            BaseAddress = new Uri("https://user:p4ssw0rd@api.example.com/api/")
+        };
+        var connection = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
+
+        // Act
+        var result = displayPath is null
+            ? await connection.GetAsync("rates/1", TypeInfo, TestContext.Current.CancellationToken)
+            : await connection.GetAsync("rates/1", displayPath, TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().Message.ShouldBe($"Resource at https://api.example.com/api/{displayPath ?? "rates/1"} was not found.");
+    }
+
+    [Fact]
+    public async Task GetAsync_CompressedBodyThatCannotBeDecompressed_ReturnsSerializationErrorAndLogsDecodingFailed()
+    {
+        // Arrange: GZipStream and DeflateStream throw InvalidDataException for corrupt data
+        var faker = new Faker().WithConstantSeed();
+        var (telemetry, logger, span) = CreateTelemetrySubstitutes();
+        var thrown = new InvalidDataException("The archive entry was compressed using an unsupported compression method.");
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new FailingStream(thrown)) });
+
+        // Act
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider).GetAsync("path", TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<SerializationError>();
+        error.Message.ShouldBe("Error when decoding response from path");
+        error.Exception.ShouldBeSameAs(thrown);
+        logger.Received(1).Log(OpenUrzednikLogLevel.Error, RestLogEvents.DecodingFailed, thrown, "Failed to decode {provider} response from {path}", "provider", "test", "path", "path");
+        span.Received(1).RecordException(thrown);
+        span.Received(1).SetTag("error.type", SerializationError.ErrorCode);
+        span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, "Deserialization failed");
+    }
+
+    [Theory]
+    [InlineData("data")]
+    [InlineData("disposed")]
+    public async Task GetAsync_BadRequestBodyFailsWhileItIsRead_ReturnsBadRequestErrorAndLogsDebug(string failure)
+    {
+        // Arrange: a corrupt compressed body, or content disposed underneath the read
+        var faker = new Faker().WithConstantSeed();
+        var (telemetry, logger, _) = CreateTelemetrySubstitutes();
+        logger.IsEnabled(OpenUrzednikLogLevel.Debug).Returns(true);
+        Exception thrown = failure == "data" ? new InvalidDataException("Corrupt data.") : new ObjectDisposedException("content");
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(new FailingStream(thrown)) });
+
+        // Act
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider).GetAsync("path", TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpBadRequestError>().Message.ShouldEndWith(".");
+        logger.Received(1).Log(OpenUrzednikLogLevel.Debug, RestLogEvents.ErrorBodyUnreadable, thrown, "Could not read {provider} error response body.", "provider", "test");
+    }
+
+    [Fact]
+    public async Task GetAsync_ErrorBodyCutInsideASurrogatePair_LeavesOutTheLoneHalf()
+    {
+        // Arrange: the 500th character is the first half of an emoji
+        var faker = new Faker().WithConstantSeed();
+        var body = new string('a', RestRequestExecutor.MaxServerMessageLength - 1) + "\U0001F600 tail";
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(body) });
+        string? serverMessage = null;
+        var connection = CreateConnectionWithOverride(httpClient, async context =>
+        {
+            serverMessage = await context.ReadMessageAsync();
+            return null;
+        });
+
+        // Act
+        await connection.GetAsync("path", TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        serverMessage.ShouldBe(new string('a', RestRequestExecutor.MaxServerMessageLength - 1));
+    }
+
+    [Fact]
+    public async Task GetAsync_BodyReadCancelledByTheContentItself_ReturnsRequestTimeoutErrorWithoutLimit()
+    {
+        // Arrange: the content cancels its own read; the deadline hasn't elapsed, so no limit is known
+        var faker = new Faker().WithConstantSeed();
+        var stream = new FailingStream(new OperationCanceledException("The content's own token."));
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) });
+
+        // Act
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider, TimeSpan.FromMinutes(5)).GetAsync("path", TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task GetAsync_CallerCancels_MarksSpanFailedWithOther()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
@@ -1007,7 +1601,8 @@ public partial class RestRequestExecutorTest
 
         // Act && Assert
         await Should.ThrowAsync<OperationCanceledException>(() => CreateConnection(httpClient, telemetry, _timeProvider).GetAsync("path", TypeInfo, cts.Token));
-        span.DidNotReceive().SetStatus(OpenUrzednikSpanStatus.Error, "Unexpected exception");
+        span.Received(1).SetTag("error.type", "_OTHER");
+        span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, "Unexpected exception");
     }
 
     [Fact]
@@ -1020,7 +1615,7 @@ public partial class RestRequestExecutorTest
         tracer.StartSpan(Arg.Any<string>()).Returns(Substitute.For<IOpenUrzednikSpan>());
 
         // Act
-        await CreateConnection(httpClient, new OpenUrzednikTelemetry(traceSource: tracer), _timeProvider).GetAsync("path", TypeInfo, TestContext.Current.CancellationToken);
+        await CreateConnection(httpClient, new ClientTelemetry(traceSource: tracer), _timeProvider).GetAsync("path", TypeInfo, TestContext.Current.CancellationToken);
 
         // Assert
         tracer.Received(1).StartSpan("test.http.get");
@@ -1037,7 +1632,7 @@ public partial class RestRequestExecutorTest
         var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync("path", TypeInfo, TestContext.Current.CancellationToken);
 
         // Assert
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<UnknownError>().Message.ShouldBe("Test API returned unexpected status 409.");
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpUnknownError>().Message.ShouldBe("Test API returned unexpected status 409.");
     }
 
     [Fact]
@@ -1061,7 +1656,7 @@ public partial class RestRequestExecutorTest
         // Assert
         first.ShouldBe("400 BadRequest - Błędny zakres dat");
         second.ShouldBe(first);
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<BadRequestError>().Message.ShouldEndWith(": 400 BadRequest - Błędny zakres dat");
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpBadRequestError>().Message.ShouldEndWith(": 400 BadRequest - Błędny zakres dat");
     }
 
     [Fact]
@@ -1094,9 +1689,10 @@ public partial class RestRequestExecutorTest
         // Assert
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ServiceUnavailableError>();
         error.Exception.ShouldBeSameAs(thrown);
-        error.Metadata.ContainsKey(HttpErrorMetadata.StatusCodeKey).ShouldBeFalse();
-        error.GetHttpStatusCode().ShouldBeNull();
+        error.Metadata.ContainsKey(HttpStatusExtensions.StatusCodeMetadataKey).ShouldBeFalse();
+        error.GetHttpStatus().ShouldBeNull();
         span.Received(1).SetTag("error.type", ServiceUnavailableError.ErrorCode);
+        span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, "Rejected");
         logger.Received(1).Log(OpenUrzednikLogLevel.Warning, RestLogEvents.RequestRejected, thrown, "{provider} request to {path} was rejected", "provider", "test", "path", Arg.Any<string>());
     }
 
@@ -1115,5 +1711,212 @@ public partial class RestRequestExecutorTest
 
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ServiceUnavailableError>().Exception.ShouldBeSameAs(thrown);
+    }
+
+    // A fake identifier carried by the request URI, and the display path that hides it (ADR-0025, ADR-0019).
+    private const string Identifier = "9876543210";
+    private const string IdentifierPath = "search/nip/" + Identifier + "?date=2026-11-06";
+    private const string DisplayPath = "search/nip/{nip}?date=2026-11-06";
+    private const string DisplayBaseAddress = "https://api.example.com/api/";
+
+    public static TheoryData<string> DisplayPathFailures => new()
+    {
+        "400", "401", "403", "404", "408", "429", "500", "empty", "malformed", "charset", "body-io", "connection", "timeout",
+    };
+
+    [Fact]
+    public async Task GetAsync_NullDisplayPath_ThrowsArgumentNullException()
+    {
+        // Arrange
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK))) { BaseAddress = new Uri(DisplayBaseAddress) };
+
+        // Act && Assert
+        (await Should.ThrowAsync<ArgumentNullException>(async () => await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync(IdentifierPath, null!, TypeInfo, TestContext.Current.CancellationToken)))
+            .ParamName.ShouldBe("displayPath");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task GetAsync_EmptyOrWhiteSpaceDisplayPath_ThrowsArgumentException(string displayPath)
+    {
+        // Arrange
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK))) { BaseAddress = new Uri(DisplayBaseAddress) };
+
+        // Act && Assert
+        (await Should.ThrowAsync<ArgumentException>(async () => await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync(IdentifierPath, displayPath, TypeInfo, TestContext.Current.CancellationToken)))
+            .ParamName.ShouldBe("displayPath");
+    }
+
+    [Fact]
+    public async Task GetAsync_DisplayPath_SendsRelativePathAndTagsDisplayPath()
+    {
+        // Arrange
+        var dto = new TestDto("n", 1);
+        var handler = new StubHttpMessageHandler(CreateJsonResponse(HttpStatusCode.OK, dto));
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri(DisplayBaseAddress) };
+        var (telemetry, _, span) = CreateTelemetrySubstitutes();
+        span.IsRecording.Returns(true);
+
+        // Act
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider).GetAsync("/" + IdentifierPath, "/" + DisplayPath, TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Value.ShouldBe(dto);
+        handler.Request!.RequestUri!.ToString().ShouldBe(DisplayBaseAddress + IdentifierPath);
+        span.Received(1).SetTag("url.path", "/api/search/nip/{nip}");
+    }
+
+    [Theory]
+    [InlineData("search/nip/" + Identifier, "search/nip/{nip}", "/api/search/nip/{nip}")]
+    [InlineData("//search/nip/" + Identifier + "?date=2026-11-06", "//search/nip/{nip}?date=2026-11-06", "/api/search/nip/{nip}")]
+    [InlineData("?nip=" + Identifier, "?nip={nip}", "/api/")]
+    [InlineData("/", "/", "/api/")]
+    public async Task GetAsync_DisplayPath_TagsBasePathPlusDisplayPathWithoutQuery(string relativePath, string displayPath, string expectedUrlPath)
+    {
+        // Arrange
+        var handler = new StubHttpMessageHandler(CreateJsonResponse(HttpStatusCode.OK, new TestDto("n", 1)));
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri(DisplayBaseAddress) };
+        var (telemetry, _, span) = CreateTelemetrySubstitutes();
+        span.IsRecording.Returns(true);
+
+        // Act
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider).GetAsync(relativePath, displayPath, TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        span.Received(1).SetTag("url.path", expectedUrlPath);
+    }
+
+    [Theory]
+    [MemberData(nameof(DisplayPathFailures))]
+    public async Task GetAsync_DisplayPathAndFailure_IdentifierAppearsNowhere(string failure)
+    {
+        // Arrange
+        using var httpClient = new HttpClient(CreateFailingHandler(failure)) { BaseAddress = new Uri(DisplayBaseAddress) };
+        var (telemetry, logger, span) = CreateTelemetrySubstitutes();
+        logger.IsEnabled(Arg.Any<OpenUrzednikLogLevel>()).Returns(true);
+
+        // Act
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider, TimeSpan.FromSeconds(10))
+            .GetAsync(IdentifierPath, DisplayPath, TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem();
+        var written = new List<string?> { error.Message, error.ToException().Message };
+        written.AddRange(error.Metadata.Values.Select(value => value?.ToString()));
+        written.AddRange(logger.ReceivedCalls().Concat(span.ReceivedCalls()).SelectMany(call => call.GetArguments()).Select(argument => argument?.ToString()));
+        logger.ReceivedCalls().ShouldNotBeEmpty();
+        written.ShouldAllBe(text => text == null || !text.Contains(Identifier));
+    }
+
+    [Fact]
+    public async Task GetAsync_DisplayPathAndNotFound_ReturnsMessageWithDisplayUri()
+    {
+        // Arrange
+        using var httpClient = new HttpClient(CreateFailingHandler("404")) { BaseAddress = new Uri(DisplayBaseAddress) };
+
+        // Act
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync(IdentifierPath, DisplayPath, TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpNotFoundError>().Message.ShouldBe($"Resource at {DisplayBaseAddress}{DisplayPath} was not found.");
+    }
+
+    [Fact]
+    public async Task GetAsync_DisplayPathAndBadRequest_ReturnsBadRequestErrorWithoutServerMessage()
+    {
+        // Arrange
+        using var httpClient = new HttpClient(CreateFailingHandler("400")) { BaseAddress = new Uri(DisplayBaseAddress) };
+
+        // Act
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync(IdentifierPath, DisplayPath, TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpBadRequestError>().Message.ShouldBe($"Test API rejected the request to {DisplayBaseAddress}{DisplayPath}.");
+    }
+
+    [Fact]
+    public async Task GetAsync_DisplayPathAndErrorOverride_PassesDisplayUriAndServerMessage()
+    {
+        // Arrange
+        using var httpClient = new HttpClient(CreateFailingHandler("400")) { BaseAddress = new Uri(DisplayBaseAddress) };
+        string? requestPath = null;
+        string? serverMessage = null;
+        var connection = CreateConnectionWithOverride(httpClient, async context =>
+        {
+            requestPath = context.RequestPath;
+            serverMessage = await context.ReadMessageAsync();
+            return null;
+        });
+
+        // Act
+        await connection.GetAsync(IdentifierPath, DisplayPath, TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        requestPath.ShouldBe(DisplayBaseAddress + DisplayPath);
+        serverMessage.ShouldBe("Invalid NIP " + Identifier);
+    }
+
+    [Fact]
+    public async Task GetAsync_DisplayPath_AttachesDisplayUriToRequest()
+    {
+        // Arrange
+        var handler = new StubHttpMessageHandler(CreateJsonResponse(HttpStatusCode.OK, new TestDto("n", 1)));
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri(DisplayBaseAddress) };
+
+        // Act
+        await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync(IdentifierPath, DisplayPath, TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        DisplayUriRequestOption.TryGet(handler.Request!, out var displayUri).ShouldBeTrue();
+        displayUri.ShouldBe(DisplayBaseAddress + DisplayPath);
+    }
+
+    [Fact]
+    public async Task GetAsync_NoDisplayPath_AttachesNoDisplayUri()
+    {
+        // Arrange
+        var handler = new StubHttpMessageHandler(CreateJsonResponse(HttpStatusCode.OK, new TestDto("n", 1)));
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri(DisplayBaseAddress) };
+
+        // Act
+        await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync("rates", TypeInfo, TestContext.Current.CancellationToken);
+
+        // Assert
+        DisplayUriRequestOption.TryGet(handler.Request!, out _).ShouldBeFalse();
+    }
+
+    private static HttpMessageHandler CreateFailingHandler(string failure) => failure switch
+    {
+        "connection" => new StubHttpMessageHandler(new HttpRequestException("Connection refused")),
+        "timeout" => new StubHttpMessageHandler(new TaskCanceledException("The operation was canceled.")),
+        _ => new StubHttpMessageHandler(CreateFailingResponse(failure)),
+    };
+
+    private static HttpResponseMessage CreateFailingResponse(string failure)
+    {
+        switch (failure)
+        {
+            case "400":
+                // The server echoes the identifier, as some APIs do.
+                return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("Invalid NIP " + Identifier) };
+            case "429":
+                var rateLimited = new HttpResponseMessage((HttpStatusCode)429);
+                rateLimited.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(5));
+                return rateLimited;
+            case "empty":
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("null", Encoding.UTF8, MediaTypeNames.Application.Json) };
+            case "malformed":
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"name\":", Encoding.UTF8, MediaTypeNames.Application.Json) };
+            case "charset":
+                var content = new StringContent("{\"name\":\"n\",\"value\":1}");
+                content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json; charset=foo");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            case "body-io":
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ThrowingContent((_, _) => throw new IOException("Connection reset.")) };
+            default:
+                return new HttpResponseMessage((HttpStatusCode)int.Parse(failure, System.Globalization.CultureInfo.InvariantCulture));
+        }
     }
 }

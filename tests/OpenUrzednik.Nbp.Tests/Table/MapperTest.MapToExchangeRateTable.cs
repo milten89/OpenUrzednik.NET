@@ -1,6 +1,5 @@
 using OpenUrzednik.Nbp.Common;
 using OpenUrzednik.Nbp.Dto;
-using OpenUrzednik.Nbp.Extensions;
 using OpenUrzednik.Nbp.Table;
 using OpenUrzednik.Nbp.Tests.Fakes;
 using OpenUrzednik.TestCommon.Extensions;
@@ -59,11 +58,12 @@ public partial class MapperTest
         ExchangeRateTableDto dto = null!;
 
         // Act && Assert
-        Should.Throw<InvalidPayloadException>(() => Mapper.MapToExchangeRateTable(dto));
+        Should.Throw<InvalidPayloadException>(() => Mapper.MapToExchangeRateTable(dto))
+            .Message.ShouldBe("NBP API response is missing 'item'.");
     }
 
     [Fact]
-    public void MapToExchangeRateTable_RatesArrayContainingNullElement_ThrowsInvalidPayloadException()
+    public void MapToExchangeRateTable_NullRates_ThrowsInvalidPayloadException()
     {
         // Arrange
         var dtoBase = new ExchangeRateTableDtoFaker(0).WithConstantSeed().Generate();
@@ -75,7 +75,25 @@ public partial class MapperTest
         };
 
         // Act && Assert
-        Should.Throw<InvalidPayloadException>(() => Mapper.MapToExchangeRateTable(dto));
+        Should.Throw<InvalidPayloadException>(() => Mapper.MapToExchangeRateTable(dto))
+            .Message.ShouldBe("NBP API response is missing 'rates'.");
+    }
+
+    [Fact]
+    public void MapToExchangeRateTable_RatesContainingNullElement_ThrowsInvalidPayloadException()
+    {
+        // Arrange
+        var dtoBase = new ExchangeRateTableDtoFaker(1).WithConstantSeed().Generate();
+        var dto = new ExchangeRateTableDto()
+        {
+            TableId = dtoBase.TableId,
+            PublicationDate = dtoBase.PublicationDate,
+            Rates = [dtoBase.Rates[0], null!]
+        };
+
+        // Act && Assert
+        Should.Throw<InvalidPayloadException>(() => Mapper.MapToExchangeRateTable(dto))
+            .Message.ShouldBe("NBP API response is missing 'item'.");
     }
 
     [Fact]
@@ -112,7 +130,8 @@ public partial class MapperTest
         ExchangeRateTableDto[] dtos = null!;
 
         // Act && Assert
-        Should.Throw<InvalidPayloadException>(() => Mapper.MapToExchangeRateTable(dtos));
+        Should.Throw<InvalidPayloadException>(() => Mapper.MapToExchangeRateTable(dtos))
+            .Message.ShouldBe("NBP API response is missing 'item'.");
     }
 
     [Fact]
@@ -123,6 +142,7 @@ public partial class MapperTest
         var dtos = new[] { dto, null! };
 
         // Act && Assert
-        Should.Throw<InvalidPayloadException>(() => Mapper.MapToExchangeRateTable(dtos));
+        Should.Throw<InvalidPayloadException>(() => Mapper.MapToExchangeRateTable(dtos))
+            .Message.ShouldBe("NBP API response is missing 'item'.");
     }
 }

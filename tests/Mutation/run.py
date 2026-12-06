@@ -1,0 +1,319 @@
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Run the Stryker.NET mutation shards and check them against their gates (ADR-0020).
+
+Usage (from the repository root):
+    uv run tests/Mutation/run.py <shard> [<shard> ...]    # locally
+    python3 tests/Mutation/run.py <shard> [<shard> ...]   # CI
+    uv run tests/Mutation/run.py --all
+    uv run tests/Mutation/run.py --list
+    uv run tests/Mutation/run.py --changed-since origin/develop --all      # only the shards the branch's changes affect
+    uv run tests/Mutation/run.py --changed-since <commit> --list <shard>…  # print those shards instead of running them (CI)
+
+Each shard (tests/Mutation/shards.json) runs `dotnet stryker` with its config into artifacts/mutation/<shard>, then this script reads
+reports/mutation-report.json and fails the shard when:
+  * Stryker exits non-zero, or no mutant was tested (Stryker exits 0 when it can't compute a score),
+  * a strict glob matches no file of the report (a typo or a moved folder would turn its check off),
+  * a mutant in a strict file survived or has no coverage, or
+  * the mutation score is below the shard's `break` value.
+It writes a markdown summary to artifacts/mutation/summary.md (CI copies it into the job summary).
+
+With --changed-since <commit>, it keeps only the shards that the files changed between <commit> and HEAD (`git diff
+<commit>...HEAD`, both sides of a rename) affect: the shard's project folder (its workdir), strict files and Stryker config, its
+test projects' folders, what those projects compile or import from outside their folders (the files they name directly, not
+the items of an imported file), and the tooling every shard uses (TOOLING). Polyfills, which no shard mutates, and a dependency the
+shard neither mutates nor tests (Core under a provider, TestCommon, the other Directory.* files) don't count: the release and weekly
+runs cover them. With no shard affected, it runs nothing and exits 0.
+Exit codes: 0 every shard passed, 1 a gate failed, 2 a shard couldn't run or its report is missing.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import posixpath
+import re
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from xml.etree import ElementTree
+
+ROOT = Path(__file__).resolve().parents[2]
+SHARDS_FILE = ROOT / "tests" / "Mutation" / "shards.json"
+OUTPUT_ROOT = ROOT / "artifacts" / "mutation"
+
+# A change to one of these affects every shard: the runner, the shard list, the workflow, the Stryker.NET version, and what every
+# Stryker run builds and tests with (the SDK, the package versions, the test projects' shared settings and test platform).
+TOOLING = [
+    "tests/Mutation/run.py",
+    "tests/Mutation/shards.json",
+    ".github/workflows/mutation.yml",
+    ".config/dotnet-tools.json",
+    "global.json",
+    "Directory.Packages.props",
+    "tests/Directory.Build.props",
+]
+
+DETECTED = {"Killed", "Timeout"}
+UNDETECTED = {"Survived", "NoCoverage"}
+
+
+@dataclass
+class Shard:
+    name: str
+    workdir: Path
+    config: Path
+    strict: list[str]
+    break_at: float
+
+
+@dataclass
+class Result:
+    shard: Shard
+    counts: dict[str, int] = field(default_factory=dict)
+    score: float | None = None
+    strict_survivors: list[str] = field(default_factory=list)
+    unmatched_strict: list[str] = field(default_factory=list)
+    other_survivors: int = 0
+    error: str | None = None
+
+    @property
+    def tested(self) -> int:
+        return sum(self.counts.get(status, 0) for status in DETECTED | UNDETECTED)
+
+    @property
+    def passed(self) -> bool:
+        return (
+            self.error is None
+            and self.tested > 0
+            and not self.strict_survivors
+            and not self.unmatched_strict
+            and self.score is not None
+            and self.score >= self.shard.break_at
+        )
+
+
+def glob_to_regex(pattern: str) -> re.Pattern[str]:
+    """A repository-relative glob (`**` crosses directories, `*` and `?` don't) as an anchored regex."""
+    out = []
+    i = 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile("^" + "".join(out) + "$")
+
+
+def load_shards() -> dict[str, Shard]:
+    data = json.loads(SHARDS_FILE.read_text(encoding="utf-8"))
+    return {
+        name: Shard(
+            name=name,
+            workdir=ROOT / spec["workdir"],
+            config=ROOT / spec["config"],
+            strict=spec.get("strict", []),
+            break_at=float(spec.get("break", 0)),
+        )
+        for name, spec in data["shards"].items()
+    }
+
+
+def relative(path: Path) -> str:
+    return os.path.relpath(path.resolve(), ROOT).replace(os.sep, "/")
+
+
+def project_globs(project: Path) -> list[str]:
+    """The repository-relative globs of what a project takes from outside its folder: the files it compiles from there
+    (`<Compile Include="../…">`) and the files it imports (`<Import Project="…">`, such as src/Http/Http.props)."""
+    folder = relative(project.parent)
+    globs = []
+    for element in ElementTree.parse(project).iter():
+        attribute = {"Compile": "Include", "Import": "Project"}.get(element.tag)
+        for value in (element.get(attribute) or "").split(";") if attribute else []:
+            value = value.strip().replace("$(MSBuildThisFileDirectory)", "").replace("\\", "/")
+            if value:
+                globs.append(posixpath.normpath(posixpath.join(folder, value)))
+    return globs
+
+
+def inputs(shard: Shard) -> list[str]:
+    """The globs of the files whose change affects a shard: its project, strict files, config, test projects, and what those
+    projects compile or import from outside their folders."""
+    config = json.loads(shard.config.read_text(encoding="utf-8"))["stryker-config"]
+    globs = [f"{relative(shard.workdir)}/**", *shard.strict, relative(shard.config), *project_globs(shard.workdir / config["project"])]
+    for test_project in config.get("test-projects", []):
+        test_project = shard.workdir / test_project
+        globs += [f"{relative(test_project.parent)}/**", *project_globs(test_project)]
+    return globs
+
+
+def changed_files(since: str) -> list[str]:
+    """The files changed between `since` and HEAD (both sides of a rename), or an error when git can't tell."""
+    completed = subprocess.run(
+        ["git", "diff", "--name-only", "--no-renames", "-z", f"{since}...HEAD"],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=False,
+    )
+    if completed.returncode != 0:
+        raise ValueError(f"git diff {since}...HEAD failed: {completed.stderr.strip()}")
+    # -z: paths as they are, never quoted (a non-ASCII name would be).
+    return [path for path in completed.stdout.split("\0") if path]
+
+
+def affected(shard: Shard, changed: list[str]) -> bool:
+    regexes = [glob_to_regex(pattern) for pattern in TOOLING + inputs(shard)]
+    return any(regex.match(path) for path in changed for regex in regexes)
+
+
+def run_stryker(shard: Shard, output: Path) -> int:
+    config = os.path.relpath(shard.config, shard.workdir)
+    command = ["dotnet", "stryker", "--config-file", config, "--output", str(output)]
+    # Stryker 5's MTP runner passes the active mutant through a fixed file in the temp folder (stryker-mutant-0.txt), so two runs
+    # sharing one temp folder corrupt each other's results. Each shard gets its own.
+    temp = output / "tmp"
+    temp.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "TEMP": str(temp), "TMP": str(temp), "TMPDIR": str(temp)}
+    print(f"::group::{shard.name}: {' '.join(command)} (in {shard.workdir.relative_to(ROOT).as_posix()})", flush=True)
+    try:
+        return subprocess.run(command, cwd=shard.workdir, env=env, check=False).returncode
+    finally:
+        print("::endgroup::", flush=True)
+
+
+def check(shard: Shard, report_path: Path) -> Result:
+    result = Result(shard)
+    if not report_path.is_file():
+        result.error = f"no report at {report_path.relative_to(ROOT).as_posix()}"
+        return result
+
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    project_root = Path(report.get("projectRoot") or shard.workdir)
+    strict = {pattern: glob_to_regex(pattern) for pattern in shard.strict}
+    matched: set[str] = set()
+    for file_name, file in report.get("files", {}).items():
+        path = Path(file_name)
+        absolute = path if path.is_absolute() else project_root / path
+        relative = os.path.relpath(absolute.resolve(), ROOT).replace(os.sep, "/")
+        hits = {pattern for pattern, regex in strict.items() if regex.match(relative)}
+        matched |= hits
+        is_strict = bool(hits)
+        for mutant in file.get("mutants", []):
+            status = mutant.get("status", "Unknown")
+            result.counts[status] = result.counts.get(status, 0) + 1
+            if status not in UNDETECTED:
+                continue
+            if is_strict:
+                line = mutant.get("location", {}).get("start", {}).get("line", "?")
+                replacement = " ".join(str(mutant.get("replacement", "")).split())
+                result.strict_survivors.append(f"{relative}:{line} {status} {mutant.get('mutatorName', '?')}: `{replacement[:80]}`")
+            else:
+                result.other_survivors += 1
+
+    result.unmatched_strict = [pattern for pattern in shard.strict if pattern not in matched]
+    if result.tested:
+        detected = sum(result.counts.get(status, 0) for status in DETECTED)
+        result.score = 100.0 * detected / result.tested
+    return result
+
+
+def summary(results: list[Result]) -> str:
+    lines = [
+        "| Shard | Result | Score | Break | Killed | Timeout | Survived | No coverage | Strict survivors |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for r in results:
+        verdict = "✅ pass" if r.passed else "❌ fail"
+        score = "—" if r.score is None else f"{r.score:.2f}%"
+        lines.append(
+            f"| {r.shard.name} | {verdict} | {score} | {r.shard.break_at:g}% | {r.counts.get('Killed', 0)} | {r.counts.get('Timeout', 0)} "
+            f"| {r.counts.get('Survived', 0)} | {r.counts.get('NoCoverage', 0)} | {len(r.strict_survivors)} |"
+        )
+    for r in results:
+        if r.error:
+            lines += ["", f"**{r.shard.name}:** {r.error}"]
+        elif r.tested == 0:
+            lines += ["", f"**{r.shard.name}:** no mutant was tested (Stryker found no score)."]
+        if r.unmatched_strict:
+            lines += ["", f"**{r.shard.name}:** strict globs matching no mutated file: {', '.join(r.unmatched_strict)}"]
+        if r.strict_survivors:
+            lines += ["", f"**{r.shard.name}: undetected mutants in strict files**", ""]
+            lines += [f"- {survivor}" for survivor in r.strict_survivors]
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: list[str]) -> int:
+    # The summary has emoji; a redirected stdout on Windows uses the ANSI code page (cp1250), which can't encode them.
+    sys.stdout.reconfigure(encoding="utf-8")
+    shards = load_shards()
+    since = None
+    if argv[:1] == ["--changed-since"]:
+        # An empty commit would diff HEAD with itself and select nothing.
+        if len(argv) < 2 or not argv[1].strip() or argv[1].startswith("--"):
+            print("--changed-since needs a commit.", file=sys.stderr)
+            return 2
+        since, argv = argv[1], argv[2:]
+    if not argv or argv == ["--help"]:
+        print(__doc__)
+        return 2
+    listing = argv[0] == "--list"
+    if listing:
+        argv = argv[1:] or ["--all"]
+    names = list(shards) if argv == ["--all"] else argv
+    unknown = [name for name in names if name not in shards]
+    if unknown:
+        print(f"Unknown shard(s): {', '.join(unknown)}. Known: {', '.join(shards)}", file=sys.stderr)
+        return 2
+    if since is not None:
+        try:
+            changed = changed_files(since)
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            return 2
+        names = [name for name in names if affected(shards[name], changed)]
+    if listing:
+        if names:
+            print("\n".join(names))
+        return 0
+    if not names:
+        print(f"No shard is affected by the changes since {since}.")
+        return 0
+
+    results = []
+    for name in names:
+        shard = shards[name]
+        output = OUTPUT_ROOT / name
+        # A failed run must not leave an older report behind to be checked instead.
+        shutil.rmtree(output / "reports", ignore_errors=True)
+        exit_code = run_stryker(shard, output)
+        result = check(shard, output / "reports" / "mutation-report.json")
+        if exit_code != 0:
+            # No Stryker threshold is configured (the break check is ours), so a non-zero exit is always a failed run.
+            result.error = f"dotnet stryker exited with {exit_code}"
+        results.append(result)
+
+    text = summary(results)
+    OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
+    (OUTPUT_ROOT / "summary.md").write_text(text, encoding="utf-8")
+    print(text)
+
+    if any(r.error or r.tested == 0 or r.unmatched_strict for r in results):
+        return 2
+    return 0 if all(r.passed for r in results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

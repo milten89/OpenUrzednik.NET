@@ -4,4 +4,27 @@
 [*.cs]
 
 dotnet_diagnostic.CA1031.severity = warning   # no catch (Exception) or bare catch (ADR-0002)
-dotnet_diagnostic.CA2007.severity = warning   # ConfigureAwait(false) on every await (CLAUDE.md)
+dotnet_diagnostic.CA2007.severity = warning   # ConfigureAwait(false) on every await (.claude/rules/code-conventions.md)
+dotnet_diagnostic.CA2016.severity = warning   # pass the CancellationToken on to the methods that take one
+dotnet_diagnostic.CA1068.severity = warning   # CancellationToken is the last parameter (CLAUDE.md, Client API)
+
+# The public API analyzer's optional-parameter rules count `CancellationToken cancellationToken = default` (ADR-0026) as an
+# optional parameter, so they would flag every overload set of an async method. tests/OpenUrzednik.Architecture.Tests
+# (OptionalParametersTest) checks the same rules with the token left out.
+dotnet_diagnostic.RS0026.severity = none   # do not add multiple public overloads with optional parameters
+dotnet_diagnostic.RS0027.severity = none   # the overload with optional parameters has the most parameters
+
+# Banned APIs (RS0030, src/BannedSymbols.txt): only the places the ADRs allow may use them. RS0030 is one diagnostic for every
+# banned symbol, so an exempt file may use all of them: keep these sections to single files or folders.
+
+# The one HttpClient.SendAsync call of the REST providers (ADR-0019).
+[Http/Infrastructure/RestRequestExecutor.cs]
+dotnet_diagnostic.RS0030.severity = none
+
+# The fallback trace source and the ActivitySource adapter (ADR-0025).
+[{OpenUrzednik.Core/Telemetry/Activities/**.cs,OpenUrzednik.Diagnostics/ActivityTraceSource.cs}]
+dotnet_diagnostic.RS0030.severity = none
+
+# The shared meter per provider and the Meter adapter (ADR-0025).
+[{OpenUrzednik.Core/Telemetry/Metrics/**.cs,OpenUrzednik.Diagnostics/MeterMetrics.cs}]
+dotnet_diagnostic.RS0030.severity = none

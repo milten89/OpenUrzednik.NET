@@ -7,6 +7,7 @@ using Microsoft.Extensions.Http.Resilience;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Nbp;
 using OpenUrzednik.Nbp.Gold;
+using OpenUrzednik.Transport.Http;
 
 using Polly;
 using Polly.CircuitBreaker;
@@ -19,7 +20,7 @@ using WireMock.Server;
 
 namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
-// AddOpenUrzednikNbp() with Microsoft's resilience handlers (ADR-0004): retries work, and rejections come back as errors.
+// AddOpenUrzednikNbp() with Microsoft's resilience handlers (ADR-0024): retries work, and rejections come back as errors.
 // End-to-end through the DI registration, so not split into one file per method.
 public sealed class NbpDependencyInjectionWireMockTest : IDisposable
 {
@@ -66,8 +67,8 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
         var result = await CreateSut().GetLatestAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ServiceUnavailableError>()
-            .Metadata[HttpErrorMetadata.StatusCodeKey].ShouldBe(503);
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpServiceUnavailableError>()
+            .Metadata[HttpStatusExtensions.StatusCodeMetadataKey].ShouldBe(503);
         _server.LogEntries.Count().ShouldBe(1);
     }
 

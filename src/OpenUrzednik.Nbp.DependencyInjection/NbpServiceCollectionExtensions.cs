@@ -1,3 +1,5 @@
+using System.Diagnostics.Metrics;
+
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -51,6 +53,7 @@ public static class NbpServiceCollectionExtensions
     /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/>.</exception>
     public static IHttpClientBuilder AddOpenUrzednikNbp(this IServiceCollection services, Action<NbpOptions>? configure = null)
     {
+        // Stryker disable once Statement : equivalent, AddOptions throws the same ArgumentNullException for services before anything is registered (checked by hand with Microsoft.Extensions 8 and 10)
         ArgumentNullException.ThrowIfNull(services);
 
         var options = services.AddOptions<NbpOptions>();
@@ -61,6 +64,7 @@ public static class NbpServiceCollectionExtensions
             return services.AddHttpClient(HttpClientName);
 
         services.AddSingleton<NbpRegistration>();
+        services.TryAddSingleton(static provider => new NbpContainerMetrics(provider));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<NbpOptions>, NbpOptionsValidation>());
         options.ValidateOnStart();
 
@@ -68,13 +72,13 @@ public static class NbpServiceCollectionExtensions
 
         builder.AddTypedClient((httpClient, provider) => new NbpCurrencyExchangeRateClient(httpClient, GetOptions(provider),
             provider.GetService<TimeProvider>(),
-            CreateLogger<NbpCurrencyExchangeRateClient>(provider), TraceSource));
+            Telemetry<NbpCurrencyExchangeRateClient>(provider)));
         builder.AddTypedClient((httpClient, provider) => new NbpExchangeRateTableClient(httpClient, GetOptions(provider),
             provider.GetService<TimeProvider>(),
-            CreateLogger<NbpExchangeRateTableClient>(provider), TraceSource));
+            Telemetry<NbpExchangeRateTableClient>(provider)));
         builder.AddTypedClient((httpClient, provider) => new NbpGoldPriceClient(httpClient, GetOptions(provider),
             provider.GetService<TimeProvider>(),
-            CreateLogger<NbpGoldPriceClient>(provider), TraceSource));
+            Telemetry<NbpGoldPriceClient>(provider)));
 
         services.TryAddTransient<INbpCurrencyExchangeRateClient>(provider => provider.GetRequiredService<NbpCurrencyExchangeRateClient>());
         services.TryAddTransient<INbpExchangeRateTableClient>(provider => provider.GetRequiredService<NbpExchangeRateTableClient>());
@@ -123,6 +127,7 @@ public static class NbpServiceCollectionExtensions
         // Resolved once per key, like the default clients' IOptions<NbpOptions>: a later configuration reload isn't picked up.
         services.AddKeyedSingleton(serviceKey, (provider, _) =>
             new NbpKeyedRegistration(provider.GetRequiredService<IOptionsMonitor<NbpOptions>>().Get(serviceKey)));
+        services.TryAddSingleton(static provider => new NbpContainerMetrics(provider));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<NbpOptions>, NbpOptionsValidation>());
         options.ValidateOnStart();
 
@@ -130,13 +135,13 @@ public static class NbpServiceCollectionExtensions
 
         services.TryAddKeyedTransient(serviceKey, (provider, _) => new NbpCurrencyExchangeRateClient(CreateHttpClient(provider, httpClientName),
             GetOptions(provider, serviceKey), provider.GetService<TimeProvider>(),
-            CreateLogger<NbpCurrencyExchangeRateClient>(provider), TraceSource));
+            Telemetry<NbpCurrencyExchangeRateClient>(provider)));
         services.TryAddKeyedTransient(serviceKey, (provider, _) => new NbpExchangeRateTableClient(CreateHttpClient(provider, httpClientName),
             GetOptions(provider, serviceKey), provider.GetService<TimeProvider>(),
-            CreateLogger<NbpExchangeRateTableClient>(provider), TraceSource));
+            Telemetry<NbpExchangeRateTableClient>(provider)));
         services.TryAddKeyedTransient(serviceKey, (provider, _) => new NbpGoldPriceClient(CreateHttpClient(provider, httpClientName),
             GetOptions(provider, serviceKey), provider.GetService<TimeProvider>(),
-            CreateLogger<NbpGoldPriceClient>(provider), TraceSource));
+            Telemetry<NbpGoldPriceClient>(provider)));
 
         services.TryAddKeyedTransient<INbpCurrencyExchangeRateClient>(serviceKey,
             (provider, key) => provider.GetRequiredKeyedService<NbpCurrencyExchangeRateClient>(key));
@@ -163,6 +168,7 @@ public static class NbpServiceCollectionExtensions
     /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
     public static IHttpClientBuilder AddOpenUrzednikNbpRejectionHandler(this IHttpClientBuilder builder)
     {
+        // Stryker disable once Statement : equivalent, ConfigureAdditionalHttpMessageHandlers throws the same ArgumentNullException for builder (checked by hand with Microsoft.Extensions 8 and 10)
         ArgumentNullException.ThrowIfNull(builder);
 
         // Inserted first rather than appended, so it stays outside every resilience handler: one chained on the builder later,
@@ -192,6 +198,21 @@ public static class NbpServiceCollectionExtensions
 
     private static IOpenUrzednikLogger? CreateLogger<TClient>(IServiceProvider provider)
         => provider.GetService<ILoggerFactory>()?.CreateOpenUrzednikLogger<TClient>();
+
+    // One container per client: the logger's category is the client's type (ADR-0025).
+    private static OpenUrzednikTelemetry Telemetry<TClient>(IServiceProvider provider)
+        => new() { Logger = CreateLogger<TClient>(provider), TraceSource = TraceSource, Metrics = provider.GetRequiredService<NbpContainerMetrics>().Metrics };
+
+    // The metrics of one container (ADR-0025): its IMeterFactory's OpenUrzednik.Nbp meter when it has a factory (on .NET 8 and
+    // later AddHttpClient registers one), else the shared meter. A singleton, so the container's clients share one set of instruments.
+    internal sealed class NbpContainerMetrics(IServiceProvider provider)
+    {
+        public IOpenUrzednikMetrics Metrics { get; } = For(provider.GetService<IMeterFactory>());
+
+        // A method of its own, so a test can pass no factory on .NET too, where AddHttpClient always registers one (and needs it).
+        internal static IOpenUrzednikMetrics For(IMeterFactory? meterFactory)
+            => meterFactory is not null ? MeterMetrics.Create(meterFactory, NbpTelemetry.SourceName) : MeterMetrics.GetShared(NbpTelemetry.SourceName);
+    }
 
     // Marks that the clients are registered, so a second call doesn't add them, or the rejection handler, again.
     private sealed class NbpRegistration;

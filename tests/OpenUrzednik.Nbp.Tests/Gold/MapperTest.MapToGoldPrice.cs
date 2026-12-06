@@ -2,7 +2,6 @@ using System.Globalization;
 
 using OpenUrzednik.Nbp.Common;
 using OpenUrzednik.Nbp.Dto;
-using OpenUrzednik.Nbp.Extensions;
 using OpenUrzednik.Nbp.Gold;
 using OpenUrzednik.Nbp.Tests.Fakes;
 using OpenUrzednik.TestCommon.Extensions;
@@ -135,13 +134,14 @@ public partial class MapperTest
     }
 
     [Fact]
-    public void MapToGoldPrice_NullArray_ThrowsNullReferenceException()
+    public void MapToGoldPrice_NullArray_ThrowsInvalidPayloadException()
     {
         // Arrange
         GoldPriceDto[] dtos = null!;
 
         // Act && Assert
-        Should.Throw<InvalidPayloadException>(() => Mapper.MapToGoldPrice(dtos));
+        Should.Throw<InvalidPayloadException>(() => Mapper.MapToGoldPrice(dtos))
+            .Message.ShouldBe("NBP API response is missing 'item'.");
     }
 
     [Fact]
@@ -151,7 +151,8 @@ public partial class MapperTest
         GoldPriceDto dto = null!;
 
         // Act && Assert
-        Should.Throw<InvalidPayloadException>(() => Mapper.MapToGoldPrice(dto));
+        Should.Throw<InvalidPayloadException>(() => Mapper.MapToGoldPrice(dto))
+            .Message.ShouldBe("NBP API response is missing 'item'.");
     }
 
     [Fact]
@@ -162,6 +163,7 @@ public partial class MapperTest
         var dtos = new[] { dto, null! };
 
         // Act && Assert
-        Should.Throw<InvalidPayloadException>(() => Mapper.MapToGoldPrice(dtos));
+        Should.Throw<InvalidPayloadException>(() => Mapper.MapToGoldPrice(dtos))
+            .Message.ShouldBe("NBP API response is missing 'item'.");
     }
 }

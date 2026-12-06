@@ -14,8 +14,8 @@
 
 All published packages share one version (lockstep, [ADR-0008](adr/0008-branching-versioning-and-release.md)). It comes from the root `version.json`, which [Nerdbank.GitVersioning](https://github.com/dotnet/Nerdbank.GitVersioning) (NBGV) reads; projects have no `version.json` of their own.
 
-- **`develop`** carries the number of the next release plus a preview suffix: `"version": "0.1.0-preview.{height}"`. `{height}` is the git height: the number of commits from the one that set this version up to the one being built, both included, counting only commits that change a package input listed in `pathFilters` (`src`, `version.json`, `Directory.Build.props`, `Directory.Packages.props`, `OpenUrzednik.Packages.slnf`, the strong-name key `OpenUrzednik.snk`, and the packed icons `assets/branding/icon.png` and `assets/branding/icon-nbp.png`).
-- **Only `main` and the support branches `release/N.x` are public refs** (`publicReleaseRefSpec`). Every other branch, `develop` and the `release/X.Y` branches included, appends the commit id: `develop` publishes versions like `0.1.0-preview.12.g1a2b3c4d5e`.
+- **`develop`** carries the number of the next release plus a preview suffix, e.g. `"version": "1.1.0-preview.{height}"`. `{height}` is the git height: the number of commits from the one that set this version up to the one being built, both included, counting only commits that change a package input listed in `pathFilters` (`src`, `version.json`, `Directory.Build.props`, `Directory.Packages.props`, `OpenUrzednik.Packages.slnf`, the strong-name key `OpenUrzednik.snk`, and the packed icons `assets/branding/icon.png`, `assets/branding/icon-nbp.png` and `assets/branding/icon-mf.png`).
+- **Only `main` and the support branches `release/N.x` are public refs** (`publicReleaseRefSpec`). Every other branch, `develop` and the `release/X.Y` branches included, appends the commit id: `develop` publishes versions like `1.1.0-preview.12.g1a2b3c4d5e`.
 - **A release removes the suffix**: `"1.1.0-preview.{height}"` → `"1.1.0"`. SemVer sorts a prerelease below the release with the same number, so every release sorts above its previews:
 
   `1.1.0-preview.1 < … < 1.1.0-preview.37 < 1.1.0 < 1.1.1 < 1.2.0-preview.1`
@@ -42,6 +42,8 @@ With Claude Code, `/prepare-release` runs steps 1–5 with extra checks, and `/p
    + "version": "1.1.0",
    ```
 
+   In the same commit, ship the public API: `python .claude/skills/prepare-release/scripts/ship_public_api.py` moves every package's `PublicAPI.Unshipped.txt` entries into its `PublicAPI.Shipped.txt` (and drops the `*REMOVED*` ones), so the release tag holds empty unshipped lists; `.github/scripts/package_guard.py` fails a stable version that still has entries. Also mark the ADRs the release ships ([ADR-0022](adr/0022-record-architecture-decisions-frozen-at-release.md)): every `accepted` ADR gets `status: released` and `released-in: v1.1.0`, and its row in `docs/adr/README.md` says `released (v1.1.0)`. From the moment the branch is cut they are frozen, also on `develop` until the back-merge.
+
 3. Check the packages locally. Builds of the release branch still get `1.1.0-g<commit id>`, because `release/X.Y` isn't a public ref, so pack with `PublicRelease=true` into a folder that doesn't exist yet (delete `artifacts/release` first):
 
    ```bash
@@ -50,7 +52,7 @@ With Claude Code, `/prepare-release` runs steps 1–5 with extra checks, and `/p
 
    Every `.nupkg` in `artifacts/release` must have the version `1.1.0`.
 4. Push the branch, then write the release notes: run `/release-notes 1.1.0`, review `docs/release-notes/v1.1.0.md`, commit and push it. They come from the release labels of the PRs since the last release; the packages' `releaseNotes` link to the GitHub Release made from this file.
-5. Open a PR from `release/X.Y` into `main` (label `skip-changelog`; its contents are already listed by their own PRs), once the release's milestone has no open issues ([`GITHUB-SETUP.md`](GITHUB-SETUP.md#milestones)). The `build (net10.0)` job fails the PR if `version.json` has a prerelease suffix or the notes file is missing.
+5. Open a PR from `release/X.Y` into `main` (label `skip-changelog`; its contents are already listed by their own PRs), once the release's milestone has no open issues ([`GITHUB-SETUP.md`](GITHUB-SETUP.md#milestones)). The `build (net10.0)` job fails the PR if `version.json` has a prerelease suffix or the notes file is missing. The PR also runs the mutation tests: the `mutation` check ([ADR-0020](adr/0020-mutation-testing-of-every-target-branch.md)), required on `main` once the `release-mutation` ruleset exists ([`GITHUB-SETUP.md`](GITHUB-SETUP.md#ruleset-release-mutation)). If a shard fails, its job summary names the undetected mutants; fix the tests on `develop` and update the release branch, or on the release branch when the gap is the release's own.
 6. Merge (merge commit) → `nuget-release.yml` publishes every package as `1.1.0`, tags the repo `v1.1.0` and creates one GitHub Release with the notes file as its body. It stops before publishing if the version still has a prerelease suffix, if the packages don't share one version, if that version was already released from another commit, or if the notes file is missing.
 7. Back-merge (below), setting `develop`'s `version.json` to the next minor (`"1.2.0-preview.{height}"`).
 
@@ -58,7 +60,9 @@ With Claude Code, `/prepare-release` runs steps 1–5 with extra checks, and `/p
 
 We assume full API compatibility between `1.0` and `1.1` (per SemVer — a minor bump must not
 break compatibility), so within one major version there is **no need for a separate support line or for NBGV
-branch-naming**. For the previous major version, see [Support for the previous major version](#support-for-the-previous-major-version). The full process:
+branch-naming**. For the previous major version, see [Support for the previous major version](#support-for-the-previous-major-version).
+
+Which fixes become a hotfix: the maintainer decides at triage and writes "hotfix" in the issue. A hotfix is for a critical bug in the current release, for example wrong data returned, a throw where a result is promised ([ADR-0002](adr/0002-result-pattern-and-error-handling.md)), a target framework that breaks, identifiers leaking into logs, or a regression from the last release. Other fixes go into `develop` and ship in the next release. A hotfix adds no public API, so a fix that needs one waits for the next minor. A fix judged critical after it merged into `develop` is cherry-picked into the hotfix branch. A vulnerability follows the [security fix](#security-fix) steps. The full process:
 
 1. Create a branch from the tag of the last released version:
 
@@ -66,8 +70,8 @@ branch-naming**. For the previous major version, see [Support for the previous m
    git checkout -b hotfix/nbp-bug123 v1.0.0
    ```
 
-2. Set the root `version.json` to the next patch, `"1.0.1"`. NBGV doesn't raise the patch by itself: a version with three parts is used as written, and the git height goes only into the assembly file version.
-3. Fix the bug and open a PR **hotfix → `main`** (required, since `main` is protected), labelled `bug`. Then run `/release-notes 1.0.1`, and commit and push `docs/release-notes/v1.0.1.md`: the notes list the hotfix PR itself, so it must exist first, and the PR's `build (net10.0)` job fails until the file is there.
+2. Set the root `version.json` to the next patch, `"1.0.1"`. NBGV doesn't raise the patch by itself: a version with three parts is used as written, and the git height goes only into the assembly file version. Set `PackageValidationBaselineVersion` in `src/Directory.Build.props` to the tag's version (`1.0.0`): at the tag it still names the release before, because the back-merge raises it only on `develop`. Remove the empty `PackageValidationBaselineVersion` of every package that tag published for the first time. A hotfix adds no public API, so every `PublicAPI.Unshipped.txt` stays empty (`package_guard.py` fails otherwise). Then refresh the suppression files (see [the back-merge](#back-merge-after-a-release-or-hotfix)) and run `uv run .github/scripts/package_guard.py`.
+3. Fix the bug and open a PR **hotfix → `main`** (required, since `main` is protected), labelled `bug`. An ADR the hotfix adds or ships is marked `released` with `released-in: v1.0.1` in the same PR ([ADR-0022](adr/0022-record-architecture-decisions-frozen-at-release.md)). Then run `/release-notes 1.0.1`, and commit and push `docs/release-notes/v1.0.1.md`: the notes list the hotfix PR itself, so it must exist first, and the PR's `build (net10.0)` job fails until the file is there. The PR runs the `mutation` check too, when the tag already contains `mutation.yml` ([ADR-0020](adr/0020-mutation-testing-of-every-target-branch.md)): the fix comes with tests that kill its mutants.
 4. Merge (merge commit) → `nuget-release.yml` publishes `1.0.1`, tags `v1.0.1`, creates the GitHub Release.
 5. Back-merge (below), so the fix reaches `develop`. `develop` keeps its own version (e.g. `"1.1.0-preview.{height}"`).
 
@@ -82,11 +86,26 @@ git merge --no-commit origin/develop   # on a version.json conflict, keep develo
 # after a release: set version.json to the next minor, e.g. "1.2.0-preview.{height}"
 #   (unless develop already carries a higher version, e.g. "2.0.0-preview.{height}")
 git diff origin/develop -- version.json   # after a hotfix: no output; after a release: only the next-minor change
+# set PackageValidationBaselineVersion in src/Directory.Build.props to the released version (e.g. 1.1.0 or 1.0.1)
+# remove the empty PackageValidationBaselineVersion of every package this release published for the first time, with its comment
+# PublicAPI files, after a release: keep main's PublicAPI.Shipped.txt; in PublicAPI.Unshipped.txt keep only develop's lines
+#   that Shipped lacks (the API added since the cut), and write a member changed on develop since the cut as *REMOVED*<old line>
+#   plus its new line; then `dotnet build OpenUrzednik.Packages.slnf` must report no RS0016 or RS0017
+uv run .github/scripts/package_guard.py   # the check CI runs; it must pass
+dotnet pack OpenUrzednik.Packages.slnf -c Release -p:ApiCompatGenerateSuppressionFile=true   # drops suppressions the new baseline no longer needs
+git diff -- src   # the suppression files may only lose entries (or be deleted); a new entry means a real break
 git commit
 git push -u origin merge/v1.1.0
 ```
 
 Check `version.json` with that `git diff` even when git reports no conflict: after a release, git takes `main`'s stable version silently.
+
+The package-validation baseline moves with each release: from then on, every pack on `develop` compares the packages with the version just published ([ADR-0011](adr/0011-compatibility-policy.md)). The release must be on nuget.org first: the pack downloads the baseline packages. Raising it makes some suppressions unnecessary (the CP0006 of a client-interface method that is now in the baseline, the baseline suppressions of a major just released), and an unnecessary suppression fails the pack. Regenerating the files with `ApiCompatGenerateSuppressionFile` removes exactly those and keeps the ones `develop` still needs (a method added after the release branch was cut, a major in progress). Delete a `CompatibilitySuppressions.xml` that ends up empty.
+
+The `build (net10.0)` job checks this with `.github/scripts/package_guard.py`, on every PR and in the release workflow:
+- the baseline is the latest stable `vX.Y.Z` tag merged into the branch (a tag of the version being built is skipped, so a re-run of a release passes), and an empty baseline is only for a package that tag didn't ship;
+- only ADR-0011's suppressions are allowed, and a patch adds no CP0006 entry its tag doesn't have;
+- no file weakens package validation or changes the strong-name key.
 
 Open a PR from `merge/v1.1.0` into `develop`, label it `skip-changelog`, and merge it with a merge commit.
 
@@ -107,7 +126,7 @@ A vulnerability is reported privately ([`SECURITY.md`](../SECURITY.md)): acknowl
 
 Fixes go to the latest minor of the latest major only ([ADR-0013](adr/0013-version-support-policy.md)). When a new major is released (e.g. `2.0.0`), the previous one (`1.x`) still gets **security fixes for 6 months**, from a support branch `release/1.x` ([ADR-0008](adr/0008-branching-versioning-and-release.md)).
 
-The repository is set up for any `release/N.x` branch: `version.json` makes it a public ref (`^refs/heads/release/\d+\.x$`), so its builds get stable versions; `nuget-release.yml` publishes on a push to it; the CI workflows, CodeQL and the release-notes check run on PRs into it; the ruleset protects it and the `nuget-release` environment allows it ([`GITHUB-SETUP.md`](GITHUB-SETUP.md)). A release from it gets a tag and a GitHub Release like any other, but is never marked **Latest**: that stays the newest major.
+The repository is set up for any `release/N.x` branch: `version.json` makes it a public ref (`^refs/heads/release/\d+\.x$`), so its builds get stable versions; `nuget-release.yml` publishes on a push to it; the CI workflows, CodeQL, the release-notes check and the mutation tests (`mutation`, required once the ruleset `release-mutation` exists, [ADR-0020](adr/0020-mutation-testing-of-every-target-branch.md)) run on PRs into it; the rulesets protect it and the `nuget-release` environment allows it ([`GITHUB-SETUP.md`](GITHUB-SETUP.md)). A release from it gets a tag and a GitHub Release like any other, but is never marked **Latest**: that stays the newest major.
 
 **When the new major is released**, create the support branch from the previous major's last tag (no PR: nothing changes; the `nuget-release` run of that push is skipped), on GitHub (Branches → New branch, source: the tag) or with git. The ruleset lets it be created although the tagged commit has no status checks (`do_not_enforce_on_create`, [`GITHUB-SETUP.md`](GITHUB-SETUP.md)):
 
@@ -125,8 +144,8 @@ git push origin "$(git tag --list 'v1.*' --sort=-v:refname | head -n 1)^{commit}
    git cherry-pick -x <commit>…   # on a conflict, resolve it and keep the "cherry picked from" line
    ```
 
-2. Set the root `version.json` to the next patch of that line (e.g. `"1.4.3"` after `v1.4.2`).
-3. Open a PR **hotfix → `release/1.x`**, labelled `bug`. Then run `/release-notes 1.4.3`, and commit and push `docs/release-notes/v1.4.3.md`; the PR's `build (net10.0)` job fails until the file is there.
+2. Set the root `version.json` to the next patch of that line (e.g. `"1.4.3"` after `v1.4.2`), and `PackageValidationBaselineVersion` in `src/Directory.Build.props` to that line's latest release (`1.4.2`), and remove the empty `PackageValidationBaselineVersion` of every package that release shipped, with its comment. The backport adds no public API, so every `PublicAPI.Unshipped.txt` stays empty (`package_guard.py` fails otherwise). Then refresh the suppression files (see [the back-merge](#back-merge-after-a-release-or-hotfix)) and run `uv run .github/scripts/package_guard.py`.
+3. Open a PR **hotfix → `release/1.x`**, labelled `bug`. An ADR the backport adds is marked `released` with `released-in: v1.4.3` in the same PR ([ADR-0022](adr/0022-record-architecture-decisions-frozen-at-release.md)). Then run `/release-notes 1.4.3`, and commit and push `docs/release-notes/v1.4.3.md`; the PR's `build (net10.0)` job fails until the file is there.
 4. Merge (merge commit) → `nuget-release.yml` publishes `1.4.3`, tags `v1.4.3` and creates the GitHub Release (not marked Latest).
 5. **No back-merge:** `release/1.x` is never merged into `main` or `develop`, which carry the newer major and already have the fix. Its release notes stay on `release/1.x` and in the GitHub Release.
 
@@ -134,7 +153,7 @@ Only security fixes go into the support branch. A CI or tooling change needed to
 
 ## Dev-only dependencies vs. the published package
 
-`Nerdbank.GitVersioning` must have `PrivateAssets="all"` so it doesn't end up as a dependency of the published package. It is referenced once for all libraries in `src/Directory.Build.props`; the version is managed centrally in `Directory.Packages.props`:
+`Nerdbank.GitVersioning` must have `PrivateAssets="all"` so it doesn't end up as a dependency of the published package. It is referenced once for all libraries in `src/Directory.Build.props`, like the analyzers `Microsoft.CodeAnalysis.BannedApiAnalyzers` and `Microsoft.CodeAnalysis.PublicApiAnalyzers`; the version is managed centrally in `Directory.Packages.props`. A `PrivateAssets="all"` reference in `src/` must also be on the build-only list (`OpenUrzednikBuildOnlyPackageReferences` in `src/Directory.Build.targets`), or the build fails:
 
 ```xml
 <PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" />

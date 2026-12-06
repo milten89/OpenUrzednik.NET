@@ -41,7 +41,7 @@ All of these must hold:
 ### 2. Version
 
 - **The version** is the argument, or `version` in `origin/develop`'s `version.json` without the suffix (`"1.1.0-preview.{height}"` → `1.1.0`). It has three parts and no suffix, and it is at least `1.0.0`. **The first release is the exception** ([`docs/RELEASE-PROCESS.md`](../../../docs/RELEASE-PROCESS.md#versioning)): `develop` carries `0.1.0-preview.{height}`, and the release is `1.0.0`. With no previous release tag, the default is `1.0.0`; any other version stops the skill and goes to the user.
-- **Previous release:** `git tag -l "v*" --sort=-v:refname | grep -v -- '-' | head -1` (skips prerelease tags such as `v0.1.0-preview`). None before 1.0.0.
+- **Previous release:** `git tag -l "v*" --sort=-v:refname | grep -v -- '-' | head -1` (skips prerelease tags such as `v0.1.0-preview`).
 - **Breaking changes:** if there is a previous release, list the merged PRs since then with `breaking-change`:
 
   ```bash
@@ -50,7 +50,7 @@ All of these must hold:
   ```
 
   If any are listed, the version must raise the major (`1.4.0` → `2.0.0`). Otherwise stop and ask the user: a breaking change in a minor violates [ADR-0011](../../../docs/adr/0011-compatibility-policy.md).
-- **Above nuget.org:** the version must sort above every **listed** version of every published package (the five packages in `OpenUrzednik.Packages.slnf`):
+- **Above nuget.org:** the version must sort above every **listed** version of every published package (the packable projects, `PACKAGES` in `scripts/check_nuget.py`):
 
   ```bash
   python .claude/skills/prepare-release/scripts/check_nuget.py before <version>
@@ -65,8 +65,10 @@ git switch -c release/<major>.<minor> origin/develop
 ```
 
 - `version.json`: set `"version"` to the release version; change nothing else.
+- **Public API:** `python .claude/skills/prepare-release/scripts/ship_public_api.py` moves every package's `PublicAPI.Unshipped.txt` entries into its `PublicAPI.Shipped.txt` and leaves the unshipped files with their header only; a second run changes nothing. It stops without writing on a problem (an unshipped file without a shipped one, a `*REMOVED*` entry the shipped list lacks): fix it on `develop`. Then `dotnet build OpenUrzednik.Packages.slnf` must report no RS0016 or RS0017.
 - Root `README.md` and `README.pl.md` (ADR-0009: the table is an informational part), the package table: `🧪 Preview` → `✅ Stable` for each published package, and drop text that only fits a preview ("The public API may still change", "API publiczne może się jeszcze zmienić", a "(preview)" after a client list). The package READMEs aren't edited here: their wording is checked in step 4.
-- Commit with explicit paths, `git add` and `git commit` as separate commands: `git add version.json README.md README.pl.md`, message `Set the version to <version>`.
+- **ADRs** ([ADR-0022](../../../docs/adr/0022-record-architecture-decisions-frozen-at-release.md)): every ADR with `status: accepted` ships in this release. Set `status: released`, add `released-in: v<version>` under it, and change its row in `docs/adr/README.md` to `released (v<version>)`; change nothing else in the file. A `proposed` ADR on `develop` is a stop: ask the maintainer to accept or reject it first. Afterwards `git grep -lE '^status: (accepted|proposed)' -- 'docs/adr/[0-9]*.md'` must print nothing (numbered records only: `docs/adr/template.md` keeps `status: proposed` for new records, and is never changed here).
+- Commit with explicit paths, `git add` and `git commit` as separate commands: `git add version.json README.md README.pl.md` plus the changed `docs/adr/` and `src/**/PublicAPI*.txt` files, message `Set the version to <version>`.
 - **Release notes:** run `/release-notes <version> <commit>`, where `<commit>` is the full id of `origin/develop` the branch was made from: the branch isn't pushed yet, and the merged PRs are the same. Then commit `docs/release-notes/v<version>.md` (explicit path). `/release-notes` also checks that every PR in the range has a release label.
 
 ### 4. Checks on the branch
@@ -74,7 +76,7 @@ git switch -c release/<major>.<minor> origin/develop
 Run them in order; on Windows, add the net472 test run.
 
 ```bash
-dotnet build OpenUrzednik.slnx
+dotnet build OpenUrzednik.slnx -p:TreatWarningsAsErrors=true
 dotnet test OpenUrzednik.slnx -f net10.0
 dotnet test OpenUrzednik.slnx -f net472            # Windows only
 dotnet format OpenUrzednik.slnx --verify-no-changes
@@ -85,8 +87,8 @@ python .claude/skills/prepare-release/scripts/check_packages.py artifacts/releas
 ```
 
 - The pack also runs package validation; it must pass with no new suppression.
-- `check_packages.py` checks every `.nupkg`: the exact version, `releaseNotes` linking `…/releases/tag/v<version>`, the icon, a Description starting with "Unofficial", no preview wording in the packed README, and repository links on `main`. Each line it prints is a problem; fix it on `develop` (a normal PR), not on the release branch, unless the fix is the release's own (version, README table). Before 1.0.0, the issues of milestone `1.0.0` cover them: the "Unofficial" Description (P4-1), the preview sections of the package READMEs (P4-2) and the icon (P4-5). If one is still open, stop and name it.
-- `git diff origin/develop --stat` lists only `version.json`, `README.md`, `README.pl.md` and the notes file.
+- `check_packages.py` checks every `.nupkg`: the exact version, `releaseNotes` linking `…/releases/tag/v<version>`, the icon, a Description starting with "Unofficial", no preview wording in the packed README, and repository links on `main`. Each line it prints is a problem; fix it on `develop` (a normal PR), not on the release branch, unless the fix is the release's own (version, README table).
+- `git diff origin/develop --stat` lists only `version.json`, `README.md`, `README.pl.md`, the notes file, step 3's ADR status and index changes in `docs/adr/`, and the `PublicAPI*.txt` files of step 3's public API move.
 
 ### 5. Confirm, push and open the PR
 
@@ -98,26 +100,27 @@ gh pr create -R milten89/OpenUrzednik.NET --base main --head release/<major>.<mi
   --label skip-changelog --title "Release <version>" --body-file <scratch body file>
 ```
 
-The body lists, as a checklist for the maintainer: the milestone, the notes file, the check results, and the steps after the merge (merge with a merge commit; approve the `nuget-release` deployment; then `/prepare-release after`). Release PRs don't close issues (`Closes` works only on the default branch): the maintainer moves the milestone's issues to Done.
+The body lists, as a checklist for the maintainer: the milestone, the notes file, the check results, the `mutation` check (ADR-0020; a few minutes; required on `main` once the `release-mutation` ruleset exists, `docs/GITHUB-SETUP.md`), and the steps after the merge (merge with a merge commit; approve the `nuget-release` deployment; then `/prepare-release after`). Release PRs don't close issues (`Closes` works only on the default branch): the maintainer moves the milestone's issues to Done.
 
 ### 6. Stop
 
-Tell the user the PR link and that the next steps are theirs: merge (merge commit) and approve the deployment in Actions.
+Tell the user the PR link and that the next steps are theirs: wait for the `mutation` check, merge (merge commit) and approve the deployment in Actions. If `mutation` fails, report the failing shards and the undetected mutants from their job summaries, and stop: the release waits for tests that kill them.
 
 ## `/prepare-release after [version]`
 
 Run after `nuget-release.yml` finished. The version is the argument, or the one in `origin/main`'s `version.json`.
 
-1. **Published:** `python .claude/skills/prepare-release/scripts/check_nuget.py after <version>` reports the version listed for each of the five packages. The index can lag a few minutes behind the publish: wait and retry before reporting a failure.
+1. **Published:** `python .claude/skills/prepare-release/scripts/check_nuget.py after <version>` reports the version listed for each package in `PACKAGES`. The index can lag a few minutes behind the publish: wait and retry before reporting a failure.
 2. **Smoke test** in a new folder in the scratchpad (not in the repo), before the back-merge is merged, while `develop` previews still sort below the release:
 
    ```bash
    dotnet new console -o <scratch>/smoke && cd <scratch>/smoke
    dotnet add package OpenUrzednik.Nbp --prerelease
+   dotnet add package OpenUrzednik.MF.WhiteList.DependencyInjection --prerelease
    ```
 
-   The resolved version in the `.csproj` must be the release version, and `dotnet build` must succeed. Another version means a higher one is still listed or resolvable (for 1.0.0, an old `1.0.N-preview`): report it to the maintainer.
+   The resolved versions in the `.csproj` must be the release version (the White List DI package also pulls in `OpenUrzednik.MF.WhiteList`, `OpenUrzednik.Transport.Http` and `OpenUrzednik.Core`: `dotnet list package --include-transitive` after the build shows them), and `dotnet build` must succeed. Another version means a higher one is still listed or resolvable (for 1.0.0, an old `1.0.N-preview`): report it to the maintainer.
 3. **Tag and Release:** `git ls-remote --tags origin v<version>` points at the release PR's merge commit (`gh pr view <n> --json mergeCommit`), and `gh release view v<version> -R milten89/OpenUrzednik.NET` has the notes file as its body.
-4. **Back-merge**, exactly as in `docs/RELEASE-PROCESS.md` ("Back-merge after a release or hotfix"): `merge/v<version>` from `origin/main`, merge `origin/develop` without committing, set `version.json` to the next minor (`"<major>.<minor+1>.0-preview.{height}"`, unless `develop` already carries a higher version), and check `git diff origin/develop -- version.json` shows only that change. Commit, then ask the user once before pushing and opening the PR into `develop` (label `skip-changelog`, merged with a merge commit).
+4. **Back-merge**, exactly as in `docs/RELEASE-PROCESS.md` ("Back-merge after a release or hotfix"), including its public API step (keep `main`'s `PublicAPI.Shipped.txt`, keep in `PublicAPI.Unshipped.txt` only `develop`'s lines that Shipped lacks, and build with no RS0016/RS0017): `merge/v<version>` from `origin/main`, merge `origin/develop` without committing, set `version.json` to the next minor (`"<major>.<minor+1>.0-preview.{height}"`, unless `develop` already carries a higher version), and check `git diff origin/develop -- version.json` shows only that change. Set `PackageValidationBaselineVersion` in `src/Directory.Build.props` to the released version, remove the empty `PackageValidationBaselineVersion` of every package this release published for the first time, together with its comment, check with `uv run .github/scripts/package_guard.py` (CI runs it too), run `dotnet pack OpenUrzednik.Packages.slnf -c Release -p:ApiCompatGenerateSuppressionFile=true` to drop the suppressions the new baseline no longer needs, and check with `git diff -- src` that the suppression files only lost entries (delete one that ends up empty; a new entry is a real break: stop and report it). Then `dotnet pack OpenUrzednik.Packages.slnf -c Release` must pass. Commit, then ask the user once before pushing and opening the PR into `develop` (label `skip-changelog`, merged with a merge commit).
 
 Report each step's result. Failed steps are the maintainer's to decide: never re-publish, delete a tag or edit the Release.

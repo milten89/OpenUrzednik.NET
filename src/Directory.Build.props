@@ -10,9 +10,21 @@
     <!-- In CI, analyzer warnings fail the build (ContinuousIntegrationBuild is set on GitHub Actions in the root props). -->
     <CodeAnalysisTreatWarningsAsErrors Condition="'$(ContinuousIntegrationBuild)' == 'true'">true</CodeAnalysisTreatWarningsAsErrors>
     <!-- Every pack checks that the builds in a package are compatible: what netstandard2.0 has, net8.0 and net10.0 have with the
-         same signatures (ADR-0005). No suppressions; ADR-0011 allows only CP0006 for a new client-interface method. The comparison
-         with the last release (PackageValidationBaselineVersion) starts after 1.0 (#117). CI packs in the build (net10.0) job. -->
+         same signatures (ADR-0005), and that the package doesn't break the latest release (ADR-0011). The back-merge after each
+         release or hotfix raises the baseline to the released version (docs/RELEASE-PROCESS.md); a package not released yet
+         sets an empty PackageValidationBaselineVersion in its csproj. Suppressions: only CP0006 for a new client-interface
+         method, and baseline suppressions while version.json carries a new major not released yet. CI packs in the build (net10.0) job. -->
     <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <!-- The SDK sets a default analysis level and warning level only for .NET 5+, so code only netstandard2.0 compiles
+       (#if !NET, Polyfills) got no .NET analyzers, no AnalysisModePerformance rules and only warning level 4 (#246).
+       Keep both levels equal to the highest .NET target in the root Directory.Build.props (net10.0). -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>10.0</AnalysisLevel>
+    <WarningLevel>10</WarningLevel>
   </PropertyGroup>
 
   <!-- Trimming and Native AOT analyzers (IL2xxx/IL3xxx) on the .NET targets; IsAotCompatible implies IsTrimmable.
@@ -21,8 +33,26 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
+  <!-- Build-only references; each must be on the build-only list in Directory.Build.targets. -->
   <ItemGroup>
     <PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- The public API of each package, tracked in text files next to its project (RS0016/RS0017, ADR-0011): PublicAPI.Shipped.txt
+       holds what a release shipped, PublicAPI.Unshipped.txt what was added since. The API every target has goes there; members
+       only the .NET builds have (#if NET) go in PublicAPI/net/, read by those builds only. /prepare-release moves Unshipped to
+       Shipped (docs/RELEASE-PROCESS.md). -->
+  <ItemGroup>
+    <AdditionalFiles Include="PublicAPI.Shipped.txt;PublicAPI.Unshipped.txt" />
+    <AdditionalFiles Include="PublicAPI\net\PublicAPI.Shipped.txt;PublicAPI\net\PublicAPI.Unshipped.txt"
+                     Condition="$([MSBuild]::GetTargetFrameworkIdentifier('$(TargetFramework)')) == '.NETCoreApp' and Exists('PublicAPI\net\PublicAPI.Shipped.txt')" />
+  </ItemGroup>
+
+  <!-- APIs the ADRs rule out in library code (RS0030); the places allowed to use them are exempt in src/.editorconfig. -->
+  <ItemGroup>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" Visible="false" />
   </ItemGroup>
 
   <!-- Compiler and BCL types .NET has built in; each assembly gets its own internal copy. -->

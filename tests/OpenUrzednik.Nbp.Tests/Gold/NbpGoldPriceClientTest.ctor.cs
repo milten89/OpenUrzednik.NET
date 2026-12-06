@@ -9,6 +9,7 @@ using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Nbp.Common;
 using OpenUrzednik.Nbp.UrlBuilder;
 using OpenUrzednik.TestCommon;
+using OpenUrzednik.Transport.Http;
 
 using Shouldly;
 
@@ -64,7 +65,7 @@ public partial class NbpGoldPriceClientTest
 
         // Assert
         pastHandler.Request.ShouldNotBeNull();
-        future.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError>();
+        future.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<DateTime>>();
         futureHandler.Request.ShouldBeNull();
     }
 
@@ -93,15 +94,40 @@ public partial class NbpGoldPriceClientTest
         // Arrange
         var handler = new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotFound));
         using var httpClient = new HttpClient(handler);
-        var sut = new NbpGoldPriceClient(httpClient, timeProvider: new FakeTimeProvider(new DateTimeOffset(2100, 1, 1, 12, 0, 0, TimeSpan.Zero)));
+        var sut = new NbpGoldPriceClient(httpClient, null, new FakeTimeProvider(new DateTimeOffset(2100, 1, 1, 12, 0, 0, TimeSpan.Zero)));
         var futureForTheSystemClock = new DateOnly(2099, 6, 1);
 
         // Act
         var result = await sut.GetAsync(futureForTheSystemClock, TestContext.Current.CancellationToken);
 
         // Assert
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<NotFoundError>(); // from the stub
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpNotFoundError>(); // from the stub
         handler.Request.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task Ctor_Obsolete_PassesOptionsClockAndTelemetryOn()
+    {
+        // Arrange: the 1.0 constructor, obsolete until 2.0, still forwards every argument
+        var handler = new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotFound));
+        using var httpClient = new HttpClient(handler);
+        var (logger, _, tracer) = CreateTelemetrySubstitutes();
+        logger.IsEnabled(OpenUrzednikLogLevel.Debug).Returns(true);
+        var options = new NbpOptions { ApiUrl = "https://gateway.example.com/nbp/" };
+        var clock = new FakeTimeProvider(new DateTimeOffset(2100, 1, 1, 12, 0, 0, TimeSpan.Zero));
+#pragma warning disable CS0618 // the obsolete constructor is what this test checks
+        var sut = new NbpGoldPriceClient(httpClient, options, clock, logger, tracer);
+#pragma warning restore CS0618
+
+        // Act: a date before the data fails validation (logged); one in the future for the system clock is sent
+        await sut.GetAsync(new DateOnly(1990, 1, 1), TestContext.Current.CancellationToken);
+        var result = await sut.GetAsync(new DateOnly(2099, 6, 1), TestContext.Current.CancellationToken);
+
+        // Assert
+        logger.Received(1).Log(OpenUrzednikLogLevel.Debug, NbpEvents.ValidationFailed, null, "Validation failed for {operation}", "operation", Arg.Any<string>());
+        tracer.Received().StartSpan(Arg.Any<string>());
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpNotFoundError>(); // from the stub
+        handler.Request.ShouldNotBeNull().RequestUri.ShouldNotBeNull().Host.ShouldBe("gateway.example.com");
     }
 
     [Fact]
@@ -112,7 +138,7 @@ public partial class NbpGoldPriceClientTest
         using var httpClient = new HttpClient(handler);
         var (logger, _, tracer) = CreateTelemetrySubstitutes();
         logger.IsEnabled(OpenUrzednikLogLevel.Debug).Returns(true);
-        var sut = new NbpGoldPriceClient(httpClient, logger: logger, traceSource: tracer);
+        var sut = new NbpGoldPriceClient(httpClient, null, null, new OpenUrzednikTelemetry { Logger = logger, TraceSource = tracer });
 
         // Act
         await sut.GetAsync(new DateOnly(1990, 1, 1), TestContext.Current.CancellationToken);

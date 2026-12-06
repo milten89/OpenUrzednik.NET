@@ -85,15 +85,17 @@ public partial class OpenUrzednikGenericResultTest
     public void EnsureSuccess_WhenResultHasSingleError_ExceptionKeepsError()
     {
         // Arrange
-        var error = new NotFoundError("Not found.", 404);
+        var error = new RateLimitExceededError("Too many requests.", TimeSpan.FromSeconds(30));
         var result = OpenUrzednikResult.Failure<int>(error);
 
         // Act
-        var exception = Should.Throw<NotFoundException>(() => result.EnsureSuccess());
+        var exception = Should.Throw<RateLimitExceededException>(() => result.EnsureSuccess());
 
         // Assert
         exception.Error.ShouldBeSameAs(error);
-        exception.Error!.Metadata[HttpErrorMetadata.StatusCodeKey].ShouldBe(404);
+#pragma warning disable CS0618 // the obsolete 1.0 key is still written until 2.0 (ADR-0021)
+        exception.Error!.Metadata[RateLimitExceededError.RetryAfterMetadataKey].ShouldBe(TimeSpan.FromSeconds(30));
+#pragma warning restore CS0618
         exception.Errors.ShouldHaveSingleItem().ShouldBeSameAs(error);
     }
 

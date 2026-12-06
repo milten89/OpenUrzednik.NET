@@ -1,7 +1,6 @@
 using OpenUrzednik.Nbp.Common;
 using OpenUrzednik.Nbp.Currency;
 using OpenUrzednik.Nbp.Dto;
-using OpenUrzednik.Nbp.Extensions;
 using OpenUrzednik.Nbp.Tests.Fakes;
 using OpenUrzednik.TestCommon.Extensions;
 
@@ -31,6 +30,7 @@ public partial class MapperTest
         CurrencyExchangeRateDto dto = null!;
 
         // Act && Assert
-        Should.Throw<InvalidPayloadException>(() => Mapper.MapToCurrencyRate(dto));
+        Should.Throw<InvalidPayloadException>(() => Mapper.MapToCurrencyRate(dto))
+            .Message.ShouldBe("NBP API response is missing 'item'.");
     }
 }

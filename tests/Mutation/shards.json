@@ -1,0 +1,144 @@
+{
+  "shards": {
+    "identifiers": {
+      "workdir": "tests/OpenUrzednik.Identifiers.TestHost",
+      "config": "tests/Mutation/stryker-identifiers.json",
+      "strict": [
+        "src/Identifiers/**",
+        "src/Privacy/**"
+      ],
+      "break": 100
+    },
+    "identifiers-netstandard": {
+      "workdir": "tests/OpenUrzednik.Identifiers.NetStandardBranch.TestHost",
+      "config": "tests/Mutation/stryker-identifiers-netstandard.json",
+      "strict": [
+        "src/Identifiers/**",
+        "src/Privacy/**"
+      ],
+      "break": 100
+    },
+    "dates": {
+      "workdir": "tests/OpenUrzednik.Dates.TestHost",
+      "config": "tests/Mutation/stryker-dates.json",
+      "strict": [
+        "src/Dates/*.cs"
+      ],
+      "break": 100
+    },
+    "nbp": {
+      "workdir": "src/OpenUrzednik.Nbp",
+      "config": "tests/Mutation/stryker-nbp.json",
+      "strict": [
+        "src/OpenUrzednik.Nbp/Validation/**",
+        "src/OpenUrzednik.Nbp/UrlBuilder/**",
+        "src/OpenUrzednik.Nbp/Extensions/**",
+        "src/OpenUrzednik.Nbp/Currency/**",
+        "src/OpenUrzednik.Nbp/Table/**",
+        "src/OpenUrzednik.Nbp/Gold/**",
+        "src/OpenUrzednik.Nbp/Common/NbpPayload.cs",
+        "src/OpenUrzednik.Nbp/Common/NbpRequestPipeline.cs",
+        "src/OpenUrzednik.Nbp/NbpOptions.cs",
+        "src/OpenUrzednik.Nbp/NbpDateOnlyExtensions.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList",
+      "config": "tests/Mutation/stryker-mf-white-list.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList/Common/**",
+        "src/OpenUrzednik.MF.WhiteList/Search/**",
+        "src/OpenUrzednik.MF.WhiteList/Check/**",
+        "src/OpenUrzednik.MF.WhiteList/Status/**",
+        "src/OpenUrzednik.MF.WhiteList/Subject*.cs",
+        "src/OpenUrzednik.MF.WhiteList/VatStatus*.cs",
+        "src/OpenUrzednik.MF.WhiteList/BatchSearch*.cs",
+        "src/OpenUrzednik.MF.WhiteList/AccountCheckResult.cs",
+        "src/OpenUrzednik.MF.WhiteList/Validation/**",
+        "src/OpenUrzednik.MF.WhiteList/WhiteListOptions.cs",
+        "src/OpenUrzednik.MF.WhiteList/WhiteListOptionsValidator.cs",
+        "src/OpenUrzednik.MF.WhiteList/WhiteList*Error.cs",
+        "src/OpenUrzednik.MF.WhiteList/WhiteListDateOnlyExtensions.cs",
+        "src/OpenUrzednik.MF.WhiteList/WhiteListRetry.cs",
+        "src/OpenUrzednik.MF.WhiteList/WhiteListClient*.cs",
+        "src/OpenUrzednik.MF.WhiteList/WhiteListStatusClient.cs",
+        "src/OpenUrzednik.MF.WhiteList/WhiteListErrorMetadata.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-di": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.DependencyInjection",
+      "config": "tests/Mutation/stryker-mf-white-list-di.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.DependencyInjection/**"
+      ],
+      "break": 100
+    },
+    "http": {
+      "workdir": "tests/OpenUrzednik.Http.TestHost",
+      "config": "tests/Mutation/stryker-http.json",
+      "strict": [
+        "src/Http/Infrastructure/**"
+      ],
+      "break": 100
+    },
+    "http-netstandard": {
+      "workdir": "tests/OpenUrzednik.Http.NetStandardBranch.TestHost",
+      "config": "tests/Mutation/stryker-http-netstandard.json",
+      "strict": [
+        "src/Http/Infrastructure/**"
+      ],
+      "break": 100
+    },
+    "http-di": {
+      "workdir": "tests/OpenUrzednik.Http.DependencyInjection.TestHost",
+      "config": "tests/Mutation/stryker-http-di.json",
+      "strict": [
+        "src/Http/DependencyInjection/**"
+      ],
+      "break": 100
+    },
+    "transport-http": {
+      "workdir": "src/OpenUrzednik.Transport.Http",
+      "config": "tests/Mutation/stryker-transport-http.json",
+      "strict": [
+        "src/OpenUrzednik.Transport.Http/**"
+      ],
+      "break": 100
+    },
+    "core": {
+      "workdir": "src/OpenUrzednik.Core",
+      "config": "tests/Mutation/stryker-core.json",
+      "strict": [
+        "src/OpenUrzednik.Core/OpenUrzednikResult*.cs",
+        "src/OpenUrzednik.Core/Errors/**",
+        "src/OpenUrzednik.Core/Exceptions/**",
+        "src/OpenUrzednik.Core/Validation/**"
+      ],
+      "break": 100
+    },
+    "di": {
+      "workdir": "src/OpenUrzednik.Nbp.DependencyInjection",
+      "config": "tests/Mutation/stryker-di.json",
+      "strict": [
+        "src/OpenUrzednik.Nbp.DependencyInjection/**"
+      ],
+      "break": 100
+    },
+    "logging": {
+      "workdir": "src/OpenUrzednik.Extensions.Logging",
+      "config": "tests/Mutation/stryker-logging.json",
+      "strict": [
+        "src/OpenUrzednik.Extensions.Logging/**"
+      ],
+      "break": 100
+    },
+    "diagnostics": {
+      "workdir": "src/OpenUrzednik.Diagnostics",
+      "config": "tests/Mutation/stryker-diagnostics.json",
+      "strict": [],
+      "break": 100
+    }
+  }
+}

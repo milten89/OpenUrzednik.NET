@@ -1,5 +1,5 @@
 // Native AOT smoke test (#118): runs the published libraries as native code, offline. A stub handler answers with bodies
-// captured from the real NBP API; each check prints PASS or FAIL, and any failure makes the exit code 1.
+// captured from the real NBP and MF White List APIs; each check prints PASS or FAIL, and any failure makes the exit code 1.
 using System.Diagnostics;
 using System.Net;
 using System.Reflection;
@@ -10,10 +10,13 @@ using Microsoft.Extensions.Logging;
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Exceptions;
+using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Diagnostics;
 using OpenUrzednik.Extensions.Logging;
+using OpenUrzednik.MF.WhiteList;
 using OpenUrzednik.Nbp;
 using OpenUrzednik.Nbp.Table;
+using OpenUrzednik.Transport.Http;
 
 var failures = 0;
 
@@ -37,6 +40,18 @@ using var listener = new ActivityListener
 };
 ActivitySource.AddActivityListener(listener);
 
+// Metrics: the clients' operation durations on the shared OpenUrzednik.Nbp meter.
+var operations = new List<string>();
+using var nbpMeterListener = new System.Diagnostics.Metrics.MeterListener();
+nbpMeterListener.InstrumentPublished = (instrument, l) => { if (instrument.Meter.Name == NbpTelemetry.SourceName) l.EnableMeasurementEvents(instrument); };
+nbpMeterListener.SetMeasurementEventCallback<double>((instrument, _, tags, _) =>
+{
+    foreach (var tag in tags)
+        if (tag.Key == "openurzednik.operation")
+            lock (operations) operations.Add($"{instrument.Name} {tag.Value}");
+});
+nbpMeterListener.Start();
+
 // Logs: a provider that formats every entry and reads its structured state, so the logging path runs as native code too.
 var logs = new RecordingLoggerProvider();
 using var loggerFactory = LoggerFactory.Create(logging => logging.AddProvider(logs).SetMinimumLevel(LogLevel.Debug));
@@ -44,13 +59,17 @@ using var loggerFactory = LoggerFactory.Create(logging => logging.AddProvider(lo
 // 1. The clients without DI, with the logging and tracing adapters.
 using (var httpClient = new HttpClient(new FixtureHandler()))
 {
-    var gold = new NbpGoldPriceClient(httpClient, null, null,
-        loggerFactory.CreateOpenUrzednikLogger<NbpGoldPriceClient>(), ActivityTraceSource.GetShared(NbpTelemetry.SourceName));
+    var gold = new NbpGoldPriceClient(httpClient, null, null, new OpenUrzednikTelemetry
+    {
+        Logger = loggerFactory.CreateOpenUrzednikLogger<NbpGoldPriceClient>(),
+        TraceSource = ActivityTraceSource.GetShared(NbpTelemetry.SourceName),
+        Metrics = MeterMetrics.GetShared(NbpTelemetry.SourceName),
+    });
     var goldLatest = await gold.GetLatestAsync();
     Check("gold: latest price", goldLatest.IsSuccess && goldLatest.Value.Price == 517.55m, Describe(goldLatest));
 
     var rates = new NbpCurrencyExchangeRateClient(httpClient, null, null,
-        loggerFactory.CreateOpenUrzednikLogger<NbpCurrencyExchangeRateClient>());
+        new OpenUrzednikTelemetry { Logger = loggerFactory.CreateOpenUrzednikLogger<NbpCurrencyExchangeRateClient>() });
     var usd = await rates.GetLatestAsync("USD");
     Check("currency: USD mid rate", usd.IsSuccess && usd.Value.Rates[0].Price == 3.8762m, Describe(usd));
     var usdBuySell = await rates.GetBuySellLatestAsync("USD");
@@ -64,6 +83,12 @@ using (var httpClient = new HttpClient(new FixtureHandler()))
 
     var invalid = await rates.GetTopCountAsync("USD", 0);
     Check("validation: returned as ValidationError", invalid.IsFailure && invalid.Errors[0] is ValidationError, Describe(invalid));
+    Check("validation: a top count is ValidationError<int> with its value in Metadata",
+        invalid.IsFailure && invalid.Errors[0] is ValidationError<int> { Value: 0 } && Equals(invalid.Errors[0].Metadata["value"], 0), Describe(invalid));
+    var reversed = await new NbpGoldPriceClient(httpClient).GetAsync(new DateTime(2026, 2, 2), new DateTime(2026, 1, 5));
+    Check("validation: a reversed range is RangeValidationError<DateTime> with ISO 8601 bounds in Metadata",
+        reversed.IsFailure && reversed.Errors[0] is RangeValidationError<DateTime> { StartName: "from", EndName: "to" }
+            && Equals(reversed.Errors[0].Metadata["start"], "2026-02-02") && Equals(reversed.Errors[0].Metadata["end"], "2026-01-05"), Describe(reversed));
     Check("logging: entries with an event id, a message and structured state",
         logs.Entries.Any(e => e.EventId.Id != 0 && e.Message.Length > 0 && e.StateKeys.Contains("{OriginalFormat}")),
         string.Join("; ", logs.Entries.Select(e => $"{e.EventId} {e.Message}")));
@@ -74,7 +99,9 @@ using (var httpClient = new HttpClient(new FixtureHandler(HttpStatusCode.NotFoun
 {
     var notFound = await new NbpGoldPriceClient(httpClient).GetLatestAsync();
     Check("error: 404 is NotFoundError with the status code",
-        notFound.IsFailure && notFound.Errors[0] is NotFoundError && notFound.Errors[0].GetHttpStatusCode() == 404, Describe(notFound));
+        notFound.IsFailure && notFound.Errors[0] is NotFoundError && notFound.Errors[0].GetHttpStatus() == HttpStatusCode.NotFound, Describe(notFound));
+    Check("error: 404 is HttpNotFoundError with IOpenUrzednikHttpStatusCode",
+        notFound.IsFailure && notFound.Errors[0] is HttpNotFoundError { StatusCode: HttpStatusCode.NotFound } && notFound.Errors[0] is IOpenUrzednikHttpStatusCode { StatusCode: HttpStatusCode.NotFound }, Describe(notFound));
     try
     {
         notFound.EnsureSuccess();
@@ -93,6 +120,92 @@ using (var httpClient = new HttpClient(new FixtureHandler(HttpStatusCode.OK, bod
         malformed.IsFailure && malformed.Errors[0].Code == SerializationError.ErrorCode, Describe(malformed));
 }
 
+// Metadata forms under Native AOT: ISO 8601 durations from Core's formatter, the HTTP status as an int (ADR-0021).
+var rateLimited = new HttpRateLimitExceededError("Too many requests.", TimeSpan.FromSeconds(90), (HttpStatusCode)429);
+var timedOut = new RequestTimeoutError("Timed out.", TimeSpan.FromMilliseconds(500));
+Check("metadata: durations are ISO 8601 and the HTTP status an int",
+    Equals(rateLimited.Metadata["retryAfterDuration"], "PT1M30S") && Equals(rateLimited.Metadata["statusCode"], 429)
+        && Equals(timedOut.Metadata["timeout"], "PT0.5S"),
+    $"{rateLimited.Metadata["retryAfterDuration"]} {rateLimited.Metadata["statusCode"]} {timedOut.Metadata["timeout"]}");
+
+// MF White List (ADR-0023): its public error types built directly and read as an app would, through the provider's detail interface,
+// the HTTP status accessor and Metadata; then the client's searches, offline.
+var whiteListBadRequest = new WhiteListBadRequestError("MF White List API rejected the request: WL-115 Invalid NIP.", HttpStatusCode.BadRequest, "WL-115");
+Check("mf white list: a 400 with WL-115 is WhiteListBadRequestError with its code and status",
+    whiteListBadRequest is BadRequestError and IWhiteListErrorCode { WhiteListCode: "WL-115" }
+        && whiteListBadRequest.GetHttpStatus() == HttpStatusCode.BadRequest
+        && Equals(whiteListBadRequest.Metadata[WhiteListErrorMetadata.WhiteListCodeMetadataKey], "WL-115")
+        && Equals(whiteListBadRequest.Metadata["statusCode"], 400),
+    $"{whiteListBadRequest.Metadata[WhiteListErrorMetadata.WhiteListCodeMetadataKey]} {whiteListBadRequest.Metadata["statusCode"]}");
+var whiteListNotFound = new WhiteListNotFoundError("Not on the list.", "Ab12c-3d4ef5g", new DateTimeOffset(2026, 11, 8, 14, 5, 9, TimeSpan.FromHours(1)));
+Check("mf white list: the proof of a check is in Metadata, the time as ISO 8601 with the offset",
+    whiteListNotFound is NotFoundError
+        && Equals(whiteListNotFound.Metadata[WhiteListNotFoundError.RequestIdMetadataKey], "Ab12c-3d4ef5g")
+        && Equals(whiteListNotFound.Metadata[WhiteListNotFoundError.RequestDateTimeMetadataKey], "2026-11-08T14:05:09+01:00"),
+    $"{whiteListNotFound.Metadata[WhiteListNotFoundError.RequestDateTimeMetadataKey]}");
+
+// The White List client offline, with answers captured from the API: both result types and a subject that isn't on the list.
+var whiteListDate = DateTime.Today.AddDays(-1);
+using (var httpClient = new HttpClient(new FixtureHandler()))
+{
+    var whiteList = new WhiteListClient(httpClient);
+    var byNip = await whiteList.SearchByNipAsync("3245174504", whiteListDate);
+    Check("mf white list: a NIP search maps the subject and the proof",
+        byNip.IsSuccess && byNip.Value.Subject.Name == "Nazwa Firmy 1" && byNip.Value.Subject.VatStatus == VatStatus.Active
+            && byNip.Value.RequestId == "EftiD-99alll1" && byNip.Value.RequestDateTime.Offset == TimeSpan.FromHours(1),
+        Describe(byNip));
+    var byAccount = await whiteList.SearchByBankAccountAsync("10101010100038252231000000", whiteListDate);
+    Check("mf white list: an account search maps the subjects and the proof",
+        byAccount.IsSuccess && byAccount.Value.Subjects is [{ Nip: "5260250274", HasVirtualAccounts: true }] && byAccount.Value.RequestId == "R43vM-99alln9",
+        Describe(byAccount));
+    var byNips = await whiteList.SearchByNipsAsync(["3245174504", "5260250274", "7368125416", "3245174504"], whiteListDate);
+    Check("mf white list: a batch search maps each entry, its subjects or its error, and the proof",
+        byNips.IsSuccess && byNips.Value.RequestId == "r5wrK-99b0ck2"
+            && byNips.Value.Entries is [{ IsSuccess: true, Subjects: [{ Name: "Nazwa Firmy 1" }] }, { Error: WhiteListNotFoundError { RequestId: "r5wrK-99b0ck2" } }, { Error: WhiteListQueryRejectedError { WhiteListCode: "WL-115" } }, { IsSuccess: true }],
+        Describe(byNips));
+}
+
+using (var httpClient = new HttpClient(new FixtureHandler(HttpStatusCode.OK, "wl-search-nip-not-found.json")))
+{
+    var notOnList = await new WhiteListClient(httpClient).SearchByRegonAsync("000002217", whiteListDate);
+    Check("mf white list: a subject not on the list is WhiteListNotFoundError with the proof",
+        notOnList.IsFailure && notOnList.Errors[0] is WhiteListNotFoundError { RequestId: "rd9zq-99alll1" } notFound
+            && Equals(notFound.Metadata[WhiteListNotFoundError.RequestDateTimeMetadataKey], "2026-11-20T22:44:25+01:00"),
+        Describe(notOnList));
+}
+
+using (var httpClient = new HttpClient(new FixtureHandler()))
+{
+    var assigned = await new WhiteListClient(httpClient).CheckNipBankAccountAsync("5260250274", "59101010100075912222000000", whiteListDate);
+    Check("mf white list: a check answering TAK maps to true with the proof",
+        assigned.IsSuccess && assigned.Value == new AccountCheckResult(true, "PxqUV-99b2nhh", new DateTimeOffset(2026, 11, 21, 18, 14, 17, TimeSpan.FromHours(1))),
+        Describe(assigned));
+}
+
+using (var httpClient = new HttpClient(new FixtureHandler(HttpStatusCode.OK, "wl-check-nip-not-assigned.json")))
+{
+    var notAssigned = await new WhiteListClient(httpClient).CheckNipBankAccountAsync("3245174504", "61109010140000071219812874", whiteListDate);
+    Check("mf white list: a check answering NIE maps to false with the proof",
+        notAssigned.IsSuccess && notAssigned.Value is { AccountAssigned: false, RequestId: "wAaOW-99b2nhg" },
+        Describe(notAssigned));
+}
+
+using (var httpClient = new HttpClient(new FixtureHandler(HttpStatusCode.OK, "wl-status-nip-active.json")))
+{
+    var status = await new WhiteListStatusClient(httpClient).GetVatStatusByNipAsync("1476620167", whiteListDate);
+    Check("mf white list: a WL2 status C maps to Active with the day and the proof",
+        status.IsSuccess && status.Value == new VatStatusResult(VatStatus.Active, new DateTime(2026, 11, 2), "Oytfp-99b3aea", new DateTimeOffset(2026, 11, 21, 19, 58, 34, TimeSpan.FromHours(1))),
+        Describe(status));
+}
+
+using (var httpClient = new HttpClient(new FixtureHandler(HttpStatusCode.OK, "wl-status-nip-not-on-list.json")))
+{
+    var notInRegister = await new WhiteListStatusClient(httpClient).GetVatStatusByNipAsync("0074370710", whiteListDate);
+    Check("mf white list: a WL2 status B is WhiteListNotFoundError with the proof",
+        notInRegister.IsFailure && notInRegister.Errors[0] is WhiteListNotFoundError { RequestId: "MdAhc-99b3aea" },
+        Describe(notInRegister));
+}
+
 // 3. Dependency injection: the default and a keyed registration, with logging.
 var services = new ServiceCollection();
 services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Debug));
@@ -107,6 +220,37 @@ using (var provider = services.BuildServiceProvider())
     Check("di: keyed client", keyedRates.IsSuccess, Describe(keyedRates));
 }
 
+// The same for the MF White List clients: the default registration (both clients) and a keyed one.
+var whiteListServices = new ServiceCollection();
+whiteListServices.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Debug));
+whiteListServices.AddOpenUrzednikMFWhiteList().ConfigurePrimaryHttpMessageHandler(() => new FixtureHandler());
+whiteListServices.AddKeyedOpenUrzednikMFWhiteList("gateway", options => options.ApiUrl = "https://gateway.example.com/")
+    .ConfigurePrimaryHttpMessageHandler(() => new FixtureHandler());
+using (var provider = whiteListServices.BuildServiceProvider())
+{
+    var diSearch = await provider.GetRequiredService<IWhiteListClient>().SearchByNipAsync("3245174504", whiteListDate);
+    Check("di: mf white list default search client", diSearch.IsSuccess, Describe(diSearch));
+    var diStatus = await provider.GetRequiredService<IWhiteListStatusClient>().GetVatStatusByNipAsync("1476620167", whiteListDate);
+    Check("di: mf white list default status client", diStatus.IsSuccess, Describe(diStatus));
+    var keyedSearch = await provider.GetRequiredKeyedService<IWhiteListClient>("gateway").SearchByNipAsync("3245174504", whiteListDate);
+    Check("di: mf white list keyed client", keyedSearch.IsSuccess, Describe(keyedSearch));
+}
+
+// 4. Metrics: MeterMetrics creates an instrument from a measurement and records its value and tags.
+var measurements = new List<(string Instrument, double Value, int Tags)>();
+using (var meterListener = new System.Diagnostics.Metrics.MeterListener())
+{
+    meterListener.InstrumentPublished = (instrument, l) => { if (instrument.Meter.Name == "OpenUrzednik.AotSmoke") l.EnableMeasurementEvents(instrument); };
+    meterListener.SetMeasurementEventCallback<double>((instrument, value, tags, _) => measurements.Add((instrument.Name, value, tags.Length)));
+    meterListener.Start();
+    MeterMetrics.GetShared("OpenUrzednik.AotSmoke").Record(new SmokeMeasurement());
+}
+Check("metrics: a histogram measurement reaches a MeterListener",
+    measurements is [("openurzednik.smoke.duration", 0.25, 1)], string.Join(", ", measurements));
+
+lock (operations)
+    Check("metrics: operation durations reach the OpenUrzednik.Nbp meter", operations.Contains("openurzednik.client.operation.duration nbp.gold.latest"),
+        string.Join(", ", operations));
 lock (spans)
     Check("tracing: spans reach the OpenUrzednik.Nbp source", spans.Contains("nbp.gold.latest"), string.Join(", ", spans));
 
@@ -154,6 +298,11 @@ internal sealed class FixtureHandler(HttpStatusCode? status = null, string? reso
             _ when path.EndsWith("/rates/c/USD", StringComparison.OrdinalIgnoreCase) => "rates-c-latest.json",
             _ when path.EndsWith("/tables/a", StringComparison.OrdinalIgnoreCase) => "tables-a-latest.json",
             _ when path.EndsWith("/tables/c", StringComparison.OrdinalIgnoreCase) => "tables-c-latest.json",
+            _ when path.Contains("/api/search/nip/") => "wl-search-nip.json",
+            _ when path.Contains("/api/check/nip/") => "wl-check-nip-assigned.json",
+            _ when path.Contains("/api2/status/nip/") => "wl-status-nip-active.json",
+            _ when path.Contains("/api/search/bank-account/") => "wl-search-bank-account.json",
+            _ when path.Contains("/api/search/nips/") => "wl-search-nips.json",
             _ => null,
         };
         var content = body ?? (name is null ? null : Read(name));
@@ -173,4 +322,15 @@ internal sealed class FixtureHandler(HttpStatusCode? status = null, string? reso
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }
+}
+
+// A measurement as the library creates them (theirs are internal to each provider).
+internal sealed class SmokeMeasurement : OpenUrzednik.Core.Telemetry.IOpenUrzednikHistogramMeasurement
+{
+    public string Name => "openurzednik.smoke.duration";
+    public string Unit => "s";
+    public string Description => "AOT smoke test.";
+    public IReadOnlyList<KeyValuePair<string, object?>> Tags { get; } = [new("openurzednik.operation", "smoke")];
+    public double Value => 0.25;
+    public IReadOnlyList<double>? BucketBoundaries { get; } = [0.1, 1];
 }

@@ -28,7 +28,16 @@ public sealed partial class NbpRequestPipelineTest : IDisposable
         handler = new StubHttpMessageHandler(response);
         var httpClient = new HttpClient(handler);
         _httpClients.Add(httpClient);
-        var telemetry = new OpenUrzednikTelemetry();
+        var telemetry = new ClientTelemetry();
+        return new NbpRequestPipeline(NbpConnection.Create(httpClient, null, telemetry, TimeProvider.System), telemetry);
+    }
+
+    // The response arrives asynchronously, so the pipeline's awaits suspend (see CountingSynchronizationContext).
+    private NbpRequestPipeline CreateAsyncSut(string body)
+    {
+        var httpClient = new HttpClient(new AsyncStubHttpMessageHandler(() => Json(body)));
+        _httpClients.Add(httpClient);
+        var telemetry = new ClientTelemetry();
         return new NbpRequestPipeline(NbpConnection.Create(httpClient, null, telemetry, TimeProvider.System), telemetry);
     }
 

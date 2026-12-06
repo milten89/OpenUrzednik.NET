@@ -3,7 +3,8 @@ version: 2
 updates:
   - package-ecosystem: "nuget"
     directory: "/"
-    target-branch: "develop"
+    # No target-branch: develop is the default branch, and with target-branch set GitHub ignores this entry's labels and
+    # commit-message for security PRs (#356 got the default ".NET" label).
     schedule:
       interval: "weekly"
       day: "monday"
@@ -12,13 +13,13 @@ updates:
     labels: [ "dependencies" ]
     commit-message:
       prefix: "chore(deps)"
-    # Abstractions stay at their lowest supported version (ADR-0004): x.0.0 of the oldest .NET target's major. A version
+    # Abstractions stay at their lowest supported version (ADR-0024): x.0.0 of the oldest .NET target's major. A version
     # update would break that rule except for a vulnerability fix (#41, #56), so none are opened. A vulnerability still shows as a Dependabot
     # alert; then raise the version by hand to the first fixed patch.
     ignore:
       - dependency-name: "*.Abstractions"
         update-types: [ "version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch" ]
-      # Dependencies of the published libraries: patch updates only (ADR-0004). Each version is a minimum for every app, so
+      # Dependencies of the published libraries: patch updates only (ADR-0024). Each version is a minimum for every app, so
       # a minor or major raise is a deliberate change made by hand. Test and tooling packages keep getting every update.
       # The net8.0 overrides in Directory.Packages.props (PackageVersion Update) are patched by hand.
       - dependency-name: "Microsoft.Extensions.Http"
@@ -42,14 +43,15 @@ updates:
       published-dependencies:
         patterns: [ "Microsoft.Extensions.Http", "Microsoft.Extensions.Options", "System.*", "Microsoft.Bcl.*", "Polly.Core" ]
       test-dependencies:
-        patterns: [ "xunit*", "Microsoft.NET.Test.Sdk", "Microsoft.Testing.*", "NSubstitute*", "Shouldly", "Bogus", "WireMock.Net*",
+        patterns: [ "xunit*", "Microsoft.NET.Test.Sdk", "Microsoft.Testing.*", "NSubstitute*", "Shouldly", "Bogus", "WireMock.Net*", "TngTech.ArchUnitNET", "Microsoft.CodeAnalysis.CSharp",
                     "Microsoft.Extensions.TimeProvider.Testing", "Microsoft.Extensions.Http.Resilience" ]
       build-tooling:
-        patterns: [ "Nerdbank.GitVersioning" ]
+        patterns: [ "Nerdbank.GitVersioning", "Microsoft.CodeAnalysis.BannedApiAnalyzers", "Microsoft.CodeAnalysis.PublicApiAnalyzers" ]
 
   - package-ecosystem: "github-actions"
     directory: "/"
-    target-branch: "develop"
+    # No target-branch: develop is the default branch, and with target-branch set GitHub ignores this entry's labels and
+    # commit-message for security PRs (#356 got the default ".NET" label).
     schedule:
       interval: "weekly"
       day: "monday"

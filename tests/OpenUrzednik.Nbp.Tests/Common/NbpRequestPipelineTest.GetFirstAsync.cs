@@ -6,6 +6,8 @@ using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Nbp.Dto;
+using OpenUrzednik.TestCommon;
+using OpenUrzednik.Transport.Http;
 
 using Shouldly;
 
@@ -61,7 +63,7 @@ public sealed partial class NbpRequestPipelineTest
 
         // Assert
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<NotFoundError>();
-        error.Metadata.ContainsKey(HttpErrorMetadata.StatusCodeKey).ShouldBeFalse();
+        error.Metadata.ContainsKey(HttpStatusExtensions.StatusCodeMetadataKey).ShouldBeFalse();
         // RecordError (one error) sets only the error.type tag; RecordErrors also adds events.
         span.Received(1).SetTag("error.type", NotFoundError.ErrorCode);
     }
@@ -82,8 +84,22 @@ public sealed partial class NbpRequestPipelineTest
         }, TestContext.Current.CancellationToken);
 
         // Assert
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ServiceUnavailableError>();
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpServiceUnavailableError>();
         mapped.ShouldBeFalse();
         span.Received(1).AddEvent("error", "error.type", ServiceUnavailableError.ErrorCode);
+    }
+
+    [Fact]
+    public async Task GetFirstAsync_CallerSynchronizationContext_DoesNotResumeOnIt()
+    {
+        // Arrange
+        var sut = CreateAsyncSut("""[{"data":"2026-08-20","cena":522.32}]""");
+
+        // Act
+        var posts = await CountingSynchronizationContext.CountPostsAsync(() => sut.GetFirstAsync<GoldPriceDto, decimal>(Substitute.For<IOpenUrzednikSpan>(),
+            "Operation", OpenUrzednikResult.Success(), () => "cenyzlota", JsonContext.GoldPriceDtoArray, dto => dto.Price, TestContext.Current.CancellationToken));
+
+        // Assert
+        posts.ShouldBe(0);
     }
 }

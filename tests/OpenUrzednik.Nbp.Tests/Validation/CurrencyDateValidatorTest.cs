@@ -53,10 +53,12 @@ public class CurrencyDateValidatorTest
 
         // Assert
         result.IsFailure.ShouldBeTrue();
-        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError>();
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<DateTime>>();
         error.Metadata["ruleName"].ShouldBe(RuleName);
         error.Metadata["name"].ShouldBe(PropertyName);
-        error.Metadata["value"].ShouldBe(date);
+        error.Metadata["value"].ShouldBe(date.ToIso8601String());
+        error.Value.ShouldBe(date.ToPublicDate());
+        error.Value.Kind.ShouldBe(DateTimeKind.Unspecified);
         error.Message.ShouldContain("2002-01-02");
     }
 
@@ -112,7 +114,7 @@ public class CurrencyDateValidatorTest
         var result = validator.Validate();
 
         // Assert
-        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError>();
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<DateTime>>();
         error.Message.ShouldBe("'date' should not be later than today (2026-10-01, Europe/Warsaw).");
     }
 

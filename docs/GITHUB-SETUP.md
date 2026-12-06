@@ -30,7 +30,7 @@ Targets `refs/heads/main`, `refs/heads/develop` and the support branches `refs/h
 | Restrict deletions | on |
 | Block force pushes | on |
 | Require a pull request | 0 approvals, CODEOWNERS review, dismiss stale approvals, resolve all conversations, allowed merge method: merge |
-| Required status checks (strict, up to date; not enforced when a branch is created, `do_not_enforce_on_create`, so a support branch can be made from a release tag) | `build (net8.0)`, `build (net10.0)`, `test (net472)`, `aot (net10.0)`, `format`, `dependency-review`, `release-label` (once [#96](https://github.com/milten89/OpenUrzednik.NET/issues/96) is done) |
+| Required status checks (strict, up to date; not enforced when a branch is created, `do_not_enforce_on_create`, so a support branch can be made from a release tag) | `build (net8.0)`, `build (net10.0)`, `test (net472)`, `aot (net10.0)`, `format`, `dependency-review`, `release-label` |
 | Code scanning | CodeQL: alerts threshold `errors`, security alerts `high_or_higher` |
 | Bypass | Repository role **Admin**, mode **pull requests only** (the maintainer can merge their own PRs, but cannot push directly) |
 
@@ -48,6 +48,30 @@ Not used:
 * **Code quality rule:** GitHub Code Quality isn't available for this repository (`gh api repos/milten89/OpenUrzednik.NET/code-quality/setup` returns 404), so the rule never blocked anything. CodeQL runs the `security-and-quality` query suite instead, and the code scanning rule enforces its results.
 * **Require linear history:** it forbids merge commits, which every PR uses ([ADR-0008](adr/0008-branching-versioning-and-release.md)).
 * **Require signed commits:** tried on 2026-10-04 and removed the same day: with it, PRs whose branch commits weren't signed couldn't be merged.
+
+## Ruleset `release-mutation`
+
+Targets `refs/heads/main` and `refs/heads/release/*.x`: the branches releases are published from. It requires one status check, `mutation` (the last job of `.github/workflows/mutation.yml`, which fails unless every mutation shard passed), on every release, hotfix and backport PR ([ADR-0020](adr/0020-mutation-testing-of-every-target-branch.md)). It is a separate ruleset because `protected-branches` also targets `main`, where the check must wait for 1.1.0 (below).
+
+| Setting | Value |
+|---|---|
+| Enforcement | active |
+| Required status checks (strict, up to date; `do_not_enforce_on_create`, as in `protected-branches`) | `mutation` (GitHub Actions) |
+| Bypass | Repository role **Admin**, mode **pull requests only**, as in `protected-branches` |
+
+Create it only once a release that contains `mutation.yml` (1.1.0) is merged into `main`. Before that, a hotfix branched from `v1.0.0` has no `mutation.yml`, so its PR into `main` would never get the check and couldn't merge without the admin bypass. A support branch `release/N.x` made from a later tag has the workflow, so its backport PRs get the check. Check it with `gh api repos/milten89/OpenUrzednik.NET/rulesets` (the id is listed there). The workflow also runs every Monday on `develop` and on demand (`workflow_dispatch`); those runs aren't required checks.
+
+## Ruleset `develop-mutation`
+
+Targets `refs/heads/develop`. It requires `mutation` on every PR into `develop` ([ADR-0020](adr/0020-mutation-testing-of-every-target-branch.md)). There the workflow runs only the shards the PR's changes affect (`tests/Mutation/run.py --changed-since`); a shard runner with none skips its setup and passes, so the check always reports and a PR that touches no shard's code waits only seconds. It is separate from `protected-branches`, which also targets `main`, and from `release-mutation`, which can't exist before 1.1.0.
+
+| Setting | Value |
+|---|---|
+| Enforcement | active |
+| Required status checks (strict, up to date) | `mutation` (GitHub Actions) |
+| Bypass | Repository role **Admin**, mode **pull requests only**, as in `protected-branches` |
+
+Create it once the PR that adds `develop` to the workflow's `pull_request` branches ([#280](https://github.com/milten89/OpenUrzednik.NET/issues/280)) is merged: a PR opened before that has no `mutation` run, and needs an update from `develop` to get one.
 
 ## Environments
 
@@ -84,7 +108,7 @@ To check it, look for the verified mark on a package page, or ask the search API
 | Private vulnerability reporting | on (linked from `SECURITY.md` and the issue chooser) |
 | Dependabot alerts | on |
 | Dependabot security updates | on |
-| Dependabot version updates | `.github/dependabot.yml` (weekly, NuGet + GitHub Actions, target `develop`); version updates of `*.Abstractions` are ignored (ADR-0004); a vulnerability in one always shows as a Dependabot alert |
+| Dependabot version updates | `.github/dependabot.yml` (weekly, NuGet + GitHub Actions, target `develop`); version updates of `*.Abstractions` are ignored (ADR-0024); a vulnerability in one always shows as a Dependabot alert |
 | Secret scanning | on |
 | Push protection | on |
 | Secret scanning: non-provider patterns, validity checks | not available (`disabled` in `security_and_analysis`): the settings page of a personal account's public repository doesn't offer them; they need GitHub Secret Protection on an organization |
@@ -108,14 +132,18 @@ Release notes (`.github/release.yml`) group PRs by the **release labels**; every
 | `skip-changelog` | `#EEEEEE` | Release label: exclude the PR from release notes |
 | `maintainer-only` | `#D93F0B` | Only the maintainer can do it; agents don't start, change or close it |
 | `area:core` | `#1D76DB` | Affects `OpenUrzednik.Core` |
-| `area:http` | `#1D76DB` | Affects the shared HTTP layer (`src/Http`) |
+| `area:http` | `#1D76DB` | Affects the shared HTTP layer (`src/Http`) or `OpenUrzednik.Transport.Http` |
 | `area:release` | `#1D76DB` | Versioning, packaging, NuGet publishing, release notes |
 | `area:repo` | `#1D76DB` | GitHub settings, community files, agent instructions |
 | `area:telemetry` | `#1D76DB` | Telemetry contract, `OpenUrzednik.Diagnostics`, `OpenUrzednik.Extensions.Logging` |
 | `provider:nbp` | `#FBCA04` | Affects `OpenUrzednik.Nbp` |
+| `provider:white-list` | `#FBCA04` | Affects `OpenUrzednik.MF.WhiteList` (and its variants) |
+| `provider:flat-file` | `#FBCA04` | Affects `OpenUrzednik.MF.WhiteList.FlatFile` |
 | `provider-proposal` | `#C5DEF5` | Proposal for a new provider (issue form) |
 | `question` | `#d876e3` | A question rather than a change (GitHub default); the question form applies it |
 | `good first issue`, `help wanted`, `duplicate`, `invalid`, `wontfix` | GitHub defaults | As GitHub describes them |
+
+Every provider, and every variant package of one ([ADR-0016](adr/0016-next-providers-and-package-naming.md)), has a `provider:<name>` label (`<name>` in kebab case, color `#FBCA04`, "Affects `<package>`"), created when it is proposed (`/triage`), or by `/new-provider` if that was skipped. It goes on the proposal and on every issue and PR connected with it; a variant's items carry the base provider's label too.
 
 ## Milestones
 

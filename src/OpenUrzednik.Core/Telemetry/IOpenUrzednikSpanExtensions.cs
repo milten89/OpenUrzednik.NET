@@ -25,18 +25,22 @@ public static class IOpenUrzednikSpanExtensions
     /// and marks the span as failed: with the error's message for one error, or with the number of errors for several.
     /// Does nothing when the span isn't recording or the list is empty.
     /// </summary>
-    /// <remarks>The <c>error</c> events are best-effort: unlike the tag, they aren't part of the telemetry contract (ADR-0003).</remarks>
+    /// <remarks>The <c>error</c> events are best-effort: unlike the tag, they aren't part of the telemetry contract (ADR-0025).</remarks>
     /// <param name="span">Span to update.</param>
     /// <param name="errors">Errors to record.</param>
     public static void RecordErrors(this IOpenUrzednikSpan span, IReadOnlyList<OpenUrzednikError> errors)
     {
-        if (!span.IsRecording || errors.Count == 0) return;
+        if (!span.IsRecording) return;
+        // A local, not `errors.Count` in the comparisons, so that mutation testing checks them (ADR-0020): Stryker's LINQ mutator
+        // turns the property into `errors.Sum`, which can't compile, and discards the mutants around it.
+        var count = errors.Count;
+        if (count == 0) return;
 
         span.SetTag("error.type", errors[0].Code);
         foreach (var error in errors)
             span.AddEvent("error", "error.type", error.Code);
 
         span.SetStatus(OpenUrzednikSpanStatus.Error,
-            errors.Count == 1 ? errors[0].Message : $"{errors.Count} errors occurred");
+            count == 1 ? errors[0].Message : $"{count} errors occurred");
     }
 }

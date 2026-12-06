@@ -13,6 +13,11 @@ concurrency:
   group: ${{ github.event_name == 'pull_request' && format('build-pr-{0}', github.event.pull_request.number) || format('build-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # Nerdbank.GitVersioning exports its version variables to $GITHUB_ENV in every project build. Nothing reads them, and
+  # builds writing the file at once probably left a broken line in it (#241). The versions are still computed as MSBuild properties.
+  NBGV_SetCloudBuildVersionVars: 'false'
+
 jobs:
   build:
     # NOTE: job names "build (<tfm>)" are required status checks in the "protected-branches" ruleset.
@@ -33,7 +38,7 @@ jobs:
     # All SDKs are installed in every job: projects multi-target, so restore/build always needs the newest SDK,
     # and tests for a TFM need its runtime.
     - name: Setup .NET SDKs
-      uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         dotnet-version: |
           8.0.x
@@ -46,6 +51,12 @@ jobs:
         key: nuget-${{ runner.os }}-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj', '**/packages.lock.json') }}
         restore-keys: |
           nuget-${{ runner.os }}-
+
+    # Suppressions, package-validation properties, the strong-name key and the baseline version (ADR-0011, ADR-0005). It reads
+    # only the tree, the tags and version.json, so it gives the same answer on a PR, in nuget-release.yml and locally.
+    - name: Check package validation and signing
+      if: matrix.tfm == 'net10.0'
+      run: python3 .github/scripts/package_guard.py
 
     - name: Restore dependencies
       run: dotnet restore OpenUrzednik.slnx
@@ -103,7 +114,7 @@ jobs:
         fetch-depth: 0   # NBGV needs full history to compute versions
 
     - name: Setup .NET SDK
-      uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         dotnet-version: 10.0.x
 
@@ -134,7 +145,7 @@ jobs:
         fetch-depth: 0   # NBGV needs full history to compute versions
 
     - name: Setup .NET SDK
-      uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         dotnet-version: 10.0.x
 

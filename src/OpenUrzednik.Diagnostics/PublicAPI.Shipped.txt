@@ -1,0 +1,12 @@
+#nullable enable
+OpenUrzednik.Diagnostics.ActivityTraceSource
+OpenUrzednik.Diagnostics.ActivityTraceSource.ActivityTraceSource(System.Diagnostics.ActivitySource! source) -> void
+OpenUrzednik.Diagnostics.ActivityTraceSource.Source.get -> System.Diagnostics.ActivitySource!
+OpenUrzednik.Diagnostics.ActivityTraceSource.StartSpan(string! operationName) -> OpenUrzednik.Core.Telemetry.IOpenUrzednikSpan!
+OpenUrzednik.Diagnostics.MeterMetrics
+OpenUrzednik.Diagnostics.MeterMetrics.IsEnabled(string! measurementName) -> bool
+OpenUrzednik.Diagnostics.MeterMetrics.Meter.get -> System.Diagnostics.Metrics.Meter!
+OpenUrzednik.Diagnostics.MeterMetrics.Record(OpenUrzednik.Core.Telemetry.IOpenUrzednikMeasurement! measurement) -> void
+static OpenUrzednik.Diagnostics.ActivityTraceSource.GetShared(string! name) -> OpenUrzednik.Diagnostics.ActivityTraceSource!
+static OpenUrzednik.Diagnostics.MeterMetrics.Create(System.Diagnostics.Metrics.IMeterFactory! meterFactory, string! name) -> OpenUrzednik.Diagnostics.MeterMetrics!
+static OpenUrzednik.Diagnostics.MeterMetrics.GetShared(string! name) -> OpenUrzednik.Diagnostics.MeterMetrics!

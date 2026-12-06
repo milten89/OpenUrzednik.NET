@@ -2,6 +2,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Nbp.Tests.Options;
 
+// The URL and timeout rules themselves are tested in OpenUrzednik.Http.Tests (RestOptionsTest); these tests check that Validate applies them.
 public sealed partial class NbpOptionsTest
 {
     [Fact]
@@ -21,45 +22,31 @@ public sealed partial class NbpOptionsTest
         Should.NotThrow(sut.Validate);
     }
 
-    [Theory]
-    [InlineData("http://api.nbp.pl/api/")]
-    [InlineData("api.nbp.pl")]
-    [InlineData("https://api.nbp.pl/api/?format=json")]
-    [InlineData(" ")]
-    public void Validate_InvalidApiUrl_ThrowsArgumentExceptionForApiUrl(string apiUrl)
+    [Fact]
+    public void Validate_InvalidApiUrl_ThrowsArgumentExceptionForApiUrl()
     {
         // Arrange
-        var sut = new NbpOptions { ApiUrl = apiUrl };
+        var sut = new NbpOptions { ApiUrl = "http://api.nbp.pl/api/" };
 
         // Act
         var exception = Should.Throw<ArgumentException>(sut.Validate);
 
         // Assert
         exception.ParamName.ShouldBe(nameof(NbpOptions.ApiUrl));
+        exception.Message.ShouldStartWith("Invalid NBP API url scheme: http://api.nbp.pl/api/. NBP API supports only HTTPS.");
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-5)]
-    public void Validate_NonPositiveTimeout_ThrowsArgumentExceptionForTimeout(int seconds)
+    [Fact]
+    public void Validate_InvalidTimeout_ThrowsArgumentExceptionForTimeout()
     {
         // Arrange
-        var sut = new NbpOptions { Timeout = TimeSpan.FromSeconds(seconds) };
+        var sut = new NbpOptions { Timeout = TimeSpan.Zero };
 
         // Act
         var exception = Should.Throw<ArgumentException>(sut.Validate);
 
         // Assert
         exception.ParamName.ShouldBe(nameof(NbpOptions.Timeout));
-    }
-
-    [Fact]
-    public void Validate_InfiniteTimeout_DoesNotThrow()
-    {
-        // Arrange
-        var sut = new NbpOptions { Timeout = Timeout.InfiniteTimeSpan };
-
-        // Act & Assert
-        Should.NotThrow(sut.Validate);
+        exception.Message.ShouldStartWith("Invalid NBP API timeout: ");
     }
 }
