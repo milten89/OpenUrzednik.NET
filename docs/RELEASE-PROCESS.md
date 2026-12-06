@@ -87,7 +87,7 @@ git merge --no-commit origin/develop   # on a version.json conflict, keep develo
 #   (unless develop already carries a higher version, e.g. "2.0.0-preview.{height}")
 git diff origin/develop -- version.json   # after a hotfix: no output; after a release: only the next-minor change
 # set PackageValidationBaselineVersion in src/Directory.Build.props to the released version (e.g. 1.1.0 or 1.0.1)
-# remove the empty PackageValidationBaselineVersion of every package this release published for the first time
+# remove the empty PackageValidationBaselineVersion of every package this release published for the first time, with its comment
 # PublicAPI files, after a release: keep main's PublicAPI.Shipped.txt; in PublicAPI.Unshipped.txt keep only develop's lines
 #   that Shipped lacks (the API added since the cut), and write a member changed on develop since the cut as *REMOVED*<old line>
 #   plus its new line; then `dotnet build OpenUrzednik.Packages.slnf` must report no RS0016 or RS0017
@@ -144,7 +144,7 @@ git push origin "$(git tag --list 'v1.*' --sort=-v:refname | head -n 1)^{commit}
    git cherry-pick -x <commit>…   # on a conflict, resolve it and keep the "cherry picked from" line
    ```
 
-2. Set the root `version.json` to the next patch of that line (e.g. `"1.4.3"` after `v1.4.2`), and `PackageValidationBaselineVersion` in `src/Directory.Build.props` to that line's latest release (`1.4.2`), and remove the empty `PackageValidationBaselineVersion` of every package that release shipped. The backport adds no public API, so every `PublicAPI.Unshipped.txt` stays empty (`package_guard.py` fails otherwise). Then refresh the suppression files (see [the back-merge](#back-merge-after-a-release-or-hotfix)) and run `uv run .github/scripts/package_guard.py`.
+2. Set the root `version.json` to the next patch of that line (e.g. `"1.4.3"` after `v1.4.2`), and `PackageValidationBaselineVersion` in `src/Directory.Build.props` to that line's latest release (`1.4.2`), and remove the empty `PackageValidationBaselineVersion` of every package that release shipped, with its comment. The backport adds no public API, so every `PublicAPI.Unshipped.txt` stays empty (`package_guard.py` fails otherwise). Then refresh the suppression files (see [the back-merge](#back-merge-after-a-release-or-hotfix)) and run `uv run .github/scripts/package_guard.py`.
 3. Open a PR **hotfix → `release/1.x`**, labelled `bug`. An ADR the backport adds is marked `released` with `released-in: v1.4.3` in the same PR ([ADR-0022](adr/0022-record-architecture-decisions-frozen-at-release.md)). Then run `/release-notes 1.4.3`, and commit and push `docs/release-notes/v1.4.3.md`; the PR's `build (net10.0)` job fails until the file is there.
 4. Merge (merge commit) → `nuget-release.yml` publishes `1.4.3`, tags `v1.4.3` and creates the GitHub Release (not marked Latest).
 5. **No back-merge:** `release/1.x` is never merged into `main` or `develop`, which carry the newer major and already have the fix. Its release notes stay on `release/1.x` and in the GitHub Release.
