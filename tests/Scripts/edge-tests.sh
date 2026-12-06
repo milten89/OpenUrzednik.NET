@@ -209,6 +209,8 @@ d=$(e api); rm -f "$ebin/gh.log"
 expect "E7 labels: read from the API for this PR, not the event (#376)" 0 "Release label\(s\): dependencies" bash -c "PATH='$ebin':\$PATH run-step --env PR_NUMBER=373 --workspace '$d' --env 'LABELS=[\"dependencies\"]' '$label_step' && grep -q 'gh api repos/milten89/OpenUrzednik.NET/pulls/373 --jq' '$ebin/gh.log'"
 # Like the real gh api, the stub prints the error body on stdout: the step must stop before treating it as labels.
 expect "E8 labels: a failing API call fails the step, never passes" 1 "Could not read the labels of PR #373" bash -c "PATH='$ebin':\$PATH GH_FAIL=1 run-step --env PR_NUMBER=373 --workspace '$d' --env 'LABELS=[\"bug\"]' '$label_step' > '$work/e8.out' 2>&1; code=\$?; cat '$work/e8.out'; ! grep -q 'PR labels:' '$work/e8.out' || exit 9; exit \$code"
+d=$(e badyaml); printf 'changelog:\n  categories: [ unclosed\n' > "$d/.github/release.yml"
+expect "E9 labels: an unreadable release.yml fails with a clear message" 1 "Could not read the release labels from .github/release.yml" erun --workspace "$d" --env 'LABELS=["bug"]' "$label_step"
 
 # ---------- F: test (net472) build loop (pwsh, Windows job), with a stub dotnet ----------
 f="$work/f"; mkdir -p "$f/bin" "$f/tests/A.Tests" "$f/tests/OpenUrzednik.TestCommon" "$f/tests/B Tests" "$f/tests/OpenUrzednik.AotSmoke"
