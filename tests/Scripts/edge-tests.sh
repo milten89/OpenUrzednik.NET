@@ -190,18 +190,27 @@ d=$(dd nonotes 1.2.0); expect "D5 PR check: missing notes fails" nonzero "missin
 d=$(dd comments 1.2.0); printf '{\n  // comment\n  "version": "1.2.0"\n}\n' > "$d/version.json"; echo x > "$d/docs/release-notes/v1.2.0.md"
 expect "D6 PR check: version.json with a // comment (NBGV allows it)" 0 "" run-step --base main --workspace "$d" "$pr_step"
 
-# ---------- E: release-label ----------
+# ---------- E: release-label (a stub gh answers the API call with $LABELS, or fails with GH_FAIL set) ----------
 label_step="$(step release-label.yml release-label "Require a release label")"
+ebin="$work/e-bin"; mkdir -p "$ebin"
+printf '#!/bin/sh\necho "gh $*" >> "%s/gh.log"\nif [ -n "$GH_FAIL" ]; then echo '"'"'{"message":"Not Found","status":"404"}'"'"'; echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi\nprintf "%%s\n" "$LABELS"\n' "$ebin" > "$ebin/gh"; chmod +x "$ebin/gh"
 e() { local d="$work/e-$1"; rm -rf "$d"; mkdir -p "$d/.github"; cp "$repo/.github/release.yml" "$d/.github/"; echo "$d"; }
+erun() { PATH="$ebin:$PATH" run-step --env PR_NUMBER=373 "$@"; }
 d=$(e base)
-expect "E1 labels: none fails" nonzero "Add at least one release label" run-step --workspace "$d" --env 'PR_LABELS=[]' "$label_step"
-expect "E2 labels: spaces/quotes/unicode in other labels" 0 "Release label\(s\): bug" run-step --workspace "$d" --env 'PR_LABELS=["good first issue","say \"hi\"","zażółć","bug"]' "$label_step"
-expect "E3 labels: a label literally named * doesn't count" nonzero "Add at least one" run-step --workspace "$d" --env 'PR_LABELS=["*"]' "$label_step"
-expect "E4 labels: case differs (CI) doesn't count" nonzero "Add at least one" run-step --workspace "$d" --env 'PR_LABELS=["CI"]' "$label_step"
+expect "E1 labels: none fails" nonzero "Add at least one release label" erun --workspace "$d" --env 'LABELS=[]' "$label_step"
+expect "E2 labels: spaces/quotes/unicode in other labels" 0 "Release label\(s\): bug" erun --workspace "$d" --env 'LABELS=["good first issue","say \"hi\"","zażółć","bug"]' "$label_step"
+expect "E3 labels: a label literally named * doesn't count" nonzero "Add at least one" erun --workspace "$d" --env 'LABELS=["*"]' "$label_step"
+expect "E4 labels: case differs (CI) doesn't count" nonzero "Add at least one" erun --workspace "$d" --env 'LABELS=["CI"]' "$label_step"
 d=$(e noexclude); yq -i 'del(.changelog.exclude)' "$d/.github/release.yml"
-expect "E5 labels: release.yml without exclude still works" 0 "Release label\(s\): ci" run-step --workspace "$d" --env 'PR_LABELS=["ci"]' "$label_step"
+expect "E5 labels: release.yml without exclude still works" 0 "Release label\(s\): ci" erun --workspace "$d" --env 'LABELS=["ci"]' "$label_step"
 d=$(e anchor); printf 'x: &l [ "ci" ]\nchangelog:\n  categories:\n    - title: CI\n      labels: *l\n' > "$d/.github/release.yml"
-expect "E6 labels: YAML anchor/alias in release.yml" 0 "Release label\(s\): ci" run-step --workspace "$d" --env 'PR_LABELS=["ci"]' "$label_step"
+expect "E6 labels: YAML anchor/alias in release.yml" 0 "Release label\(s\): ci" erun --workspace "$d" --env 'LABELS=["ci"]' "$label_step"
+d=$(e api); rm -f "$ebin/gh.log"
+expect "E7 labels: read from the API for this PR, not the event (#376)" 0 "Release label\(s\): dependencies" bash -c "PATH='$ebin':\$PATH run-step --env PR_NUMBER=373 --workspace '$d' --env 'LABELS=[\"dependencies\"]' '$label_step' && grep -q 'gh api repos/milten89/OpenUrzednik.NET/pulls/373 --jq' '$ebin/gh.log'"
+# Like the real gh api, the stub prints the error body on stdout: the step must stop before treating it as labels.
+expect "E8 labels: a failing API call fails the step, never passes" 1 "Could not read the labels of PR #373" bash -c "PATH='$ebin':\$PATH GH_FAIL=1 run-step --env PR_NUMBER=373 --workspace '$d' --env 'LABELS=[\"bug\"]' '$label_step' > '$work/e8.out' 2>&1; code=\$?; cat '$work/e8.out'; ! grep -q 'PR labels:' '$work/e8.out' || exit 9; exit \$code"
+d=$(e badyaml); printf 'changelog:\n  categories: [ unclosed\n' > "$d/.github/release.yml"
+expect "E9 labels: an unreadable release.yml fails with a clear message" 1 "Could not read the release labels from .github/release.yml" erun --workspace "$d" --env 'LABELS=["bug"]' "$label_step"
 
 # ---------- F: test (net472) build loop (pwsh, Windows job), with a stub dotnet ----------
 f="$work/f"; mkdir -p "$f/bin" "$f/tests/A.Tests" "$f/tests/OpenUrzednik.TestCommon" "$f/tests/B Tests" "$f/tests/OpenUrzednik.AotSmoke"
