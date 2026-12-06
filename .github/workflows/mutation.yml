@@ -136,8 +136,8 @@ jobs:
         retention-days: 30
 
   mutation:
-    # NOTE: "mutation" is the required status check of the "develop-mutation" ruleset (develop), and of the "release-mutation"
-    # ruleset (main, release/*.x) once that one is created after 1.1.0 ships (docs/GITHUB-SETUP.md). If you rename this job,
+    # NOTE: "mutation" is the required status check of the "develop-mutation" ruleset (develop) and of the "release-mutation"
+    # ruleset (main, release/*.x) (docs/GITHUB-SETUP.md). If you rename this job,
     # update both rulesets.
     name: mutation
     needs: shard

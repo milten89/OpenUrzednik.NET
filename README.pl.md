@@ -36,9 +36,9 @@ Większość istniejących pakietów dla polskich API została porzucona lub nie
 | [**OpenUrzednik.Diagnostics**](src/OpenUrzednik.Diagnostics/README.pl.md) | ✅ Stabilny | Zamienia spany klientów na `Activity` i zapisuje ich metryki w `Meter`, dla OpenTelemetry (`AddSource("OpenUrzednik.*")`, `AddMeter("OpenUrzednik.*")`) |
 | [**OpenUrzednik.Nbp**](src/OpenUrzednik.Nbp/README.pl.md) | ✅ Stabilny | Kursy walut (tabele A, B, C), tabele kursów i ceny złota z API NBP |
 | [**OpenUrzednik.Nbp.DependencyInjection**](src/OpenUrzednik.Nbp.DependencyInjection/README.pl.md) | ✅ Stabilny | `AddOpenUrzednikNbp()`: klienty NBP w DI z `IHttpClientFactory`, gotowe na `AddStandardResilienceHandler()` |
-| [**OpenUrzednik.MF.WhiteList**](src/OpenUrzednik.MF.WhiteList/README.pl.md) | 🆕 1.1 | Biała Lista VAT Ministerstwa Finansów (Wykaz podatników VAT): wyszukiwanie po NIP, REGON lub numerze rachunku, sprawdzenie rachunku względem NIP lub REGON oraz status VAT z WL2, każda odpowiedź z dowodem `requestId` |
-| [**OpenUrzednik.MF.WhiteList.DependencyInjection**](src/OpenUrzednik.MF.WhiteList.DependencyInjection/README.pl.md) | 🆕 1.1 | `AddOpenUrzednikMFWhiteList()`: klienty Białej Listy w DI z `IHttpClientFactory`, logi bez identyfikatorów, gotowe na `AddStandardResilienceHandler()` |
-| [**OpenUrzednik.Transport.Http**](src/OpenUrzednik.Transport.Http/README.pl.md) | 🆕 1.1 | Błędy spowodowane odpowiedziami HTTP (`HttpNotFoundError` i pozostałe) oraz `IOpenUrzednikHttpStatusCode`; instaluje się razem z każdym dostawcą REST |
+| [**OpenUrzednik.MF.WhiteList**](src/OpenUrzednik.MF.WhiteList/README.pl.md) | ✅ Stabilny | Biała Lista VAT Ministerstwa Finansów (Wykaz podatników VAT): wyszukiwanie po NIP, REGON lub numerze rachunku, sprawdzenie rachunku względem NIP lub REGON oraz status VAT z WL2, każda odpowiedź z dowodem `requestId` |
+| [**OpenUrzednik.MF.WhiteList.DependencyInjection**](src/OpenUrzednik.MF.WhiteList.DependencyInjection/README.pl.md) | ✅ Stabilny | `AddOpenUrzednikMFWhiteList()`: klienty Białej Listy w DI z `IHttpClientFactory`, logi bez identyfikatorów, gotowe na `AddStandardResilienceHandler()` |
+| [**OpenUrzednik.Transport.Http**](src/OpenUrzednik.Transport.Http/README.pl.md) | ✅ Stabilny | Błędy spowodowane odpowiedziami HTTP (`HttpNotFoundError` i pozostałe) oraz `IOpenUrzednikHttpStatusCode`; instaluje się razem z każdym dostawcą REST |
 
 ---
 

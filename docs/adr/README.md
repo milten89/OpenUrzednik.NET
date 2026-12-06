@@ -19,14 +19,14 @@ Decisions are recorded in [MADR](https://adr.github.io/madr/) format, see [ADR-0
 | [0013](0013-version-support-policy.md) | Version support policy | released (v1.0.0) |
 | [0014](0014-trimming-and-native-aot.md) | Trimming and Native AOT compatibility | released (v1.0.0) |
 | [0015](0015-log-and-trace-correlation.md) | Log entries are written inside the operation's span | released (v1.0.0) |
-| [0016](0016-next-providers-and-package-naming.md) | Next providers and package naming | accepted |
-| [0017](0017-http-client-logging-for-identifier-paths.md) | HttpClient logging in DI packages of identifier-carrying providers | accepted |
+| [0016](0016-next-providers-and-package-naming.md) | Next providers and package naming | released (v1.1.0) |
+| [0017](0017-http-client-logging-for-identifier-paths.md) | HttpClient logging in DI packages of identifier-carrying providers | released (v1.1.0) |
 | [0018](0018-mutation-testing-before-release.md) | Mutation testing as a required check before every release | superseded by [ADR-0020](0020-mutation-testing-of-every-target-branch.md) |
-| [0019](0019-shared-http-layer-tested-through-test-host.md) | Shared HTTP layer for REST providers, tested through a test-only host | accepted |
-| [0020](0020-mutation-testing-of-every-target-branch.md) | Mutation testing as a required check before every release, on every target branch | accepted |
-| [0021](0021-transport-subclasses-of-condition-errors.md) | Error details: transport packages, provider and typed subclasses, and a JSON-shaped metadata view | accepted |
-| [0022](0022-record-architecture-decisions-frozen-at-release.md) | Record architecture decisions, frozen at release | accepted |
-| [0023](0023-mf-white-list-provider.md) | MF White List provider (`OpenUrzednik.MF.WhiteList`) | accepted |
-| [0024](0024-dependency-policy-with-a-7z-reader.md) | Dependency policy, with a 7z reader for the White List flat-file package | accepted |
-| [0025](0025-telemetry-abstractions-with-metrics.md) | Telemetry abstractions and adapter packages, with per-operation metrics | accepted |
-| [0026](0026-client-api-with-one-public-namespace-per-provider.md) | Client API: simple defaults, internal request shaping, one public namespace per provider | accepted |
+| [0019](0019-shared-http-layer-tested-through-test-host.md) | Shared HTTP layer for REST providers, tested through a test-only host | released (v1.1.0) |
+| [0020](0020-mutation-testing-of-every-target-branch.md) | Mutation testing as a required check before every release, on every target branch | released (v1.1.0) |
+| [0021](0021-transport-subclasses-of-condition-errors.md) | Error details: transport packages, provider and typed subclasses, and a JSON-shaped metadata view | released (v1.1.0) |
+| [0022](0022-record-architecture-decisions-frozen-at-release.md) | Record architecture decisions, frozen at release | released (v1.1.0) |
+| [0023](0023-mf-white-list-provider.md) | MF White List provider (`OpenUrzednik.MF.WhiteList`) | released (v1.1.0) |
+| [0024](0024-dependency-policy-with-a-7z-reader.md) | Dependency policy, with a 7z reader for the White List flat-file package | released (v1.1.0) |
+| [0025](0025-telemetry-abstractions-with-metrics.md) | Telemetry abstractions and adapter packages, with per-operation metrics | released (v1.1.0) |
+| [0026](0026-client-api-with-one-public-namespace-per-provider.md) | Client API: simple defaults, internal request shaping, one public namespace per provider | released (v1.1.0) |

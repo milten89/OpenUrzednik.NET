@@ -1,1 +1,261 @@
 #nullable enable
+OpenUrzednik.MF.WhiteList.AccountCheckResult
+OpenUrzednik.MF.WhiteList.AccountCheckResult.<Clone>$() -> OpenUrzednik.MF.WhiteList.AccountCheckResult!
+OpenUrzednik.MF.WhiteList.AccountCheckResult.AccountAssigned.get -> bool
+OpenUrzednik.MF.WhiteList.AccountCheckResult.AccountAssigned.init -> void
+OpenUrzednik.MF.WhiteList.AccountCheckResult.AccountCheckResult(bool AccountAssigned, string! RequestId, System.DateTimeOffset RequestDateTime) -> void
+OpenUrzednik.MF.WhiteList.AccountCheckResult.Deconstruct(out bool AccountAssigned, out string! RequestId, out System.DateTimeOffset RequestDateTime) -> void
+OpenUrzednik.MF.WhiteList.AccountCheckResult.Equals(OpenUrzednik.MF.WhiteList.AccountCheckResult? other) -> bool
+OpenUrzednik.MF.WhiteList.AccountCheckResult.RequestDateTime.get -> System.DateTimeOffset
+OpenUrzednik.MF.WhiteList.AccountCheckResult.RequestDateTime.init -> void
+OpenUrzednik.MF.WhiteList.AccountCheckResult.RequestId.get -> string!
+OpenUrzednik.MF.WhiteList.AccountCheckResult.RequestId.init -> void
+OpenUrzednik.MF.WhiteList.BatchSearchEntry
+OpenUrzednik.MF.WhiteList.BatchSearchEntry.<Clone>$() -> OpenUrzednik.MF.WhiteList.BatchSearchEntry!
+OpenUrzednik.MF.WhiteList.BatchSearchEntry.BatchSearchEntry(string! Identifier, System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.Subject!>! Subjects, OpenUrzednik.Core.Errors.OpenUrzednikError? Error) -> void
+OpenUrzednik.MF.WhiteList.BatchSearchEntry.Deconstruct(out string! Identifier, out System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.Subject!>! Subjects, out OpenUrzednik.Core.Errors.OpenUrzednikError? Error) -> void
+OpenUrzednik.MF.WhiteList.BatchSearchEntry.Equals(OpenUrzednik.MF.WhiteList.BatchSearchEntry? other) -> bool
+OpenUrzednik.MF.WhiteList.BatchSearchEntry.Error.get -> OpenUrzednik.Core.Errors.OpenUrzednikError?
+OpenUrzednik.MF.WhiteList.BatchSearchEntry.Error.init -> void
+OpenUrzednik.MF.WhiteList.BatchSearchEntry.Identifier.get -> string!
+OpenUrzednik.MF.WhiteList.BatchSearchEntry.Identifier.init -> void
+OpenUrzednik.MF.WhiteList.BatchSearchEntry.IsSuccess.get -> bool
+OpenUrzednik.MF.WhiteList.BatchSearchEntry.Subjects.get -> System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.Subject!>!
+OpenUrzednik.MF.WhiteList.BatchSearchEntry.Subjects.init -> void
+OpenUrzednik.MF.WhiteList.BatchSearchResult
+OpenUrzednik.MF.WhiteList.BatchSearchResult.<Clone>$() -> OpenUrzednik.MF.WhiteList.BatchSearchResult!
+OpenUrzednik.MF.WhiteList.BatchSearchResult.BatchSearchResult(System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.BatchSearchEntry!>! Entries, string! RequestId, System.DateTimeOffset RequestDateTime) -> void
+OpenUrzednik.MF.WhiteList.BatchSearchResult.Deconstruct(out System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.BatchSearchEntry!>! Entries, out string! RequestId, out System.DateTimeOffset RequestDateTime) -> void
+OpenUrzednik.MF.WhiteList.BatchSearchResult.Entries.get -> System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.BatchSearchEntry!>!
+OpenUrzednik.MF.WhiteList.BatchSearchResult.Entries.init -> void
+OpenUrzednik.MF.WhiteList.BatchSearchResult.Equals(OpenUrzednik.MF.WhiteList.BatchSearchResult? other) -> bool
+OpenUrzednik.MF.WhiteList.BatchSearchResult.RequestDateTime.get -> System.DateTimeOffset
+OpenUrzednik.MF.WhiteList.BatchSearchResult.RequestDateTime.init -> void
+OpenUrzednik.MF.WhiteList.BatchSearchResult.RequestId.get -> string!
+OpenUrzednik.MF.WhiteList.BatchSearchResult.RequestId.init -> void
+OpenUrzednik.MF.WhiteList.IWhiteListClient
+OpenUrzednik.MF.WhiteList.IWhiteListClient.CheckNipBankAccountAsync(string! nip, string! bankAccount, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.AccountCheckResult!>>!
+OpenUrzednik.MF.WhiteList.IWhiteListClient.CheckRegonBankAccountAsync(string! regon, string! bankAccount, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.AccountCheckResult!>>!
+OpenUrzednik.MF.WhiteList.IWhiteListClient.SearchByBankAccountAsync(string! bankAccount, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.SubjectsSearchResult!>>!
+OpenUrzednik.MF.WhiteList.IWhiteListClient.SearchByBankAccountsAsync(System.Collections.Generic.IReadOnlyList<string!>! bankAccounts, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.BatchSearchResult!>>!
+OpenUrzednik.MF.WhiteList.IWhiteListClient.SearchByNipAsync(string! nip, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.SubjectSearchResult!>>!
+OpenUrzednik.MF.WhiteList.IWhiteListClient.SearchByNipsAsync(System.Collections.Generic.IReadOnlyList<string!>! nips, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.BatchSearchResult!>>!
+OpenUrzednik.MF.WhiteList.IWhiteListClient.SearchByRegonAsync(string! regon, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.SubjectSearchResult!>>!
+OpenUrzednik.MF.WhiteList.IWhiteListClient.SearchByRegonsAsync(System.Collections.Generic.IReadOnlyList<string!>! regons, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.BatchSearchResult!>>!
+OpenUrzednik.MF.WhiteList.IWhiteListErrorCode
+OpenUrzednik.MF.WhiteList.IWhiteListErrorCode.WhiteListCode.get -> string?
+OpenUrzednik.MF.WhiteList.IWhiteListStatusClient
+OpenUrzednik.MF.WhiteList.IWhiteListStatusClient.GetVatStatusByNipAsync(string! nip, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.VatStatusResult!>>!
+OpenUrzednik.MF.WhiteList.IWhiteListStatusClient.GetVatStatusByNipAsync(string! nip, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.VatStatusResult!>>!
+OpenUrzednik.MF.WhiteList.Subject
+OpenUrzednik.MF.WhiteList.Subject.<Clone>$() -> OpenUrzednik.MF.WhiteList.Subject!
+OpenUrzednik.MF.WhiteList.Subject.AccountNumbers.get -> System.Collections.Generic.IReadOnlyList<string!>!
+OpenUrzednik.MF.WhiteList.Subject.AccountNumbers.init -> void
+OpenUrzednik.MF.WhiteList.Subject.AuthorizedClerks.get -> System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.SubjectPerson!>!
+OpenUrzednik.MF.WhiteList.Subject.AuthorizedClerks.init -> void
+OpenUrzednik.MF.WhiteList.Subject.Deconstruct(out string! Name) -> void
+OpenUrzednik.MF.WhiteList.Subject.Equals(OpenUrzednik.MF.WhiteList.Subject? other) -> bool
+OpenUrzednik.MF.WhiteList.Subject.ExemptionSmeDate.get -> System.DateTime?
+OpenUrzednik.MF.WhiteList.Subject.ExemptionSmeDate.init -> void
+OpenUrzednik.MF.WhiteList.Subject.HasVirtualAccounts.get -> bool?
+OpenUrzednik.MF.WhiteList.Subject.HasVirtualAccounts.init -> void
+OpenUrzednik.MF.WhiteList.Subject.Krs.get -> string?
+OpenUrzednik.MF.WhiteList.Subject.Krs.init -> void
+OpenUrzednik.MF.WhiteList.Subject.Name.get -> string!
+OpenUrzednik.MF.WhiteList.Subject.Name.init -> void
+OpenUrzednik.MF.WhiteList.Subject.Nip.get -> string?
+OpenUrzednik.MF.WhiteList.Subject.Nip.init -> void
+OpenUrzednik.MF.WhiteList.Subject.Partners.get -> System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.SubjectPerson!>!
+OpenUrzednik.MF.WhiteList.Subject.Partners.init -> void
+OpenUrzednik.MF.WhiteList.Subject.RegistrationDenialBasis.get -> string?
+OpenUrzednik.MF.WhiteList.Subject.RegistrationDenialBasis.init -> void
+OpenUrzednik.MF.WhiteList.Subject.RegistrationDenialDate.get -> System.DateTime?
+OpenUrzednik.MF.WhiteList.Subject.RegistrationDenialDate.init -> void
+OpenUrzednik.MF.WhiteList.Subject.RegistrationLegalDate.get -> System.DateTime?
+OpenUrzednik.MF.WhiteList.Subject.RegistrationLegalDate.init -> void
+OpenUrzednik.MF.WhiteList.Subject.Regon.get -> string?
+OpenUrzednik.MF.WhiteList.Subject.Regon.init -> void
+OpenUrzednik.MF.WhiteList.Subject.RemovalBasis.get -> string?
+OpenUrzednik.MF.WhiteList.Subject.RemovalBasis.init -> void
+OpenUrzednik.MF.WhiteList.Subject.RemovalDate.get -> System.DateTime?
+OpenUrzednik.MF.WhiteList.Subject.RemovalDate.init -> void
+OpenUrzednik.MF.WhiteList.Subject.Representatives.get -> System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.SubjectPerson!>!
+OpenUrzednik.MF.WhiteList.Subject.Representatives.init -> void
+OpenUrzednik.MF.WhiteList.Subject.ResidenceAddress.get -> string?
+OpenUrzednik.MF.WhiteList.Subject.ResidenceAddress.init -> void
+OpenUrzednik.MF.WhiteList.Subject.RestorationBasis.get -> string?
+OpenUrzednik.MF.WhiteList.Subject.RestorationBasis.init -> void
+OpenUrzednik.MF.WhiteList.Subject.RestorationDate.get -> System.DateTime?
+OpenUrzednik.MF.WhiteList.Subject.RestorationDate.init -> void
+OpenUrzednik.MF.WhiteList.Subject.Subject(string! Name) -> void
+OpenUrzednik.MF.WhiteList.Subject.VatStatus.get -> OpenUrzednik.MF.WhiteList.VatStatus?
+OpenUrzednik.MF.WhiteList.Subject.VatStatus.init -> void
+OpenUrzednik.MF.WhiteList.Subject.WorkingAddress.get -> string?
+OpenUrzednik.MF.WhiteList.Subject.WorkingAddress.init -> void
+OpenUrzednik.MF.WhiteList.SubjectPerson
+OpenUrzednik.MF.WhiteList.SubjectPerson.<Clone>$() -> OpenUrzednik.MF.WhiteList.SubjectPerson!
+OpenUrzednik.MF.WhiteList.SubjectPerson.CompanyName.get -> string?
+OpenUrzednik.MF.WhiteList.SubjectPerson.CompanyName.init -> void
+OpenUrzednik.MF.WhiteList.SubjectPerson.Deconstruct(out string? CompanyName, out string? FirstName, out string? LastName, out string? Nip) -> void
+OpenUrzednik.MF.WhiteList.SubjectPerson.Equals(OpenUrzednik.MF.WhiteList.SubjectPerson? other) -> bool
+OpenUrzednik.MF.WhiteList.SubjectPerson.FirstName.get -> string?
+OpenUrzednik.MF.WhiteList.SubjectPerson.FirstName.init -> void
+OpenUrzednik.MF.WhiteList.SubjectPerson.LastName.get -> string?
+OpenUrzednik.MF.WhiteList.SubjectPerson.LastName.init -> void
+OpenUrzednik.MF.WhiteList.SubjectPerson.Nip.get -> string?
+OpenUrzednik.MF.WhiteList.SubjectPerson.Nip.init -> void
+OpenUrzednik.MF.WhiteList.SubjectPerson.SubjectPerson(string? CompanyName, string? FirstName, string? LastName, string? Nip) -> void
+OpenUrzednik.MF.WhiteList.SubjectSearchResult
+OpenUrzednik.MF.WhiteList.SubjectSearchResult.<Clone>$() -> OpenUrzednik.MF.WhiteList.SubjectSearchResult!
+OpenUrzednik.MF.WhiteList.SubjectSearchResult.Deconstruct(out OpenUrzednik.MF.WhiteList.Subject! Subject, out string! RequestId, out System.DateTimeOffset RequestDateTime) -> void
+OpenUrzednik.MF.WhiteList.SubjectSearchResult.Equals(OpenUrzednik.MF.WhiteList.SubjectSearchResult? other) -> bool
+OpenUrzednik.MF.WhiteList.SubjectSearchResult.RequestDateTime.get -> System.DateTimeOffset
+OpenUrzednik.MF.WhiteList.SubjectSearchResult.RequestDateTime.init -> void
+OpenUrzednik.MF.WhiteList.SubjectSearchResult.RequestId.get -> string!
+OpenUrzednik.MF.WhiteList.SubjectSearchResult.RequestId.init -> void
+OpenUrzednik.MF.WhiteList.SubjectSearchResult.Subject.get -> OpenUrzednik.MF.WhiteList.Subject!
+OpenUrzednik.MF.WhiteList.SubjectSearchResult.Subject.init -> void
+OpenUrzednik.MF.WhiteList.SubjectSearchResult.SubjectSearchResult(OpenUrzednik.MF.WhiteList.Subject! Subject, string! RequestId, System.DateTimeOffset RequestDateTime) -> void
+OpenUrzednik.MF.WhiteList.SubjectsSearchResult
+OpenUrzednik.MF.WhiteList.SubjectsSearchResult.<Clone>$() -> OpenUrzednik.MF.WhiteList.SubjectsSearchResult!
+OpenUrzednik.MF.WhiteList.SubjectsSearchResult.Deconstruct(out System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.Subject!>! Subjects, out string! RequestId, out System.DateTimeOffset RequestDateTime) -> void
+OpenUrzednik.MF.WhiteList.SubjectsSearchResult.Equals(OpenUrzednik.MF.WhiteList.SubjectsSearchResult? other) -> bool
+OpenUrzednik.MF.WhiteList.SubjectsSearchResult.RequestDateTime.get -> System.DateTimeOffset
+OpenUrzednik.MF.WhiteList.SubjectsSearchResult.RequestDateTime.init -> void
+OpenUrzednik.MF.WhiteList.SubjectsSearchResult.RequestId.get -> string!
+OpenUrzednik.MF.WhiteList.SubjectsSearchResult.RequestId.init -> void
+OpenUrzednik.MF.WhiteList.SubjectsSearchResult.Subjects.get -> System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.Subject!>!
+OpenUrzednik.MF.WhiteList.SubjectsSearchResult.Subjects.init -> void
+OpenUrzednik.MF.WhiteList.SubjectsSearchResult.SubjectsSearchResult(System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.Subject!>! Subjects, string! RequestId, System.DateTimeOffset RequestDateTime) -> void
+OpenUrzednik.MF.WhiteList.VatStatus
+OpenUrzednik.MF.WhiteList.VatStatus.Active = 1 -> OpenUrzednik.MF.WhiteList.VatStatus
+OpenUrzednik.MF.WhiteList.VatStatus.Exempt = 2 -> OpenUrzednik.MF.WhiteList.VatStatus
+OpenUrzednik.MF.WhiteList.VatStatus.NotRegistered = 3 -> OpenUrzednik.MF.WhiteList.VatStatus
+OpenUrzednik.MF.WhiteList.VatStatusResult
+OpenUrzednik.MF.WhiteList.VatStatusResult.<Clone>$() -> OpenUrzednik.MF.WhiteList.VatStatusResult!
+OpenUrzednik.MF.WhiteList.VatStatusResult.Date.get -> System.DateTime
+OpenUrzednik.MF.WhiteList.VatStatusResult.Date.init -> void
+OpenUrzednik.MF.WhiteList.VatStatusResult.Deconstruct(out OpenUrzednik.MF.WhiteList.VatStatus VatStatus, out System.DateTime Date, out string! RequestId, out System.DateTimeOffset RequestDateTime) -> void
+OpenUrzednik.MF.WhiteList.VatStatusResult.Equals(OpenUrzednik.MF.WhiteList.VatStatusResult? other) -> bool
+OpenUrzednik.MF.WhiteList.VatStatusResult.RequestDateTime.get -> System.DateTimeOffset
+OpenUrzednik.MF.WhiteList.VatStatusResult.RequestDateTime.init -> void
+OpenUrzednik.MF.WhiteList.VatStatusResult.RequestId.get -> string!
+OpenUrzednik.MF.WhiteList.VatStatusResult.RequestId.init -> void
+OpenUrzednik.MF.WhiteList.VatStatusResult.VatStatus.get -> OpenUrzednik.MF.WhiteList.VatStatus
+OpenUrzednik.MF.WhiteList.VatStatusResult.VatStatus.init -> void
+OpenUrzednik.MF.WhiteList.VatStatusResult.VatStatusResult(OpenUrzednik.MF.WhiteList.VatStatus VatStatus, System.DateTime Date, string! RequestId, System.DateTimeOffset RequestDateTime) -> void
+OpenUrzednik.MF.WhiteList.WhiteListBadRequestError
+OpenUrzednik.MF.WhiteList.WhiteListBadRequestError.WhiteListBadRequestError(string! message, System.Net.HttpStatusCode statusCode, string? whiteListCode) -> void
+OpenUrzednik.MF.WhiteList.WhiteListBadRequestError.WhiteListCode.get -> string?
+OpenUrzednik.MF.WhiteList.WhiteListClient
+OpenUrzednik.MF.WhiteList.WhiteListClient.CheckNipBankAccountAsync(string! nip, string! bankAccount, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.AccountCheckResult!>>!
+OpenUrzednik.MF.WhiteList.WhiteListClient.CheckRegonBankAccountAsync(string! regon, string! bankAccount, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.AccountCheckResult!>>!
+OpenUrzednik.MF.WhiteList.WhiteListClient.SearchByBankAccountAsync(string! bankAccount, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.SubjectsSearchResult!>>!
+OpenUrzednik.MF.WhiteList.WhiteListClient.SearchByBankAccountsAsync(System.Collections.Generic.IReadOnlyList<string!>! bankAccounts, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.BatchSearchResult!>>!
+OpenUrzednik.MF.WhiteList.WhiteListClient.SearchByNipAsync(string! nip, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.SubjectSearchResult!>>!
+OpenUrzednik.MF.WhiteList.WhiteListClient.SearchByNipsAsync(System.Collections.Generic.IReadOnlyList<string!>! nips, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.BatchSearchResult!>>!
+OpenUrzednik.MF.WhiteList.WhiteListClient.SearchByRegonAsync(string! regon, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.SubjectSearchResult!>>!
+OpenUrzednik.MF.WhiteList.WhiteListClient.SearchByRegonsAsync(System.Collections.Generic.IReadOnlyList<string!>! regons, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.BatchSearchResult!>>!
+OpenUrzednik.MF.WhiteList.WhiteListClient.WhiteListClient(System.Net.Http.HttpClient! httpClient) -> void
+OpenUrzednik.MF.WhiteList.WhiteListClient.WhiteListClient(System.Net.Http.HttpClient! httpClient, OpenUrzednik.MF.WhiteList.WhiteListOptions? options = null, System.TimeProvider? timeProvider = null, OpenUrzednik.Core.Telemetry.OpenUrzednikTelemetry? telemetry = null) -> void
+OpenUrzednik.MF.WhiteList.WhiteListErrorMetadata
+OpenUrzednik.MF.WhiteList.WhiteListLogEvents
+OpenUrzednik.MF.WhiteList.WhiteListNotFoundError
+OpenUrzednik.MF.WhiteList.WhiteListNotFoundError.RequestDateTime.get -> System.DateTimeOffset
+OpenUrzednik.MF.WhiteList.WhiteListNotFoundError.RequestId.get -> string!
+OpenUrzednik.MF.WhiteList.WhiteListNotFoundError.WhiteListNotFoundError(string! message, string! requestId, System.DateTimeOffset requestDateTime) -> void
+OpenUrzednik.MF.WhiteList.WhiteListOptions
+OpenUrzednik.MF.WhiteList.WhiteListOptions.ApiUrl.get -> string?
+OpenUrzednik.MF.WhiteList.WhiteListOptions.ApiUrl.set -> void
+OpenUrzednik.MF.WhiteList.WhiteListOptions.Timeout.get -> System.TimeSpan?
+OpenUrzednik.MF.WhiteList.WhiteListOptions.Timeout.set -> void
+OpenUrzednik.MF.WhiteList.WhiteListOptions.Validate() -> void
+OpenUrzednik.MF.WhiteList.WhiteListOptions.WhiteListOptions() -> void
+OpenUrzednik.MF.WhiteList.WhiteListQueryRejectedError
+OpenUrzednik.MF.WhiteList.WhiteListQueryRejectedError.WhiteListCode.get -> string?
+OpenUrzednik.MF.WhiteList.WhiteListQueryRejectedError.WhiteListQueryRejectedError(string! message, string? whiteListCode) -> void
+OpenUrzednik.MF.WhiteList.WhiteListRateLimitExceededError
+OpenUrzednik.MF.WhiteList.WhiteListRateLimitExceededError.WhiteListCode.get -> string?
+OpenUrzednik.MF.WhiteList.WhiteListRateLimitExceededError.WhiteListRateLimitExceededError(string! message, System.TimeSpan? retryAfter, System.Net.HttpStatusCode statusCode, string? whiteListCode) -> void
+OpenUrzednik.MF.WhiteList.WhiteListRetry
+OpenUrzednik.MF.WhiteList.WhiteListServiceInactiveError
+OpenUrzednik.MF.WhiteList.WhiteListServiceInactiveError.WhiteListCode.get -> string?
+OpenUrzednik.MF.WhiteList.WhiteListServiceInactiveError.WhiteListServiceInactiveError(string! message, string? whiteListCode) -> void
+OpenUrzednik.MF.WhiteList.WhiteListServiceUnavailableError
+OpenUrzednik.MF.WhiteList.WhiteListServiceUnavailableError.WhiteListCode.get -> string?
+OpenUrzednik.MF.WhiteList.WhiteListServiceUnavailableError.WhiteListServiceUnavailableError(string! message, System.Net.HttpStatusCode statusCode, string? whiteListCode) -> void
+OpenUrzednik.MF.WhiteList.WhiteListStatusClient
+OpenUrzednik.MF.WhiteList.WhiteListStatusClient.GetVatStatusByNipAsync(string! nip, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.VatStatusResult!>>!
+OpenUrzednik.MF.WhiteList.WhiteListStatusClient.GetVatStatusByNipAsync(string! nip, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.VatStatusResult!>>!
+OpenUrzednik.MF.WhiteList.WhiteListStatusClient.WhiteListStatusClient(System.Net.Http.HttpClient! httpClient) -> void
+OpenUrzednik.MF.WhiteList.WhiteListStatusClient.WhiteListStatusClient(System.Net.Http.HttpClient! httpClient, OpenUrzednik.MF.WhiteList.WhiteListOptions? options = null, System.TimeProvider? timeProvider = null, OpenUrzednik.Core.Telemetry.OpenUrzednikTelemetry? telemetry = null) -> void
+OpenUrzednik.MF.WhiteList.WhiteListTelemetry
+OpenUrzednik.MF.WhiteList.WhiteListUnknownError
+OpenUrzednik.MF.WhiteList.WhiteListUnknownError.WhiteListCode.get -> string?
+OpenUrzednik.MF.WhiteList.WhiteListUnknownError.WhiteListUnknownError(string! message, System.Net.HttpStatusCode statusCode, string? whiteListCode) -> void
+const OpenUrzednik.MF.WhiteList.WhiteListErrorMetadata.WhiteListCodeMetadataKey = "whiteListCode" -> string!
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.BadRequest = 1102 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.ConnectionFailed = 1002 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.DecodingFailed = 1203 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.DeserializationFailed = 1202 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.EmptyResponse = 1201 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.ErrorBodyUnreadable = 1109 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.ErrorResponse = 1108 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.MappingFailed = 2003 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.NotFound = 1101 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.NotOnList = 2002 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.QueryRejected = 2004 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.RateLimited = 1105 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.RequestRejected = 1003 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.RequestTimedOut = 1001 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.RequestTimeoutStatus = 1104 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.ServiceUnavailable = 1106 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.Unauthorized = 1103 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.UnexpectedStatus = 1107 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListLogEvents.ValidationFailed = 2001 -> int
+const OpenUrzednik.MF.WhiteList.WhiteListNotFoundError.RequestDateTimeMetadataKey = "requestDateTime" -> string!
+const OpenUrzednik.MF.WhiteList.WhiteListNotFoundError.RequestIdMetadataKey = "requestId" -> string!
+const OpenUrzednik.MF.WhiteList.WhiteListTelemetry.SourceName = "OpenUrzednik.MF.WhiteList" -> string!
+override OpenUrzednik.MF.WhiteList.AccountCheckResult.Equals(object? obj) -> bool
+override OpenUrzednik.MF.WhiteList.AccountCheckResult.GetHashCode() -> int
+override OpenUrzednik.MF.WhiteList.AccountCheckResult.ToString() -> string!
+override OpenUrzednik.MF.WhiteList.BatchSearchEntry.Equals(object? obj) -> bool
+override OpenUrzednik.MF.WhiteList.BatchSearchEntry.GetHashCode() -> int
+override OpenUrzednik.MF.WhiteList.BatchSearchEntry.ToString() -> string!
+override OpenUrzednik.MF.WhiteList.BatchSearchResult.Equals(object? obj) -> bool
+override OpenUrzednik.MF.WhiteList.BatchSearchResult.GetHashCode() -> int
+override OpenUrzednik.MF.WhiteList.BatchSearchResult.ToString() -> string!
+override OpenUrzednik.MF.WhiteList.Subject.Equals(object? obj) -> bool
+override OpenUrzednik.MF.WhiteList.Subject.GetHashCode() -> int
+override OpenUrzednik.MF.WhiteList.Subject.ToString() -> string!
+override OpenUrzednik.MF.WhiteList.SubjectPerson.Equals(object? obj) -> bool
+override OpenUrzednik.MF.WhiteList.SubjectPerson.GetHashCode() -> int
+override OpenUrzednik.MF.WhiteList.SubjectPerson.ToString() -> string!
+override OpenUrzednik.MF.WhiteList.SubjectSearchResult.Equals(object? obj) -> bool
+override OpenUrzednik.MF.WhiteList.SubjectSearchResult.GetHashCode() -> int
+override OpenUrzednik.MF.WhiteList.SubjectSearchResult.ToString() -> string!
+override OpenUrzednik.MF.WhiteList.SubjectsSearchResult.Equals(object? obj) -> bool
+override OpenUrzednik.MF.WhiteList.SubjectsSearchResult.GetHashCode() -> int
+override OpenUrzednik.MF.WhiteList.SubjectsSearchResult.ToString() -> string!
+override OpenUrzednik.MF.WhiteList.VatStatusResult.Equals(object? obj) -> bool
+override OpenUrzednik.MF.WhiteList.VatStatusResult.GetHashCode() -> int
+override OpenUrzednik.MF.WhiteList.VatStatusResult.ToString() -> string!
+static OpenUrzednik.MF.WhiteList.AccountCheckResult.operator !=(OpenUrzednik.MF.WhiteList.AccountCheckResult? left, OpenUrzednik.MF.WhiteList.AccountCheckResult? right) -> bool
+static OpenUrzednik.MF.WhiteList.AccountCheckResult.operator ==(OpenUrzednik.MF.WhiteList.AccountCheckResult? left, OpenUrzednik.MF.WhiteList.AccountCheckResult? right) -> bool
+static OpenUrzednik.MF.WhiteList.BatchSearchEntry.operator !=(OpenUrzednik.MF.WhiteList.BatchSearchEntry? left, OpenUrzednik.MF.WhiteList.BatchSearchEntry? right) -> bool
+static OpenUrzednik.MF.WhiteList.BatchSearchEntry.operator ==(OpenUrzednik.MF.WhiteList.BatchSearchEntry? left, OpenUrzednik.MF.WhiteList.BatchSearchEntry? right) -> bool
+static OpenUrzednik.MF.WhiteList.BatchSearchResult.operator !=(OpenUrzednik.MF.WhiteList.BatchSearchResult? left, OpenUrzednik.MF.WhiteList.BatchSearchResult? right) -> bool
+static OpenUrzednik.MF.WhiteList.BatchSearchResult.operator ==(OpenUrzednik.MF.WhiteList.BatchSearchResult? left, OpenUrzednik.MF.WhiteList.BatchSearchResult? right) -> bool
+static OpenUrzednik.MF.WhiteList.Subject.operator !=(OpenUrzednik.MF.WhiteList.Subject? left, OpenUrzednik.MF.WhiteList.Subject? right) -> bool
+static OpenUrzednik.MF.WhiteList.Subject.operator ==(OpenUrzednik.MF.WhiteList.Subject? left, OpenUrzednik.MF.WhiteList.Subject? right) -> bool
+static OpenUrzednik.MF.WhiteList.SubjectPerson.operator !=(OpenUrzednik.MF.WhiteList.SubjectPerson? left, OpenUrzednik.MF.WhiteList.SubjectPerson? right) -> bool
+static OpenUrzednik.MF.WhiteList.SubjectPerson.operator ==(OpenUrzednik.MF.WhiteList.SubjectPerson? left, OpenUrzednik.MF.WhiteList.SubjectPerson? right) -> bool
+static OpenUrzednik.MF.WhiteList.SubjectSearchResult.operator !=(OpenUrzednik.MF.WhiteList.SubjectSearchResult? left, OpenUrzednik.MF.WhiteList.SubjectSearchResult? right) -> bool
+static OpenUrzednik.MF.WhiteList.SubjectSearchResult.operator ==(OpenUrzednik.MF.WhiteList.SubjectSearchResult? left, OpenUrzednik.MF.WhiteList.SubjectSearchResult? right) -> bool
+static OpenUrzednik.MF.WhiteList.SubjectsSearchResult.operator !=(OpenUrzednik.MF.WhiteList.SubjectsSearchResult? left, OpenUrzednik.MF.WhiteList.SubjectsSearchResult? right) -> bool
+static OpenUrzednik.MF.WhiteList.SubjectsSearchResult.operator ==(OpenUrzednik.MF.WhiteList.SubjectsSearchResult? left, OpenUrzednik.MF.WhiteList.SubjectsSearchResult? right) -> bool
+static OpenUrzednik.MF.WhiteList.VatStatusResult.operator !=(OpenUrzednik.MF.WhiteList.VatStatusResult? left, OpenUrzednik.MF.WhiteList.VatStatusResult? right) -> bool
+static OpenUrzednik.MF.WhiteList.VatStatusResult.operator ==(OpenUrzednik.MF.WhiteList.VatStatusResult? left, OpenUrzednik.MF.WhiteList.VatStatusResult? right) -> bool
+static OpenUrzednik.MF.WhiteList.WhiteListRetry.ShouldRetryAsync(System.Net.Http.HttpResponseMessage! response, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+static readonly OpenUrzednik.MF.WhiteList.WhiteListOptions.DefaultApiUrl -> string!
+static readonly OpenUrzednik.MF.WhiteList.WhiteListOptions.TestApiUrl -> string!
