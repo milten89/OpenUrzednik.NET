@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Sort new OpenUrzednik.NET project items (Status Triage) - verify each issue against develop, propose Priority, Phase, Size, Seq, Plan, labels and milestone in one table, and apply it only after the maintainer approves. Use whenever the user asks to triage, sort or groom the Triage column or new issues, decide "what to do with" incoming issues, or right after an agent opens an issue the maintainer asked for.
+description: Sort new OpenUrzednik.NET project items (Status Triage) - verify each issue against develop, propose Priority, Size, Seq, labels, milestone and parent issue in one table, and apply it only after the maintainer approves. Use whenever the user asks to triage, sort or groom the Triage column or new issues, decide "what to do with" incoming issues, or right after an agent opens an issue the maintainer asked for.
 argument-hint: "[issue number ...]"
 ---
 
@@ -15,7 +15,7 @@ Guardrails, for every step:
 - Never move an item to `Ready` unless the maintainer says so in the approval: only the maintainer decides what starts.
 - PRs aren't triaged: they arrive without a Status and wait in the Review queue view.
 
-With issue numbers as arguments, triage only those issues (whatever their Status) and skip the list query in step 1; otherwise the whole Triage column. An issue that already has Seq and Plan keeps them unless they are wrong (say why in the notes). Repository: `milten89/OpenUrzednik.NET`; examples use bash. In Git Bash, run `git show` with `MSYS_NO_PATHCONV=1`: otherwise it rewrites `origin/develop:<path>` as a Windows path list.
+With issue numbers as arguments, triage only those issues (whatever their Status) and skip the list query in step 1; otherwise the whole Triage column. An issue that already has a Seq keeps it unless it is wrong (say why in the notes). Repository: `milten89/OpenUrzednik.NET`; examples use bash. In Git Bash, run `git show` with `MSYS_NO_PATHCONV=1`: otherwise it rewrites `origin/develop:<path>` as a Windows path list.
 
 ## 1. Collect
 
@@ -54,12 +54,11 @@ Work from the latest `origin/develop` (`git fetch origin`; read files with `git 
 Read the context the fields depend on:
 
 ```bash
-# Items in order: Seq, Plan, Priority, Phase, Status
+# Items in order: Seq, Priority, Status, milestone
 gh project item-list 2 --owner milten89 --format json --limit 200 \
-  --jq '[.items[] | select(.status != "Done" and .seq != null)] | sort_by(.seq) | .[] | "\(.seq) \(.plan // "-") \(.priority // "-") \(.phase // "-") \(.status) #\(.content.number) \(.title)"'
-# The next free follow-up id; count up from it for several items
-gh project item-list 2 --owner milten89 --format json --limit 200 \
-  --jq '[.items[].plan // "" | capture("^F(?<n>[0-9]+)$") | .n | tonumber] | "F\((max // 0) + 1)"'
+  --jq '[.items[] | select(.status != "Done" and .seq != null)] | sort_by(.seq) | .[] | "\(.seq) \(.priority // "-") \(.status) \(.milestone.title // "-") #\(.content.number) \(.title)"'
+# Open epics (parent issues) an item may belong to
+gh issue list -R milten89/OpenUrzednik.NET --label epic --state open --json number,title,milestone --jq '.[] | "#\(.number) \(.milestone.title // "-") \(.title)"'
 gh label list -R milten89/OpenUrzednik.NET --limit 100 --json name --jq '.[].name'
 gh api repos/milten89/OpenUrzednik.NET/milestones --jq '.[] | "\(.title) open=\(.open_issues)"'
 gh issue list -R milten89/OpenUrzednik.NET --milestone <title> --state open --json number,title --jq '.[] | "#\(.number) \(.title)"'
@@ -69,9 +68,8 @@ Rules (definitions in [`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#fie
 
 - **Priority:** `Urgent` (harm now or a calendar deadline), `High` (needed for the next release), `Medium` (should do; may slip), `Low` (later, or after the release).
 - **Milestone:** the next release's milestone only for what that release needs, all of it Urgent or High; an Urgent or High `bug` always goes in. Nice-to-haves get none ([Milestones](../../../docs/GITHUB-SETUP.md#milestones)).
-- **Phase:** the phase of the 1.0 plan the work belongs to; `Phase 6` for work after 1.0.
-- **Seq:** a free number between the neighbours in the intended order (the plan uses steps of 10; follow-ups take free numbers in between). When no neighbour gives a clear place, take one more than the highest Seq of the item's Phase that is still free.
-- **Plan:** the next free `F<n>`, computed from all items as above, never from a few neighbours.
+- **Seq:** a free number between the neighbours in the intended order (steps of 10 where there is room; follow-ups take free numbers in between). When no neighbour gives a clear place, take one more than the highest Seq of the item's milestone (or of the items without one) that is still free.
+- **Parent issue:** the open epic the work belongs to ([Epics](../../../docs/GITHUB-SETUP.md#epics)), or none. A new body of work of several issues is proposed as a new epic in the notes (title, label `epic`, sub-issues in order), not created.
 - **Size:** an estimate of the maintainer's effort to review or do it, not the agent's: `XS` (< 15 min), `S` (< 30 min), `M` (about 1 h), `L` (several hours).
 - **Labels:** one release label from `.github/release.yml` as a forecast (`breaking-change`, `enhancement`, `bug`, `documentation`, `dependencies`, `ci`, `skip-changelog`) plus area labels (`area:*`, `provider:*`). Only labels that exist; propose a new one in the notes instead of creating it, except a provider label (next item).
 - **Provider proposals:** `Backlog`, Priority `Low`, no milestone.
@@ -80,15 +78,15 @@ Rules (definitions in [`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#fie
 
 Show one table for all items, in the recommended order, then the notes:
 
-| Issue | Priority | Phase | Seq | Plan | Size | Labels | Milestone | Status | Reason |
-|---|---|---|---|---|---|---|---|---|---|
-| #n title | Low | Phase 6 | 437 | F8 | XS | `area:core`, `skip-changelog` | — | Backlog | one line |
+| Issue | Priority | Seq | Size | Labels | Milestone | Parent | Status | Reason |
+|---|---|---|---|---|---|---|---|---|
+| #n title | Low | 437 | XS | `area:core`, `skip-changelog` | — | #385 | Backlog | one line |
 
 Notes list what step 2 found (already fixed, moved, duplicate, blocked by), with proposed comment or closing text where one would help.
 
 ## 4. Ask
 
-Ask the maintainer once to approve or change the table. Write nothing before a clear answer. Apply exactly the approved values; if they change something, show the changed rows again only when the change affects other rows (Seq order, Plan ids).
+Ask the maintainer once to approve or change the table. Write nothing before a clear answer. Apply exactly the approved values; if they change something, show the changed rows again only when the change affects other rows (Seq order).
 
 ## 5. Apply and report
 
@@ -97,21 +95,24 @@ Read the field and option ids, then set each approved value:
 ```bash
 gh project field-list 2 --owner milten89 --format json \
   --jq '.fields[] | "\(.name) \(.id) \([.options[]? | "\(.name)=\(.id)"] | join(" "))"'
-gh project item-edit --project-id PVT_kwHOAJh3Rs4BnebI --id <item id> --field-id <field id> --single-select-option-id <option id>  # Status, Priority, Phase, Size
+gh project item-edit --project-id PVT_kwHOAJh3Rs4BnebI --id <item id> --field-id <field id> --single-select-option-id <option id>  # Status, Priority, Size
 gh project item-edit --project-id PVT_kwHOAJh3Rs4BnebI --id <item id> --field-id <field id> --number <seq>                       # Seq
-gh project item-edit --project-id PVT_kwHOAJh3Rs4BnebI --id <item id> --field-id <field id> --text <plan>                       # Plan
 gh project item-edit --project-id PVT_kwHOAJh3Rs4BnebI --id <item id> --field-id <field id> --date <YYYY-MM-DD>                 # Due, only for a deadline
 gh issue edit <n> -R milten89/OpenUrzednik.NET --add-label <label>      # --remove-label for a wrong form label
 gh label create provider:<name> -R milten89/OpenUrzednik.NET --color FBCA04 --description "Affects <package>"   # a new provider label only
 gh pr edit <n> -R milten89/OpenUrzednik.NET --add-label provider:<name>  # a provider's PRs
 gh issue edit <n> -R milten89/OpenUrzednik.NET --milestone <title>      # only when the table gives a milestone
+# only when the table gives a parent issue:
+gh api graphql -f query='mutation($p:ID!,$c:ID!){addSubIssue(input:{issueId:$p,subIssueId:$c}){issue{number}}}' \
+  -f p="$(gh issue view <epic> -R milten89/OpenUrzednik.NET --json id --jq .id)" \
+  -f c="$(gh issue view <n> -R milten89/OpenUrzednik.NET --json id --jq .id)"
 ```
 
 Status becomes `Backlog` (or `Ready` where the maintainer said so). Approved comments or closings come last. Then show the result from the project, not from memory:
 
 ```bash
 gh project item-list 2 --owner milten89 --format json --limit 200 \
-  --jq '.items[] | select(.content.number == <n>) | {status, priority, phase, seq, plan, size, labels, milestone: .milestone.title}'
+  --jq '.items[] | select(.content.number == <n>) | {status, priority, seq, size, labels, milestone: .milestone.title}'
 ```
 
 Report every failed write.

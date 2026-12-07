@@ -131,6 +131,7 @@ Release notes (`.github/release.yml`) group PRs by the **release labels**; every
 | `ci` | `#5319E7` | Release label: CI workflows and tooling (Dependabot's Actions updates) |
 | `skip-changelog` | `#EEEEEE` | Release label: exclude the PR from release notes |
 | `maintainer-only` | `#D93F0B` | Only the maintainer can do it; agents don't start, change or close it |
+| `epic` | `#3E4B9E` | A parent issue grouping a body of work ([Epics](#epics)); no release label, as it never goes into a PR |
 | `area:core` | `#1D76DB` | Affects `OpenUrzednik.Core` |
 | `area:http` | `#1D76DB` | Affects the shared HTTP layer (`src/Http`) or `OpenUrzednik.Transport.Http` |
 | `area:release` | `#1D76DB` | Versioning, packaging, NuGet publishing, release notes |
@@ -141,7 +142,8 @@ Release notes (`.github/release.yml`) group PRs by the **release labels**; every
 | `provider:flat-file` | `#FBCA04` | Affects `OpenUrzednik.MF.WhiteList.FlatFile` |
 | `provider-proposal` | `#C5DEF5` | Proposal for a new provider (issue form) |
 | `question` | `#d876e3` | A question rather than a change (GitHub default); the question form applies it |
-| `good first issue`, `help wanted`, `duplicate`, `invalid`, `wontfix` | GitHub defaults | As GitHub describes them |
+
+GitHub's other default labels (`good first issue`, `help wanted`, `duplicate`, `invalid`, `wontfix`) were deleted on 2026-12-07: a duplicate or a rejected issue is closed as "not planned" with a comment instead.
 
 Every provider, and every variant package of one ([ADR-0016](adr/0016-next-providers-and-package-naming.md)), has a `provider:<name>` label (`<name>` in kebab case, color `#FBCA04`, "Affects `<package>`"), created when it is proposed (`/triage`), or by `/new-provider` if that was skipped. It goes on the proposal and on every issue and PR connected with it; a variant's items carry the base provider's label too.
 
@@ -151,6 +153,16 @@ A release is a milestone named after its version (`1.0.0`). It holds only the is
 
 ```bash
 gh api repos/milten89/OpenUrzednik.NET/milestones --jq '.[] | select(.title == "1.0.0") | .open_issues'
+```
+
+## Epics
+
+An issue has at most one milestone, which says when it ships. What it belongs to is its **parent issue**: a body of work (a provider's package, a major release) is an issue labelled `epic`, whose sub-issues are the work, in the order its body gives. An epic closes when all its sub-issues are done; it can span several milestones and has the milestone of its last part, if any. The project shows GitHub's "Parent issue" and "Sub-issues progress" fields (built-in fields, made visible in a view through the web UI: + → the field). Sub-issues are attached in the web UI or through the API:
+
+```bash
+gh api graphql -f query='mutation($p:ID!,$c:ID!){addSubIssue(input:{issueId:$p,subIssueId:$c}){issue{number}}}' \
+  -f p="$(gh issue view <epic> -R milten89/OpenUrzednik.NET --json id --jq .id)" \
+  -f c="$(gh issue view <n> -R milten89/OpenUrzednik.NET --json id --jq .id)"
 ```
 
 ## Project
@@ -171,27 +183,27 @@ Reading or changing the project needs the `project` scope on the `gh` token (`gh
 |---|---|---|
 | Status | single select | `Triage` (new; not sorted yet), `Backlog` (accepted; blocked or not next), `Ready` (approved to start by the maintainer; no open blockers), `In progress` (branch or PR open, or waiting on an outside party), `Done` (merged, closed or completed) |
 | Priority | single select | `Urgent` (harm now or a calendar deadline), `High` (needed for the next release), `Medium` (should do; may slip), `Low` (later, or after the release). Views sort by the options' order, not by name |
-| Phase | single select | `Phase 0` … `Phase 6`: the stages of the 1.0 plan |
-| Seq | number | Execution order within the plan, in steps of 10, leaving room to insert |
-| Plan | text | The plan id (e.g. `P0-0`, `M5`); follow-ups get the next free `F<n>` |
+| Seq | number | Execution order of the work, leaving room to insert (new items take free numbers between their neighbours) |
 | Size | single select | Maintainer effort to review or do it: `XS` (< 15 min), `S` (< 30 min), `M` (about 1 h), `L` (several hours) |
 | Due | date | Only for calendar deadlines |
 
 Ids used by the agent commands in `CLAUDE.md`: project `PVT_kwHOAJh3Rs4BnebI`, Status field `PVTSSF_lAHOAJh3Rs4BnebIzhmC35A`, option `In progress` `e0ec58a2`.
 
-Dependencies between issues use GitHub's native "blocked by" relationships, not a field.
+Dependencies between issues use GitHub's native "blocked by" relationships, not a field. The release an issue belongs to is its milestone, and the body of work its parent issue ([Epics](#epics)); the fields `Phase` and `Plan` of the 1.0 plan were removed after 1.1.0 (#384).
 
 ### Views
 
 | # | View | Layout | Filter | Group / columns | Sort |
 |---|---|---|---|---|---|
 | 1 | Next | Table | `is:issue is:open status:Ready,"In progress"` | Status | Priority, Seq |
-| 2 | Board | Board | `is:issue -label:provider-proposal` | columns: Status | Priority, Seq |
+| 2 | Board | Board | `is:issue -status:Done` | columns: Status | Priority, Seq |
 | 3 | Maintainer | Table | `is:open label:maintainer-only` | Status | Due, Size |
 | 4 | Review queue | Table | `is:pr is:open` | — | Updated ↑ |
-| 5 | Release 1.0 | Table | `has:phase -phase:"Phase 6"` | Phase | Seq |
+| 5 | Release 1.2 | Table | `is:issue milestone:1.2.0` | Status | Seq |
 | 6 | Deadlines | Table | `is:open has:due` | — | Due |
 | 7 | Triage | Table | `is:issue is:open status:Triage` | — | Created ↓ |
+
+The release view shows the next release's milestone, done issues included; after a release, rename it and change its filter to the next milestone.
 
 ### Workflows
 
