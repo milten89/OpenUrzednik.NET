@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Sort new OpenUrzednik.NET project items (Status Triage) - verify each issue against develop, propose Priority, Size, Seq, labels, milestone and parent issue in one table, and apply it only after the maintainer approves. Use whenever the user asks to triage, sort or groom the Triage column or new issues, decide "what to do with" incoming issues, or right after an agent opens an issue the maintainer asked for.
+description: Sort new OpenUrzednik.NET project items (Status Triage) - verify each issue against develop, propose the issue type, Priority, Size, Seq, labels, milestone and parent issue in one table, and apply it only after the maintainer approves. Use whenever the user asks to triage, sort or groom the Triage column or new issues, decide "what to do with" incoming issues, or right after an agent opens an issue the maintainer asked for.
 argument-hint: "[issue number ...]"
 ---
 
@@ -58,7 +58,7 @@ Read the context the fields depend on:
 gh project item-list 2 --owner milten89 --format json --limit 200 \
   --jq '[.items[] | select(.status != "Done" and .seq != null)] | sort_by(.seq) | .[] | "\(.seq) \(.priority // "-") \(.status) \(.milestone.title // "-") #\(.content.number) \(.title)"'
 # Open epics (parent issues) an item may belong to
-gh issue list -R milten89/OpenUrzednik.NET --label epic --state open --json number,title,milestone --jq '.[] | "#\(.number) \(.milestone.title // "-") \(.title)"'
+gh issue list -R milten89/OpenUrzednik.NET --search "type:Epic" --state open --json number,title,milestone --jq '.[] | "#\(.number) \(.milestone.title // "-") \(.title)"'
 gh label list -R milten89/OpenUrzednik.NET --limit 100 --json name --jq '.[].name'
 gh api repos/milten89/OpenUrzednik.NET/milestones --jq '.[] | "\(.title) open=\(.open_issues)"'
 gh issue list -R milten89/OpenUrzednik.NET --milestone <title> --state open --json number,title --jq '.[] | "#\(.number) \(.title)"'
@@ -69,18 +69,19 @@ Rules (definitions in [`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#fie
 - **Priority:** `Urgent` (harm now or a calendar deadline), `High` (needed for the next release), `Medium` (should do; may slip), `Low` (later, or after the release).
 - **Milestone:** the next release's milestone only for what that release needs, all of it Urgent or High; an Urgent or High `bug` always goes in. Nice-to-haves get none ([Milestones](../../../docs/GITHUB-SETUP.md#milestones)).
 - **Seq:** a free number between the neighbours in the intended order (steps of 10 where there is room; follow-ups take free numbers in between). When no neighbour gives a clear place, take one more than the highest Seq of the item's milestone (or of the items without one) that is still free.
-- **Parent issue:** the open epic the work belongs to ([Epics](../../../docs/GITHUB-SETUP.md#epics)), or none. A new body of work of several issues is proposed as a new epic in the notes (title, label `epic`, sub-issues in order), not created.
+- **Parent issue:** the open epic the work belongs to ([Epics](../../../docs/GITHUB-SETUP.md#epics)), or none. A new body of work of several issues is proposed as a new epic in the notes (title, type `Epic`, sub-issues in order), not created.
 - **Size:** an estimate of the maintainer's effort to review or do it, not the agent's: `XS` (< 15 min), `S` (< 30 min), `M` (about 1 h), `L` (several hours).
-- **Labels:** one release label from `.github/release.yml` as a forecast (`breaking-change`, `enhancement`, `bug`, `documentation`, `dependencies`, `ci`, `skip-changelog`) plus area labels (`area:*`, `provider:*`). Only labels that exist; propose a new one in the notes instead of creating it, except a provider label (next item).
+- **Type:** `Bug`, `Feature`, `Task` (docs, CI, dependencies, refactoring, research) or `Epic` ([Issue types](../../../docs/GITHUB-SETUP.md#issue-types)). A form sets `Bug` or `Feature`: correct it if it doesn't fit.
+- **Labels:** area labels (`area:*`, `provider:*`), and `maintainer-only` only when the maintainer says so. No release label: the PR gets it, for what it changed. Remove one a form or an older issue carries. Only labels that exist; propose a new one in the notes instead of creating it, except a provider label (next item).
 - **Provider proposals:** `Backlog`, Priority `Low`, no milestone.
 - **Provider labels:** a proposal of a new provider, or of a variant package of one (ADR-0016), gets its own `provider:<name>` label: `<name>` in kebab case, color `#FBCA04`, description "Affects `<package>`" (a base provider's adds "(and its variants)"); e.g. `provider:white-list`, `provider:flat-file`. If it doesn't exist, the notes propose creating it and list the open and closed issues and PRs connected with the provider (found by its name, checked one by one); step 5 creates it and adds it to the proposal and to the listed items the maintainer approved. A variant's items carry the base provider's label too. The provider's ADR PR adds its row to the Labels table of `docs/GITHUB-SETUP.md`.
 - **Due:** only for a calendar deadline.
 
 Show one table for all items, in the recommended order, then the notes:
 
-| Issue | Priority | Seq | Size | Labels | Milestone | Parent | Status | Reason |
-|---|---|---|---|---|---|---|---|---|
-| #n title | Low | 437 | XS | `area:core`, `skip-changelog` | — | #385 | Backlog | one line |
+| Issue | Type | Priority | Seq | Size | Labels | Milestone | Parent | Status | Reason |
+|---|---|---|---|---|---|---|---|---|---|
+| #n title | Task | Low | 437 | XS | `area:core` | — | #385 | Backlog | one line |
 
 Notes list what step 2 found (already fixed, moved, duplicate, blocked by), with proposed comment or closing text where one would help.
 
@@ -98,7 +99,8 @@ gh project field-list 2 --owner milten89 --format json \
 gh project item-edit --project-id PVT_kwHOAJh3Rs4BnebI --id <item id> --field-id <field id> --single-select-option-id <option id>  # Status, Priority, Size
 gh project item-edit --project-id PVT_kwHOAJh3Rs4BnebI --id <item id> --field-id <field id> --number <seq>                       # Seq
 gh project item-edit --project-id PVT_kwHOAJh3Rs4BnebI --id <item id> --field-id <field id> --date <YYYY-MM-DD>                 # Due, only for a deadline
-gh issue edit <n> -R milten89/OpenUrzednik.NET --add-label <label>      # --remove-label for a wrong form label
+gh issue edit <n> -R milten89/OpenUrzednik.NET --type <type>           # Bug, Feature, Task or Epic
+gh issue edit <n> -R milten89/OpenUrzednik.NET --add-label <label>      # --remove-label for a wrong form label or a release label
 gh label create provider:<name> -R milten89/OpenUrzednik.NET --color FBCA04 --description "Affects <package>"   # a new provider label only
 gh pr edit <n> -R milten89/OpenUrzednik.NET --add-label provider:<name>  # a provider's PRs
 gh issue edit <n> -R milten89/OpenUrzednik.NET --milestone <title>      # only when the table gives a milestone
@@ -112,11 +114,11 @@ Status becomes `Backlog` (or `Ready` where the maintainer said so). Approved com
 
 ```bash
 gh project item-list 2 --owner milten89 --format json --limit 200 \
-  --jq '.items[] | select(.content.number == <n>) | {status, priority, seq, size, labels, milestone: .milestone.title}'
+  --jq '.items[] | select(.content.number == <n>) | {status, priority, seq, size, labels, milestone: .milestone.title}' && gh issue view <n> -R milten89/OpenUrzednik.NET --json issueType --jq '.issueType.name'
 ```
 
 Report every failed write.
 
 ## Issues an agent opens for the maintainer
 
-When the maintainer asks an agent for work that needs a new issue (one issue per PR), the agent opens it and triages it right away with the rules of step 3, without the table and approval: the request is the approval. Status is `Ready`, or stays `In progress` if a linked PR already moved it there. The one exception is the milestone: a milestone gates the release, so set one only when the maintainer's request names the release; otherwise leave it out and say so in the report. A provider label the issue needs (step 3, **Provider labels**) is created and applied the same way, without approval: the request is the approval. Issues an agent opens on its own initiative (problems found in passing) stay in `Triage` for this skill.
+When the maintainer asks an agent for work that needs a new issue (one issue per PR; a trivial fix the maintainer asks for may skip it, `CLAUDE.md`), the agent opens it and triages it right away with the rules of step 3, without the table and approval: the request is the approval. Status is `Ready`, or stays `In progress` if a linked PR already moved it there. The one exception is the milestone: a milestone gates the release, so set one only when the maintainer's request names the release; otherwise leave it out and say so in the report. A provider label the issue needs (step 3, **Provider labels**) is created and applied the same way, without approval: the request is the approval. Issues an agent opens on its own initiative (problems found in passing) stay in `Triage` for this skill.

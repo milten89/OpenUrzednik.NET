@@ -1,6 +1,6 @@
 name: 💡 Propozycja funkcji / Feature request
 description: Zaproponuj zmianę lub nową funkcję w istniejącym pakiecie. / Propose a change or feature for an existing package.
-labels: [ "enhancement" ]
+type: Feature
 body:
   - type: markdown
     attributes:

@@ -15,6 +15,7 @@
 
 - Check the [issues](https://github.com/milten89/OpenUrzednik.NET/issues) and the [project](https://github.com/users/milten89/projects/2): someone may already be working on it. Comment on the issue before you start.
 - For larger changes (a new package, a change to the public API), open an issue with a proposal before you write code. It saves time on both sides.
+- A small fix (a typo, a broken link, a bug with an obvious fix of a few lines, no public API change) needs no issue: open the PR and describe the problem in it. Security problems never go into a PR or issue first ([SECURITY.md](SECURITY.md)).
 - New providers follow [ADR-0016](docs/adr/0016-next-providers-and-package-naming.md): the next ones are KRS and GUS BIR (the VAT White List ships in 1.1), tracked in issues; each starts with a provider ADR, and package names follow the ADR's rules. To propose another data source, use the provider proposal issue form.
 
 ## Repository conventions

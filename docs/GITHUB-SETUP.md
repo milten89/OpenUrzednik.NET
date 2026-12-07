@@ -119,7 +119,7 @@ Workflow hardening: all third-party actions are pinned to a commit SHA, with the
 
 ## Labels
 
-Release notes (`.github/release.yml`) group PRs by the **release labels**; every PR has at least one, which the `release-label` workflow (`.github/workflows/release-label.yml`) checks. It reads the labels from `.github/release.yml`, so a new release label goes only there. Issues use the same labels to forecast the PR's category.
+Release notes (`.github/release.yml`) group PRs by the **release labels**; every PR has at least one, which the `release-label` workflow (`.github/workflows/release-label.yml`) checks. It reads the labels from `.github/release.yml`, so a new release label goes only there. Release labels go on PRs only, chosen for what the PR changed; an issue's kind is its [issue type](#issue-types).
 
 | Label | Color | Use |
 |---|---|---|
@@ -131,7 +131,6 @@ Release notes (`.github/release.yml`) group PRs by the **release labels**; every
 | `ci` | `#5319E7` | Release label: CI workflows and tooling (Dependabot's Actions updates) |
 | `skip-changelog` | `#EEEEEE` | Release label: exclude the PR from release notes |
 | `maintainer-only` | `#D93F0B` | Only the maintainer can do it; agents don't start, change or close it |
-| `epic` | `#3E4B9E` | A parent issue grouping a body of work ([Epics](#epics)); no release label, as it never goes into a PR |
 | `area:core` | `#1D76DB` | Affects `OpenUrzednik.Core` |
 | `area:http` | `#1D76DB` | Affects the shared HTTP layer (`src/Http`) or `OpenUrzednik.Transport.Http` |
 | `area:release` | `#1D76DB` | Versioning, packaging, NuGet publishing, release notes |
@@ -147,6 +146,24 @@ GitHub's other default labels (`good first issue`, `help wanted`, `duplicate`, `
 
 Every provider, and every variant package of one ([ADR-0016](adr/0016-next-providers-and-package-naming.md)), has a `provider:<name>` label (`<name>` in kebab case, color `#FBCA04`, "Affects `<package>`"), created when it is proposed (`/triage`), or by `/new-provider` if that was skipped. It goes on the proposal and on every issue and PR connected with it; a variant's items carry the base provider's label too.
 
+## Issue types
+
+Every issue has an issue type, set by the form or at triage; PRs have none. The types belong to the account `milten89` (Settings → Issue types), so they apply to all its repositories.
+
+| Type | Use |
+|---|---|
+| `Bug` | Something doesn't work (GitHub's default type); the bug form sets it |
+| `Feature` | New functionality or a change to it (GitHub's default type); the feature and provider proposal forms set it |
+| `Task` | Any other work: docs, CI, dependencies, refactoring, research, repository settings (GitHub's default type) |
+| `Epic` | A parent issue grouping a body of work ([Epics](#epics)); a custom type of the account, created in the web UI (Settings → Issue types; the API needs the `user` scope) |
+
+```bash
+gh issue edit <n> -R milten89/OpenUrzednik.NET --type Bug          # set or change the type
+gh issue list -R milten89/OpenUrzednik.NET --search "type:Epic"    # find issues of a type
+```
+
+A trivial fix (about 5–10 changed lines, no public API, no ADR, not a hotfix or a security fix) may go straight into a PR without an issue; its PR body describes the problem. Agents use this only for fixes the maintainer asks for (`CLAUDE.md`).
+
 ## Milestones
 
 A release is a milestone named after its version (`1.0.0`). It holds only the issues that must be closed before that release PR opens, all of them Priority Urgent or High; nice-to-haves stay outside. A bug with Priority Urgent or High goes into the next release's milestone. The release PR opens only when the milestone has no open issues:
@@ -157,7 +174,7 @@ gh api repos/milten89/OpenUrzednik.NET/milestones --jq '.[] | select(.title == "
 
 ## Epics
 
-An issue has at most one milestone, which says when it ships. What it belongs to is its **parent issue**: a body of work (a provider's package, a major release) is an issue labelled `epic`, whose sub-issues are the work, in the order its body gives. An epic closes when all its sub-issues are done; it can span several milestones and has the milestone of its last part, if any. The project shows GitHub's "Parent issue" and "Sub-issues progress" fields (built-in fields, made visible in a view through the web UI: + → the field). Sub-issues are attached in the web UI or through the API:
+An issue has at most one milestone, which says when it ships. What it belongs to is its **parent issue**: a body of work (a provider's package, a major release) is an issue of type `Epic`, whose sub-issues are the work, in the order its body gives. An epic closes when all its sub-issues are done; it can span several milestones and has the milestone of its last part, if any. The project shows GitHub's "Parent issue" and "Sub-issues progress" fields (built-in fields, made visible in a view through the web UI: + → the field). Sub-issues are attached in the web UI or through the API:
 
 ```bash
 gh api graphql -f query='mutation($p:ID!,$c:ID!){addSubIssue(input:{issueId:$p,subIssueId:$c}){issue{number}}}' \
@@ -224,4 +241,4 @@ Set in the web UI (project → ⋯ → Workflows). The Free plan allows one auto
 
 ### Intake
 
-Issues (from the forms, or opened by agents) arrive through auto-add with Status `Triage`. PRs, Dependabot's included, are added without a Status and show in the Review queue view. Security reports never arrive (they stay private, see `SECURITY.md`). The maintainer, or an agent with the `/triage` skill and the maintainer's approval of its proposal, sets labels and the project fields, puts an Urgent or High bug into the next milestone, and moves provider proposals to `Backlog` with Priority Low. Only the maintainer decides that an issue moves to `Ready`.
+Issues (from the forms, or opened by agents) arrive through auto-add with Status `Triage`. PRs, Dependabot's included, are added without a Status and show in the Review queue view. Security reports never arrive (they stay private, see `SECURITY.md`). The maintainer, or an agent with the `/triage` skill and the maintainer's approval of its proposal, sets the issue type, labels and the project fields, puts an Urgent or High bug into the next milestone, and moves provider proposals to `Backlog` with Priority Low. Only the maintainer decides that an issue moves to `Ready`.
