@@ -73,7 +73,7 @@ Notation, with MF White List as the example:
 ## 6. Docs and repository (ADR-0009)
 
 - [ ] `src/<Package>/README.md` (what it is, the "unofficial" notice, installation, quick start, API limits, errors, telemetry reference, configuration) and `README.pl.md` (informational parts only, linking to the English sections with absolute `https://github.com/milten89/OpenUrzednik.NET/blob/main/…` URLs); the same for the DI package. `/stop-slop` on the English, `/miodkuj` on the Polish.
-- [ ] Root `README.md` and `README.pl.md`: a row per package in the package table, with the state `🆕 X.Y` (the release that will ship it; `/prepare-release` changes it to `✅ Stable`), and the intro and "next providers" paragraphs. `src/OpenUrzednik.Core/README.md` where it names the providers ("today `OpenUrzednik.Nbp`").
+- [ ] Root `README.md` and `README.pl.md`: a row per package in the package table, with the state `🆕 X.Y` (the release that will ship it; never `🧪 Preview` or `✅ Stable` before that release, `/prepare-release` changes it to `✅ Stable`), and the intro and "next providers" paragraphs. `src/OpenUrzednik.Core/README.md` where it names the providers ("today `OpenUrzednik.Nbp`").
 - [ ] `CLAUDE.md`: a row per package in the Project table.
 - [ ] The package ids in the package dropdowns of `.github/ISSUE_TEMPLATE/bug_report.yml`, `feature_request.yml` and `0-question.yml`.
 - [ ] The "missing or unexpected data" hints name the provider's source: `SUPPORT.md` (first bullet) and the intro of `.github/ISSUE_TEMPLATE/0-question.yml` (bilingual).
