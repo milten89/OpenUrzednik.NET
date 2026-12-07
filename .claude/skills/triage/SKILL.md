@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Sort new OpenUrzednik.NET project items (Status Triage) - verify each issue against develop, propose the issue type, Priority, Size, Seq, labels, milestone and parent issue in one table, and apply it only after the maintainer approves. Use whenever the user asks to triage, sort or groom the Triage column or new issues, decide "what to do with" incoming issues, or right after an agent opens an issue the maintainer asked for.
+description: Sort new OpenUrzednik.NET project items (Status Triage) - verify each issue against develop, propose the issue type, Priority, Effort, Seq, labels, milestone and parent issue in one table, and apply it only after the maintainer approves. Use whenever the user asks to triage, sort or groom the Triage column or new issues, decide "what to do with" incoming issues, or right after an agent opens an issue the maintainer asked for.
 argument-hint: "[issue number ...]"
 ---
 
@@ -54,9 +54,20 @@ Work from the latest `origin/develop` (`git fetch origin`; read files with `git 
 Read the context the fields depend on:
 
 ```bash
-# Items in order: Seq, Priority, Status, milestone
-gh project item-list 2 --owner milten89 --format json --limit 200 \
-  --jq '[.items[] | select(.status != "Done" and .seq != null)] | sort_by(.seq) | .[] | "\(.seq) \(.priority // "-") \(.status) \(.milestone.title // "-") #\(.content.number) \(.title)"'
+# Open items in order: Seq, Priority, Status, milestone
+gh api graphql -f query='{ user(login: "milten89") { projectV2(number: 2) { items(first: 100, query: "is:issue is:open has:seq") { nodes {
+  content { ... on Issue { number title milestone { title } } }
+  fieldValues(first: 30) { nodes {
+    ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2FieldCommon { name } } }
+    ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { name } } }
+    ... on ProjectV2ItemIssueFieldValue { issueFieldValue { ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } } } } } } } } } } }' \
+  --jq '[.data.user.projectV2.items.nodes[] | {c: .content, v: .fieldValues.nodes}
+      | {n: .c.number, t: .c.title, m: (.c.milestone.title // "-"),
+         seq: ([.v[] | select(.field.name? == "Seq") | .number][0]),
+         status: ([.v[] | select(.field.name? == "Status") | .name][0]),
+         priority: ([.v[] | .issueFieldValue? | select(.field.name? == "Priority") | .name][0] // "-")}]
+    | sort_by(.seq) | .[] | "\(.seq) \(.priority) \(.status) \(.m) #\(.n) \(.t)"'
+# The query returns at most 100 items: if it prints 100 lines, page with items(first: 100, after: "<endCursor>") and pageInfo { endCursor }
 # Open epics (parent issues) an item may belong to
 gh issue list -R milten89/OpenUrzednik.NET --search "type:Epic" --state open --json number,title,milestone --jq '.[] | "#\(.number) \(.milestone.title // "-") \(.title)"'
 gh label list -R milten89/OpenUrzednik.NET --limit 100 --json name --jq '.[].name'
@@ -70,16 +81,16 @@ Rules (definitions in [`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#fie
 - **Milestone:** the next release's milestone only for what that release needs, all of it Urgent or High; an Urgent or High `bug` always goes in. Nice-to-haves get none ([Milestones](../../../docs/GITHUB-SETUP.md#milestones)).
 - **Seq:** a free number between the neighbours in the intended order (steps of 10 where there is room; follow-ups take free numbers in between). When no neighbour gives a clear place, take one more than the highest Seq of the item's milestone (or of the items without one) that is still free.
 - **Parent issue:** the open epic the work belongs to ([Epics](../../../docs/GITHUB-SETUP.md#epics)), or none. A new body of work of several issues is proposed as a new epic in the notes (title, type `Epic`, sub-issues in order), not created.
-- **Size:** an estimate of the maintainer's effort to review or do it, not the agent's: `XS` (< 15 min), `S` (< 30 min), `M` (about 1 h), `L` (several hours).
+- **Effort:** an estimate of the maintainer's effort to review or do it, not the agent's: `XS` (< 15 min), `S` (< 30 min), `M` (about 1 h), `L` (several hours).
 - **Type:** `Bug`, `Feature`, `Task` (docs, CI, dependencies, refactoring, research) or `Epic` ([Issue types](../../../docs/GITHUB-SETUP.md#issue-types)). A form sets `Bug` or `Feature`: correct it if it doesn't fit.
 - **Labels:** area labels (`area:*`, `provider:*`), and `maintainer-only` only when the maintainer says so. No release label: the PR gets it, for what it changed. Remove one a form or an older issue carries. Only labels that exist; propose a new one in the notes instead of creating it, except a provider label (next item).
 - **Provider proposals:** `Backlog`, Priority `Low`, no milestone.
 - **Provider labels:** a proposal of a new provider, or of a variant package of one (ADR-0016), gets its own `provider:<name>` label: `<name>` in kebab case, color `#FBCA04`, description "Affects `<package>`" (a base provider's adds "(and its variants)"); e.g. `provider:white-list`, `provider:flat-file`. If it doesn't exist, the notes propose creating it and list the open and closed issues and PRs connected with the provider (found by its name, checked one by one); step 5 creates it and adds it to the proposal and to the listed items the maintainer approved. A variant's items carry the base provider's label too. The provider's ADR PR adds its row to the Labels table of `docs/GITHUB-SETUP.md`.
-- **Due:** only for a calendar deadline.
+- **Target date:** only for a calendar deadline.
 
 Show one table for all items, in the recommended order, then the notes:
 
-| Issue | Type | Priority | Seq | Size | Labels | Milestone | Parent | Status | Reason |
+| Issue | Type | Priority | Seq | Effort | Labels | Milestone | Parent | Status | Reason |
 |---|---|---|---|---|---|---|---|---|---|
 | #n title | Task | Low | 437 | XS | `area:core` | — | #385 | Backlog | one line |
 
@@ -91,14 +102,16 @@ Ask the maintainer once to approve or change the table. Write nothing before a c
 
 ## 5. Apply and report
 
-Read the field and option ids, then set each approved value:
+Status and Seq are project fields; Priority, Effort and Target date are issue fields, with their ids in [`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#fields). Set each approved value:
 
 ```bash
 gh project field-list 2 --owner milten89 --format json \
   --jq '.fields[] | "\(.name) \(.id) \([.options[]? | "\(.name)=\(.id)"] | join(" "))"'
-gh project item-edit --project-id PVT_kwHOAJh3Rs4BnebI --id <item id> --field-id <field id> --single-select-option-id <option id>  # Status, Priority, Size
+gh project item-edit --project-id PVT_kwHOAJh3Rs4BnebI --id <item id> --field-id <field id> --single-select-option-id <option id>  # Status
 gh project item-edit --project-id PVT_kwHOAJh3Rs4BnebI --id <item id> --field-id <field id> --number <seq>                       # Seq
-gh project item-edit --project-id PVT_kwHOAJh3Rs4BnebI --id <item id> --field-id <field id> --date <YYYY-MM-DD>                 # Due, only for a deadline
+# Priority or Effort: an option id; Target date: { fieldId: $f, dateValue: "YYYY-MM-DD" } (ids in docs/GITHUB-SETUP.md, "Fields")
+gh api graphql -f query='mutation($i: ID!, $f: ID!, $o: ID!) { setIssueFieldValue(input: { issueId: $i, issueFields: [{ fieldId: $f, singleSelectOptionId: $o }] }) { clientMutationId } }' \
+  -f i="$(gh issue view <n> -R milten89/OpenUrzednik.NET --json id --jq .id)" -f f=<field id> -f o=<option id>
 gh issue edit <n> -R milten89/OpenUrzednik.NET --type <type>           # Bug, Feature, Task or Epic
 gh issue edit <n> -R milten89/OpenUrzednik.NET --add-label <label>      # --remove-label for a wrong form label or a release label
 gh label create provider:<name> -R milten89/OpenUrzednik.NET --color FBCA04 --description "Affects <package>"   # a new provider label only
@@ -114,7 +127,10 @@ Status becomes `Backlog` (or `Ready` where the maintainer said so). Approved com
 
 ```bash
 gh project item-list 2 --owner milten89 --format json --limit 200 \
-  --jq '.items[] | select(.content.number == <n>) | {status, priority, seq, size, labels, milestone: .milestone.title}' && gh issue view <n> -R milten89/OpenUrzednik.NET --json issueType --jq '.issueType.name'
+  --jq '.items[] | select(.content.number == <n>) | {status, seq, labels, milestone: .milestone.title}'
+gh api graphql -F n=<n> -f query='query($n: Int!) { repository(owner: "milten89", name: "OpenUrzednik.NET") { issue(number: $n) { issueType { name } issueFieldValues(first: 10) { nodes {
+  ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } } ... on IssueFieldDateValue { value field { ... on IssueFieldDate { name } } } } } } } }' \
+  --jq '.data.repository.issue | {type: .issueType.name, fields: [.issueFieldValues.nodes[] | "\(.field.name)=\(.name // .value)"]}'
 ```
 
 Report every failed write.
