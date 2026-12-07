@@ -212,13 +212,15 @@ Dependencies between issues use GitHub's native "blocked by" relationships, not 
 
 ### Views
 
+Sorts are ascending unless marked ↓; for a single-select field, ascending follows the options' order (Priority: `Urgent` first; Effort: `XS` first).
+
 | # | View | Layout | Filter | Group / columns | Sort |
 |---|---|---|---|---|---|
 | 1 | Next | Table | `is:issue is:open status:Ready,"In progress"` | Status | Priority, Seq |
 | 2 | Board | Board | `is:issue -status:Done` | columns: Status | Priority, Seq |
 | 3 | Maintainer | Table | `is:open label:maintainer-only` | Status | Target date, Effort |
-| 4 | Review queue | Table | `is:pr is:open` | — | Updated ↑ |
-| 5 | Release 1.2 | Table | `is:issue milestone:1.2.0` | Status | Seq |
+| 4 | Review queue | Table | `is:pr is:open` | — | Updated |
+| 5 | Release 1.2 | Table | `is:issue milestone:1.2.0` | — | Seq |
 | 6 | Deadlines | Table | `is:open has:"target date"` | — | Target date |
 | 7 | Triage | Table | `is:issue is:open status:Triage` | — | Created ↓ |
 
