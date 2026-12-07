@@ -112,9 +112,7 @@ public abstract class OpenUrzednikError
                 metadata[entry.Key] = entry.Value;
         }
 
-        // A local, not the property in the comparison, so that mutation testing can compile its mutants (ADR-0020).
-        var count = metadata.Count;
-        IReadOnlyDictionary<string, object?> built = count == 0 ? EmptyMetadata : metadata;
+        IReadOnlyDictionary<string, object?> built = metadata.Count == 0 ? EmptyMetadata : metadata;
         // Two threads may both build it; the first one stored wins, and both results hold the same entries.
         var stored = Interlocked.CompareExchange(ref _metadata, built, null) ?? built;
         // An AddMetadata call during the build may have missed this result: drop it from the cache, so the next read rebuilds.

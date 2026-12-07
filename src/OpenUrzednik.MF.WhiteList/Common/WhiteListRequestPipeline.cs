@@ -124,7 +124,6 @@ internal sealed class WhiteListRequestPipeline
 
         var notOnList = 0;
         var rejected = 0;
-        // A local, not `entries.Count` in the loop condition, so that mutation testing checks it (see Core's RecordErrors).
         var count = entries.Count;
         for (var i = 0; i < count; i++)
         {

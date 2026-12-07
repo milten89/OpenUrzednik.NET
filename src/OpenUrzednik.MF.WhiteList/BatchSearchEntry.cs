@@ -52,12 +52,9 @@ public sealed record BatchSearchEntry(string Identifier, IReadOnlyList<Subject> 
         if (error.GetType() != other.GetType() || error.Message != other.Message)
             return false;
 
-        // The counts in locals, so that mutation testing can compile the mutants of the comparison (ADR-0020).
         var metadata = error.Metadata;
         var otherMetadata = other.Metadata;
-        var count = metadata.Count;
-        var otherCount = otherMetadata.Count;
-        if (count != otherCount)
+        if (metadata.Count != otherMetadata.Count)
             return false;
 
         foreach (var entry in metadata)
