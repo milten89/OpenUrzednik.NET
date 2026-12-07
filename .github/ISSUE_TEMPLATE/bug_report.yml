@@ -1,6 +1,6 @@
 name: 🐞 Błąd / Bug report
 description: Zgłoś błąd w działaniu biblioteki. / Report a bug.
-labels: [ "bug" ]
+type: Bug
 body:
   - type: markdown
     attributes:

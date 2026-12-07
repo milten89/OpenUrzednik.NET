@@ -145,7 +145,7 @@ Look APIs up instead of relying on memory: .NET and other Microsoft APIs on Micr
   - A fix judged critical after it merged into `develop` is cherry-picked into a `hotfix/…` branch made from the tag.
   - A vulnerability never goes into a public issue or PR first: report it privately ([`SECURITY.md`](SECURITY.md)), and the maintainer prepares the fix in a private advisory.
 - After a new major, the previous one has a support branch `release/N.x` (a public ref; [ADR-0008](docs/adr/0008-branching-versioning-and-release.md), [ADR-0013](docs/adr/0013-version-support-policy.md)) for security fixes only, for 6 months. A security fix lands on the latest line first, then is backported: `hotfix/N.x-…` from `origin/release/N.x`, cherry-pick the fix, the next patch of that line, release notes, a PR into `release/N.x`. Never merge `release/N.x` into `main` or `develop`. Nothing else goes into it, except a CI fix needed to keep it releasable, in the same backport PR.
-- Commit or push only when asked. One issue per PR (see "Issues and the project").
+- Commit or push only when asked. At most one issue per PR (see "Issues and the project").
 - Stage explicit paths (`git add <paths>`), never `git add -A`, `git add .` or `git commit -a`: a checkout can hold local files that aren't part of the change.
 - Change only what the issue needs: no drive-by refactors, renames or reformatting. Related consistency updates (docs, skills, the project table, `README.pl.md`, cross-references) belong in the same PR; list the optional ones in the PR for the maintainer to decide.
 - ADR lifecycle ([ADR-0022](docs/adr/0022-record-architecture-decisions-frozen-at-release.md)): `proposed` → `accepted` (approved, binding on `develop`) → `released` (`released-in: vX.Y.Z`, set by `/prepare-release`).
@@ -166,8 +166,9 @@ Work is tracked in this repository's issues and in the public project [OpenUrzed
 
 - Take open issues with Status `Ready` and without the `maintainer-only` label, by Priority, then Seq. Only the maintainer decides that an issue moves to `Ready` (an issue opened for work the maintainer asked for counts as decided; see `/triage`).
 - Before you start, check that no open issue blocks it: `gh issue view <n> --json blockedBy --jq '[.blockedBy.nodes[] | select(.state == "OPEN") | .number]'` must print `[]`.
-- When you start, set the issue's Status to `In progress`. That is the only field you change: never set `Done`, Priority, Seq, Size, Due, or the issue's milestone, parent issue and labels unless asked.
-- One issue per PR. The PR body starts with `Closes #<n>`. When you open the PR, give it at least one release label from `.github/release.yml` (`gh pr create --label <label>`), normally the one forecast on the issue or proposed by the `reviewer` agent; the `release-label` check fails a PR without one.
+- When you start, set the issue's Status to `In progress`. That is the only field you change: never set `Done`, Priority, Seq, Size, Due, or the issue's type, milestone, parent issue and labels unless asked.
+- One issue per PR. The PR body starts with `Closes #<n>`. The exception is a trivial fix the maintainer asks for (about 5–10 changed lines; no public API, no ADR, not a hotfix or a security fix): it may go without an issue, and the PR body describes the problem instead. A problem you find on your own still gets an issue (below).
+- When you open the PR, give it at least one release label from `.github/release.yml` (`gh pr create --label <label>`) for what the PR changed, normally the one the `reviewer` agent proposes; the `release-label` check fails a PR without one. Issues carry no release label: their kind is the issue type (`Bug`, `Feature`, `Task`, `Epic`; [`docs/GITHUB-SETUP.md`](docs/GITHUB-SETUP.md#issue-types)).
 - Never start, change or close a `maintainer-only` issue.
 - You may open follow-up issues for problems outside the current issue. The project adds them with Status `Triage`, and they are sorted with `/triage`, after the maintainer approves. An issue opened for work the maintainer asked for is triaged at once (`/triage`, last section).
 - Release and hotfix PRs target `main` (backports a support branch `release/N.x`), where `Closes` doesn't close the issue. The maintainer moves those issues to `Done`.
@@ -187,7 +188,7 @@ Everything in this file and in `.claude/rules/` applies to you; only these steps
 
 - Work in a fork: clone it, add this repository as the `upstream` remote, run `gh repo set-default milten89/OpenUrzednik.NET`, and branch from `upstream/develop`. Where a skill or the `reviewer` agent says `origin/…`, use `upstream/…`.
 - A bug fix always targets `develop`, also when the issue says hotfix: the maintainer takes care of the hotfix part.
-- Don't set project fields, labels or milestones, and skip the project commands above: comment on the issue that you're working on it. The maintainer sets the release label on your PR, and the `release-label` check waits for it.
+- Don't set project fields, issue types, labels or milestones, and skip the project commands above: comment on the issue that you're working on it. The maintainer sets the release label on your PR, and the `release-label` check waits for it.
 - Open the PR with `gh pr create -R milten89/OpenUrzednik.NET --base develop --head <your-user>:<branch>`. The `reviewer` agent diffs against `upstream/<base>` when that remote exists. If `gh api` can't read the code-scanning alerts, open the `CodeQL` check's details on the PR.
 - Where a rule says to stop and ask the maintainer, ask in an issue comment or a draft PR.
 

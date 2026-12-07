@@ -1,4 +1,5 @@
 Closes #<issue>
+<!-- A small fix without an issue (a few lines, no public API change): delete the line above and describe the problem below. -->
 
 ## What and why
 
