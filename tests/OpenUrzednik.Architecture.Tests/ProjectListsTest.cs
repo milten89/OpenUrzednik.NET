@@ -6,7 +6,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Architecture.Tests;
 
-// The lists a new project must join (/new-provider, CLAUDE.md, Workflow): a src/ project missing from one isn't published,
+// The lists a new project must join (/new-provider, .claude/rules/packaging-and-ci.md): a src/ project missing from one isn't published,
 // trimmed, mutated or checked, and nothing else fails. Projects are compared by name: the file name without .csproj.
 public class ProjectListsTest
 {

@@ -20,7 +20,7 @@
 
 ## Repository conventions
 
-Binding architecture decisions are in [`docs/adr/`](docs/adr/README.md), and current work and priorities are in the [issues](https://github.com/milten89/OpenUrzednik.NET/issues) and the [project](https://github.com/users/milten89/projects/2). A change that contradicts an ADR, or makes a new architectural decision, needs a new or corrected ADR in the same PR: an accepted ADR is corrected in place until a release ships it, and a released one is never edited ([ADR-0022](docs/adr/0022-record-architecture-decisions-frozen-at-release.md)). All rules in [`CLAUDE.md`](CLAUDE.md) and [`.claude/rules/`](.claude/rules/) apply to every contributor, with or without AI tools; CLAUDE.md's section "Contributors without write access" lists the steps that differ for you.
+Binding architecture decisions are in [`docs/adr/`](docs/adr/README.md), and current work and priorities are in the [issues](https://github.com/milten89/OpenUrzednik.NET/issues) and the [project](https://github.com/users/milten89/projects/2). A change that contradicts an ADR, or makes a new architectural decision, needs a new or corrected ADR in the same PR: an accepted ADR is corrected in place until a release ships it, and a released one is never edited ([ADR-0022](docs/adr/0022-record-architecture-decisions-frozen-at-release.md)). All rules in [`CLAUDE.md`](CLAUDE.md) and [`.claude/rules/`](.claude/rules/) apply to every contributor, with or without AI tools; the section [Contributors without write access](#contributors-without-write-access) below lists the steps that differ for you.
 
 - **`OpenUrzednikResult` / `OpenUrzednikResult<T>` for every error that can happen during normal operation** (validation, HTTP statuses, bad responses, network errors, timeouts), instead of error handling scattered across the code. We throw exceptions only when the caller cancels, for programmer errors (a `null` argument or an undefined enum value, which a public method that returns a task throws before it returns the task) and for fatal errors; a value of the right type that fails a format or range check is a returned `ValidationError`. Don't use `catch (Exception)` ([ADR-0002](docs/adr/0002-result-pattern-and-error-handling.md)). Exceptions (`OpenUrzednikException` and its subtypes) are available through `.EnsureSuccess()` / `.EnsureSuccessAsync()` for consumers who prefer the classic style; don't add parallel API variants.
 - **Dependencies:** the Core and provider packages have no NuGet dependencies (apart from official BCL packages for netstandard2.0, and SharpCompress in the White List flat-file package); integrations with `Microsoft.Extensions.*` go into separate packages ([ADR-0024](docs/adr/0024-dependency-policy-with-a-7z-reader.md)).
@@ -72,3 +72,15 @@ A checkout made by `git worktree` on Windows works too: the cases don't run git 
 ## Working with AI agents
 
 Instructions for agents (Claude Code, Copilot and others) are in [`CLAUDE.md`](CLAUDE.md), and the rest of each area's rules are in [`.claude/rules/`](.claude/rules/). [`AGENTS.md`](AGENTS.md) points to both and lists which rule file applies to which files.
+
+Third-party skills keep their license in their folder: `/miodkuj` is vendored from [bartekpucek/miodkuj@32004e3](https://github.com/bartekpucek/miodkuj/tree/32004e3) (MIT), `/stop-slop` from [hardikpandya/stop-slop@8da1f03](https://github.com/hardikpandya/stop-slop/tree/8da1f03) (MIT), and `/stryker` is MIT, with an Apache-2.0 part.
+
+### Contributors without write access
+
+Everything in `CLAUDE.md` and in `.claude/rules/` applies to you; only these steps differ.
+
+- Work in a fork: clone it, add this repository as the `upstream` remote, run `gh repo set-default milten89/OpenUrzednik.NET`, and branch from `upstream/develop`. Where a skill or the `reviewer` agent says `origin/…`, use `upstream/…`.
+- A bug fix always targets `develop`, also when the issue says hotfix: the maintainer takes care of the hotfix part.
+- Don't set project or issue fields, issue types, labels or milestones, and skip the project commands of `/start-issue`: comment on the issue that you're working on it. The maintainer sets the release label on your PR, and the `release-label` check waits for it.
+- Open the PR with `gh pr create -R milten89/OpenUrzednik.NET --base develop --head <your-user>:<branch>`. The `reviewer` agent diffs against `upstream/<base>` when that remote exists. If `gh api` can't read the code-scanning alerts, open the `CodeQL` check's details on the PR.
+- Where a rule says to stop and ask the maintainer, ask in an issue comment or a draft PR.

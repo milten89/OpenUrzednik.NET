@@ -6,6 +6,11 @@ paths:
 
 # Telemetry ([ADR-0025](../../docs/adr/0025-telemetry-abstractions-with-metrics.md))
 
+- Use `IOpenUrzednikLogger`, `IOpenUrzednikTraceSource` and `IOpenUrzednikSpan` from Core.
+  - Don't use `ILogger`, `ActivitySource` or `Meter` in Core or provider packages.
+  - The one exception is the fallback trace source: on the .NET targets a client without a trace source uses the shared `OpenUrzednik.<Provider>` source, through Core's internal `Telemetry/Activities` (compiled into Core on .NET only, linked into `OpenUrzednik.Diagnostics` for netstandard2.0; Core grants `InternalsVisibleTo` on .NET only, and a new REST provider must be added to it). netstandard2.0 falls back to `NullOpenUrzednikTraceSource`.
+  - Those Core internals are called across packages, and an app may pair a newer Core with older packages: within a major, add to them, never change or remove.
+- These interfaces are frozen from 1.0: a new capability is a separate interface that callers check with `is`.
 - Each provider package has its own `ActivitySource`, named after the package id (`OpenUrzednik.Nbp`, `OpenUrzednik.MF.WhiteList`); the `<provider>` short name is the package id without `OpenUrzednik.`, in snake_case with `_` between segments (`nbp`, `mf_white_list`, `gus_regon`; [ADR-0016](../../docs/adr/0016-next-providers-and-package-naming.md)).
 - A tag whose value allocates to build (a formatted date, a masked identifier) goes through `SetTagIfRecording(key, state, static … => …)` (`src/Http/Infrastructure/SpanTags.cs`), so a span nobody records costs nothing ([#345](https://github.com/milten89/OpenUrzednik.NET/issues/345)).
 - Span names: `<provider>.<area>.<operation>` (e.g. `nbp.currency.buy_sell_latest`). Tags: `<provider>.<parameter>`; HTTP tags follow OpenTelemetry's HTTP client conventions (`http.request.method`, `server.address`, `server.port`, `url.path`, `http.response.status_code`). Record failures with `span.RecordError(s)`, which set OpenTelemetry's `error.type` to the error code; the `error` events are best-effort.
