@@ -162,7 +162,7 @@ gh issue edit <n> -R milten89/OpenUrzednik.NET --type Bug          # set or chan
 gh issue list -R milten89/OpenUrzednik.NET --search "type:Epic"    # find issues of a type
 ```
 
-A trivial fix (about 5–10 changed lines, no public API, no ADR, not a hotfix or a security fix) may go straight into a PR without an issue; its PR body describes the problem. Agents use this only for fixes the maintainer asks for (`CLAUDE.md`).
+A trivial fix (about 5–10 changed lines, no public API, no ADR, not a hotfix or a security fix) may go straight into a PR without an issue; its PR body describes the problem. Agents use this only for fixes the maintainer asks for (`/start-issue`).
 
 ## Milestones
 
@@ -184,7 +184,7 @@ gh api graphql -f query='mutation($p:ID!,$c:ID!){addSubIssue(input:{issueId:$p,s
 
 ## Project
 
-Work is tracked in the public project [OpenUrzednik.NET](https://github.com/users/milten89/projects/2) (user project 2 of `milten89`, linked to the repository). The rules for agents are in `CLAUDE.md` ("Issues and the project"). Fields, items and view filters can be set through the API; view grouping, sorting and the built-in workflows only in the web UI, so they are recorded here to make the project recreatable.
+Work is tracked in the public project [OpenUrzednik.NET](https://github.com/users/milten89/projects/2) (user project 2 of `milten89`, linked to the repository). The rules for agents are in the `/start-issue` skill (`.claude/skills/start-issue/SKILL.md`). Fields, items and view filters can be set through the API; view grouping, sorting and the built-in workflows only in the web UI, so they are recorded here to make the project recreatable.
 
 ```bash
 gh project view 2 --owner milten89
@@ -196,7 +196,7 @@ Reading or changing the project needs the `project` scope on the `gh` token (`gh
 
 ### Fields
 
-The project's own fields are Status and Seq. Priority, Effort and Target date are **issue fields** ([docs](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/managing-issue-fields)): defined on the account `milten89` (Settings → Planning → Issue fields), stored on the issue, visibility public, and added to the project as columns. Issue search finds them (`is:open field.priority:high`, `field.effort:l`); `gh project item-list` doesn't return them, so the agent queries use GraphQL (`CLAUDE.md`).
+The project's own fields are Status and Seq. Priority, Effort and Target date are **issue fields** ([docs](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/managing-issue-fields)): defined on the account `milten89` (Settings → Planning → Issue fields), stored on the issue, visibility public, and added to the project as columns. Issue search finds them (`is:open field.priority:high`, `field.effort:l`); `gh project item-list` doesn't return them, so the agent queries use GraphQL (`/start-issue`).
 
 | Field | Kind | Type | Values |
 |---|---|---|---|
@@ -206,7 +206,7 @@ The project's own fields are Status and Seq. Priority, Effort and Target date ar
 | Effort | issue field | single select | Maintainer effort to review or do it: `XS` (< 15 min), `S` (< 30 min), `M` (about 1 h), `L` (several hours) |
 | Target date | issue field | date | Only for calendar deadlines |
 
-Ids used by the agent commands in `CLAUDE.md` and `/triage`: project `PVT_kwHOAJh3Rs4BnebI`, Status field `PVTSSF_lAHOAJh3Rs4BnebIzhmC35A`, option `In progress` `e0ec58a2`. Issue fields: Priority `IFSS_kgDOAwp7qg` (`Urgent` `IFSSO_kgDOBVM4Yw`, `High` `IFSSO_kgDOBVM4ZA`, `Medium` `IFSSO_kgDOBVM4ZQ`, `Low` `IFSSO_kgDOBVM4Zg`), Effort `IFSS_kgDOAwp7qw` (`XS` `IFSSO_kgDOBVM4Zw`, `S` `IFSSO_kgDOBVM4aA`, `M` `IFSSO_kgDOBVM4aQ`, `L` `IFSSO_kgDOBVM4ag`), Target date `IFD_kgDOAwp7sA`.
+Ids used by the agent commands in `/start-issue` and `/triage`: project `PVT_kwHOAJh3Rs4BnebI`, Status field `PVTSSF_lAHOAJh3Rs4BnebIzhmC35A`, option `In progress` `e0ec58a2`. Issue fields: Priority `IFSS_kgDOAwp7qg` (`Urgent` `IFSSO_kgDOBVM4Yw`, `High` `IFSSO_kgDOBVM4ZA`, `Medium` `IFSSO_kgDOBVM4ZQ`, `Low` `IFSSO_kgDOBVM4Zg`), Effort `IFSS_kgDOAwp7qw` (`XS` `IFSSO_kgDOBVM4Zw`, `S` `IFSSO_kgDOBVM4aA`, `M` `IFSSO_kgDOBVM4aQ`, `L` `IFSSO_kgDOBVM4ag`), Target date `IFD_kgDOAwp7sA`.
 
 Dependencies between issues use GitHub's native "blocked by" relationships, not a field. The release an issue belongs to is its milestone, and the body of work its parent issue ([Epics](#epics)); the fields `Phase` and `Plan` of the 1.0 plan were removed after 1.1.0 (#384), and Priority, Size and Due moved to the issue fields Priority, Effort and Target date (#394).
 

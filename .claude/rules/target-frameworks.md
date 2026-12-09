@@ -5,10 +5,13 @@ paths:
   - "**/*.props"
   - "**/*.targets"
   - "version.json"
+  - "global.json"
 ---
 
 # Target frameworks ([ADR-0005](../../docs/adr/0005-target-frameworks.md))
 
+- Libraries target `netstandard2.0` plus the .NET LTS releases in support, today `netstandard2.0;net8.0;net10.0` (the .NET targets are in the root `Directory.Build.props`); .NET Framework 4.7.2 or later uses netstandard2.0; tests add `net472`, which runs the netstandard2.0 build on .NET Framework (CI job `test (net472)`; xUnit v3, package version 4, supports nothing older). A .NET target that isn't the lowest one may be removed in a minor version once Microsoft ends its support; the lowest .NET target and netstandard2.0 are removed only in a major.
+- `global.json` pins the .NET 10 SDK (10.0.100 or a later 10.0 feature band, never a prerelease), the one CI installs; a new .NET target raises the pin to that target's SDK.
 - Every assembly, tests included, is strong-named with `OpenUrzednik.snk` (root `Directory.Build.props`; the key pair is checked in on purpose, Microsoft's guidance for OSS).
   - Never change, replace or remove the key.
   - A new project is signed automatically; a new `InternalsVisibleTo` gets the key from the `PublicKey` property, except a third-party friend such as `DynamicProxyGenAssembly2`, which needs its own `Key`.
