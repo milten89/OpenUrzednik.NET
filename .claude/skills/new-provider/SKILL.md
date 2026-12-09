@@ -81,5 +81,5 @@ Notation, with MF White List as the example:
 
 ## 7. Finish
 
-- [ ] `dotnet build OpenUrzednik.slnx -p:TreatWarningsAsErrors=true`, the tests (`-f net10.0`, `-f net472`), `dotnet format OpenUrzednik.slnx --verify-no-changes`, the pack above, and the AOT smoke publish (`dotnet publish tests/OpenUrzednik.AotSmoke -f net10.0`) where the C++ build tools are installed.
+- [ ] `uv run .github/scripts/check.py --full`: build, the tests (net10.0, net8.0, and net472 on Windows), format, the pack, and the AOT smoke publish (it needs the C++ build tools on Windows or `clang` on Linux).
 - [ ] The `reviewer` agent on the diff; the PR starts with `Closes #<issue>`.
