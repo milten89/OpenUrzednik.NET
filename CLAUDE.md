@@ -28,6 +28,7 @@ uv run tests/Mutation/run.py nbp                                # mutation tests
 uv run tests/Mutation/run.py --changed-since origin/develop --all   # only the shards the branch's committed changes affect, as on a PR into develop
 uv run .github/scripts/package_guard.py                         # suppressions, package-validation properties, signing, baseline (CI runs it)
 bash tests/Scripts/edge-tests.sh                                # edge cases of the scripts and workflow steps (Linux or WSL 2; CI runs it)
+uv run .github/scripts/check.py [--fast|--full] [--list]        # the local checks in one command, with a pass/fail summary (tiers below)
 ```
 
 Tests run on Microsoft.Testing.Platform (`global.json`), so filters are xUnit's (`--filter-class`, `--filter-method`, `--filter-trait`), not VSTest's `--filter`. Filter one project: on the whole solution, projects with no matching test make the run exit with code 8 (add `--ignore-exit-code 8`).
@@ -41,8 +42,11 @@ C# `latest`, nullable enabled, file-scoped namespaces, `_camelCase` private fiel
 
 ## Done checklist
 
-Before you say a task is done, run `dotnet build OpenUrzednik.slnx -p:TreatWarningsAsErrors=true` (every warning fails, as in CI; the NuGet audit warnings stay warnings), `dotnet test OpenUrzednik.slnx -f net10.0` and `dotnet format OpenUrzednik.slnx --verify-no-changes`, and report the results.
-If the change touches a public API, a target or packaging, also run the pack above: package validation fails it when the builds of a package differ.
+Before you say a task is done, run `uv run .github/scripts/check.py` and report its summary. It builds with `TreatWarningsAsErrors` (every warning fails, as in CI; the NuGet audit warnings stay warnings), runs the net10.0 and net8.0 tests, `dotnet format --verify-no-changes`, `package_guard.py` and the pack (package validation fails it when the builds of a package differ).
+- `--fast` (build, tests and format on net10.0) is the inner loop.
+- `--full` adds net472 (Windows), the Native AOT smoke app, the edge tests (Linux or WSL 2) and the mutation shards the branch's committed changes affect: use it when the change touches a target, packaging, a script or a workflow, or strict mutation code.
+- A step the machine can't run (another OS, a runtime that isn't installed) shows as SKIP: say so in the report, CI runs it.
+
 A public API change adds its lines to `PublicAPI.Unshipped.txt` (RS0016/RS0017 fail the build otherwise; details in [`compatibility.md`](.claude/rules/compatibility.md) and [`packaging-and-ci.md`](.claude/rules/packaging-and-ci.md)).
 
 ## Hard rules
@@ -74,6 +78,7 @@ Strongly prefer the faster code over the more convenient one in library code (`s
 - Stage explicit paths (`git add <paths>`), never `git add -A`, `git add .` or `git commit -a`: a checkout can hold local files that aren't part of the change.
 - Change only what the issue needs: no drive-by refactors, renames or reformatting. Related consistency updates (docs, skills, the Project section, `README.pl.md`, cross-references) belong in the same PR; list the optional ones in the PR for the maintainer to decide.
 - If a change contradicts an ADR, stop and use `/adr` instead of working around it. A decision that shapes the architecture or is hard to reverse (public API shape, the error or telemetry contract, dependencies, target frameworks, the release and support flow) gets an ADR in the same PR, also when it was settled in chat ([`adr.md`](.claude/rules/adr.md), ADR-0022).
+- A bug fix adds a test or check that prevents the whole bug class, or the PR says why not.
 - Before opening a PR, run the `reviewer` agent on the diff.
 - After opening it, wait for the `CodeQL` check in `gh pr checks <n>` (the `Analyze (…)` jobs pass even when they find something), read the open alerts with `gh api "repos/milten89/OpenUrzednik.NET/code-scanning/alerts?ref=refs/pull/<n>/merge&state=open"`, and fix them in the same PR.
 - Contributors without write access: [`CONTRIBUTING.md`](CONTRIBUTING.md#contributors-without-write-access).

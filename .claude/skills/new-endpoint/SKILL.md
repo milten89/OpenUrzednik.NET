@@ -65,9 +65,8 @@ Work through every step. Do not skip tests. If a step conflicts with an ADR, sto
 
 ## 8. Finish
 
-- `dotnet build OpenUrzednik.slnx -p:TreatWarningsAsErrors=true`, `dotnet test OpenUrzednik.slnx -f net10.0`, `dotnet format OpenUrzednik.slnx --verify-no-changes`.
-- A new or changed public method changes a package's API, so also run `dotnet pack OpenUrzednik.Packages.slnf -c Release` (package validation; see `CLAUDE.md`, Commands).
-- `dotnet test OpenUrzednik.slnx -f net472` on Windows (the netstandard2.0 build on .NET Framework; CI runs it as `test (net472)`).
+- `uv run .github/scripts/check.py`: build, tests and format, plus the pack, whose package validation a new or changed public method needs (see `CLAUDE.md`, Done checklist).
+- On Windows, `uv run .github/scripts/check.py --full` also runs the net472 tests (the netstandard2.0 build on .NET Framework; CI runs it as `test (net472)`).
 - The provider's mutation shard: `uv run tests/Mutation/run.py <shard>` (`/stryker`). The provider shards have `break` 100 (`tests/Mutation/shards.json`), so no mutant may survive.
 - The Native AOT smoke app, when the method adds a DTO, a `JsonTypeInfo` or other serialization code: add an offline call with a captured fixture to `tests/OpenUrzednik.AotSmoke/Program.cs` for a new response type, then `dotnet publish tests/OpenUrzednik.AotSmoke -f net10.0` and run the binary (needs clang on Linux or the C++ build tools on Windows; CI does both as `aot (net10.0)`). The publish checks all library code, since every assembly is rooted; the run exercises only the calls in `Program.cs`.
 - The provider's notes in `/verify-api` (endpoint, error cases, quota, test environment), in the same PR.

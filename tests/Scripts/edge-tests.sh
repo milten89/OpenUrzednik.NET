@@ -15,7 +15,7 @@
 # H/I the /prepare-release scripts (check_packages.py with generated packages, check_nuget.py's SemVer order offline),
 # J mutation.yml's shard selection (tests/Mutation/run.py --changed-since) on a copy of the repo's projects and configs,
 # K .github/scripts/package_guard.py on generated repositories, L mutation.yml's summary and aggregate check,
-# M the /prepare-release script that moves the unshipped public API to the shipped list.
+# M the /prepare-release script that moves the unshipped public API to the shipped list, N .github/scripts/check.py.
 # When a script or a workflow step with logic is added or changed, add its cases here: the normal case, then the edge cases
 # (empty or missing input, unusual names and characters, re-runs, failures of the tools it calls). Single-command steps
 # (`dotnet build …`) need none. Exempt: assets/branding/generate.py, a one-off script rerun only for a new provider icon.
@@ -482,6 +482,54 @@ expect "L4 check: every shard passed" 0 "" run-step --workspace "$d" --env RESUL
 for r in failure cancelled skipped ""; do
   expect "L5 check: shard result '$r' fails" 1 "didn't pass" run-step --workspace "$d" --env "RESULT=$r" "$check_step"
 done
+
+
+# ---------- N: .github/scripts/check.py (tiers from --list; runs of --fast with a stub dotnet) ----------
+chk="$repo/.github/scripts/check.py"
+nlist() { CHECK_PY_PLATFORM="$1" python3 -I -B "$chk" --list "${@:2}"; }
+expect "N1 check: --fast runs build, test and format on net10.0 only" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list --fast) &&
+  [ \"\$(grep -c '^RUN ' <<< \"\$out\")\" = 3 ] && grep -q '^RUN   format' <<< \"\$out\" && ! grep -qE 'net8.0|pack|package_guard' <<< \"\$out\""
+expect "N2 check: the default tier adds package_guard, the pack and net8.0, nothing of --full" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list) &&
+  grep -q '^RUN   package_guard' <<< \"\$out\" && grep -q '^RUN   pack' <<< \"\$out\" && grep -q '^RUN   test net8.0' <<< \"\$out\" && ! grep -qE 'net472|aot|edge|mutation' <<< \"\$out\""
+expect "N3 check: --full on Linux skips net472" 0 "^SKIP  test net472  \(.NET Framework runs on Windows only" nlist linux --full
+expect "N3b check: --full on Linux runs the edge tests" 0 "^RUN   edge tests" nlist linux --full
+expect "N4 check: --full on Windows runs net472 per test project, without TestCommon and AotSmoke" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=win32 python3 -I -B '$chk' --list --full) &&
+  grep -q '^RUN   test net472' <<< \"\$out\" && grep -q 'OpenUrzednik.Architecture.Tests.csproj --framework net472' <<< \"\$out\" &&
+  ! grep -qE '(TestCommon|AotSmoke).csproj --framework net472' <<< \"\$out\" && grep -q 'AotSmoke.exe' <<< \"\$out\""
+expect "N4b check: --full on Windows skips the edge tests with a pointer to WSL 2" 0 "^SKIP  edge tests  \(needs Linux or macOS.*WSL 2" nlist win32 --full
+expect "N5 check: --base reaches the mutation selection" 0 "run.py --changed-since upstream/develop --all" nlist linux --full --base upstream/develop
+expect "N5b check: an empty --base is a usage error" 2 "needs a ref" nlist linux --full --base ""
+expect "N6 check: --fast and --full together are a usage error" 2 "not allowed with" nlist linux --fast --full
+expect "N6b check: an unknown option is a usage error" 2 "unrecognized arguments" nlist linux --quick
+# A stub dotnet logs its calls, fails the command named in NFAIL (build, test, format) and lists the runtimes in NRUNTIMES.
+mkdir -p "$work/nbin"
+printf '#!/usr/bin/env bash\nif [ "$1" = --list-runtimes ]; then for r in ${NRUNTIMES-10.0.0}; do echo "Microsoft.NETCore.App $r [/x]"; done; exit 0; fi\necho "$*" >> "%s/n-calls"\n[ "$1" = "${NFAIL:-}" ] && exit 3\nexit 0\n' "$work" > "$work/nbin/dotnet"; chmod +x "$work/nbin/dotnet"
+nrun() { rm -f "$work/n-calls"; PATH="$work/nbin:$PATH" NFAIL="${1:-}" NRUNTIMES="${2-10.0.0}" python3 -I -B "$chk" --fast; }   # nrun [fail] [runtimes]
+expect "N7 check: every step passes" 0 "3 passed, 0 failed, 0 skipped" nrun
+expect "N7b check: a re-run gives the same result" 0 "3 passed, 0 failed, 0 skipped" nrun
+expect "N8 check: a failed build skips the tests and the format check that need it" 1 "SKIP  test net10.0 +needs a passing 'build net10.0'" nrun build
+expect "N8b check: ... and the summary counts it" 1 "0 passed, 1 failed, 2 skipped" nrun build
+expect "N9 check: a failed test run still runs the format check" 1 "PASS  format" nrun test
+expect "N9b check: ... and names the failed command" 1 "FAIL  test net10.0 .*exit code 3: dotnet test" nrun test
+expect "N11 check: tests of a target whose runtime isn't installed are skipped, not failed" 0 "SKIP  test net10.0 +the .NET 10 runtime isn't installed" nrun "" "8.0.0 11.0.1"
+expect "N11b check: ... and nothing runs the tests" 0 "" bash -c "! grep -q '^test' '$work/n-calls'"
+# n12 <name> -> a git repo with check.py and passing stubs of the scripts and the AOT app it calls, everything committed
+n12() {
+  local d="$work/n12 $1"; rm -rf "$d"; mkdir -p "$d/.github/scripts" "$d/tests/Mutation" "$d/tests/Scripts" "$d/artifacts/aot"
+  cp "$chk" "$d/.github/scripts/"
+  for f in .github/scripts/package_guard.py tests/Mutation/run.py; do echo 'print("stub")' > "$d/$f"; done
+  printf 'echo stub\n' > "$d/tests/Scripts/edge-tests.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$d/artifacts/aot/OpenUrzednik.AotSmoke"; chmod +x "$d/artifacts/aot/OpenUrzednik.AotSmoke"
+  printf 'artifacts/\n' > "$d/.gitignore"
+  git -C "$d" init -q && git -C "$d" -c user.name=t -c user.email=t@t add -A && git -C "$d" -c user.name=t -c user.email=t@t commit -qm base
+  echo "$d"
+}
+nfull() { PATH="$work/nbin:$PATH" NRUNTIMES="8.0.0 10.0.0" CHECK_PY_PLATFORM=linux python3 -I -B "$1/.github/scripts/check.py" --full; }
+d=$(n12 clean)
+expect "N12 check: --full with a clean tree passes the mutation step without a note" 0 "PASS  mutation \(changed shards\) +[0-9]+s$" nfull "$d"
+d=$(n12 dirty); echo "change" > "$d/uncommitted.txt"
+expect "N12b check: with uncommitted changes the mutation step says they weren't selected" 0 "PASS  mutation \(changed shards\) .*committed changes only: commit first" nfull "$d"
+expect "N10 check: no dotnet on PATH fails the steps that need it, without a traceback" 1 "FAIL  build net10.0 .*dotnet not found on PATH" env PATH=/nonexistent "$(command -v python3)" -I -B "$chk" --fast
 
 printf '%s\n' "${results[@]}"
 echo "== $pass passed, $fail failed, $known known failures, $skipped skipped"
