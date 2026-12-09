@@ -82,4 +82,4 @@ Strongly prefer the faster code over the more convenient one in library code (`s
 
 - Area rules: [`.claude/rules/`](.claude/rules/) (path map in [`AGENTS.md`](AGENTS.md)). Packaging, package icons and required CI job names: [`packaging-and-ci.md`](.claude/rules/packaging-and-ci.md). Documentation language and prose style: [`docs.md`](.claude/rules/docs.md).
 - Decisions: [`docs/adr/`](docs/adr/README.md). Release, hotfix and support flow: [`docs/RELEASE-PROCESS.md`](docs/RELEASE-PROCESS.md). GitHub settings, project fields and issue types: [`docs/GITHUB-SETUP.md`](docs/GITHUB-SETUP.md).
-- Procedures: the skills in `.claude/skills/` (each describes when to use it). Review checklist: the `reviewer` agent.
+- Procedures: the skills in `.claude/skills/` (each describes when to use it). Code review: the `reviewer` agent.
