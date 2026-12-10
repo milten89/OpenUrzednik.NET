@@ -20,7 +20,7 @@ public class TestDependenciesTest
         var offenders = new List<string>();
         foreach (var project in projects)
         {
-            var assets = new FileInfo(Path.Combine(project.DirectoryName!, "obj", "project.assets.json"));
+            var assets = new FileInfo(project.DirectoryName + Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar + "project.assets.json");
             if (!assets.Exists)
             {
                 offenders.Add($"{RepositoryFiles.Relative(project)}: not restored (no obj/project.assets.json; run `dotnet restore OpenUrzednik.slnx`)");
