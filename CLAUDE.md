@@ -45,7 +45,7 @@ C# `latest`, nullable enabled, file-scoped namespaces, `_camelCase` private fiel
 
 Before you say a task is done, run `uv run .github/scripts/check.py` and report its summary. It builds with `TreatWarningsAsErrors` (every warning fails, as in CI; the NuGet audit warnings stay warnings), runs the net10.0 and net8.0 tests, `dotnet format --verify-no-changes`, `package_guard.py`, the agent-config checker and the pack (package validation fails it when the builds of a package differ).
 - `--fast` (build, tests and format on net10.0) is the inner loop.
-- `--full` adds net472 (Windows), the Native AOT smoke app, the edge tests (Linux or WSL 2) and the mutation shards the branch's committed changes affect: use it when the change touches a target, packaging, a script or a workflow, or strict mutation code.
+- `--full` adds net472 (Windows), the Native AOT smoke app, the edge tests (Linux or WSL 2), zizmor's workflow audit (needs `uvx`) and the mutation shards the branch's committed changes affect: use it when the change touches a target, packaging, a script or a workflow, or strict mutation code.
 - A step the machine can't run (another OS, a runtime that isn't installed) shows as SKIP: say so in the report, CI runs it.
 - Claude Code enforces this through hooks (`.claude/hooks/checks.py`, `.claude/settings.json`): ending a turn with changed build inputs runs `--fast`, opening a PR runs the default tier, and `dotnet format` without `--verify-no-changes` is denied. A tree that already passed isn't checked again (`check.py` records each pass). Other agents and people: `uv run .github/scripts/install-hooks.py` adds a pre-push hook that runs `--fast`.
 
@@ -82,7 +82,7 @@ Strongly prefer the faster code over the more convenient one in library code (`s
 - If a change contradicts an ADR, stop and use `/adr` instead of working around it. A decision that shapes the architecture or is hard to reverse (public API shape, the error or telemetry contract, dependencies, target frameworks, the release and support flow) gets an ADR in the same PR, also when it was settled in chat ([`adr.md`](.claude/rules/adr.md), ADR-0022).
 - A bug fix adds a test or check that prevents the whole bug class, or the PR body says why not in a line `No regression test: <why>` (the `release-label` check fails a `bug` PR with neither).
 - Before opening a PR, run the `reviewer` agent on the diff.
-- After opening it, wait for the `CodeQL` check in `gh pr checks <n>` (the `Analyze (…)` jobs pass even when they find something), read the open alerts with `gh api "repos/milten89/OpenUrzednik.NET/code-scanning/alerts?ref=refs/pull/<n>/merge&state=open"`, and fix them in the same PR.
+- After opening it, wait for the `CodeQL` check in `gh pr checks <n>` (the `Analyze (…)` jobs pass even when they find something), read the open alerts with `gh api "repos/milten89/OpenUrzednik.NET/code-scanning/alerts?ref=refs/pull/<n>/merge&state=open"` (they include zizmor's, category `zizmor`, from the `scripts` job), and fix them in the same PR.
 - Contributors without write access: [`CONTRIBUTING.md`](CONTRIBUTING.md#contributors-without-write-access).
 
 ## Where to look
