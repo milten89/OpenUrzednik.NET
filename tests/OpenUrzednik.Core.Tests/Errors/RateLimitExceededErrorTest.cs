@@ -39,7 +39,7 @@ public class RateLimitExceededErrorTest
     [Fact]
     public void RetryAfterDurationMetadataKey_Always_HasTheDocumentedValue()
     {
-        // Assert
+        // Act & Assert
         RateLimitExceededError.RetryAfterDurationMetadataKey.ShouldBe("retryAfterDuration");
     }
 }

@@ -12,6 +12,7 @@ public partial class OpenUrzednikGenericResultTest
     public void Size_ReferenceTypeValue_IsTwoPointers()
     {
         // The result is designed to stay two machine words wide (value + errors), so it can be passed in registers.
+        // Act & Assert
         Unsafe.SizeOf<OpenUrzednikResult<object>>().ShouldBe(2 * IntPtr.Size);
     }
 

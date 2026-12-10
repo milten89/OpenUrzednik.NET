@@ -49,7 +49,7 @@ public partial class NbpGoldPriceClientTest
         // Act
         var result = await sut.GetTodayAsync(TestContext.Current.CancellationToken);
 
-        // Arrange
+        // Assert
         result.IsFailure.ShouldBeTrue();
         result.Errors.Count.ShouldBe(1);
         result.Errors[0].ShouldBeOfType<NotFoundError>();
@@ -58,14 +58,17 @@ public partial class NbpGoldPriceClientTest
     [Fact]
     public async Task GetTodayAsync_HttpRequestFails_ReturnsFailureWithoutAttemptingMapping()
     {
+        // Arrange
         var faker = new Faker().WithConstantSeed();
         var urlBuilder = Substitute.For<INbpUrlBuilder>();
         urlBuilder.Today().Returns(faker.Internet.UrlRootedPath());
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.NotFound), out _);
         var sut = CreateApiClient(httpClient, urlBuilder);
 
+        // Act
         var result = await sut.GetTodayAsync(TestContext.Current.CancellationToken);
 
+        // Assert
         result.IsFailure.ShouldBeTrue();
         result.Errors.Count.ShouldBe(1);
         result.Errors[0].ShouldBeOfType<HttpNotFoundError>();
