@@ -7,7 +7,7 @@ namespace OpenUrzednik.Architecture.Tests;
 // .claude/rules/packaging-and-ci.md: the rulesets require status checks by job name. docs/GITHUB-SETUP.md lists each ruleset's
 // required checks in its "Required status checks" row; this test fails when a workflow no longer produces one of them (a renamed
 // job, a changed matrix), so the rename and the ruleset update land together. The rulesets themselves can't be read here: when
-// a ruleset changes, update its row.
+// a ruleset changes, update its row. It also checks that a workflow triggered by label events never cancels runs (#417).
 // A job's check name is its `name:` (or its key without one), with ${{ matrix.<key> }} expanded to each value of that key in the
 // job's matrix (an inline list `key: [a, b]` or `- key: value` entries of include; the matrix is read up to an exclude list).
 public class RequiredChecksTest
@@ -17,7 +17,7 @@ public class RequiredChecksTest
     {
         // Arrange
         var required = RequiredChecks(RepositoryFiles.Read("docs/GITHUB-SETUP.md")).ToList();
-        var produced = new DirectoryInfo(RepositoryFiles.PathOf(".github/workflows")).EnumerateFiles("*.yml")
+        var produced = new DirectoryInfo(RepositoryFiles.PathOf(".github/workflows")).EnumerateFiles().Where(file => file.Extension is ".yml" or ".yaml")
             .SelectMany(file => CheckNames(File.ReadAllText(file.FullName)))
             .ToHashSet(StringComparer.Ordinal);
 
@@ -29,6 +29,33 @@ public class RequiredChecksTest
         produced.ShouldContain("format", "the job names of the workflows weren't read: the detection broke");
         missing.ShouldBeEmpty("no workflow job has this name: rename the job back, or update the ruleset and its row in docs/GITHUB-SETUP.md");
     }
+
+    // #417: opening a PR with a label fires `opened` and `labeled` for the same commit. A workflow triggered by label events that
+    // cancels in-progress runs always leaves one cancelled run, which the PR shows as a failed check. Cancelling outdated runs
+    // of a push is fine; label events don't make a run outdated.
+    [Fact]
+    public void LabelTriggeredWorkflow_Always_KeepsRunsInProgress()
+    {
+        // Arrange
+        var workflows = new DirectoryInfo(RepositoryFiles.PathOf(".github/workflows")).EnumerateFiles().Where(file => file.Extension is ".yml" or ".yaml")
+            .Select(file => (path: RepositoryFiles.Relative(file), text: File.ReadAllText(file.FullName)))
+            .Where(workflow => LabelTrigger.IsMatch(workflow.text))
+            .ToList();
+
+        // Act
+        var violations = workflows
+            .Where(workflow => Regex.IsMatch(workflow.text, @"^[ \t]*cancel-in-progress:[ \t]*(?!false[ \t]*(#.*)?\r?$)\S", RegexOptions.Multiline))
+            .Select(workflow => workflow.path)
+            .ToList();
+
+        // Assert
+        workflows.ShouldNotBeEmpty("no label-triggered workflow found: the detection broke");
+        violations.ShouldBeEmpty("set cancel-in-progress: false: a label event runs again for the same commit, and the cancelled run shows as a failed check");
+    }
+
+    // A `types:` flow list naming labeled or unlabeled, or such an item of a block list (`- labeled`).
+    private static readonly Regex LabelTrigger = new(@"^[ \t]*types:[^\n#]*\b(un)?labeled\b|^[ \t]*-[ \t]*['""]?(un)?labeled\b",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
     // The backticked names in the last cell of every table row that starts with "| Required status checks".
     private static IEnumerable<string> RequiredChecks(string setup) => setup.Split('\n')

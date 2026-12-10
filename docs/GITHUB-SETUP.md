@@ -119,7 +119,7 @@ Workflow hardening: all third-party actions are pinned to a commit SHA, with the
 
 ## Labels
 
-Release notes (`.github/release.yml`) group PRs by the **release labels**; every PR has at least one, which the `release-label` workflow (`.github/workflows/release-label.yml`) checks. It reads the labels from `.github/release.yml`, so a new release label goes only there. It reads the PR's current labels with `gh api repos/<owner>/<repo>/pulls/<n>` when the job runs, never the event's own list: `opened` and `labeled` may race, and only one run per PR is kept (#376). A re-run after adding a label passes. Release labels go on PRs only, chosen for what the PR changed; an issue's kind is its [issue type](#issue-types).
+Release notes (`.github/release.yml`) group PRs by the **release labels**; every PR has at least one, which the `release-label` workflow (`.github/workflows/release-label.yml`) checks. It reads the labels from `.github/release.yml`, so a new release label goes only there. It reads the PR's current labels with `gh api repos/<owner>/<repo>/pulls/<n>` when the job runs, never the event's own list: `opened` and `labeled` arrive together, and the second run waits for the first instead of cancelling it (#417); each run reads the labels the PR has when it runs (#376). A re-run after adding a label passes. Release labels go on PRs only, chosen for what the PR changed; an issue's kind is its [issue type](#issue-types).
 
 | Label | Color | Use |
 |---|---|---|
