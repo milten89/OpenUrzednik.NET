@@ -12,7 +12,7 @@ public partial class OpenUrzednikResultExtensionsTest
         // Arrange
         var result = Task.FromResult(OpenUrzednikResult.Success());
 
-        // Act
+        // Act & Assert
         await result.EnsureSuccessAsync();
     }
 

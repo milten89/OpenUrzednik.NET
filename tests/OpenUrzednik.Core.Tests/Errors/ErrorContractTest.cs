@@ -20,7 +20,7 @@ public class ErrorContractTest
     [InlineData(ValidationError.ErrorCode, "validation")]
     public void ErrorCode_Always_IsTheDocumentedValue(string actual, string expected)
     {
-        // Assert
+        // Act & Assert
         actual.ShouldBe(expected);
     }
 

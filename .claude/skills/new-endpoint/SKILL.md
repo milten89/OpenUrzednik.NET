@@ -53,13 +53,13 @@ Work through every step. Do not skip tests. If a step conflicts with an ADR, sto
   - each validation rule (boundary values)
   - HTTP failure passthrough
   - empty response
-  - telemetry: span name, tags, recorded errors (`error.type`); a new log call gets a new event id (`RestLogEvents` for the HTTP layer, the provider's events and `<Prefix>LogEvents` for the rest; NBP: `NbpEvents` + `NbpLogEvents`), never a reused one
-  - identifiers: the value appears nowhere unmasked (messages, metadata, log arguments, span tags), with a fake identifier that passes its check digits. Required for every method that takes an identifier: call it with a `RecordingTelemetry` (TestCommon) as logger and trace source, for success and for each error the API can echo the identifier in, and assert `result.ShouldNotLeak(telemetry, identifier)`; it searches logs, spans, error messages and metadata, and exceptions, for the value, its digits and any 5 consecutive digits
+  - telemetry: span name, tags, recorded errors (`error.type`); a new log call gets a new event id (`RestLogEvents` for the HTTP layer, the provider's events and `<Prefix>LogEvents` for the rest; NBP: `NbpEvents` + `NbpLogEvents`), never a reused one (`TelemetryNamesTest` and `LogEventsTest` check the names and ids)
+  - identifiers: the value appears nowhere unmasked (messages, metadata, log arguments, span tags), with a fake identifier that passes its check digits. Required for every method that takes an identifier: call it with a `RecordingTelemetry` (TestCommon) as logger and trace source, for success and for each error the API can echo the identifier in, and assert `result.ShouldNotLeak(telemetry, identifier)`; it searches logs, spans, error messages and metadata, and exceptions, for the value, its digits and any 5 consecutive digits (`LeakTestsTest` fails while a method with an identifier parameter has no `<Method>_…` test that calls it)
   - Use `Faker().WithConstantSeed()`, the DTO fakers, `StubHttpMessageHandler`, `FakeTimeProvider`.
 - **Mapper** tests in `MapperTest.<MapMethod>.cs`; a **validator** test per new validator.
 - **WireMock** (`tests/OpenUrzednik.IntegrationTests/<Provider>/WireMock/`):
   - success with the captured real body; if responses can contain personal data, capture from the provider's test environment or from legal-person records, replace remaining personal fields with fake values of the same format, and never commit API keys, session ids or tokens. Hand-written bodies are only for cases the real API can't produce (an empty answer `[]`, malformed JSON)
-  - every error path in the canonical list in [ADR-0002](../../../docs/adr/0002-result-pattern-and-error-handling.md)'s Confirmation
+  - every error path in the canonical list in [ADR-0002](../../../docs/adr/0002-result-pattern-and-error-handling.md)'s Confirmation, named by its `<Response>` part (`WireMockErrorPathsTest` checks each client; `.claude/rules/testing.md` lists the names)
   - Assert the request path and `Accept` header.
 - **Real API** test with `[ManualFact]` (explicit: runs with `--explicit on` or when `OPEN_URZEDNIK_INTEGRATION_TEST_ENABLED` is set). Against the provider's test environment when it has one, and never spending a scarce daily quota.
 

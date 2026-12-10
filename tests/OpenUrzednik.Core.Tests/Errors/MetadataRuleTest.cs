@@ -28,7 +28,7 @@ public class MetadataRuleTest
     [MemberData(nameof(CoreErrors))]
     public void Metadata_EveryCoreError_FollowsTheMetadataRule(OpenUrzednikError error)
     {
-        // Assert
+        // Act & Assert
         error.ShouldFollowTheMetadataRule();
     }
 }

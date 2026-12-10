@@ -22,7 +22,7 @@ public class HttpStatusExtensionsTest
     [Fact]
     public void StatusCodeMetadataKey_Always_IsTheOneZeroKey()
     {
-        // Assert
+        // Act & Assert
         HttpStatusExtensions.StatusCodeMetadataKey.ShouldBe("statusCode");
     }
 

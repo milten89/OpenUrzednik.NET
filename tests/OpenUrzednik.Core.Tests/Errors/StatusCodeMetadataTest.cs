@@ -47,7 +47,7 @@ public class StatusCodeMetadataTest
     [MemberData(nameof(ObsoleteErrorsWithStatusCode))]
     public void Ctor_WithStatusCode_StoresStatusCodeInMetadata(OpenUrzednikError error, int expectedStatusCode)
     {
-        // Assert
+        // Act & Assert
         error.Metadata[HttpErrorMetadata.StatusCodeKey].ShouldBe(expectedStatusCode);
         error.TryGetHttpStatusCode(out var statusCode).ShouldBeTrue();
         statusCode.ShouldBe(expectedStatusCode);
@@ -58,7 +58,7 @@ public class StatusCodeMetadataTest
     [MemberData(nameof(ErrorsWithoutStatusCode))]
     public void Ctor_WithoutStatusCode_DoesNotStoreStatusCode(OpenUrzednikError error)
     {
-        // Assert
+        // Act & Assert
         error.Metadata.ContainsKey(HttpErrorMetadata.StatusCodeKey).ShouldBeFalse();
         error.TryGetHttpStatusCode(out var statusCode).ShouldBeFalse();
         statusCode.ShouldBe(0);
