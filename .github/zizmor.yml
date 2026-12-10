@@ -1,0 +1,8 @@
+# zizmor's configuration: the `scripts` job (.github/workflows/scripts.yml) and `check.py --full` audit .github/ with it.
+# No ignores today. An ignore is for a finding that can't be fixed or whose fix the maintainer declined: it names the
+# finding's place (file.yml:line, so a moved line fails the audit again) and the reason it stays, e.g.
+#   rules:
+#     artipacked:
+#       ignore:
+#         - some-workflow.yml:37   # why the credentials stay
+rules: {}
