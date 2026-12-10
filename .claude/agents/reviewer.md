@@ -52,7 +52,7 @@ Check every changed line against those rules. A change that contradicts an ADR a
 
 ## Verify
 
-If the change touches code, run `uv run .github/scripts/check.py` (the default tier: builds with `TreatWarningsAsErrors`, the net10.0 and net8.0 tests, `dotnet format --verify-no-changes`, `package_guard.py` and the pack, which builds every target); report failed and skipped steps with their output.
+If the change touches code, run `uv run .github/scripts/check.py` (the default tier: builds with `TreatWarningsAsErrors`, the net10.0 and net8.0 tests, `dotnet format --verify-no-changes`, `package_guard.py`, the agent-config checker and the pack, which builds every target); report failed and skipped steps with their output.
 
 ## Output
 

@@ -1,6 +1,6 @@
 ---
 name: release-notes
-description: Draft the release notes of an OpenUrzednik.NET release or hotfix as docs/release-notes/v<version>.md, from GitHub's generated notes grouped by the release labels, with migration notes for breaking changes. Use on a release/X.Y or hotfix/… branch before its PR into main (or into a support branch release/N.x), whenever the user asks for release notes, a changelog or "what's in this release", and whenever a release PR fails the "Check the release notes" step.
+description: Draft the release notes of an OpenUrzednik.NET release or hotfix as docs/release-notes/vX.Y.Z.md, from GitHub's generated notes grouped by the release labels, with migration notes for breaking changes. Use on a release/X.Y or hotfix/… branch before its PR into main (or into a support branch release/N.x), whenever the user asks for release notes, a changelog or "what's in this release", and whenever a release PR fails the "Check the release notes" step.
 argument-hint: "<version, e.g. 1.1.0> [branch or commit on origin, default: the current branch]"
 ---
 

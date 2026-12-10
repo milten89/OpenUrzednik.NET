@@ -27,6 +27,7 @@ dotnet tool restore                                             # once: Stryker.
 uv run tests/Mutation/run.py nbp                                # mutation tests of one shard (--all, --list); reports in artifacts/mutation
 uv run tests/Mutation/run.py --changed-since origin/develop --all   # only the shards the branch's committed changes affect, as on a PR into develop
 uv run .github/scripts/package_guard.py                         # suppressions, package-validation properties, signing, baseline (CI runs it)
+uv run .github/scripts/agent_config_check.py --root . --profile project --strict   # CLAUDE.md, rules, skills, agents, settings (CI runs it)
 bash tests/Scripts/edge-tests.sh                                # edge cases of the scripts and workflow steps (Linux or WSL 2; CI runs it)
 uv run .github/scripts/check.py [--fast|--full] [--list]        # the local checks in one command, with a pass/fail summary (tiers below)
 ```
@@ -42,7 +43,7 @@ C# `latest`, nullable enabled, file-scoped namespaces, `_camelCase` private fiel
 
 ## Done checklist
 
-Before you say a task is done, run `uv run .github/scripts/check.py` and report its summary. It builds with `TreatWarningsAsErrors` (every warning fails, as in CI; the NuGet audit warnings stay warnings), runs the net10.0 and net8.0 tests, `dotnet format --verify-no-changes`, `package_guard.py` and the pack (package validation fails it when the builds of a package differ).
+Before you say a task is done, run `uv run .github/scripts/check.py` and report its summary. It builds with `TreatWarningsAsErrors` (every warning fails, as in CI; the NuGet audit warnings stay warnings), runs the net10.0 and net8.0 tests, `dotnet format --verify-no-changes`, `package_guard.py`, the agent-config checker and the pack (package validation fails it when the builds of a package differ).
 - `--fast` (build, tests and format on net10.0) is the inner loop.
 - `--full` adds net472 (Windows), the Native AOT smoke app, the edge tests (Linux or WSL 2) and the mutation shards the branch's committed changes affect: use it when the change touches a target, packaging, a script or a workflow, or strict mutation code.
 - A step the machine can't run (another OS, a runtime that isn't installed) shows as SKIP: say so in the report, CI runs it.
