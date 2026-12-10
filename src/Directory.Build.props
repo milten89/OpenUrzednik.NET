@@ -15,7 +15,7 @@
          sets an empty PackageValidationBaselineVersion in its csproj. Suppressions: only CP0006 for a new client-interface
          method, and baseline suppressions while version.json carries a new major not released yet. CI packs in the build (net10.0) job. -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>1.1.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>1.1.1</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <!-- The SDK sets a default analysis level and warning level only for .NET 5+, so code only netstandard2.0 compiles
