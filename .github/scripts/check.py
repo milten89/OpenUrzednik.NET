@@ -9,7 +9,15 @@ Usage (from anywhere in the repository):
     uv run .github/scripts/check.py --full    # + net472 (Windows), the Native AOT smoke app, the edge tests (Linux, macOS)
                                               #   and the mutation shards the branch's committed changes affect
     uv run .github/scripts/check.py --list    # print the steps of the chosen tier and what each would do, run nothing
-Options: --base <ref> is the branch the mutation shards are selected against (default origin/develop).
+Options: --base <ref> is the branch the mutation shards are selected against (default origin/develop); --skip-if-passed
+exits at once when this tier (or a higher one) already passed for the same working tree.
+
+A run with no failed step records a hash of the working tree (every tracked and untracked, not ignored file, through a
+temporary git index) for its tier, under .git/openurzednik-check/ (per worktree). A run holds that folder's lock, so a
+second run in the same tree (a hook while a check is going) doesn't build alongside it: with --skip-if-passed it skips, else
+it fails; a lock left by a dead run is taken over. --skip-if-passed compares with it, so the
+Claude Code hooks (.claude/hooks/checks.py) and the pre-push hook cost nothing when the same tree already passed. A tree
+that changes during the run isn't recorded.
 
 Tiers:
   --fast   build OpenUrzednik.slnx for net10.0 with TreatWarningsAsErrors, run its tests (the unit and architecture tests;
@@ -37,6 +45,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -100,6 +109,113 @@ def build_steps(base: str) -> list[Step]:
              skip_reason="needs Linux or macOS: run `bash tests/Scripts/edge-tests.sh` in WSL 2"),
         Step("mutation (changed shards)", "full", [[py, "-I", "tests/Mutation/run.py", "--changed-since", base, "--all"]], warn_if_dirty=True),
     ]
+
+
+def tree_hash() -> str | None:
+    """The git tree of the whole working tree (tracked and untracked, not ignored), built in a temporary index; None outside git."""
+    try:
+        index = subprocess.run(["git", "rev-parse", "--git-path", "index"], capture_output=True, text=True, cwd=ROOT)
+        if index.returncode != 0:
+            return None
+        source = ROOT / index.stdout.strip()
+        with tempfile.TemporaryDirectory() as temp:
+            env = {**os.environ, "GIT_INDEX_FILE": str(Path(temp) / "index")}
+            if source.is_file():
+                shutil.copyfile(source, env["GIT_INDEX_FILE"])
+            if subprocess.run(["git", "add", "-A"], capture_output=True, cwd=ROOT, env=env).returncode != 0:
+                return None
+            tree = subprocess.run(["git", "write-tree"], capture_output=True, text=True, cwd=ROOT, env=env)
+            return tree.stdout.strip() if tree.returncode == 0 else None
+    except OSError:
+        return None
+
+
+def passes_dir() -> Path | None:
+    try:
+        result = subprocess.run(["git", "rev-parse", "--git-path", "openurzednik-check"], capture_output=True, text=True, cwd=ROOT)
+    except OSError:  # no git: nothing is recorded or locked
+        return None
+    return ROOT / result.stdout.strip() if result.returncode == 0 else None
+
+
+def passed(tier: str, tree: str | None) -> str | None:
+    """The tier (this one or a higher one) that already passed for this tree, if any."""
+    folder = passes_dir()
+    if tree is None or folder is None:
+        return None
+    for candidate in TIERS[TIERS.index(tier):]:
+        try:
+            if (folder / candidate).read_text(encoding="utf-8").strip() == tree:
+                return candidate
+        except OSError:
+            continue
+    return None
+
+
+def record(tier: str, tree: str | None) -> None:
+    folder = passes_dir()
+    if tree is None or folder is None or tree_hash() != tree:  # a tree that changed during the run proves nothing
+        return
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / tier).write_text(tree + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if sys.platform == "win32":  # os.kill(pid, 0) would send CTRL_C_EVENT on Windows
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        try:
+            return bool(kernel32.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def acquire_lock() -> Path | int | None:
+    """Take this working tree's lock: its path when taken, the holder's pid when another live run holds it, None outside git.
+
+    Two runs in one tree would build into the same obj/ and bin/ folders and fail each other (file locks on Windows). A lock
+    left by a run that died is taken over.
+    """
+    folder = passes_dir()
+    if folder is None:
+        return None
+    lock = folder / "lock"
+    for _ in range(2):
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            try:
+                holder = int(lock.read_text(encoding="utf-8").strip() or "0")
+            except (OSError, ValueError):
+                holder = 0
+            if holder and holder != os.getpid() and pid_alive(holder):
+                return holder
+            lock.unlink(missing_ok=True)  # a dead run's lock
+            continue
+        except OSError:
+            return None
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            file.write(f"{os.getpid()}\n")
+        return lock
+    return None
 
 
 def select(steps: list[Step], tier: str) -> list[Step]:
@@ -186,22 +302,47 @@ def main(argv: list[str]) -> int:
     tier.add_argument("--full", action="store_true", help="every check that runs locally")
     parser.add_argument("--list", action="store_true", help="print the steps without running them")
     parser.add_argument("--base", default="origin/develop", help="ref the mutation shards are selected against")
+    parser.add_argument("--skip-if-passed", action="store_true", help="exit at once if this tier already passed for this tree")
+    parser.add_argument("--tree-hash", action="store_true", help="print the working tree's hash (what a pass records) and exit")
     args = parser.parse_args(argv)
+    if args.tree_hash:
+        print(tree_hash() or "")
+        return 0
     if not args.base.strip():
         parser.error("--base needs a ref")
-    chosen = select(build_steps(args.base), "fast" if args.fast else "full" if args.full else "default")
+    tier = "fast" if args.fast else "full" if args.full else "default"
+    chosen = select(build_steps(args.base), tier)
     if args.list:
         for s in chosen:
             print(f"SKIP  {s.name}  ({s.detail})" if s.status == "SKIP" else f"RUN   {s.name}")
             for command in s.commands:
                 print(f"        {' '.join(command)}")
         return 0
-    done: dict[str, Step] = {}
-    runtimes = installed_runtimes()
-    for s in chosen:
-        run_step(s, done, runtimes)
-        done[s.name] = s
-    return summary(chosen)
+    tree = tree_hash()
+    if args.skip_if_passed and (covered := passed(tier, tree)):
+        print(f"PASS  the {covered} tier already passed for this working tree ({tree[:12]}): nothing to run")
+        return 0
+    lock = acquire_lock()
+    if isinstance(lock, int):
+        message = f"another check.py run (pid {lock}) is using this working tree"
+        if args.skip_if_passed:
+            print(f"SKIP  {message}: not started, so the two builds don't collide")
+            return 0
+        print(f"FAIL  {message}: wait for it to finish")
+        return 1
+    try:
+        done: dict[str, Step] = {}
+        runtimes = installed_runtimes()
+        for s in chosen:
+            run_step(s, done, runtimes)
+            done[s.name] = s
+        code = summary(chosen)
+        if code == 0:
+            record(tier, tree)
+        return code
+    finally:
+        if lock is not None:
+            lock.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

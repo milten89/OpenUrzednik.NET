@@ -81,6 +81,25 @@
     ]
   },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(gh pr create *)",
+            "command": "uv run --quiet \"$CLAUDE_PROJECT_DIR/.claude/hooks/checks.py\" pre-bash || exit 1",
+            "timeout": 900
+          },
+          {
+            "type": "command",
+            "if": "Bash(dotnet format *)",
+            "command": "uv run --quiet \"$CLAUDE_PROJECT_DIR/.claude/hooks/checks.py\" pre-bash || exit 1",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write|MultiEdit",
@@ -89,6 +108,22 @@
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-cs.sh\"",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "uv run --quiet \"$CLAUDE_PROJECT_DIR/.claude/hooks/checks.py\" post-edit || exit 1",
+            "timeout": 300
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --quiet \"$CLAUDE_PROJECT_DIR/.claude/hooks/checks.py\" stop || exit 1",
+            "timeout": 600
           }
         ]
       }
