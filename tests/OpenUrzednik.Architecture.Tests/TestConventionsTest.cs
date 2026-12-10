@@ -153,9 +153,9 @@ public class TestConventionsTest
             .Where(node => node is FieldDeclarationSyntax field ? IsFakerType(field.Declaration.Type)
                 : node is PropertyDeclarationSyntax property && IsFakerType(property.Type))
             .Select(node => (source, node)));
-        var creations = Sources.Value.SelectMany(source => source.Root.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>()
-            .Where(creation => IsFaker(creation) && !creation.Ancestors().Any(IsBody))
-            .Select(node => (source, node: (SyntaxNode)node)));
+        var creations = Sources.Value.SelectMany(source => source.Root.DescendantNodes()
+            .Where(node => node is BaseObjectCreationExpressionSyntax creation && IsFaker(creation) && !creation.Ancestors().Any(IsBody))
+            .Select(node => (source, node)));
 
         // Act
         var violations = members.Concat(creations)
