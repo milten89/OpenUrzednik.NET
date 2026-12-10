@@ -6,8 +6,8 @@
 Usage (from anywhere in the repository):
     uv run .github/scripts/check.py --fast    # format, build and unit tests on net10.0: the inner loop
     uv run .github/scripts/check.py           # + package_guard.py, package validation (pack) and net8.0: before a PR
-    uv run .github/scripts/check.py --full    # + net472 (Windows), the Native AOT smoke app, the edge tests (Linux, macOS)
-                                              #   and the mutation shards the branch's committed changes affect
+    uv run .github/scripts/check.py --full    # + net472 (Windows), the Native AOT smoke app, the edge tests (Linux, macOS),
+                                              #   zizmor and the mutation shards the branch's committed changes affect
     uv run .github/scripts/check.py --list    # print the steps of the chosen tier and what each would do, run nothing
 Options: --base <ref> is the branch the mutation shards are selected against (default origin/develop); --skip-if-passed
 exits at once when this tier (or a higher one) already passed for the same working tree.
@@ -27,8 +27,10 @@ Tiers:
            tests for net8.0.
   --full   everything in the default tier, plus the net472 tests (Windows only, built per test project as CI does), the
            Native AOT publish and run of tests/OpenUrzednik.AotSmoke, tests/Scripts/edge-tests.sh (Linux or macOS; on Windows
-           run it in WSL 2) and tests/Mutation/run.py --changed-since <base> --all (the shards the committed changes affect;
-           with uncommitted changes, the summary says they weren't selected).
+           run it in WSL 2), zizmor's audit of .github/ as the scripts job runs it (`uvx zizmor==<ZIZMOR_VERSION of
+           .github/workflows/scripts.yml> --offline .github/`; SKIP without uvx) and tests/Mutation/run.py --changed-since
+           <base> --all (the shards the committed changes affect; with uncommitted changes, the summary says they weren't
+           selected).
 
 Every step runs even after another one fails, except a step that needs a failed step's output (the tests and the format check
 need their build): that one is SKIP, with the reason. A step this OS can't run is SKIP, never PASS, and so are the tests of a
@@ -42,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -52,6 +55,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TIERS = ("fast", "default", "full")
+# The one pin of zizmor's version: the scripts job's env (a second copy here would drift).
+SCRIPTS_WORKFLOW = ".github/workflows/scripts.yml"
 
 
 @dataclass
@@ -64,6 +69,8 @@ class Step:
     skip_reason: str = ""
     warn_if_dirty: bool = False  # note in the summary that uncommitted changes weren't part of the step
     runtime: str = ""  # a Microsoft.NETCore.App major the step's tests run on; SKIP when it isn't installed
+    requires: str = ""  # a tool the step can't run without: SKIP when it isn't on PATH
+    error: str = ""  # why the step can't be set up: FAIL without running
     status: str = ""
     detail: str = ""
     seconds: float = 0.0
@@ -84,6 +91,19 @@ def net472_commands() -> list[list[str]]:
     # dotnet test expands the glob itself, after the builds above have produced the modules.
     commands.append(["dotnet", "test", "--test-modules", "tests/*/bin/Debug/net472/OpenUrzednik.*Tests.exe"])
     return commands
+
+
+def zizmor_step() -> Step:
+    """zizmor's audit with the version the scripts job pins (its ZIZMOR_VERSION env value)."""
+    try:
+        text = (ROOT / SCRIPTS_WORKFLOW).read_text(encoding="utf-8")
+    except OSError:
+        text = ""
+    match = re.search(r"^\s*ZIZMOR_VERSION:\s*[\"']?([0-9][0-9A-Za-z.+-]*)[\"']?\s*(?:#.*)?$", text, re.MULTILINE)
+    if not match:
+        return Step("zizmor", "full", [], error=f"no ZIZMOR_VERSION pin in {SCRIPTS_WORKFLOW}")
+    return Step("zizmor", "full", [["uvx", f"zizmor=={match[1]}", "--offline", ".github/"]], requires="uvx",
+                skip_reason="uvx isn't on PATH: install uv (CI runs zizmor in the scripts job)")
 
 
 def build_steps(base: str) -> list[Step]:
@@ -107,6 +127,7 @@ def build_steps(base: str) -> list[Step]:
         ]),
         Step("edge tests", "full", [["bash", "tests/Scripts/edge-tests.sh"]], only_on=("linux", "darwin"),
              skip_reason="needs Linux or macOS: run `bash tests/Scripts/edge-tests.sh` in WSL 2"),
+        zizmor_step(),
         Step("mutation (changed shards)", "full", [[py, "-I", "tests/Mutation/run.py", "--changed-since", base, "--all"]], warn_if_dirty=True),
     ]
 
@@ -223,7 +244,9 @@ def select(steps: list[Step], tier: str) -> list[Step]:
     chosen = [s for s in steps if TIERS.index(s.tier) <= level]
     here = platform()
     for s in chosen:
-        if s.only_on and here not in s.only_on:
+        if s.error:
+            s.status, s.detail = "FAIL", s.error
+        elif (s.only_on and here not in s.only_on) or (s.requires and shutil.which(s.requires) is None):
             s.status, s.detail = "SKIP", s.skip_reason
     return chosen
 
@@ -249,7 +272,7 @@ def installed_runtimes() -> set[str]:
 
 
 def run_step(step: Step, done: dict[str, Step], runtimes: set[str] | None = None) -> None:
-    if step.status == "SKIP":
+    if step.status in ("SKIP", "FAIL"):
         return
     if step.runtime and shutil.which("dotnet") is not None and step.runtime not in (runtimes if runtimes is not None else installed_runtimes()):
         step.status, step.detail = "SKIP", f"the .NET {step.runtime} runtime isn't installed (CI runs these tests)"
@@ -314,7 +337,7 @@ def main(argv: list[str]) -> int:
     chosen = select(build_steps(args.base), tier)
     if args.list:
         for s in chosen:
-            print(f"SKIP  {s.name}  ({s.detail})" if s.status == "SKIP" else f"RUN   {s.name}")
+            print(f"{s.status}  {s.name}  ({s.detail})" if s.status in ("SKIP", "FAIL") else f"RUN   {s.name}")
             for command in s.commands:
                 print(f"        {' '.join(command)}")
         return 0

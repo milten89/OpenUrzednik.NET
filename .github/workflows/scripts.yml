@@ -2,6 +2,8 @@ name: Script tests
 
 # The edge-case tests of the repository's scripts and of the workflow steps with logic (tests/Scripts/edge-tests.sh): they take
 # each step from the workflow files of the checkout, so a PR that changes a step, a script or an input they copy runs them.
+# Then zizmor audits the workflows and dependabot.yml (template injection, credentials, permissions, pins; config and ignores in
+# .github/zizmor.yml): its findings go to Code Scanning (category zizmor), and the job fails on any finding.
 # Not a required check: with the paths filter, most PRs never run it.
 
 on:
@@ -12,13 +14,17 @@ on:
       - '.github/workflows/**'
       - '.github/scripts/**'
       - '.github/release.yml'
+      - '.github/dependabot.yml'
+      - '.github/zizmor.yml'
       - '.claude/hooks/**'
       - '.claude/skills/prepare-release/scripts/**'
       - 'tests/Mutation/**'
       # What the cases copy from the checkout: every project and props file (the shard selection reads how projects link and
-      # import; package_guard.py's cases take the root and src props), src/Privacy, the Stryker tool manifest and the key.
+      # import; package_guard.py's cases take the root and src props, Directory.Packages.props and nuget.config), src/Privacy,
+      # the Stryker tool manifest and the key.
       - '**/*.csproj'
       - '**/*.props'
+      - 'nuget.config'
       - 'src/Privacy/**'
       - '.config/dotnet-tools.json'
       - 'OpenUrzednik.snk'
@@ -37,6 +43,13 @@ jobs:
     name: scripts
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write   # zizmor's SARIF upload to Code Scanning
+
+    env:
+      # zizmor from PyPI, run with uvx; check.py --full reads this pin (bump it by hand).
+      ZIZMOR_VERSION: "1.33.1"
 
     steps:
     - name: Checkout repository
@@ -57,3 +70,29 @@ jobs:
 
     - name: Run the edge-case tests
       run: bash tests/Scripts/edge-tests.sh
+
+    # uv only after the edge tests: their hook and check.py cases expect a runner without uv (python3 instead of `uv run`).
+    - name: Setup uv
+      if: ${{ !cancelled() }}
+      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        # The newest uv whose checksum this setup-uv release bundles, checked against it: uv moves only with the pinned action.
+        version: latest-known
+        require-checksums: true
+
+    # --offline: only the audits that need no GitHub API. SARIF mode exits 0 on findings; the gate below fails on them.
+    - name: Audit the workflows with zizmor (SARIF)
+      if: ${{ !cancelled() }}
+      run: uvx "zizmor==$ZIZMOR_VERSION" --offline --format sarif .github/ > zizmor.sarif
+
+    - name: Upload zizmor's findings to Code Scanning
+      if: ${{ !cancelled() }}
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: zizmor.sarif
+        category: zizmor
+
+    # The gate: zizmor exits 11-14 on a finding (by its highest severity), so the job fails.
+    - name: Check the workflows with zizmor
+      if: ${{ !cancelled() }}
+      run: uvx "zizmor==$ZIZMOR_VERSION" --offline .github/

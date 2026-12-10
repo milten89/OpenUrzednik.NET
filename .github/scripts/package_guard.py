@@ -1,7 +1,8 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""Check the package-validation, signing and baseline rules that the build can't enforce itself (ADR-0011, ADR-0005).
+"""Check the package-validation, signing, baseline, dependency-version and package-README rules that the build can't enforce
+itself (ADR-0011, ADR-0005, ADR-0024, ADR-0009).
 
 Usage (from anywhere in the repository):
     uv run .github/scripts/package_guard.py    # locally
@@ -22,7 +23,24 @@ in the release workflow and locally. It fails when:
     although that tag shipped it, or version.json is a prerelease that wasn't raised above that tag.
     A tag of the stable version being built (a re-run of a release) is skipped;
   * version.json is a stable version (a release, hotfix or backport branch) and a packable package's PublicAPI.Unshipped.txt
-    still lists entries: a release moves them to PublicAPI.Shipped.txt (/prepare-release), and a patch adds no public API (ADR-0011).
+    still lists entries: a release moves them to PublicAPI.Shipped.txt (/prepare-release), and a patch adds no public API (ADR-0011);
+  * a dependency version breaks .claude/rules/dependencies.md (ADR-0024): a `*.Abstractions` package a src/ project references
+    isn't at X.0.0 for the oldest .NET target netX.0 of the root Directory.Build.props (every PackageVersion row of it in
+    Directory.Packages.props), or at a later X.0.N patch whose row has an XML comment right above it naming the advisory it
+    fixes (GHSA-... or CVE-...); Microsoft.Extensions.Http or Microsoft.Extensions.Options, while its row is on a later major,
+    lacks a PackageVersion Update conditioned on that oldest target with version X.0.x; a package has two or more
+    conditioned Include rows (Dependabot skips such packages); nuget.config doesn't <clear /> packageSources, has a source other
+    than nuget.org, or doesn't map `*` to nuget.org and nothing to another source; Directory.Packages.props or nuget.config
+    is missing;
+  * a package README (src/*/README.md, src/*/README.pl.md) links into the repository with a relative link or through another
+    ref than main (`.../blob/<ref>/`, `.../tree/<ref>/`): nuget.org shows the packed README, so its links are absolute
+    https://github.com/milten89/OpenUrzednik.NET/blob/main/... URLs (.claude/rules/docs.md, ADR-0009);
+  * a README.pl.md (the root one and each package's) links to a `#anchor` that the target file has no heading for: in a link
+    to a tracked Markdown file of the repository (relative, or .../blob/main/...), or a same-file `#anchor`. Slugs follow
+    GitHub's rules approximately: the heading text without inline-code marks (the code's text is kept as it is), emphasis
+    marks and link targets, lower-cased, every character other than a letter, digit, space, `-` or `_` dropped, spaces
+    turned into `-`, and `-1`, `-2`... for a repeated heading; `<a name>`/`id` anchors count too, and a percent-encoded
+    anchor is decoded. Links inside fenced code blocks and inline code are ignored.
 Exit codes: 0 every rule holds, 1 a rule is broken, 2 the repository can't be read (or its tags weren't fetched).
 """
 
@@ -33,6 +51,7 @@ import json
 import re
 import subprocess
 import sys
+import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -52,6 +71,17 @@ ROOT_SIGNING = {
     "PublicKey": PUBLIC_KEY,
 }
 SIGNING_PROPERTIES = {*ROOT_SIGNING, "DelaySign", "PublicSign"}
+PACKAGES_PROPS = "Directory.Packages.props"
+NUGET_CONFIG = "nuget.config"
+NUGET_ORG = "https://api.nuget.org/v3/index.json"
+# The integration packages that take the latest patch of the major matching each target: a normal row for the newer targets
+# and an override for the oldest .NET target (dependencies.md).
+PER_TARGET_PACKAGES = ("Microsoft.Extensions.Http", "Microsoft.Extensions.Options")
+REPO_URL = "https://github.com/milten89/OpenUrzednik.NET"
+PACKAGE_README = re.compile(r"^src/[^/]+/README(\.pl)?\.md$")
+SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:|^//")
+DEPENDENCIES = "(.claude/rules/dependencies.md, ADR-0024)"
+ADVISORY = re.compile(r"\bGHSA(-[0-9a-z]{4}){3}\b|\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
 CLIENT_MEMBER = re.compile(r"^[MPE]:OpenUrzednik(\.\w+)*\.I\w*Client\.")
 STABLE_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 CP_CODE = re.compile(r"\bCP\d{4}\b")
@@ -267,6 +297,236 @@ def check_public_api(repo: Repo, files: list[str], stable: bool, errors: list[st
                               "patch adds no public API (ADR-0011).")
 
 
+def oldest_net_major(repo: Repo) -> int | None:
+    """The major of the oldest .NET target (netX.0) in the root Directory.Build.props' TargetFrameworks."""
+    root = parse_xml(repo.read(ROOT_PROPS))
+    if root is None:
+        return None
+    majors = [int(match[1]) for element in root.iter() if local(element.tag) == "TargetFrameworks"
+              for match in re.finditer(r"(?:^|;)\s*net(\d+)\.0\s*(?=;|$)", text_of(element))]
+    return min(majors, default=None)
+
+
+def src_package_references(repo: Repo, files: list[str]) -> set[str]:
+    """The packages (lower-cased) that a tracked src/ project, props or targets file references."""
+    names: set[str] = set()
+    for path in files:
+        if path.startswith("src/") and path.endswith((".csproj", ".props", ".targets")):
+            root = parse_xml(repo.read(path))
+            if root is not None:
+                names.update(element.attrib["Include"].strip().lower() for element in root.iter()
+                             if local(element.tag) == "PackageReference" and "Include" in element.attrib)
+    return names
+
+
+def check_dependency_versions(repo: Repo, files: list[str], errors: list[str]) -> None:
+    if PACKAGES_PROPS not in files:
+        errors.append(f"{PACKAGES_PROPS}: missing; every package version lives there (central package management) {DEPENDENCIES}.")
+        return
+    try:  # with its comments: a patched abstraction's row names its advisory in the comment above it
+        root = ET.fromstring(repo.read(PACKAGES_PROPS), parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
+    except ET.ParseError:
+        errors.append(f"{PACKAGES_PROPS}: not valid XML.")
+        return
+    oldest = oldest_net_major(repo)
+    if oldest is None:
+        errors.append(f"{ROOT_PROPS}: TargetFrameworks has no netX.0, so the abstractions' version can't be checked {DEPENDENCIES}.")
+        return
+    parents = {child: parent for parent in root.iter() for child in parent}
+    rows = [element for element in root.iter() if isinstance(element.tag, str) and local(element.tag) == "PackageVersion"]
+    referenced = src_package_references(repo, files)
+
+    def name_of(row: ET.Element) -> str:
+        return (row.attrib.get("Include") or row.attrib.get("Update") or "").strip()
+
+    def condition_of(row: ET.Element) -> str:
+        found, node = [], row
+        while node is not None:
+            if "Condition" in node.attrib:
+                found.append(node.attrib["Condition"])
+            node = parents.get(node)
+        return " and ".join(found)
+
+    def advisory_above(row: ET.Element) -> bool:
+        siblings = list(parents[row])
+        index = siblings.index(row)
+        above = siblings[index - 1] if index > 0 else None
+        return above is not None and above.tag is ET.Comment and bool(ADVISORY.search(above.text or ""))
+
+    for row in rows:
+        name, version = name_of(row), row.attrib.get("Version", "").strip()
+        if not name.lower().endswith(".abstractions") or name.lower() not in referenced or version == f"{oldest}.0.0":
+            continue
+        patch = re.fullmatch(rf"{oldest}\.0\.(\d+)", version)
+        if patch and int(patch[1]) > 0 and advisory_above(row):
+            continue  # raised by hand to the first fixed patch of a known vulnerability
+        errors.append(f"{PACKAGES_PROPS}: {name} {version}: an abstraction a published library depends on stays at "
+                      f"{oldest}.0.0, the first release of the oldest .NET target's major (net{oldest}.0); a later "
+                      f"{oldest}.0.x patch only for a known vulnerability, with a comment above the row naming the advisory "
+                      f"(GHSA-... or CVE-...), and a raise waits for the maintainer {DEPENDENCIES}.")
+
+    includes: dict[str, list[ET.Element]] = {}
+    for row in rows:
+        if "Include" in row.attrib:
+            includes.setdefault(name_of(row).lower(), []).append(row)
+    for group in includes.values():
+        conditioned_rows = [row for row in group if condition_of(row)]
+        if len(conditioned_rows) > 1:
+            errors.append(f"{PACKAGES_PROPS}: {name_of(group[0])} has {len(conditioned_rows)} conditioned Include rows, and "
+                          "Dependabot skips such packages: keep one Include row and override a target with a conditioned "
+                          f"Update row {DEPENDENCIES}.")
+
+    oldest_target = re.compile(r"'\$\(TargetFramework\)'\s*==\s*'net" + str(oldest) + r"\.0'")
+    for package in PER_TARGET_PACKAGES:
+        majors = [int(match[1]) for row in includes.get(package.lower(), []) if not condition_of(row)
+                  if (match := re.match(r"(\d+)\.", row.attrib.get("Version", "").strip()))]
+        if not majors or max(majors) <= oldest:
+            continue  # no row, or already on the oldest target's major: nothing to override
+        versions = [row.attrib.get("Version", "").strip() for row in rows if "Update" in row.attrib
+                    and name_of(row).lower() == package.lower() and oldest_target.search(condition_of(row))]
+        if len(versions) != 1 or not re.fullmatch(rf"{oldest}\.0\.\d+", versions[0]):
+            found = ", ".join(v or "empty" for v in versions) or "missing"
+            errors.append(f"{PACKAGES_PROPS}: {package} needs one PackageVersion Update conditioned on "
+                          f"'$(TargetFramework)' == 'net{oldest}.0' with version {oldest}.0.x ({found}), so an app on "
+                          f"net{oldest}.0 stays on Microsoft.Extensions.* {oldest}.x {DEPENDENCIES}.")
+
+
+def check_nuget_config(repo: Repo, files: list[str], errors: list[str]) -> None:
+    why = "every package comes from nuget.org (.claude/rules/dependencies.md, #292)"
+    path = next((file for file in files if file.lower() == NUGET_CONFIG), None)
+    if path is None:
+        errors.append(f"{NUGET_CONFIG}: missing at the repository root; {why}.")
+        return
+    root = parse_xml(repo.read(path))
+    if root is None:
+        errors.append(f"{path}: not valid XML.")
+        return
+    entries = [child for section in root if local(section.tag) == "packageSources" for child in section]
+    if not any(local(child.tag) == "clear" for child in entries):
+        errors.append(f"{path}: packageSources has no <clear />, so machine-level sources apply too; {why}.")
+    added = [(child.attrib.get("key", ""), child.attrib.get("value", "")) for child in entries if local(child.tag) == "add"]
+    if added != [("nuget.org", NUGET_ORG)]:
+        listed = ", ".join(f"{key}={value}" for key, value in added) or "none"
+        errors.append(f"{path}: packageSources lists {listed}; nuget.org ({NUGET_ORG}) is the only source; {why}.")
+    mapped = [child for section in root if local(section.tag) == "packageSourceMapping" for child in section
+              if local(child.tag) == "packageSource"]
+    patterns = {(source.attrib.get("key", ""), package.attrib.get("pattern", "")) for source in mapped
+                for package in source if local(package.tag) == "package"}
+    if ("nuget.org", "*") not in patterns or any(source.attrib.get("key", "") != "nuget.org" for source in mapped):
+        errors.append(f"{path}: packageSourceMapping must map `*` to nuget.org, and no other source; {why}.")
+
+
+FENCE = re.compile(r"^\s{0,3}(```|~~~)")
+INLINE_CODE = re.compile(r"(`+)(?:(?!\1).)+?\1")
+LINK = re.compile(r"\[(?:[^\[\]]|\[[^\]]*\])*\]\(\s*<?([^)\s>]*)>?(?:\s+[\"'(][^)]*)?\)")
+IMAGE = re.compile(r"!\[[^\[\]]*\]\(\s*<?([^)\s>]*)>?(?:\s+[\"'(][^)]*)?\)")
+REFERENCE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?([^\s>]+)")
+HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$")
+HTML_ANCHOR = re.compile(r"<a\s[^>]*\b(?:name|id)\s*=\s*[\"']([^\"']+)[\"']", re.IGNORECASE)
+
+
+def markdown_lines(text: str) -> list[tuple[int, str]]:
+    """The lines outside fenced code blocks, numbered from 1."""
+    lines, fenced = [], False
+    for number, line in enumerate(text.splitlines(), 1):
+        if FENCE.match(line):
+            fenced = not fenced
+        elif not fenced:
+            lines.append((number, line))
+    return lines
+
+
+def markdown_links(text: str) -> list[tuple[int, str]]:
+    """The targets of inline links and images and of reference definitions, with their line numbers."""
+    found: list[tuple[int, str]] = []
+    for number, line in markdown_lines(text):
+        line = INLINE_CODE.sub("", line)
+        # An image inside a link's text ([![badge](image)](link)) is matched on its own too.
+        for pattern in (LINK, IMAGE, REFERENCE):
+            found.extend((number, match[1]) for match in pattern.finditer(line) if (number, match[1]) not in found)
+    return found
+
+
+def slug(heading: str) -> str:
+    code: list[str] = []  # inline code keeps its text (`_camelCase` keeps its _): set aside, put back before the slug
+
+    def aside(match: re.Match[str]) -> str:
+        code.append(match[2])
+        return f"\0{len(code) - 1}\0"
+
+    text = re.sub(r"(`+)(.+?)\1", aside, heading)
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)  # a link or image: its text
+    text = re.sub(r"<[^>]+>", "", text).replace("`", "").replace("*", "")
+    text = re.sub(r"(?<!\w)_+|_+(?!\w)", "", text)  # _emphasis_ marks, not the _ inside a word
+    text = re.sub(r"\0(\d+)\0", lambda match: code[int(match[1])], text)
+    return re.sub(r"[^\w\- ]", "", text.strip().lower()).replace(" ", "-")
+
+
+def heading_anchors(text: str) -> set[str]:
+    seen: dict[str, int] = {}
+    found: set[str] = set()
+    for _, line in markdown_lines(text):
+        if match := HEADING.match(line):
+            base = slug(match[1])
+            found.add(f"{base}-{seen[base]}" if base in seen else base)
+            seen[base] = seen.get(base, 0) + 1
+        found.update(anchor[1] for anchor in HTML_ANCHOR.finditer(line))
+    return found
+
+
+def linked_path(source: str, target: str) -> str | None:
+    """The repository path a link points to, without its #anchor: a relative link resolved from the source's folder, or a
+    .../blob|tree/main/... URL of this repository. None for an anchor-only link, another host or scheme, or another ref."""
+    target = target.split("#", 1)[0].split("?", 1)[0]
+    if not target:
+        return None
+    prefix = REPO_URL.lower() + "/"
+    if target.lower().startswith(prefix):
+        match = re.match(r"(?:blob|tree)/main/(.+)$", target[len(prefix):])
+        return match[1].rstrip("/") if match else None
+    if SCHEME.match(target):
+        return None
+    parts = [] if target.startswith("/") else source.split("/")[:-1]
+    for part in target.lstrip("/").split("/"):
+        if part == "..":
+            if parts:
+                parts.pop()
+        elif part not in ("", "."):
+            parts.append(part)
+    return "/".join(parts)
+
+
+def check_readmes(repo: Repo, files: list[str], errors: list[str]) -> None:
+    tracked = set(files)
+    anchors: dict[str, set[str]] = {}
+    for path in files:
+        package = bool(PACKAGE_README.match(path))
+        polish = path == "README.pl.md" or (package and path.endswith(".pl.md"))
+        if not package and not polish:
+            continue
+        for line, target in markdown_links(repo.read(path)):
+            where = f"{path}:{line}: {target}"
+            if package and target.lower().startswith(REPO_URL.lower() + "/"):
+                ref = re.match(r"(?:blob|tree)/([^/#?]+)", target[len(REPO_URL) + 1:])
+                if ref and ref[1] != "main":
+                    errors.append(f"{where}: links through '{ref[1]}'; a package README links into the repository through "
+                                  "main, which holds the released docs (.claude/rules/docs.md, ADR-0009).")
+            elif package and target and not target.startswith("#") and not SCHEME.match(target):
+                errors.append(f"{where}: a relative link; nuget.org shows the packed README, so a package README links into "
+                              f"the repository with {REPO_URL}/blob/main/... URLs (.claude/rules/docs.md, ADR-0009).")
+            if not polish or "#" not in target:
+                continue
+            destination = path if target.startswith("#") else linked_path(path, target)
+            if destination is None or not destination.lower().endswith(".md") or destination not in tracked:
+                continue
+            if destination not in anchors:
+                anchors[destination] = heading_anchors(repo.read(destination))
+            anchor = urllib.parse.unquote(target.split("#", 1)[1])
+            if anchor not in anchors[destination]:
+                errors.append(f"{where}: {destination} has no heading with the anchor #{anchor}; renaming or removing a "
+                              "section updates the links to it in README.pl.md (.claude/rules/docs.md).")
+
+
 def check_key(repo: Repo, errors: list[str]) -> None:
     snk = repo.root / "OpenUrzednik.snk"
     if not snk.is_file() or hashlib.sha256(snk.read_bytes()).hexdigest() != SNK_SHA256:
@@ -291,6 +551,9 @@ def main() -> int:
         check_version(raw, building, stable, precision, release, errors)
         check_public_api(repo, files, stable, errors)
         check_key(repo, errors)
+        check_dependency_versions(repo, files, errors)
+        check_nuget_config(repo, files, errors)
+        check_readmes(repo, files, errors)
     except (RepoError, OSError, subprocess.CalledProcessError, KeyError, json.JSONDecodeError) as ex:
         print(f"package_guard: can't check the repository: {ex}", file=sys.stderr)
         return 2

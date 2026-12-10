@@ -112,10 +112,10 @@ To check it, look for the verified mark on a package page, or ask the search API
 | Secret scanning | on |
 | Push protection | on |
 | Secret scanning: non-provider patterns, validity checks | not available (`disabled` in `security_and_analysis`): the settings page of a personal account's public repository doesn't offer them; they need GitHub Secret Protection on an organization |
-| Code scanning | CodeQL Advanced workflow (`.github/workflows/codeql.yml`), query suite `security-and-quality` |
+| Code scanning | CodeQL Advanced workflow (`.github/workflows/codeql.yml`), query suite `security-and-quality`; zizmor's audit of the workflows and `dependabot.yml` from the `scripts` job (`.github/workflows/scripts.yml`, category `zizmor`; the job also fails on a finding) |
 | Dependency review | `.github/workflows/dependency-review.yml`: fails a PR that adds a package with a known vulnerability of moderate severity or higher |
 
-Workflow hardening: all third-party actions are pinned to a commit SHA, with the version in a trailing comment (Dependabot updates both). Workflows declare least-privilege `permissions`. Publishing workflows queue instead of cancelling.
+Workflow hardening: all third-party actions are pinned to a commit SHA, with the version in a trailing comment (Dependabot updates both). Dependabot proposes a version only once it is 14 days old (`cooldown` in `.github/dependabot.yml`; security updates aren't delayed). Workflows declare least-privilege `permissions`, and every checkout sets `persist-credentials: false` (the release job creates its tag through the API). Publishing workflows queue instead of cancelling.
 
 ## Labels
 
