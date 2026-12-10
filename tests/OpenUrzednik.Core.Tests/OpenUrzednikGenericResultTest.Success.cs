@@ -5,7 +5,7 @@ namespace OpenUrzednik.Core.Tests;
 public partial class OpenUrzednikGenericResultTest
 {
     [Fact]
-    public void SuccessResult_ShouldBeSuccess()
+    public void Success_Value_ShouldBeSuccess()
     {
         // Arrange
         var value = 42;
@@ -21,7 +21,7 @@ public partial class OpenUrzednikGenericResultTest
     }
 
     [Fact]
-    public void SuccessResult_NullValue_ShouldBeSuccess()
+    public void Success_NullValue_ShouldBeSuccess()
     {
         // Act
         var result = OpenUrzednikResult.Success<string?>(null);

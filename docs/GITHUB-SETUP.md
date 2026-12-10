@@ -34,7 +34,7 @@ Targets `refs/heads/main`, `refs/heads/develop` and the support branches `refs/h
 | Code scanning | CodeQL: alerts threshold `errors`, security alerts `high_or_higher` |
 | Bypass | Repository role **Admin**, mode **pull requests only** (the maintainer can merge their own PRs, but cannot push directly) |
 
-> ⚠️ Required status checks are matched by **job name**. Job names are defined in `.github/workflows/build.yml` (`build (<tfm>)`, from the matrix, `test (net472)` and `aot (net10.0)`), `format.yml` (`format`), `dependency-review.yml` (`dependency-review`) and `release-label.yml` (`release-label`). Renaming a job or changing the TFM matrix (e.g. adding netstandard2.0 or dropping net8.0) requires updating this ruleset, or every PR is blocked:
+> ⚠️ Required status checks are matched by **job name**; `RequiredChecksTest` (`tests/OpenUrzednik.Architecture.Tests`) reads the "Required status checks" rows of this file and fails when no workflow job has one of the names, so keep the rows in sync with the rulesets. Job names are defined in `.github/workflows/build.yml` (`build (<tfm>)`, from the matrix, `test (net472)` and `aot (net10.0)`), `format.yml` (`format`), `dependency-review.yml` (`dependency-review`) and `release-label.yml` (`release-label`). Renaming a job or changing the TFM matrix (e.g. adding netstandard2.0 or dropping net8.0) requires updating this ruleset, or every PR is blocked:
 >
 > ```bash
 > gh api repos/milten89/OpenUrzednik.NET/rulesets/20632755 > ruleset.json   # edit required_status_checks, then:

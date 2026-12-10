@@ -103,7 +103,7 @@ public partial class NbpCurrencyExchangeRateClientTest
     }
 
     [Fact]
-    public async Task GetLatestAsync_StartsSpanWithCurrencyTag()
+    public async Task GetLatestAsync_Always_StartsSpanWithCurrencyTag()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
@@ -146,7 +146,7 @@ public partial class NbpCurrencyExchangeRateClientTest
     }
 
     [Fact]
-    public async Task GetTodayAsync_StartsSpanWithCurrencyTag()
+    public async Task GetTodayAsync_Always_StartsSpanWithCurrencyTag()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
@@ -224,7 +224,7 @@ public partial class NbpCurrencyExchangeRateClientTest
     }
 
     [Fact]
-    public async Task GetBuySellLatestAsync_StartsSpanWithCurrencyTag()
+    public async Task GetBuySellLatestAsync_Always_StartsSpanWithCurrencyTag()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
@@ -245,7 +245,7 @@ public partial class NbpCurrencyExchangeRateClientTest
     }
 
     [Fact]
-    public async Task GetBuySellTopCountAsync_StartsSpanWithTags()
+    public async Task GetBuySellTopCountAsync_Always_StartsSpanWithTags()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
@@ -268,7 +268,7 @@ public partial class NbpCurrencyExchangeRateClientTest
     }
 
     [Fact]
-    public async Task GetBuySellTodayAsync_StartsSpanWithCurrencyTag()
+    public async Task GetBuySellTodayAsync_Always_StartsSpanWithCurrencyTag()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();

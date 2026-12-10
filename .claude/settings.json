@@ -68,6 +68,11 @@
       "WebFetch(domain:wykazpodatnikowvat-test.mf.gov.pl)",
       "WebFetch(domain:learn.microsoft.com)"
     ],
+    "ask": [
+      "Edit(/src/BannedSymbols.txt)",
+      "Edit(/src/.editorconfig)",
+      "Edit(/src/Directory.Build.targets)"
+    ],
     "deny": [
       "Bash(git push --force:*)",
       "Bash(git push --force-with-lease:*)",

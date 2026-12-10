@@ -5,7 +5,7 @@ namespace OpenUrzednik.Core.Tests;
 public partial class OpenUrzednikResultTest
 {
     [Fact]
-    public void SuccessResult_ShouldBeSuccess()
+    public void Success_Always_ShouldBeSuccess()
     {
         // Act
         var result = OpenUrzednikResult.Success();

@@ -16,7 +16,7 @@ public partial class OpenUrzednikGenericResultTest
     }
 
     [Fact]
-    public void DefaultValue_ShouldBeFailureWithUnknownError()
+    public void DefaultValue_Always_ShouldBeFailureWithUnknownError()
     {
         // Act
         var result = default(OpenUrzednikResult<string>);
@@ -29,7 +29,7 @@ public partial class OpenUrzednikGenericResultTest
     }
 
     [Fact]
-    public void UninitializedArrayElement_ShouldBeFailureWithUninitializedError()
+    public void UninitializedArrayElement_Always_ShouldBeFailureWithUninitializedError()
     {
         // Arrange
         var results = new OpenUrzednikResult<int>[1];

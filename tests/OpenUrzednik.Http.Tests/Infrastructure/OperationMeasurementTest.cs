@@ -59,7 +59,7 @@ public class OperationMeasurementTest
     }
 
     [Fact]
-    public void BucketBoundaries_AreOpenTelemetrysRpcSetInAscendingOrder()
+    public void BucketBoundaries_Always_AreOpenTelemetrysRpcSetInAscendingOrder()
     {
         // Act
         var boundaries = Measure("nbp.gold.latest", "nbp", TimeSpan.Zero, null, null, null).BucketBoundaries;
@@ -145,7 +145,7 @@ public class OperationMeasurementTest
     }
 
     [Fact]
-    public void Tags_IsTheMeasurementItself()
+    public void Tags_Always_IsTheMeasurementItself()
     {
         // Arrange
         var measurement = Measure("nbp.gold.latest", "nbp", TimeSpan.Zero, null, null, null);

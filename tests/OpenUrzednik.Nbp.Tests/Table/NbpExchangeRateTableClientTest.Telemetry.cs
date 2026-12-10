@@ -18,7 +18,7 @@ namespace OpenUrzednik.Nbp.Tests.Table;
 public partial class NbpExchangeRateTableClientTest
 {
     [Fact]
-    public async Task GetLatestAsync_StartsSpanWithTableTag()
+    public async Task GetLatestAsync_Always_StartsSpanWithTableTag()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
@@ -95,7 +95,7 @@ public partial class NbpExchangeRateTableClientTest
     }
 
     [Fact]
-    public async Task GetTopCountAsync_StartsSpanWithTags()
+    public async Task GetTopCountAsync_Always_StartsSpanWithTags()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
@@ -116,7 +116,7 @@ public partial class NbpExchangeRateTableClientTest
     }
 
     [Fact]
-    public async Task GetTodayAsync_StartsSpanWithTableTag()
+    public async Task GetTodayAsync_Always_StartsSpanWithTableTag()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
@@ -185,7 +185,7 @@ public partial class NbpExchangeRateTableClientTest
     }
 
     [Fact]
-    public async Task GetBuySellLatestAsync_StartsSpanWithoutTags()
+    public async Task GetBuySellLatestAsync_Always_StartsSpanWithoutTags()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
@@ -203,7 +203,7 @@ public partial class NbpExchangeRateTableClientTest
     }
 
     [Fact]
-    public async Task GetBuySellTopCountAsync_StartsSpanWithTopCountTag()
+    public async Task GetBuySellTopCountAsync_Always_StartsSpanWithTopCountTag()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
@@ -223,7 +223,7 @@ public partial class NbpExchangeRateTableClientTest
     }
 
     [Fact]
-    public async Task GetBuySellTodayAsync_StartsSpanWithoutTags()
+    public async Task GetBuySellTodayAsync_Always_StartsSpanWithoutTags()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();

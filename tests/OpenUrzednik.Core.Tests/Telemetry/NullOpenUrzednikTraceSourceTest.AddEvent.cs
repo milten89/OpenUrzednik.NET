@@ -17,7 +17,7 @@ public partial class NullOpenUrzednikTraceSourceTest
     }
 
     [Fact]
-    public void AddEventGeneric_NullArgs_DoesNotThrowException()
+    public void AddEvent_GenericWithNullArgs_DoesNotThrowException()
     {
         // Arrange
         using var span = NullOpenUrzednikTraceSource.Instance.StartSpan("");

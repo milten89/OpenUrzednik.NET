@@ -16,7 +16,7 @@ public class NbpCurrencyExchangeRateClientTest : IClassFixture<NbpHttpClientFixt
     [ManualTheory]
     [InlineData("USD", TableType.A)]
     [InlineData("AFN", TableType.B)]
-    public async Task GetLatestAsync_ReturnsLatestRate(string currency, TableType table)
+    public async Task GetLatestAsync_RealApi_ReturnsLatestRate(string currency, TableType table)
     {
         // Arrange
 
@@ -33,7 +33,7 @@ public class NbpCurrencyExchangeRateClientTest : IClassFixture<NbpHttpClientFixt
     [ManualTheory]
     [InlineData("USD", TableType.A)]
     [InlineData("AFN", TableType.B)]
-    public async Task GetTopCountAsync_ReturnsRequestedNumberOfRates(string currency, TableType table)
+    public async Task GetTopCountAsync_RealApi_ReturnsRequestedNumberOfRates(string currency, TableType table)
     {
         // Arrange
         const int topCount = 3;

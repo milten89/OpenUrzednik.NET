@@ -69,7 +69,7 @@ public partial class NbpCurrencyExchangeRateClientWireMockTest
     }
 
     [Fact]
-    public async Task GetAsync_TableB_SpecificDate_Returns200WithData_MapsToCurrencyData()
+    public async Task GetAsync_TableBSpecificDate_Returns200WithData_MapsToCurrencyData()
     {
         // Arrange
         var date = new DateTime(2026, 9, 30);
@@ -88,7 +88,7 @@ public partial class NbpCurrencyExchangeRateClientWireMockTest
     }
 
     [Fact]
-    public async Task GetAsync_TableB_DateRange_Returns200WithData_MapsToCurrencyData()
+    public async Task GetAsync_TableBDateRange_Returns200WithData_MapsToCurrencyData()
     {
         // Arrange
         var from = new DateTime(2026, 9, 8);

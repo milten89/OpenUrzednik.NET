@@ -8,7 +8,7 @@ namespace OpenUrzednik.Core.Tests;
 public partial class OpenUrzednikResultTest
 {
     [Fact]
-    public void FailureResult_SingleError_ShouldBeFailure()
+    public void Failure_SingleError_ShouldBeFailure()
     {
         // Arrange
         var error = new TestError("Test error");
@@ -24,7 +24,7 @@ public partial class OpenUrzednikResultTest
     }
 
     [Fact]
-    public void FailureResult_MultipleErrors_ShouldBeFailure()
+    public void Failure_MultipleErrors_ShouldBeFailure()
     {
         // Arrange
         var error1 = new TestError("Test error 1");
@@ -42,7 +42,7 @@ public partial class OpenUrzednikResultTest
     }
 
     [Fact]
-    public void FailureResult_NullError_ShouldThrowArgumentNullException()
+    public void Failure_NullError_ShouldThrowArgumentNullException()
     {
         // Arrange
         OpenUrzednikError error = null!;
@@ -52,7 +52,7 @@ public partial class OpenUrzednikResultTest
     }
 
     [Fact]
-    public void FailureResult_NullErrors_ShouldThrowArgumentNullException()
+    public void Failure_NullErrors_ShouldThrowArgumentNullException()
     {
         // Arrange
         IEnumerable<OpenUrzednikError> errors = [];
@@ -62,7 +62,7 @@ public partial class OpenUrzednikResultTest
     }
 
     [Fact]
-    public void FailureResult_NullErrorsThrouMultipleErrors_ShouldThrowArgumentNullException()
+    public void Failure_NullErrorsThrouMultipleErrors_ShouldThrowArgumentNullException()
     {
         // Arrange
         IEnumerable<OpenUrzednikError> errors = null!;

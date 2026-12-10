@@ -19,7 +19,7 @@ public class TelemetryConstructorsTest
         .ToList();
 
     [Fact]
-    public void Clients_HaveAConstructorTakingOpenUrzednikTelemetry()
+    public void Client_Always_HasAConstructorTakingOpenUrzednikTelemetry()
     {
         // Arrange
         var clients = Clients();
@@ -36,7 +36,7 @@ public class TelemetryConstructorsTest
     }
 
     [Fact]
-    public void Clients_TakeTelemetryKindsOnlyInObsoleteConstructors()
+    public void Client_Always_TakesTelemetryKindsOnlyInObsoleteConstructors()
     {
         // Act: a logger, trace source or metrics passed on its own instead of in an OpenUrzednikTelemetry
         var violations = Clients()
