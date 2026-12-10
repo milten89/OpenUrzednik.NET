@@ -13,7 +13,7 @@ public class WarsawCalendarTest
     [InlineData("2026-10-01T22:00:00Z", "2026-10-02")] // CEST: midnight in Warsaw, still Oct 1 in UTC
     [InlineData("2026-01-15T22:30:00Z", "2026-01-15")] // CET (UTC+1): 23:30 in Warsaw
     [InlineData("2026-01-15T23:00:00Z", "2026-01-16")] // CET: midnight in Warsaw
-    public void Today_ReturnsDateInWarsaw(string utcNow, string expected)
+    public void Today_Always_ReturnsDateInWarsaw(string utcNow, string expected)
     {
         // Arrange
         var timeProvider = new FakeTimeProvider(DateTimeOffset.Parse(utcNow, System.Globalization.CultureInfo.InvariantCulture));
@@ -38,7 +38,7 @@ public class WarsawCalendarTest
     [InlineData("2026-10-25T00:30:00Z", 22 * 60 + 30)] // the last Sunday of October, 02:30 CEST, the first time
     [InlineData("2026-10-25T01:30:00Z", 21 * 60 + 30)] // the last Sunday of October, 02:30 CET, the repeated hour
     [InlineData("2026-10-25T22:30:00Z", 30)] // the last Sunday of October, 23:30 CET
-    public void UntilNextMidnight_ReturnsTimeUntilMidnightInWarsaw(string utcNow, int expectedMinutes)
+    public void UntilNextMidnight_Always_ReturnsTimeUntilMidnightInWarsaw(string utcNow, int expectedMinutes)
     {
         // Arrange
         var timeProvider = new FakeTimeProvider(DateTimeOffset.Parse(utcNow, System.Globalization.CultureInfo.InvariantCulture));
@@ -147,7 +147,7 @@ public class WarsawCalendarTest
     }
 
     [Fact]
-    public void CreateCentralEuropeanTime_MatchesSystemWarsawZoneOverAYear()
+    public void CreateCentralEuropeanTime_OverAYear_MatchesSystemWarsawZone()
     {
         // Arrange
         var fallback = WarsawCalendar.CreateCentralEuropeanTime();

@@ -9,7 +9,7 @@ namespace OpenUrzednik.Architecture.Tests;
 public class MeasurementsTest
 {
     [Fact]
-    public void PublicTypes_DontImplementAMeasurement()
+    public void PublicType_Always_DoesNotImplementAMeasurement()
     {
         // Act
         var violations = PublicSurface.Types()
@@ -22,7 +22,7 @@ public class MeasurementsTest
     }
 
     [Fact]
-    public void Assemblies_HaveAnInternalMeasurement()
+    public void Assembly_Always_HasAnInternalMeasurement()
     {
         // Act
         var measurements = SrcAssemblies.All

@@ -34,7 +34,7 @@ Targets `refs/heads/main`, `refs/heads/develop` and the support branches `refs/h
 | Code scanning | CodeQL: alerts threshold `errors`, security alerts `high_or_higher` |
 | Bypass | Repository role **Admin**, mode **pull requests only** (the maintainer can merge their own PRs, but cannot push directly) |
 
-> ⚠️ Required status checks are matched by **job name**. Job names are defined in `.github/workflows/build.yml` (`build (<tfm>)`, from the matrix, `test (net472)` and `aot (net10.0)`), `format.yml` (`format`), `dependency-review.yml` (`dependency-review`) and `release-label.yml` (`release-label`). Renaming a job or changing the TFM matrix (e.g. adding netstandard2.0 or dropping net8.0) requires updating this ruleset, or every PR is blocked:
+> ⚠️ Required status checks are matched by **job name**; `RequiredChecksTest` (`tests/OpenUrzednik.Architecture.Tests`) reads the "Required status checks" rows of this file and fails when no workflow job has one of the names, so keep the rows in sync with the rulesets. Job names are defined in `.github/workflows/build.yml` (`build (<tfm>)`, from the matrix, `test (net472)` and `aot (net10.0)`), `format.yml` (`format`), `dependency-review.yml` (`dependency-review`) and `release-label.yml` (`release-label`). Renaming a job or changing the TFM matrix (e.g. adding netstandard2.0 or dropping net8.0) requires updating this ruleset, or every PR is blocked:
 >
 > ```bash
 > gh api repos/milten89/OpenUrzednik.NET/rulesets/20632755 > ruleset.json   # edit required_status_checks, then:
@@ -59,7 +59,7 @@ Targets `refs/heads/main` and `refs/heads/release/*.x`: the branches releases ar
 | Required status checks (strict, up to date; `do_not_enforce_on_create`, as in `protected-branches`) | `mutation` (GitHub Actions) |
 | Bypass | Repository role **Admin**, mode **pull requests only**, as in `protected-branches` |
 
-Create it only once a release that contains `mutation.yml` (1.1.0) is merged into `main`. Before that, a hotfix branched from `v1.0.0` has no `mutation.yml`, so its PR into `main` would never get the check and couldn't merge without the admin bypass. A support branch `release/N.x` made from a later tag has the workflow, so its backport PRs get the check. Check it with `gh api repos/milten89/OpenUrzednik.NET/rulesets` (the id is listed there). The workflow also runs every Monday on `develop` and on demand (`workflow_dispatch`); those runs aren't required checks.
+Created on 2026-12-06 (id 28893790), while the 1.1.0 release PR was open, so that PR already waited for `mutation`. A hotfix branched from `v1.0.0` has no `mutation.yml`, so its PR into `main` never gets the check and merges only with the admin bypass; fixes go to the latest minor anyway ([ADR-0013](adr/0013-version-support-policy.md)). A support branch `release/N.x` made from a later tag has the workflow, so its backport PRs get the check. Check it with `gh api repos/milten89/OpenUrzednik.NET/rulesets` (the id is listed there). The workflow also runs every Monday on `develop` and on demand (`workflow_dispatch`); those runs aren't required checks.
 
 ## Ruleset `develop-mutation`
 
@@ -107,7 +107,7 @@ To check it, look for the verified mark on a package page, or ask the search API
 |---|---|
 | Private vulnerability reporting | on (linked from `SECURITY.md` and the issue chooser) |
 | Dependabot alerts | on |
-| Dependabot security updates | on |
+| Dependabot security updates | on, grouped; a PR that pins a vulnerable transitive package per project is closed and the fix made by hand (`.github/dependabot.yml`, `.claude/rules/dependencies.md`, #421) |
 | Dependabot version updates | `.github/dependabot.yml` (weekly, NuGet + GitHub Actions, target `develop`); version updates of `*.Abstractions` are ignored (ADR-0024); a vulnerability in one always shows as a Dependabot alert |
 | Secret scanning | on |
 | Push protection | on |
@@ -119,7 +119,7 @@ Workflow hardening: all third-party actions are pinned to a commit SHA, with the
 
 ## Labels
 
-Release notes (`.github/release.yml`) group PRs by the **release labels**; every PR has at least one, which the `release-label` workflow (`.github/workflows/release-label.yml`) checks. It reads the labels from `.github/release.yml`, so a new release label goes only there. Issues use the same labels to forecast the PR's category.
+Release notes (`.github/release.yml`) group PRs by the **release labels**; every PR has at least one, which the `release-label` workflow (`.github/workflows/release-label.yml`) checks. It reads the labels from `.github/release.yml`, so a new release label goes only there. It reads the PR's current labels with `gh api repos/<owner>/<repo>/pulls/<n>` when the job runs, never the event's own list: `opened` and `labeled` arrive together, and the second run waits for the first instead of cancelling it (#417); each run reads the labels the PR has when it runs (#376). A re-run after adding a label passes. Release labels go on PRs only, chosen for what the PR changed; an issue's kind is its [issue type](#issue-types). The same job fails a PR labelled `bug` that changes nothing under `tests/` and has no `No regression test: <why>` line in its body (#406, #407); it also runs when the body is edited.
 
 | Label | Color | Use |
 |---|---|---|
@@ -141,9 +141,28 @@ Release notes (`.github/release.yml`) group PRs by the **release labels**; every
 | `provider:flat-file` | `#FBCA04` | Affects `OpenUrzednik.MF.WhiteList.FlatFile` |
 | `provider-proposal` | `#C5DEF5` | Proposal for a new provider (issue form) |
 | `question` | `#d876e3` | A question rather than a change (GitHub default); the question form applies it |
-| `good first issue`, `help wanted`, `duplicate`, `invalid`, `wontfix` | GitHub defaults | As GitHub describes them |
+
+GitHub's other default labels (`good first issue`, `help wanted`, `duplicate`, `invalid`, `wontfix`) were deleted on 2026-12-07: a duplicate or a rejected issue is closed as "not planned" with a comment instead.
 
 Every provider, and every variant package of one ([ADR-0016](adr/0016-next-providers-and-package-naming.md)), has a `provider:<name>` label (`<name>` in kebab case, color `#FBCA04`, "Affects `<package>`"), created when it is proposed (`/triage`), or by `/new-provider` if that was skipped. It goes on the proposal and on every issue and PR connected with it; a variant's items carry the base provider's label too.
+
+## Issue types
+
+Every issue has an issue type, set by the form or at triage; PRs have none. The types belong to the account `milten89` (Settings → Issue types), so they apply to all its repositories.
+
+| Type | Use |
+|---|---|
+| `Bug` | Something doesn't work (GitHub's default type); the bug form sets it |
+| `Feature` | New functionality or a change to it (GitHub's default type); the feature and provider proposal forms set it |
+| `Task` | Any other work: docs, CI, dependencies, refactoring, research, repository settings (GitHub's default type) |
+| `Epic` | A parent issue grouping a body of work ([Epics](#epics)); a custom type of the account, created in the web UI (Settings → Issue types; the API needs the `user` scope) |
+
+```bash
+gh issue edit <n> -R milten89/OpenUrzednik.NET --type Bug          # set or change the type
+gh issue list -R milten89/OpenUrzednik.NET --search "type:Epic"    # find issues of a type
+```
+
+A trivial fix (about 5–10 changed lines, no public API, no ADR, not a hotfix or a security fix) may go straight into a PR without an issue; its PR body describes the problem. Agents use this only for fixes the maintainer asks for (`/start-issue`).
 
 ## Milestones
 
@@ -153,9 +172,19 @@ A release is a milestone named after its version (`1.0.0`). It holds only the is
 gh api repos/milten89/OpenUrzednik.NET/milestones --jq '.[] | select(.title == "1.0.0") | .open_issues'
 ```
 
+## Epics
+
+An issue has at most one milestone, which says when it ships. What it belongs to is its **parent issue**: a body of work (a provider's package, a major release) is an issue of type `Epic`, whose sub-issues are the work, in the order its body gives. An epic closes when all its sub-issues are done; it can span several milestones and has the milestone of its last part, if any. The project shows GitHub's "Parent issue" and "Sub-issues progress" fields (built-in fields, made visible in a view through the web UI: + → the field). Sub-issues are attached in the web UI or through the API:
+
+```bash
+gh api graphql -f query='mutation($p:ID!,$c:ID!){addSubIssue(input:{issueId:$p,subIssueId:$c}){issue{number}}}' \
+  -f p="$(gh issue view <epic> -R milten89/OpenUrzednik.NET --json id --jq .id)" \
+  -f c="$(gh issue view <n> -R milten89/OpenUrzednik.NET --json id --jq .id)"
+```
+
 ## Project
 
-Work is tracked in the public project [OpenUrzednik.NET](https://github.com/users/milten89/projects/2) (user project 2 of `milten89`, linked to the repository). The rules for agents are in `CLAUDE.md` ("Issues and the project"). Fields, items and view filters can be set through the API; view grouping, sorting and the built-in workflows only in the web UI, so they are recorded here to make the project recreatable.
+Work is tracked in the public project [OpenUrzednik.NET](https://github.com/users/milten89/projects/2) (user project 2 of `milten89`, linked to the repository). The rules for agents are in the `/start-issue` skill (`.claude/skills/start-issue/SKILL.md`). Fields, items and view filters can be set through the API; view grouping, sorting and the built-in workflows only in the web UI, so they are recorded here to make the project recreatable.
 
 ```bash
 gh project view 2 --owner milten89
@@ -167,31 +196,35 @@ Reading or changing the project needs the `project` scope on the `gh` token (`gh
 
 ### Fields
 
-| Field | Type | Values |
-|---|---|---|
-| Status | single select | `Triage` (new; not sorted yet), `Backlog` (accepted; blocked or not next), `Ready` (approved to start by the maintainer; no open blockers), `In progress` (branch or PR open, or waiting on an outside party), `Done` (merged, closed or completed) |
-| Priority | single select | `Urgent` (harm now or a calendar deadline), `High` (needed for the next release), `Medium` (should do; may slip), `Low` (later, or after the release). Views sort by the options' order, not by name |
-| Phase | single select | `Phase 0` … `Phase 6`: the stages of the 1.0 plan |
-| Seq | number | Execution order within the plan, in steps of 10, leaving room to insert |
-| Plan | text | The plan id (e.g. `P0-0`, `M5`); follow-ups get the next free `F<n>` |
-| Size | single select | Maintainer effort to review or do it: `XS` (< 15 min), `S` (< 30 min), `M` (about 1 h), `L` (several hours) |
-| Due | date | Only for calendar deadlines |
+The project's own fields are Status and Seq. Priority, Effort and Target date are **issue fields** ([docs](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/managing-issue-fields)): defined on the account `milten89` (Settings → Planning → Issue fields), stored on the issue, visibility public, and added to the project as columns. Issue search finds them (`is:open field.priority:high`, `field.effort:l`); `gh project item-list` doesn't return them, so the agent queries use GraphQL (`/start-issue`).
 
-Ids used by the agent commands in `CLAUDE.md`: project `PVT_kwHOAJh3Rs4BnebI`, Status field `PVTSSF_lAHOAJh3Rs4BnebIzhmC35A`, option `In progress` `e0ec58a2`.
+| Field | Kind | Type | Values |
+|---|---|---|---|
+| Status | project | single select | `Triage` (new; not sorted yet), `Backlog` (accepted; blocked or not next), `Ready` (approved to start by the maintainer; no open blockers), `In progress` (branch or PR open, or waiting on an outside party), `Done` (merged, closed or completed) |
+| Priority | issue field | single select | `Urgent` (harm now or a calendar deadline), `High` (needed for the next release), `Medium` (should do; may slip), `Low` (later, or after the release). Views sort by the options' order, not by name |
+| Seq | project | number | Execution order of the work, leaving room to insert (new items take free numbers between their neighbours) |
+| Effort | issue field | single select | Maintainer effort to review or do it: `XS` (< 15 min), `S` (< 30 min), `M` (about 1 h), `L` (several hours) |
+| Target date | issue field | date | Only for calendar deadlines |
 
-Dependencies between issues use GitHub's native "blocked by" relationships, not a field.
+Ids used by the agent commands in `/start-issue` and `/triage`: project `PVT_kwHOAJh3Rs4BnebI`, Status field `PVTSSF_lAHOAJh3Rs4BnebIzhmC35A`, option `In progress` `e0ec58a2`. Issue fields: Priority `IFSS_kgDOAwp7qg` (`Urgent` `IFSSO_kgDOBVM4Yw`, `High` `IFSSO_kgDOBVM4ZA`, `Medium` `IFSSO_kgDOBVM4ZQ`, `Low` `IFSSO_kgDOBVM4Zg`), Effort `IFSS_kgDOAwp7qw` (`XS` `IFSSO_kgDOBVM4Zw`, `S` `IFSSO_kgDOBVM4aA`, `M` `IFSSO_kgDOBVM4aQ`, `L` `IFSSO_kgDOBVM4ag`), Target date `IFD_kgDOAwp7sA`.
+
+Dependencies between issues use GitHub's native "blocked by" relationships, not a field. The release an issue belongs to is its milestone, and the body of work its parent issue ([Epics](#epics)); the fields `Phase` and `Plan` of the 1.0 plan were removed after 1.1.0 (#384), and Priority, Size and Due moved to the issue fields Priority, Effort and Target date (#394).
 
 ### Views
+
+Sorts are ascending unless marked ↓; for a single-select field, ascending follows the options' order (Priority: `Urgent` first; Effort: `XS` first).
 
 | # | View | Layout | Filter | Group / columns | Sort |
 |---|---|---|---|---|---|
 | 1 | Next | Table | `is:issue is:open status:Ready,"In progress"` | Status | Priority, Seq |
-| 2 | Board | Board | `is:issue -label:provider-proposal` | columns: Status | Priority, Seq |
-| 3 | Maintainer | Table | `is:open label:maintainer-only` | Status | Due, Size |
-| 4 | Review queue | Table | `is:pr is:open` | — | Updated ↑ |
-| 5 | Release 1.0 | Table | `has:phase -phase:"Phase 6"` | Phase | Seq |
-| 6 | Deadlines | Table | `is:open has:due` | — | Due |
+| 2 | Board | Board | `is:issue -status:Done` | columns: Status | Priority, Seq |
+| 3 | Maintainer | Table | `is:open label:maintainer-only` | Status | Target date, Effort |
+| 4 | Review queue | Table | `is:pr is:open` | — | Updated |
+| 5 | Release 1.2 | Table | `is:issue milestone:1.2.0` | — | Seq |
+| 6 | Deadlines | Table | `is:open has:"target date"` | — | Target date |
 | 7 | Triage | Table | `is:issue is:open status:Triage` | — | Created ↓ |
+
+The release view shows the next release's milestone, done issues included; after a release, rename it and change its filter to the next milestone.
 
 ### Workflows
 
@@ -212,4 +245,4 @@ Set in the web UI (project → ⋯ → Workflows). The Free plan allows one auto
 
 ### Intake
 
-Issues (from the forms, or opened by agents) arrive through auto-add with Status `Triage`. PRs, Dependabot's included, are added without a Status and show in the Review queue view. Security reports never arrive (they stay private, see `SECURITY.md`). The maintainer, or an agent with the `/triage` skill and the maintainer's approval of its proposal, sets labels and the project fields, puts an Urgent or High bug into the next milestone, and moves provider proposals to `Backlog` with Priority Low. Only the maintainer decides that an issue moves to `Ready`.
+Issues (from the forms, or opened by agents) arrive through auto-add with Status `Triage`. PRs, Dependabot's included, are added without a Status and show in the Review queue view. Security reports never arrive (they stay private, see `SECURITY.md`). The maintainer, or an agent with the `/triage` skill and the maintainer's approval of its proposal, sets the issue type, labels and the project fields, puts an Urgent or High bug into the next milestone, and moves provider proposals to `Backlog` with Priority Low. Only the maintainer decides that an issue moves to `Ready`.

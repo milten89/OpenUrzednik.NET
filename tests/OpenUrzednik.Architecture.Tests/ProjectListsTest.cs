@@ -6,7 +6,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Architecture.Tests;
 
-// The lists a new project must join (/new-provider, CLAUDE.md, Workflow): a src/ project missing from one isn't published,
+// The lists a new project must join (/new-provider, .claude/rules/packaging-and-ci.md): a src/ project missing from one isn't published,
 // trimmed, mutated or checked, and nothing else fails. Projects are compared by name: the file name without .csproj.
 public class ProjectListsTest
 {
@@ -104,6 +104,46 @@ public class ProjectListsTest
         // Assert
         defined.ShouldNotBeEmpty("no shard found in tests/Mutation/shards.json");
         missing.ShouldBeEmpty("add it to a shards: line of the mutation.yml matrix, or it never runs");
+    }
+
+    // ADR-0008: a pre-release is built when a package input changes, and its version height counts the same inputs. version.json
+    // lists a directory as `dir` and nuget-pre-release.yml as `dir/**`; a file is the same in both.
+    [Fact]
+    public void PackageInput_Always_IsInBothVersionFiltersAndPreReleasePaths()
+    {
+        // Arrange
+        using var version = JsonDocument.Parse(RepositoryFiles.Read("version.json"));
+        var filters = version.RootElement.GetProperty("pathFilters").EnumerateArray()
+            .Select(filter => filter.GetString()!.TrimEnd('/'))
+            .Select(filter => Directory.Exists(RepositoryFiles.PathOf(filter)) ? filter + "/**" : filter)
+            .ToHashSet(StringComparer.Ordinal);
+        var paths = PushPaths(RepositoryFiles.Read(".github/workflows/nuget-pre-release.yml")).ToHashSet(StringComparer.Ordinal);
+
+        // Act
+        var onlyInVersion = filters.Where(filter => !paths.Contains(filter)).ToList();
+        var onlyInWorkflow = paths.Where(path => !filters.Contains(path)).ToList();
+
+        // Assert
+        filters.ShouldNotBeEmpty("no pathFilters found in version.json");
+        paths.ShouldNotBeEmpty("no paths found under on.push in nuget-pre-release.yml");
+        onlyInVersion.ShouldBeEmpty("add it to the paths of nuget-pre-release.yml (a directory as dir/**), or no pre-release is built when it changes");
+        onlyInWorkflow.ShouldBeEmpty("add it to pathFilters in version.json (a directory as dir), or the version height misses it");
+    }
+
+    // The entries of the first `paths:` list of the workflow (on.push.paths in nuget-pre-release.yml), quotes removed.
+    private static IEnumerable<string> PushPaths(string workflow)
+    {
+        var lines = workflow.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+        var start = lines.FindIndex(line => Regex.IsMatch(line, @"^[ \t]*paths:[ \t]*(#.*)?$"));
+        if (start < 0)
+            yield break;
+        foreach (var line in lines.Skip(start + 1))
+        {
+            var match = Regex.Match(line, @"^[ \t]*-[ \t]+['""]?(?<path>[^'""#]+?)['""]?[ \t]*(#.*)?$");
+            if (!match.Success)
+                yield break;
+            yield return match.Groups["path"].Value;
+        }
     }
 
     // The lines of the `matrix:` mapping: every line after it that is indented deeper (blank and comment lines included), so a

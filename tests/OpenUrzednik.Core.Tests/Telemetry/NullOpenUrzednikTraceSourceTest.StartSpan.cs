@@ -7,7 +7,7 @@ namespace OpenUrzednik.Core.Tests.Telemetry;
 public partial class NullOpenUrzednikTraceSourceTest
 {
     [Fact]
-    public void StartSpan_AlwaysReturnSameSpanInstance()
+    public void StartSpan_Always_ReturnsSameSpanInstance()
     {
         // Act
         using var instance1 = NullOpenUrzednikTraceSource.Instance.StartSpan("");

@@ -10,7 +10,7 @@ public partial class NullOpenUrzednikTraceSourceTest
     [InlineData(OpenUrzednikSpanStatus.Ok)]
     [InlineData(OpenUrzednikSpanStatus.Error)]
     [InlineData(OpenUrzednikSpanStatus.Unset)]
-    public void SetStatus_DoesNotThrowException(OpenUrzednikSpanStatus status)
+    public void SetStatus_Always_DoesNotThrowException(OpenUrzednikSpanStatus status)
     {
         // Arrange
         using var span = NullOpenUrzednikTraceSource.Instance.StartSpan("");

@@ -150,7 +150,7 @@ public class NbpUrlBuilderFactoryTest
     }
 
     [Fact]
-    public void GetGoldBuilder_ReturnsBuilderForExpectedPath()
+    public void GetGoldBuilder_Always_ReturnsBuilderForExpectedPath()
     {
         // Arrange
         var sut = new NbpUrlBuilderFactory();

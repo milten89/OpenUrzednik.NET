@@ -1,5 +1,6 @@
 name: 🏛️ Nowe źródło danych / New provider proposal
 description: Zaproponuj integrację z kolejnym publicznym API. / Propose integration with another public API.
+type: Feature
 labels: [ "provider-proposal" ]
 body:
   - type: markdown

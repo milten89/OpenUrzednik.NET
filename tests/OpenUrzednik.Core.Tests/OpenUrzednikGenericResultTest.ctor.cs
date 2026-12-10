@@ -8,7 +8,7 @@ namespace OpenUrzednik.Core.Tests;
 public partial class OpenUrzednikGenericResultTest
 {
     [Fact]
-    public void SuccessCtor_ShouldBeSuccess()
+    public void SuccessCtor_Value_ShouldBeSuccess()
     {
         // Arrange
         var value = 42;
@@ -24,7 +24,7 @@ public partial class OpenUrzednikGenericResultTest
     }
 
     [Fact]
-    public void DefaultCtor_ShouldThrowInvalidOperationException()
+    public void DefaultCtor_Always_ShouldThrowInvalidOperationException()
     {
         // Act && Assert
         Should.Throw<InvalidOperationException>(() => new OpenUrzednikResult<int>());

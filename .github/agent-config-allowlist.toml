@@ -1,0 +1,17 @@
+# Findings of .github/scripts/agent_config_check.py accepted on purpose. Every entry needs a non-empty reason;
+# an entry no finding uses any more is reported as allowlist-stale.
+
+[[allow]]
+rule = "skill-reference-toc"
+path = ".claude/skills/stop-slop/references/*.md"
+reason = "vendored from hardikpandya/stop-slop (MIT); kept as upstream wrote it, so an update stays a plain copy"
+
+[[allow]]
+rule = "skill-references-depth"
+path = ".claude/skills/stryker/references/compile-errors.md"
+reason = "points to debugging.md for the debugging steps of a compile-error case; SKILL.md links both, so neither is reachable only through the other"
+
+[[allow]]
+rule = "skill-references-depth"
+path = ".claude/skills/stryker/references/updating-known-issues.md"
+reason = "the procedure edits known-issues.md, so it names the file it changes; SKILL.md links known-issues.md directly"

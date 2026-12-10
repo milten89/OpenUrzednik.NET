@@ -7,7 +7,7 @@ namespace OpenUrzednik.Core.Tests.Telemetry;
 public partial class NullOpenUrzednikTraceSourceTest
 {
     [Fact]
-    public void Instance_AlwaysReturnSameInstance()
+    public void Instance_Always_ReturnsSameInstance()
     {
         // Act
         var instance1 = NullOpenUrzednikTraceSource.Instance;

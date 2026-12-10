@@ -8,7 +8,7 @@ namespace OpenUrzednik.Core.Tests.Errors;
 public class BadRequestErrorTest
 {
     [Fact]
-    public void ToException_ReturnsBadRequestExceptionWithMessageAndCode()
+    public void ToException_Always_ReturnsBadRequestExceptionWithMessageAndCode()
     {
         // Arrange
         var error = new BadRequestError("message");

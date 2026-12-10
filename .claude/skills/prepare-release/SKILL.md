@@ -1,6 +1,6 @@
 ---
 name: prepare-release
-description: Prepare an OpenUrzednik.NET release (the release/X.Y branch, version, release notes, package checks and the PR into main), or, with "after", verify a published release and open the back-merge into develop. This is the only way releases are prepared. Use whenever the user asks to release, cut a release, prepare version X.Y.Z, ship 1.0, or check a release that just published. It never publishes: the maintainer merges the PR and approves the nuget-release deployment.
+description: 'Prepare an OpenUrzednik.NET release (the release/X.Y branch, version, release notes, package checks and the PR into main), or, with "after", verify a published release and open the back-merge into develop. This is the only way releases are prepared. Use whenever the user asks to release, cut a release, prepare version X.Y.Z, ship 1.0, or check a release that just published. It never publishes: the maintainer merges the PR and approves the nuget-release deployment.'
 argument-hint: "[version, e.g. 1.1.0] | after [version]"
 ---
 
@@ -28,15 +28,14 @@ All of these must hold:
 - `develop` contains `main`: the last back-merge is done.
 - Every workflow run on `origin/develop`'s commit is `completed` with `success` (wait for one still running, such as CodeQL). `build.yml` runs only on PRs (the ruleset requires it before a merge) and inside `nuget-pre-release.yml`, so a merge that changed a package input shows "NuGet - pre-release"; one that changed only docs or CI may show just CodeQL.
 - No open Dependabot alerts (`0`).
-- The milestone named after the version has no open issues, and no open `bug` issue has Priority Urgent or High in the project:
+- The milestone named after the version has no open issues, and no open issue of type `Bug` has Priority Urgent or High:
 
   ```bash
   gh api repos/milten89/OpenUrzednik.NET/milestones --jq '.[] | select(.title == "<version>") | .open_issues'
-  gh project item-list 2 --owner milten89 --format json --limit 200 \
-    --jq '[.items[] | select(.content.type == "Issue" and .status != "Done" and ((.labels // []) | index("bug")) and (.priority == "Urgent" or .priority == "High")) | .content.number]'
+  gh issue list -R milten89/OpenUrzednik.NET --state open --search 'type:Bug field.priority:urgent,high' --json number --jq '[.[].number]'
   ```
 
-  The first prints `0` (nothing if the milestone doesn't exist: ask the user whether that's intended), the second `[]`. Confirm each number the second lists with `gh issue view <n> --json state`: only open issues count.
+  The first prints `0` (nothing if the milestone doesn't exist: ask the user whether that's intended), the second `[]`.
 
 ### 2. Version
 
@@ -66,7 +65,7 @@ git switch -c release/<major>.<minor> origin/develop
 
 - `version.json`: set `"version"` to the release version; change nothing else.
 - **Public API:** `python .claude/skills/prepare-release/scripts/ship_public_api.py` moves every package's `PublicAPI.Unshipped.txt` entries into its `PublicAPI.Shipped.txt` and leaves the unshipped files with their header only; a second run changes nothing. It stops without writing on a problem (an unshipped file without a shipped one, a `*REMOVED*` entry the shipped list lacks): fix it on `develop`. Then `dotnet build OpenUrzednik.Packages.slnf` must report no RS0016 or RS0017.
-- Root `README.md` and `README.pl.md` (ADR-0009: the table is an informational part), the package table: `🧪 Preview` → `✅ Stable` for each published package, and drop text that only fits a preview ("The public API may still change", "API publiczne może się jeszcze zmienić", a "(preview)" after a client list). The package READMEs aren't edited here: their wording is checked in step 4.
+- Root `README.md` and `README.pl.md` (ADR-0009: the table is an informational part), the package table: `🧪 Preview` → `✅ Stable` for each published package, and `🆕 <major>.<minor>` → `✅ Stable` for each package this release ships for the first time (the state a new package has on `develop`, `/new-provider`); afterwards `git grep -n "🆕 <major>.<minor>" -- README.md README.pl.md` prints nothing. Drop text that only fits a preview ("The public API may still change", "API publiczne może się jeszcze zmienić", a "(preview)" after a client list). The package READMEs aren't edited here: their wording is checked in step 4.
 - **ADRs** ([ADR-0022](../../../docs/adr/0022-record-architecture-decisions-frozen-at-release.md)): every ADR with `status: accepted` ships in this release. Set `status: released`, add `released-in: v<version>` under it, and change its row in `docs/adr/README.md` to `released (v<version>)`; change nothing else in the file. A `proposed` ADR on `develop` is a stop: ask the maintainer to accept or reject it first. Afterwards `git grep -lE '^status: (accepted|proposed)' -- 'docs/adr/[0-9]*.md'` must print nothing (numbered records only: `docs/adr/template.md` keeps `status: proposed` for new records, and is never changed here).
 - Commit with explicit paths, `git add` and `git commit` as separate commands: `git add version.json README.md README.pl.md` plus the changed `docs/adr/` and `src/**/PublicAPI*.txt` files, message `Set the version to <version>`.
 - **Release notes:** run `/release-notes <version> <commit>`, where `<commit>` is the full id of `origin/develop` the branch was made from: the branch isn't pushed yet, and the merged PRs are the same. Then commit `docs/release-notes/v<version>.md` (explicit path). `/release-notes` also checks that every PR in the range has a release label.
@@ -88,7 +87,7 @@ python .claude/skills/prepare-release/scripts/check_packages.py artifacts/releas
 
 - The pack also runs package validation; it must pass with no new suppression.
 - `check_packages.py` checks every `.nupkg`: the exact version, `releaseNotes` linking `…/releases/tag/v<version>`, the icon, a Description starting with "Unofficial", no preview wording in the packed README, and repository links on `main`. Each line it prints is a problem; fix it on `develop` (a normal PR), not on the release branch, unless the fix is the release's own (version, README table).
-- `git diff origin/develop --stat` lists only `version.json`, `README.md`, `README.pl.md`, the notes file, step 3's ADR status and index changes in `docs/adr/`, and the `PublicAPI*.txt` files of step 3's public API move.
+- `git diff origin/develop --stat` lists only `version.json`, `README.md`, `README.pl.md`, the notes file, step 3's ADR status and index changes in `docs/adr/`, and the `PublicAPI*.txt` files of step 3's public API move; `git grep -n "🆕 <major>.<minor>" -- README.md README.pl.md` still prints nothing.
 
 ### 5. Confirm, push and open the PR
 
@@ -100,7 +99,7 @@ gh pr create -R milten89/OpenUrzednik.NET --base main --head release/<major>.<mi
   --label skip-changelog --title "Release <version>" --body-file <scratch body file>
 ```
 
-The body lists, as a checklist for the maintainer: the milestone, the notes file, the check results, the `mutation` check (ADR-0020; a few minutes; required on `main` once the `release-mutation` ruleset exists, `docs/GITHUB-SETUP.md`), and the steps after the merge (merge with a merge commit; approve the `nuget-release` deployment; then `/prepare-release after`). Release PRs don't close issues (`Closes` works only on the default branch): the maintainer moves the milestone's issues to Done.
+The body lists, as a checklist for the maintainer: the milestone, the notes file, the check results, the `mutation` check (ADR-0020; a few minutes; required on `main` and `release/*.x` through the `release-mutation` ruleset, `docs/GITHUB-SETUP.md`), and the steps after the merge (merge with a merge commit; approve the `nuget-release` deployment; then `/prepare-release after`). Release PRs don't close issues (`Closes` works only on the default branch): the maintainer moves the milestone's issues to Done.
 
 ### 6. Stop
 

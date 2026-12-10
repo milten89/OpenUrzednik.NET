@@ -175,7 +175,7 @@ public partial class NbpExchangeRateTableClientTest
     }
 
     [Fact]
-    public async Task GetBuySellLastPublishedBeforeAsync_StartsSpanWithDateTag()
+    public async Task GetBuySellLastPublishedBeforeAsync_Always_StartsSpanWithDateTag()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
