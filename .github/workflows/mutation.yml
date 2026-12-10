@@ -58,6 +58,7 @@ jobs:
       with:
         # Full history: NBGV computes versions during Stryker's build, and the selection below diffs against the PR's base.
         fetch-depth: 0
+        persist-credentials: false
 
     # On a PR into develop, only the job's shards that the PR's changes affect run; the steps below skip when none does, and the
     # job passes. Every other run takes all of them. A failed selection (exit 2) fails the job, never skips it.

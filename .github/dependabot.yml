@@ -13,6 +13,10 @@ updates:
     labels: [ "dependencies" ]
     commit-message:
       prefix: "chore(deps)"
+    # A version is at least two weeks old before Dependabot proposes it: time for a bad or compromised release to be found and
+    # pulled. The cooldown delays version updates only; security updates aren't delayed.
+    cooldown:
+      default-days: 14
     # Abstractions stay at their lowest supported version (ADR-0024): x.0.0 of the oldest .NET target's major. A version
     # update would break that rule except for a vulnerability fix (#41, #56), so none are opened. A vulnerability still shows as a Dependabot
     # alert; then raise the version by hand to the first fixed patch.
@@ -74,6 +78,9 @@ updates:
     labels: [ "dependencies", "ci" ]
     commit-message:
       prefix: "chore(ci)"
+    # Two weeks old at least, as for NuGet above (version updates only; security updates aren't delayed).
+    cooldown:
+      default-days: 14
     groups:
       github-actions:
         patterns: [ "*" ]

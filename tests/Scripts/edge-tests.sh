@@ -253,15 +253,19 @@ g() { # g <name> -> a clone of a bare origin, with notes and artifacts, and a st
   local d="$work/g-$1"; rm -rf "$d" "$d.git"; git init -q --bare "$d.git"; git clone -q "$d.git" "$d" 2>/dev/null
   mkdir -p "$d/docs/release-notes" "$d/artifacts" "$d/bin"; echo "# notes" > "$d/docs/release-notes/v1.0.0.md"; : > "$d/artifacts/X.1.0.0.nupkg"
   git -C "$d" add -A; git -C "$d" -c user.name=t -c user.email=t@t commit -q -m one; git -C "$d" push -q origin HEAD 2>/dev/null
-  printf '#!/bin/sh\necho "gh $*" >> "%s/gh.log"\nif [ "$1 $2" = "release view" ]; then [ -f "%s/release-exists" ]; exit $?; fi\nexit 0\n' "$d" "$d" > "$d/bin/gh"; chmod +x "$d/bin/gh"
+  printf '#!/bin/sh\necho "gh $*" >> "%s/gh.log"\nif [ "$1 $2" = "release view" ]; then [ -f "%s/release-exists" ]; exit $?; fi\nif [ "$1" = api ]; then exit "${GH_API_EXIT:-0}"; fi\nexit 0\n' "$d" "$d" > "$d/bin/gh"; chmod +x "$d/bin/gh"
   echo "$d"
 }
 d=$(g fresh)
-expect "G1 tag: first run tags, pushes and creates the release with the notes file" 0 "" bash -c "cd '$d' && PATH='$d/bin':\$PATH run-step --event push --base main --env VERSION=1.0.0 '$tag_step' && git -C '$d.git' rev-parse -q --verify refs/tags/v1.0.0 && grep -q 'release create v1.0.0 ./artifacts/X.1.0.0.nupkg --verify-tag --title v1.0.0 --notes-file docs/release-notes/v1.0.0.md' gh.log"
+expect "G1 tag: first run tags HEAD through the API (no git push) and creates the release with the notes file" 0 "" bash -c "cd '$d' && PATH='$d/bin':\$PATH run-step --event push --base main --env VERSION=1.0.0 '$tag_step' &&
+  grep -qx \"gh api --method POST repos/milten89/OpenUrzednik.NET/git/refs -f ref=refs/tags/v1.0.0 -f sha=\$(git rev-parse HEAD)\" gh.log && ! git -C '$d.git' rev-parse -q --verify refs/tags/v1.0.0 &&
+  grep -q 'release create v1.0.0 ./artifacts/X.1.0.0.nupkg --verify-tag --title v1.0.0 --notes-file docs/release-notes/v1.0.0.md' gh.log"
+d=$(g apifails)
+expect "G1b tag: a failed tag creation fails the step before the release" nonzero "" bash -c "cd '$d' && PATH='$d/bin':\$PATH GH_API_EXIT=1 run-step --event push --base main --env VERSION=1.0.0 '$tag_step'; code=\$?; grep -q 'release create' gh.log && exit 0; exit \$code"
 d=$(g rerun); git -C "$d" tag v1.0.0; git -C "$d" push -q origin v1.0.0; touch "$d/release-exists"
-expect "G2 tag: re-run with tag and release present skips both" 0 "already exists, skipping.*|Tag v1.0.0 already exists" bash -c "cd '$d' && PATH='$d/bin':\$PATH run-step --event push --base main --env VERSION=1.0.0 '$tag_step' && ! grep -q 'release create' gh.log"
+expect "G2 tag: re-run with tag and release present skips both" 0 "already exists, skipping.*|Tag v1.0.0 already exists" bash -c "cd '$d' && PATH='$d/bin':\$PATH run-step --event push --base main --env VERSION=1.0.0 '$tag_step' && ! grep -qE 'release create|gh api' gh.log"
 d=$(g half); git -C "$d" tag v1.0.0; git -C "$d" push -q origin v1.0.0
-expect "G3 tag: re-run after a failed release creation creates only the release" 0 "Tag v1.0.0 already exists" bash -c "cd '$d' && PATH='$d/bin':\$PATH run-step --event push --base main --env VERSION=1.0.0 '$tag_step' && grep -q 'release create' gh.log"
+expect "G3 tag: re-run after a failed release creation creates only the release" 0 "Tag v1.0.0 already exists" bash -c "cd '$d' && PATH='$d/bin':\$PATH run-step --event push --base main --env VERSION=1.0.0 '$tag_step' && grep -q 'release create' gh.log && ! grep -q 'gh api' gh.log"
 d=$(g latest-main)
 expect "G4 tag: a release from main is marked Latest" 0 "" bash -c "cd '$d' && PATH='$d/bin':\$PATH run-step --event push --base main --env VERSION=1.0.0 --env GITHUB_REF_NAME=main '$tag_step' && grep -q 'release create .* --latest=true' gh.log"
 d=$(g latest-support)
@@ -358,14 +362,15 @@ kgit() { git -C "$1" -c user.name=t -c user.email=t@t "${@:2}"; }
 kversion() { python3 -I -c 'import json, sys; p = sys.argv[1] + "/version.json"; d = json.load(open(p)); d["version"] = sys.argv[2]; json.dump(d, open(p, "w"), indent=2)' "$1" "$2"; }
 # kbaseline <dir> <version>: sets src/Directory.Build.props' PackageValidationBaselineVersion
 kbaseline() { python3 -I -c 'import re, sys; p = sys.argv[1] + "/src/Directory.Build.props"; s = open(p).read(); open(p, "w").write(re.sub(r"<PackageValidationBaselineVersion>[^<]*<", "<PackageValidationBaselineVersion>" + sys.argv[2] + "<", s))' "$1" "$2"; }
-# kg <name> -> a repository with the real root and src props and key, and a package src/P that v1.0.0 shipped. The version and
+# kg <name> -> a repository with the real root and src props, Directory.Packages.props, nuget.config and key, and a package
+# src/P that v1.0.0 shipped, referencing the logging abstraction. The version and
 # the baseline are set here, not taken from the checkout, so the cases hold on every branch (a release PR, a back-merge, a
 # hotfix): the first commit is v1.0.0 (tagged), the second develop after it (1.1.0-preview, baseline 1.0.0).
 kg() {
   local d="$work/k-$1"; rm -rf "$d"; mkdir -p "$d/src/P"
-  cp "$repo/Directory.Build.props" "$repo/OpenUrzednik.snk" "$d/"; cp "$repo/src/Directory.Build.props" "$d/src/"
+  cp "$repo/Directory.Build.props" "$repo/Directory.Packages.props" "$repo/nuget.config" "$repo/OpenUrzednik.snk" "$d/"; cp "$repo/src/Directory.Build.props" "$d/src/"
   printf '{\n  "version": "1.0.0",\n  "assemblyVersion": { "precision": "major" }\n}\n' > "$d/version.json"; kbaseline "$d" 1.0.0
-  printf '<Project Sdk="Microsoft.NET.Sdk">\n</Project>\n' > "$d/src/P/P.csproj"
+  printf '<Project Sdk="Microsoft.NET.Sdk">\n  <ItemGroup>\n    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />\n  </ItemGroup>\n</Project>\n' > "$d/src/P/P.csproj"
   kgit "$d" init -q; kgit "$d" add -A; kgit "$d" commit -qm release; kgit "$d" tag v1.0.0
   kversion "$d" '1.1.0-preview.{height}'; kgit "$d" add -A; kgit "$d" commit -qm develop
   echo "$d"
@@ -382,9 +387,12 @@ ksup() {
 }
 # kprop <file> <xml>: adds a PropertyGroup with the given content to an MSBuild file
 kprop() { python3 -I -c 'import sys; p = sys.argv[1]; s = open(p).read(); i = s.rindex("</Project>"); open(p, "w").write(s[:i] + "  <PropertyGroup>\n    " + sys.argv[2] + "\n  </PropertyGroup>\n" + s[i:])' "$1" "$2"; }
+# kedit <file> <regex> <replacement>: a regex replacement (python's re.sub, multiline); a regex that matches nothing leaves
+# "kedit: no match" as the file's content, so the case fails instead of testing the unchanged file.
+kedit() { python3 -I -c 'import re, sys; p = sys.argv[1]; s = open(p, encoding="utf-8").read(); t, n = re.subn(sys.argv[2], sys.argv[3], s, flags=re.M | re.S); open(p, "w", encoding="utf-8").write(t if n else "kedit: no match\n")' "$1" "$2" "$3"; }
 
 d=$(kg ok)
-expect "K1 guard: the repository's own props and key pass" 0 "Package guard: OK .*latest release v1.0.0" guard "$d"
+expect "K1 guard: the repository's own props, Directory.Packages.props, nuget.config and key pass" 0 "Package guard: OK .*latest release v1.0.0" guard "$d"
 d=$(kg cp1); ksup "$d" CP0001 T:OpenUrzednik.P.Removed; kcommit "$d"
 expect "K2 guard: a suppression other than CP0006 fails" 1 "only CP0006 for a new client-interface member" guard "$d"
 d=$(kg cp6); ksup "$d" CP0006 "M:OpenUrzednik.P.IPClient.GetAsync(System.Threading.CancellationToken)"; kcommit "$d"
@@ -459,6 +467,139 @@ printf '#nullable enable\nOpenUrzednik.P.New() -> void\n' > "$d/src/P/PublicAPI.
 printf '#nullable enable\nOpenUrzednik.P.NetOnly() -> void\n' > "$d/src/P/PublicAPI/net/PublicAPI.Unshipped.txt"; kcommit "$d"
 expect "K13e guard: a package that isn't packable yet keeps its unshipped entries, .NET-only ones too" 0 "Package guard: OK" guard "$d"
 
+# Dependency versions (dependencies.md). kdeps <dir> <abstraction version> [net8.0 overrides, default 8.0.x; "" none] [more
+# rows]: generated Directory.Packages.props on targets net8.0;net10.0, so the cases don't depend on the checkout's versions.
+K_NET8=$'  <ItemGroup Condition="\'$(TargetFramework)\' == \'net8.0\'">\n    <PackageVersion Update="Microsoft.Extensions.Http" Version="8.0.1" />\n    <PackageVersion Update="Microsoft.Extensions.Options" Version="8.0.2" />\n  </ItemGroup>\n'
+kdeps() {
+  kedit "$1/Directory.Build.props" '<TargetFrameworks>[^<]*<' '<TargetFrameworks>net8.0;net10.0<'
+  printf '<Project>\n  <ItemGroup>\n    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="%s" />\n    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.1" />\n    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.1" />\n%s  </ItemGroup>\n%s</Project>\n' \
+    "$2" "${4:-}" "${3-$K_NET8}" > "$1/Directory.Packages.props"
+}
+d=$(kg deps); kdeps "$d" 8.0.0; kcommit "$d"
+expect "K14 guard: an abstraction at x.0.0 of the oldest target and 8.0.x overrides pass" 0 "Package guard: OK" guard "$d"
+d=$(kg abspatch); kdeps "$d" 8.0.1; kcommit "$d"
+expect "K14b guard: an abstraction a src/ project references above x.0.0 fails" 1 "Microsoft.Extensions.Logging.Abstractions 8.0.1: an abstraction .*stays at 8.0.0" guard "$d"
+d=$(kg absunused); kdeps "$d" 10.0.3; printf '<Project Sdk="Microsoft.NET.Sdk">\n</Project>\n' > "$d/src/P/P.csproj"; kcommit "$d"
+expect "K14c guard: an abstraction no src/ project references (tests only) isn't held to x.0.0" 0 "Package guard: OK" guard "$d"
+d=$(kg absoldest); kdeps "$d" 8.0.0; kedit "$d/Directory.Build.props" '<TargetFrameworks>[^<]*<' '<TargetFrameworks>net10.0;net9.0<'; kcommit "$d"
+expect "K14d guard: the oldest .NET target of the root props sets the abstraction's version, in any order" 1 "Logging.Abstractions 8.0.0: .*stays at 9.0.0" guard "$d"
+d=$(kg absupdate); kdeps "$d" 8.0.0 "$K_NET8"$'  <ItemGroup Condition="\'$(TargetFramework)\' == \'net10.0\'">\n    <PackageVersion Update="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />\n  </ItemGroup>\n'; kcommit "$d"
+expect "K14e guard: an abstraction raised in a conditioned Update row fails too" 1 "Logging.Abstractions 10.0.0: an abstraction" guard "$d"
+d=$(kg nonet); kdeps "$d" 8.0.0; kedit "$d/Directory.Build.props" '<TargetFrameworks>[^<]*<' '<TargetFrameworks>netstandard2.0<'; kcommit "$d"
+expect "K14f guard: root props without a netX.0 target fails" 1 "TargetFrameworks has no netX.0" guard "$d"
+# kadvisory <dir> <comment>: a comment right above the abstraction's row
+kadvisory() { kedit "$1/Directory.Packages.props" '(    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions")' "    <!-- $2 -->\n\\1"; }
+d=$(kg absadvisory); kdeps "$d" 8.0.1; kadvisory "$d" "GHSA-abcd-12ef-wxyz: vulnerable up to 8.0.0, fixed in 8.0.1"; kcommit "$d"
+expect "K14g guard: an abstraction raised to an x.0.N patch with an advisory comment above its row passes" 0 "Package guard: OK" guard "$d"
+d=$(kg abscve); kdeps "$d" 8.0.2; kadvisory "$d" "Fixes CVE-2026-12345."; kcommit "$d"
+expect "K14h guard: ... a CVE id counts as the advisory too" 0 "Package guard: OK" guard "$d"
+d=$(kg absnoid); kdeps "$d" 8.0.1; kadvisory "$d" "raised by hand for a vulnerability"; kcommit "$d"
+expect "K14i guard: a comment that names no advisory doesn't allow the patch" 1 "Logging.Abstractions 8.0.1: an abstraction" guard "$d"
+d=$(kg absminor); kdeps "$d" 8.1.0; kadvisory "$d" "GHSA-abcd-12ef-wxyz: fixed in 8.1.0"; kcommit "$d"
+expect "K14j guard: a minor raise fails even with an advisory comment" 1 "Logging.Abstractions 8.1.0: an abstraction" guard "$d"
+d=$(kg absfar); kdeps "$d" 8.0.1 "$K_NET8"$'  <!-- GHSA-abcd-12ef-wxyz -->\n'; kcommit "$d"
+expect "K14k guard: an advisory comment elsewhere in the file doesn't count" 1 "Logging.Abstractions 8.0.1: an abstraction" guard "$d"
+d=$(kg net10only); kdeps "$d" 10.0.0; kedit "$d/Directory.Build.props" '<TargetFrameworks>[^<]*<' '<TargetFrameworks>net10.0<'; kcommit "$d"
+expect "K14l guard: the 2.0 shape (net10.0 only, abstraction 10.0.0, 10.0.x rows, a leftover net8.0 override) passes" 0 "Package guard: OK" guard "$d"
+d=$(kg nooverride); kdeps "$d" 8.0.0 ""; kcommit "$d"
+expect "K15 guard: missing net8.0 overrides of Microsoft.Extensions.Http and .Options fail" 1 "Microsoft.Extensions.Options needs one PackageVersion Update conditioned on '\\$\(TargetFramework\)' == 'net8.0' with version 8.0.x \(missing\)" guard "$d"
+d=$(kg override10); kdeps "$d" 8.0.0 "${K_NET8/8.0.1/10.0.1}"; kcommit "$d"
+expect "K15b guard: a net8.0 override on another line than 8.0.x fails" 1 "Microsoft.Extensions.Http needs one .*\(10.0.1\)" guard "$d"
+d=$(kg overridetfm); kdeps "$d" 8.0.0 "${K_NET8/net8.0/net10.0}"; kcommit "$d"
+expect "K15c guard: overrides conditioned on another target don't count" 1 "Microsoft.Extensions.Http needs one .*\(missing\)" guard "$d"
+d=$(kg overridesame); kdeps "$d" 8.0.0 ""; kedit "$d/Directory.Packages.props" '"10\.0\.1"' '"8.0.5"'; kcommit "$d"
+expect "K15d guard: no override is needed while the row is on the oldest target's major" 0 "Package guard: OK" guard "$d"
+d=$(kg twoincludes); kdeps "$d" 8.0.0 "$K_NET8" $'    <PackageVersion Include="Polly.Core" Version="8.0.0" Condition="\'$(TargetFramework)\' == \'net8.0\'" />\n    <PackageVersion Include="polly.core" Version="8.1.0" Condition="\'$(TargetFramework)\' != \'net8.0\'" />\n'; kcommit "$d"
+expect "K16 guard: two conditioned Include rows of one package (any case) fail" 1 "Polly.Core has 2 conditioned Include rows" guard "$d"
+d=$(kg nopackages); kgit "$d" rm -q Directory.Packages.props; kcommit "$d"
+expect "K17 guard: no Directory.Packages.props fails" 1 "Directory.Packages.props: missing" guard "$d"
+d=$(kg badpackages); printf '<Project>' > "$d/Directory.Packages.props"; kcommit "$d"
+expect "K17b guard: an unreadable Directory.Packages.props fails" 1 "Directory.Packages.props: not valid XML" guard "$d"
+d=$(kg noclear); kedit "$d/nuget.config" '<packageSources>\s*<clear />' '<packageSources>'; kcommit "$d"
+expect "K18 guard: nuget.config without <clear /> in packageSources fails" 1 "packageSources has no <clear />" guard "$d"
+d=$(kg othersource); kedit "$d/nuget.config" '(<add key="nuget.org"[^>]*/>)' '\1\n    <add key="local feed" value="/tmp/feed" />'; kcommit "$d"
+expect "K18b guard: a second package source fails" 1 "packageSources lists nuget.org=.*, local feed=/tmp/feed" guard "$d"
+d=$(kg nostar); kedit "$d/nuget.config" '<package pattern="\*" />' '<package pattern="OpenUrzednik.*" />'; kcommit "$d"
+expect "K18c guard: a mapping without * fails" 1 "packageSourceMapping must map" guard "$d"
+d=$(kg othermapping); kedit "$d/nuget.config" '</packageSourceMapping>' '  <packageSource key="local">\n      <package pattern="Foo" />\n    </packageSource>\n  </packageSourceMapping>'; kcommit "$d"
+expect "K18d guard: a mapping to another source fails" 1 "packageSourceMapping must map" guard "$d"
+d=$(kg nonuget); kgit "$d" rm -q nuget.config; kcommit "$d"
+expect "K18e guard: no nuget.config fails" 1 "nuget.config: missing at the repository root" guard "$d"
+d=$(kg nugetcase); kgit "$d" mv nuget.config NuGet.Config; kcommit "$d"
+expect "K18f guard: nuget.config spelled NuGet.Config passes" 0 "Package guard: OK" guard "$d"
+
+# Package README links (docs.md, ADR-0009). Links in code, to other hosts, mailto: and anchors are left alone.
+k_url="https://github.com/milten89/OpenUrzednik.NET"
+kreadme() { mkdir -p "$(dirname "$1/$2")"; printf '%s\n' "$3" > "$1/$2"; kcommit "$1"; }   # kreadme <dir> <path> <text>
+d=$(kg readme); kreadme "$d" src/P/README.md "# P
+[![NuGet](https://img.shields.io/nuget/v/P.svg)](https://www.nuget.org/packages/P) [repo]($k_url) [docs]($k_url/blob/main/docs/x.md)
+[folder]($k_url/tree/main/samples/) [issue]($k_url/issues/1) [mail](mailto:a@b.c) [here](#p) ['quoted' title]($k_url/blob/main/a.md \"t\")
+\`[code](../x.md)\` and
+\`\`\`
+[fenced](../../docs/x.md)
+\`\`\`
+[ref]: $k_url/blob/main/CONTRIBUTING.md"
+kreadme "$d" README.md "# Root
+[relative](docs/x.md) [develop]($k_url/blob/develop/docs/x.md)"
+expect "K19 guard: package README links through main, to other hosts, anchors and code pass; the root README is no package README" 0 "Package guard: OK" guard "$d"
+d=$(kg relative); kreadme "$d" src/P/README.md "# P
+See [the ADR](../../docs/adr/0009-documentation-language.md)."
+expect "K19b guard: a relative link in a package README fails" 1 "src/P/README.md:2: ../../docs/adr/0009-documentation-language.md: a relative link" guard "$d"
+d=$(kg relimage); kreadme "$d" src/P/README.pl.md "# P
+[![logo](icon.png)]($k_url)"
+expect "K19c guard: a relative image inside a link, in README.pl.md, fails" 1 "src/P/README.pl.md:2: icon.png: a relative link" guard "$d"
+d=$(kg develop); kreadme "$d" src/P/README.md "# P
+[a]($k_url/blob/develop/docs/a.md) [b]($k_url/tree/release/1.x/docs)"
+expect "K19d guard: blob/develop and tree/<other branch> links fail" 1 "links through 'develop'.*links through 'release'" bash -c "$(declare -f guard); pg='$pg'; guard '$d' | tr '\n' ' '; exit \${PIPESTATUS[0]}"
+d=$(kg refdef); kreadme "$d" src/P/README.md "# P
+See [the guide][g].
+
+[g]: ../../CONTRIBUTING.md"
+expect "K19e guard: a relative reference definition fails" 1 "src/P/README.md:4: ../../CONTRIBUTING.md: a relative link" guard "$d"
+
+# Anchors of README.pl.md links: GitHub's slugs (inline code kept, punctuation dropped, -1 for a repeated heading, Unicode).
+d=$(kg anchors); kreadme "$d" src/P/README.md "# P
+## Usage
+## The proof of a check (\`requestId\`)
+## Dates & .NET Framework
+## Usage
+## Zażółć gęślą
+## 🚀 Quick start
+## \`_camelCase\` fields and _emphasis_
+<a name=\"custom\"></a>
+\`\`\`
+## not a heading
+\`\`\`"
+kreadme "$d" src/P/README.pl.md "# P
+## Instalacja
+[a]($k_url/blob/main/src/P/README.md#usage) [b]($k_url/blob/main/src/P/README.md#usage-1)
+[c]($k_url/blob/main/src/P/README.md#the-proof-of-a-check-requestid) [d]($k_url/blob/main/src/P/README.md#dates--net-framework)
+[e]($k_url/blob/main/src/P/README.md#zażółć-gęślą) [f]($k_url/blob/main/src/P/README.md#custom) [g](#instalacja)
+[h]($k_url/blob/main/src/Other/README.md#not-tracked) [i](https://example.com/README.md#elsewhere)
+[j]($k_url/blob/main/src/P/README.md#-quick-start) [k]($k_url/blob/main/src/P/README.md#_camelcase-fields-and-emphasis)
+[l]($k_url/blob/main/src/P/README.md#za%C5%BC%C3%B3%C5%82%C4%87-g%C4%99%C5%9Bl%C4%85)"
+kreadme "$d" README.md "# Root
+## Supported platforms"
+kreadme "$d" README.pl.md "# Root
+[a](README.md#supported-platforms) [b](src/P/README.md#usage) [c](./src/P/../P/README.md#dates--net-framework)"
+expect "K20 guard: README.pl.md anchors that the target's headings have pass (inline code, emoji, Unicode, percent-encoded)" 0 "Package guard: OK" guard "$d"
+kreadme "$d" src/P/README.pl.md "# P
+[a]($k_url/blob/main/src/P/README.md#not-a-heading) [b](#brak)"
+expect "K20b guard: a missing anchor in the English README, and a missing same-file anchor, fail" 1 "README.md has no heading with the anchor #not-a-heading.*README.pl.md has no heading with the anchor #brak" \
+  bash -c "$(declare -f guard); pg='$pg'; guard '$d' | tr '\n' ' '; exit \${PIPESTATUS[0]}"
+d=$(kg rootanchor); kreadme "$d" README.md "# Root
+## Tests"
+kreadme "$d" README.pl.md "# Root
+[a](README.md#testy) [b](README.md)"
+expect "K20c guard: the root README.pl.md's relative link to a missing anchor fails" 1 "README.pl.md:2: README.md#testy: README.md has no heading with the anchor #testy" guard "$d"
+d=$(kg fenced); kreadme "$d" src/P/README.md "# P"
+kreadme "$d" src/P/README.pl.md "# P
+\`\`\`
+[x]($k_url/blob/main/src/P/README.md#in-code)
+\`\`\`
+\`[y](#inline)\`"
+expect "K20d guard: anchors in code blocks and inline code aren't checked" 0 "Package guard: OK" guard "$d"
+
 # ---------- M: .claude/skills/prepare-release/scripts/ship_public_api.py ----------
 ship="$repo/.claude/skills/prepare-release/scripts/ship_public_api.py"
 # m <name> -> a folder with src/P (shipped A, B; unshipped C and *REMOVED*B) and src/Q R (a space) with a .NET-only folder
@@ -515,9 +656,17 @@ nlist() { CHECK_PY_PLATFORM="$1" python3 -I -B "$chk" --list "${@:2}"; }
 expect "N1 check: --fast runs build, test and format on net10.0 only" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list --fast) &&
   [ \"\$(grep -c '^RUN ' <<< \"\$out\")\" = 3 ] && grep -q '^RUN   format' <<< \"\$out\" && ! grep -qE 'net8.0|pack|package_guard' <<< \"\$out\""
 expect "N2 check: the default tier adds package_guard, the agent-config checker, the pack and net8.0, nothing of --full" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list) &&
-  grep -q '^RUN   package_guard' <<< \"\$out\" && grep -q '^RUN   agent config' <<< \"\$out\" && grep -q '^RUN   pack' <<< \"\$out\" && grep -q '^RUN   test net8.0' <<< \"\$out\" && ! grep -qE 'net472|aot|edge|mutation' <<< \"\$out\""
+  grep -q '^RUN   package_guard' <<< \"\$out\" && grep -q '^RUN   agent config' <<< \"\$out\" && grep -q '^RUN   pack' <<< \"\$out\" && grep -q '^RUN   test net8.0' <<< \"\$out\" && ! grep -qE 'net472|aot|edge|zizmor|mutation' <<< \"\$out\""
 expect "N3 check: --full on Linux skips net472" 0 "^SKIP  test net472  \(.NET Framework runs on Windows only" nlist linux --full
 expect "N3b check: --full on Linux runs the edge tests" 0 "^RUN   edge tests" nlist linux --full
+# A stub uvx logs its calls to n-calls and exits 13 (a zizmor finding) when ZFAIL is set; it stands in for a real uvx on PATH.
+mkdir -p "$work/zbin"
+printf '#!/usr/bin/env bash\necho "uvx $*" >> "%s/n-calls"\n[ -n "${ZFAIL:-}" ] && exit 13\nexit 0\n' "$work" > "$work/zbin/uvx"; chmod +x "$work/zbin/uvx"
+zpin=$(sed -n 's/^ *ZIZMOR_VERSION: *"\{0,1\}\([0-9][^" ]*\)"\{0,1\}.*/\1/p' "$repo/.github/workflows/scripts.yml")
+expect "N3c check: --full runs zizmor through uvx with the scripts job's pin (${zpin:-none found})" 0 "^        uvx zizmor==${zpin:-none} --offline \.github/$" \
+  env PATH="$work/zbin:$PATH" CHECK_PY_PLATFORM=linux python3 -I -B "$chk" --list --full
+expect "N3d check: --full without uvx on PATH skips zizmor, with the reason" 0 "^SKIP  zizmor  \(uvx isn't on PATH" \
+  env PATH=/nonexistent CHECK_PY_PLATFORM=linux "$(command -v python3)" -I -B "$chk" --list --full
 expect "N4 check: --full on Windows runs net472 per test project, without TestCommon and AotSmoke" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=win32 python3 -I -B '$chk' --list --full) &&
   grep -q '^RUN   test net472' <<< \"\$out\" && grep -q 'OpenUrzednik.Architecture.Tests.csproj --framework net472' <<< \"\$out\" &&
   ! grep -qE '(TestCommon|AotSmoke).csproj --framework net472' <<< \"\$out\" && grep -q 'AotSmoke.exe' <<< \"\$out\""
@@ -545,15 +694,26 @@ n12() {
   for f in .github/scripts/package_guard.py .github/scripts/agent_config_check.py tests/Mutation/run.py; do echo 'print("stub")' > "$d/$f"; done
   printf 'echo stub\n' > "$d/tests/Scripts/edge-tests.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$d/artifacts/aot/OpenUrzednik.AotSmoke"; chmod +x "$d/artifacts/aot/OpenUrzednik.AotSmoke"
+  mkdir -p "$d/.github/workflows"; printf 'jobs:\n  scripts:\n    env:\n      ZIZMOR_VERSION: "9.9.9"\n' > "$d/.github/workflows/scripts.yml"
   printf 'artifacts/\n' > "$d/.gitignore"
   git -C "$d" init -q && git -C "$d" -c user.name=t -c user.email=t@t add -A && git -C "$d" -c user.name=t -c user.email=t@t commit -qm base
   echo "$d"
 }
-nfull() { PATH="$work/nbin:$PATH" NRUNTIMES="8.0.0 10.0.0" CHECK_PY_PLATFORM=linux python3 -I -B "$1/.github/scripts/check.py" --full; }
+nfull() { PATH="$work/nbin:$work/zbin:$PATH" NRUNTIMES="8.0.0 10.0.0" CHECK_PY_PLATFORM=linux python3 -I -B "$1/.github/scripts/check.py" --full; }
 d=$(n12 clean)
 expect "N12 check: --full with a clean tree passes the mutation step without a note" 0 "PASS  mutation \(changed shards\) +[0-9]+s$" nfull "$d"
 d=$(n12 dirty); echo "change" > "$d/uncommitted.txt"
 expect "N12b check: with uncommitted changes the mutation step says they weren't selected" 0 "PASS  mutation \(changed shards\) .*committed changes only: commit first" nfull "$d"
+d=$(n12 zizmor)
+expect "N12c check: --full runs zizmor offline on .github/ with the pinned version" 0 "" bash -c "$(declare -f nfull); work='$work'; rm -f '$work/n-calls'; nfull '$d' >/dev/null && grep -qx 'uvx zizmor==9.9.9 --offline .github/' '$work/n-calls'"
+expect "N12d check: a zizmor finding (exit 13) fails the step" 1 "FAIL  zizmor .*exit code 13: uvx zizmor==9.9.9" env ZFAIL=1 bash -c "$(declare -f nfull); work='$work'; nfull '$d'"
+printf 'jobs:\n  scripts:\n    env:\n      ZIZMOR_VERSION: 1.2.3   # bump by hand\n' > "$d/.github/workflows/scripts.yml"
+expect "N12e check: an unquoted pin with a comment is read" 0 "uvx zizmor==1\.2\.3 --offline" env PATH="$work/zbin:$PATH" CHECK_PY_PLATFORM=linux python3 -I -B "$d/.github/scripts/check.py" --list --full
+printf 'jobs:\n  scripts:\n    steps: []\n' > "$d/.github/workflows/scripts.yml"
+expect "N12f check: no ZIZMOR_VERSION pin fails the step without calling uvx" 1 "FAIL  zizmor .*no ZIZMOR_VERSION pin in \.github/workflows/scripts\.yml" \
+  bash -c "$(declare -f nfull); work='$work'; rm -f '$work/n-calls'; nfull '$d'; code=\$?; if grep -q '^uvx' '$work/n-calls'; then exit 99; fi; exit \$code"
+rm -f "$d/.github/workflows/scripts.yml"
+expect "N12g check: no scripts.yml lists the zizmor step as failed" 0 "^FAIL  zizmor  \(no ZIZMOR_VERSION pin" env PATH="$work/zbin:$PATH" CHECK_PY_PLATFORM=linux python3 -I -B "$d/.github/scripts/check.py" --list --full
 nfast() { PATH="$work/nbin:$PATH" NFAIL="${NFAIL:-}" NRUNTIMES="10.0.0" python3 -I -B "$1/.github/scripts/check.py" --fast "${@:2}"; }
 d=$(n12 skip)
 expect "N13 check: a passing run records the tree, so --skip-if-passed runs nothing" 0 "fast tier already passed for this working tree" bash -c "$(declare -f nfast); work='$work'; nfast '$d' >/dev/null && nfast '$d' --skip-if-passed"
