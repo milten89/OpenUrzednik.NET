@@ -227,7 +227,7 @@ public sealed class WhiteListReplayContentTest
         var (content, _, _) = Create();
         using var stream = await OpenAsync(content);
 
-        // Assert
+        // Act & Assert
         stream.CanRead.ShouldBeTrue();
         stream.CanSeek.ShouldBeFalse();
         stream.CanWrite.ShouldBeFalse();
@@ -246,7 +246,7 @@ public sealed class WhiteListReplayContentTest
         // Arrange
         var (content, _, _) = Create();
 
-        // Assert: the size of the rest is not known
+        // Act & Assert: the size of the rest is not known
         content.Headers.ContentLength.ShouldBeNull();
     }
 

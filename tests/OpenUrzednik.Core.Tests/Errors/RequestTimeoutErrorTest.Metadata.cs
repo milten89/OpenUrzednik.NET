@@ -32,7 +32,7 @@ public partial class RequestTimeoutErrorTest
     [Fact]
     public void TimeoutMetadataKey_Always_HasTheDocumentedValue()
     {
-        // Assert
+        // Act & Assert
         RequestTimeoutError.TimeoutMetadataKey.ShouldBe("timeout");
     }
 }

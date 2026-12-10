@@ -10,8 +10,8 @@ namespace OpenUrzednik.Architecture.Tests;
 
 // .claude/rules/testing.md: a test's name follows the standard of its kind of test, a unit-test file holds the tests of one method or
 // of one concern that spans methods, and Faker data is seeded and created inside the test that uses it (no shared Faker field or
-// property). Checked on tests/ as syntax, with no compilation. The kind comes from
-// the project folder:
+// property). Checked on tests/ as syntax, with no compilation; a file with #if is read once per build (SourceBuilds), so tests in every
+// branch are checked. The kind comes from the project folder:
 // - Rule tests (this project): <Subject>_<Scope>_<Expectation>, exactly three parts; the scope is Always when there's no condition.
 // - Integration tests (tests/OpenUrzednik.IntegrationTests: WireMock and real API): <Method>[_<Overload>]_<Response>_<Result>,
 //   three or four parts; their files group the tests by scenario.
@@ -19,12 +19,10 @@ namespace OpenUrzednik.Architecture.Tests;
 //   holds only tests whose name starts with <Part>_ (or <Part>Async_), unless <Part> is one of CrossMethodConcerns.
 // A test is a method with [Fact], [Theory], [ManualFact] or [ManualTheory]; a name part is letters and digits, the first starting
 // with an upper-case letter.
+// Also: a Faker<T> subclass is seeded or linked to a seeded faker where it's created, every test marks its Act and Assert sections,
+// and the integration tests outside WireMock/ (the real API) are explicit while those under it run in CI.
 public class TestConventionsTest
 {
-    private const string RuleTestsFolder = "tests/OpenUrzednik.Architecture.Tests/";
-
-    private const string IntegrationTestsFolder = "tests/OpenUrzednik.IntegrationTests/";
-
     // File parts of unit-test classes that name a concern spanning several methods, not a method. Add one only for such a concern.
     private static readonly HashSet<string> CrossMethodConcerns = new(StringComparer.Ordinal)
     {
@@ -42,22 +40,16 @@ public class TestConventionsTest
         "Telemetry",
     };
 
-    private static readonly HashSet<string> TestAttributes = new(StringComparer.Ordinal)
-    {
-        "Fact", "Theory", "ManualFact", "ManualTheory",
-    };
-
     private static readonly Regex NamePart = new("^[A-Za-z0-9]+$", RegexOptions.CultureInvariant);
 
-    private static readonly Lazy<IReadOnlyList<TestSource>> Sources = new(ReadSources);
-
-    private static readonly Lazy<IReadOnlyList<TestMethod>> Tests = new(() => Sources.Value.SelectMany(TestMethods).ToList());
+    // A section comment: // Arrange, // Act, // Assert, or // Act & Assert (// Act && Assert) for both; text may follow ("// Arrange: …").
+    private static readonly Regex SectionComment = new(@"^//\s*(?<section>Act\s*&&?\s*Assert|Arrange|Act|Assert)\b", RegexOptions.CultureInvariant);
 
     [Fact]
     public void RuleTest_Always_HasThreeNameParts()
     {
         // Arrange
-        var tests = Tests.Value.Where(test => test.Kind == TestKind.Rule).ToList();
+        var tests = TestSources.Methods.Where(test => test.Kind == TestKind.Rule).ToList();
 
         // Act
         var violations = tests.Where(test => !HasParts(test.Name, 3, 3)).Select(test => test.Describe()).ToList();
@@ -71,7 +63,7 @@ public class TestConventionsTest
     public void IntegrationTest_Always_HasThreeOrFourNameParts()
     {
         // Arrange
-        var tests = Tests.Value.Where(test => test.Kind == TestKind.Integration).ToList();
+        var tests = TestSources.Methods.Where(test => test.Kind == TestKind.Integration).ToList();
 
         // Act
         var violations = tests.Where(test => !HasParts(test.Name, 3, 4)).Select(test => test.Describe()).ToList();
@@ -85,7 +77,7 @@ public class TestConventionsTest
     public void UnitTest_Always_HasThreeOrFourNameParts()
     {
         // Arrange
-        var tests = Tests.Value.Where(test => test.Kind == TestKind.Unit).ToList();
+        var tests = TestSources.Methods.Where(test => test.Kind == TestKind.Unit).ToList();
 
         // Act
         var violations = tests.Where(test => !HasParts(test.Name, 3, 4)).Select(test => test.Describe()).ToList();
@@ -99,7 +91,7 @@ public class TestConventionsTest
     public void UnitTest_InAMethodFile_StartsWithTheMethodName()
     {
         // Arrange
-        var tests = Tests.Value.Where(test => test.Kind == TestKind.Unit && test.FilePart is not null && !CrossMethodConcerns.Contains(test.FilePart)).ToList();
+        var tests = TestSources.Methods.Where(test => test.Kind == TestKind.Unit && test.FilePart is not null && !CrossMethodConcerns.Contains(test.FilePart)).ToList();
 
         // Act
         var violations = tests
@@ -117,7 +109,7 @@ public class TestConventionsTest
     public void CrossMethodConcern_Always_NamesAnExistingFile()
     {
         // Arrange
-        var parts = Sources.Value.Select(source => source.FilePart).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var parts = TestSources.All.Select(source => source.FilePart).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
         // Act
         var stale = CrossMethodConcerns.Where(concern => !parts.Contains(concern)).ToList();
@@ -130,14 +122,15 @@ public class TestConventionsTest
     public void FakerCreation_Always_UsesAConstantSeed()
     {
         // Arrange
-        var creations = Sources.Value
-            .SelectMany(source => source.Root.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>().Where(IsFaker).Select(node => (source, node)))
+        var creations = TestSources.All
+            .SelectMany(source => source.Roots.SelectMany(root => root.DescendantNodes()).OfType<BaseObjectCreationExpressionSyntax>().Where(IsFaker).Select(node => (source, node)))
             .ToList();
 
         // Act
         var violations = creations
             .Where(creation => !IsSeeded(creation.node))
             .Select(creation => $"{creation.source.Path}:{creation.node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}")
+            .Distinct()
             .ToList();
 
         // Assert
@@ -149,11 +142,11 @@ public class TestConventionsTest
     public void Faker_Always_BelongsToOneTest()
     {
         // Arrange: Faker fields and properties, and Faker creations outside a method, local function or lambda body.
-        var members = Sources.Value.SelectMany(source => source.Root.DescendantNodes()
+        var members = TestSources.All.SelectMany(source => source.Roots.SelectMany(root => root.DescendantNodes())
             .Where(node => node is FieldDeclarationSyntax field ? IsFakerType(field.Declaration.Type)
                 : node is PropertyDeclarationSyntax property && IsFakerType(property.Type))
             .Select(node => (source, node)));
-        var creations = Sources.Value.SelectMany(source => source.Root.DescendantNodes()
+        var creations = TestSources.All.SelectMany(source => source.Roots.SelectMany(root => root.DescendantNodes())
             .Where(node => node is BaseObjectCreationExpressionSyntax creation && IsFaker(creation) && !creation.Ancestors().Any(IsBody))
             .Select(node => (source, node)));
 
@@ -165,6 +158,77 @@ public class TestConventionsTest
 
         // Assert
         violations.ShouldBeEmpty("create the Faker inside the test (var faker = new Faker().WithConstantSeed();), never in a shared field or property");
+    }
+
+    [Fact]
+    public void FakerSubclassCreation_Always_IsSeededOrLinked()
+    {
+        // Arrange: the classes that derive from Faker<T>, and every creation of one.
+        var subclasses = TestSources.All
+            .SelectMany(source => source.Roots.SelectMany(root => root.DescendantNodes()).OfType<ClassDeclarationSyntax>())
+            .Where(type => type.BaseList?.Types.Any(baseType => baseType.Type is GenericNameSyntax { Identifier.ValueText: "Faker" }
+                or QualifiedNameSyntax { Right: GenericNameSyntax { Identifier.ValueText: "Faker" } }) == true)
+            .Select(type => type.Identifier.ValueText)
+            .ToHashSet(StringComparer.Ordinal);
+        var creations = TestSources.All
+            .SelectMany(source => source.Roots.SelectMany(root => root.DescendantNodes()).OfType<BaseObjectCreationExpressionSyntax>()
+                .Where(node => CreatedTypeName(node) is { } name && subclasses.Contains(name))
+                .Select(node => (source, node)))
+            .ToList();
+
+        // Act
+        var violations = creations
+            .Where(creation => !IsSeeded(creation.node) && !IsLinkedMember(creation.node))
+            .Select(creation => $"{creation.source.Path}:{creation.node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}")
+            .Distinct()
+            .ToList();
+
+        // Assert
+        subclasses.ShouldNotBeEmpty("no Faker<T> subclass found: the detection broke");
+        creations.ShouldNotBeEmpty("no creation of a Faker<T> subclass found: the detection broke");
+        violations.ShouldBeEmpty("seed a Faker<T> subclass where it's created (new …Faker().WithConstantSeed()), or link it to a seeded faker (.LinkRandomizerTo(faker))");
+    }
+
+    [Fact]
+    public void Test_Always_HasActAndAssertSections()
+    {
+        // Arrange
+        var tests = TestSources.Methods;
+
+        // Act
+        var violations = tests.Where(test => !HasActAndAssert(test.Declaration)).Select(test => test.Describe()).ToList();
+
+        // Assert
+        tests.ShouldNotBeEmpty("no test found: the detection broke");
+        violations.ShouldBeEmpty("mark the sections with // Act and // Assert comments, or // Act & Assert where one statement does both (// Arrange is optional)");
+    }
+
+    [Fact]
+    public void RealApiTest_Always_IsExplicit()
+    {
+        // Arrange
+        var tests = TestSources.Methods.Where(test => test.Kind == TestKind.Integration && !test.Source.IsWireMock).ToList();
+
+        // Act
+        var violations = tests.Where(test => test.Attributes.Any(name => name is "Fact" or "Theory")).Select(test => test.Describe()).ToList();
+
+        // Assert
+        tests.ShouldNotBeEmpty("no test against the real API found: the detection broke");
+        violations.ShouldBeEmpty("a test against the real API is explicit: [ManualFact] or [ManualTheory], so it never runs in default CI (or move it under WireMock/)");
+    }
+
+    [Fact]
+    public void WireMockTest_Always_RunsInCi()
+    {
+        // Arrange
+        var tests = TestSources.Methods.Where(test => test.Source.IsWireMock).ToList();
+
+        // Act
+        var violations = tests.Where(test => test.Attributes.Any(name => name is "ManualFact" or "ManualTheory")).Select(test => test.Describe()).ToList();
+
+        // Assert
+        tests.ShouldNotBeEmpty("no WireMock test found: the detection broke");
+        violations.ShouldBeEmpty("a WireMock test runs in CI: [Fact] or [Theory]; a test against the real API goes outside WireMock/");
     }
 
     // A body that runs per call: a method, constructor excluded (it would only fill a shared field), a local function or a lambda.
@@ -192,11 +256,15 @@ public class TestConventionsTest
     private static bool IsFakerType(TypeSyntax type) => type is IdentifierNameSyntax { Identifier.ValueText: "Faker" }
         or GenericNameSyntax { Identifier.ValueText: "Faker" } or QualifiedNameSyntax { Right.Identifier.ValueText: "Faker" };
 
-    // The creation is the receiver of .WithConstantSeed() or Bogus's .UseSeed(…), parentheses allowed.
-    private static bool IsSeeded(BaseObjectCreationExpressionSyntax creation)
+    // The creation is the receiver of .WithConstantSeed(), Bogus's .UseSeed(…) or .LinkRandomizerTo(…) (TestCommon: it takes the
+    // randomizer of a seeded faker), parentheses allowed.
+    private static bool IsSeeded(BaseObjectCreationExpressionSyntax creation) => IsReceiverOf(creation, "WithConstantSeed", "UseSeed", "LinkRandomizerTo");
+
+    // The expression, parentheses allowed, is the receiver of a call to one of the methods.
+    private static bool IsReceiverOf(ExpressionSyntax expression, params string[] methods)
     {
-        SyntaxNode node = creation;
-        var parent = creation.Parent;
+        SyntaxNode node = expression;
+        var parent = expression.Parent;
         while (parent is ParenthesizedExpressionSyntax)
         {
             node = parent;
@@ -204,67 +272,56 @@ public class TestConventionsTest
         }
 
         return parent is MemberAccessExpressionSyntax access && access.Expression == node
-            && access.Name.Identifier.ValueText is "WithConstantSeed" or "UseSeed"
+            && methods.Contains(access.Name.Identifier.ValueText, StringComparer.Ordinal)
             && access.Parent is InvocationExpressionSyntax;
     }
 
-    private static IEnumerable<TestMethod> TestMethods(TestSource source) => source.Root
-        .DescendantNodes()
-        .OfType<MethodDeclarationSyntax>()
-        .Where(method => method.AttributeLists.SelectMany(list => list.Attributes).Any(IsTestAttribute))
-        .Select(method => new TestMethod(source, method.Identifier.ValueText, method.GetLocation().GetLineSpan().StartLinePosition.Line + 1));
-
-    private static bool IsTestAttribute(AttributeSyntax attribute)
+    // A field or local initialised with the creation, whose every use in its type is the receiver of .LinkRandomizerTo(…): a DTO faker's
+    // nested faker, linked to the outer one each time it generates (the _ratesFaker of the NBP fakes).
+    private static bool IsLinkedMember(BaseObjectCreationExpressionSyntax creation)
     {
-        var name = attribute.Name switch
-        {
-            QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
-            SimpleNameSyntax simple => simple.Identifier.ValueText,
-            _ => string.Empty,
-        };
-        return TestAttributes.Contains(name.EndsWith("Attribute", StringComparison.Ordinal) ? name.Substring(0, name.Length - "Attribute".Length) : name);
-    }
+        if (creation.Parent is not EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax declarator }
+            || declarator.FirstAncestorOrSelf<TypeDeclarationSyntax>() is not { } type)
+            return false;
 
-    private static List<TestSource> ReadSources()
-    {
-        var tests = new DirectoryInfo(RepositoryFiles.PathOf("tests"));
-        return tests.EnumerateFiles("*.cs", SearchOption.AllDirectories)
-            .Select(file => (file, path: RepositoryFiles.Relative(file)))
-            .Where(f => !f.path.Contains("/bin/", StringComparison.Ordinal) && !f.path.Contains("/obj/", StringComparison.Ordinal))
-            .Select(f => new TestSource(f.path, CSharpSyntaxTree.ParseText(File.ReadAllText(f.file.FullName)).GetCompilationUnitRoot()))
+        var uses = type.DescendantNodes().OfType<IdentifierNameSyntax>()
+            .Where(name => name.Identifier.ValueText == declarator.Identifier.ValueText)
+            .Select(name => name.Parent is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } access && access.Name == name ? access : (ExpressionSyntax)name)
             .ToList();
+        return uses.Count > 0 && uses.All(use => IsReceiverOf(use, "LinkRandomizerTo"));
     }
 
-    private enum TestKind
+    // The simple name of the type a creation makes: written (new EntityDtoFaker()), or the declared type of a target-typed new().
+    private static string? CreatedTypeName(BaseObjectCreationExpressionSyntax creation) => creation switch
     {
-        Unit,
-        Integration,
-        Rule,
-    }
-
-    private sealed record TestSource(string Path, CompilationUnitSyntax Root)
-    {
-        public TestKind Kind => Path.StartsWith(RuleTestsFolder, StringComparison.Ordinal) ? TestKind.Rule
-            : Path.StartsWith(IntegrationTestsFolder, StringComparison.Ordinal) ? TestKind.Integration
-            : TestKind.Unit;
-
-        // The <Part> of a <Class>.<Part>.cs file, or null for a single-part file name.
-        public string? FilePart
+        ObjectCreationExpressionSyntax explicitType => SimpleTypeName(explicitType.Type),
+        ImplicitObjectCreationExpressionSyntax { Parent: EqualsValueClauseSyntax clause } => clause.Parent switch
         {
-            get
-            {
-                var segments = System.IO.Path.GetFileNameWithoutExtension(Path).Split('.');
-                return segments.Length == 2 ? segments[1] : null;
-            }
-        }
-    }
+            VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } => SimpleTypeName(declaration.Type),
+            PropertyDeclarationSyntax property => SimpleTypeName(property.Type),
+            _ => null,
+        },
+        _ => null,
+    };
 
-    private sealed record TestMethod(TestSource Source, string Name, int Line)
+    private static string? SimpleTypeName(TypeSyntax type) => type switch
     {
-        public TestKind Kind => Source.Kind;
+        SimpleNameSyntax simple => simple.Identifier.ValueText,
+        QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
+        _ => null,
+    };
 
-        public string? FilePart => Source.FilePart;
-
-        public string Describe() => $"{Source.Path}:{Line} {Name}";
+    // The single-line comments in the body name an Act and an Assert section (a combined Act & Assert counts as both).
+    private static bool HasActAndAssert(MethodDeclarationSyntax method)
+    {
+        var body = (SyntaxNode?)method.Body ?? method.ExpressionBody;
+        var sections = body is null ? [] : body.DescendantTrivia()
+            .Where(trivia => trivia.IsKind(SyntaxKind.SingleLineCommentTrivia))
+            .Select(trivia => SectionComment.Match(trivia.ToString()))
+            .Where(match => match.Success)
+            .Select(match => match.Groups["section"].Value)
+            .ToList();
+        var combined = sections.Any(section => section.IndexOf('&') >= 0);
+        return combined || (sections.Contains("Act") && sections.Contains("Assert"));
     }
 }

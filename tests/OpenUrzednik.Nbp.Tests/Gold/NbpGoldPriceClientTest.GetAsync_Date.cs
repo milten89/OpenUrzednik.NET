@@ -74,7 +74,7 @@ public partial class NbpGoldPriceClientTest
         // Act
         var result = await sut.GetAsync(date, TestContext.Current.CancellationToken);
 
-        // Arrange
+        // Assert
         result.IsFailure.ShouldBeTrue();
         result.Errors.Count.ShouldBe(1);
         result.Errors[0].ShouldBeOfType<NotFoundError>();

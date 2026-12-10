@@ -67,7 +67,7 @@ public partial class WhiteListErrorTest
     [MemberData(nameof(ErrorsWithCode))]
     public void Ctor_Always_IsItsBaseTypeWithTheConditionsCodeAndTheApisCode(OpenUrzednikError error, Type baseType, string code)
     {
-        // Assert
+        // Act & Assert
         error.GetType().IsSealed.ShouldBeTrue();
         baseType.IsInstanceOfType(error).ShouldBeTrue();
         error.Code.ShouldBe(code);
@@ -79,7 +79,7 @@ public partial class WhiteListErrorTest
     [MemberData(nameof(ErrorsWithStatusCode))]
     public void Ctor_HttpError_KeepsTheStatusCode(OpenUrzednikError error, HttpStatusCode statusCode)
     {
-        // Assert
+        // Act & Assert
         error.ShouldBeAssignableTo<IOpenUrzednikHttpStatusCode>().ShouldNotBeNull().StatusCode.ShouldBe(statusCode);
         error.GetHttpStatus().ShouldBe(statusCode);
         error.Metadata[HttpStatusExtensions.StatusCodeMetadataKey].ShouldBe((int)statusCode);

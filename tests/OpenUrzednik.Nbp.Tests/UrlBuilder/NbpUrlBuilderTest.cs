@@ -24,7 +24,7 @@ public class NbpUrlBuilderTest
     [InlineData("/", "")]
     public void Ctor_BaseUrl_TrimsSingleTrailingSlashOnly(string baseUrl, string expected)
     {
-        // Arrange && Act
+        // Act
         var sut = new NbpUrlBuilder(baseUrl);
 
         // Assert

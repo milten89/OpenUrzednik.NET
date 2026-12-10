@@ -71,7 +71,7 @@ public class RangeValidationErrorTest
     [Fact]
     public void Metadata_BoundsOfEachAllowedType_AreKept()
     {
-        // Assert
+        // Act & Assert
         new RangeValidationError<string>("m", "r", "a", "x", "b", "y").Metadata[RangeValidationError.StartMetadataKey].ShouldBe("x");
         new RangeValidationError<bool>("m", "r", "a", true, "b", false).Metadata[RangeValidationError.StartMetadataKey].ShouldBe(true);
         new RangeValidationError<long>("m", "r", "a", 5L, "b", 1L).Metadata[RangeValidationError.StartMetadataKey].ShouldBe(5L);
@@ -120,7 +120,7 @@ public class RangeValidationErrorTest
     [Fact]
     public void Metadata_KeyConstants_HaveTheDocumentedValues()
     {
-        // Assert
+        // Act & Assert
         RangeValidationError.StartNameMetadataKey.ShouldBe("startName");
         RangeValidationError.StartMetadataKey.ShouldBe("start");
         RangeValidationError.EndNameMetadataKey.ShouldBe("endName");
