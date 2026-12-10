@@ -107,7 +107,7 @@ To check it, look for the verified mark on a package page, or ask the search API
 |---|---|
 | Private vulnerability reporting | on (linked from `SECURITY.md` and the issue chooser) |
 | Dependabot alerts | on |
-| Dependabot security updates | on |
+| Dependabot security updates | on, grouped; a PR that pins a vulnerable transitive package per project is closed and the fix made by hand (`.github/dependabot.yml`, `.claude/rules/dependencies.md`, #421) |
 | Dependabot version updates | `.github/dependabot.yml` (weekly, NuGet + GitHub Actions, target `develop`); version updates of `*.Abstractions` are ignored (ADR-0024); a vulnerability in one always shows as a Dependabot alert |
 | Secret scanning | on |
 | Push protection | on |
