@@ -42,6 +42,10 @@ updates:
       # (11.x targets net11.0 only, and would fail the whole test group's restore).
       - dependency-name: "Microsoft.AspNetCore.WebUtilities"
         update-types: [ "version-update:semver-major" ]
+      # Test-only pin of a transitive WireMock.Net dependency: 10.0.x supports net8.0 and net472; 11.x supports net10.0 and later
+      # only (the build fails on its "doesn't support net8.0" warning, #433).
+      - dependency-name: "Microsoft.Bcl.Cryptography"
+        update-types: [ "version-update:semver-major" ]
     # Security updates (enabled and grouped in the repository settings) can't be told how to pin a transitive package: they add
     # direct references to each project, some with VersionOverride (rejected: CentralPackageVersionOverrideEnabled=false) and
     # some without a central version (NU1010, #419, #420). Close such a PR and make all of its changes by hand: raise the rows

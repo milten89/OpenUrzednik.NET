@@ -27,6 +27,13 @@
          unreachable vulnerability feed (NU1900, NU1905) would otherwise turn every PR red for reasons outside the change. -->
     <TreatWarningsAsErrors Condition="'$(ContinuousIntegrationBuild)' == 'true'">true</TreatWarningsAsErrors>
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1900;NU1901;NU1902;NU1903;NU1904;NU1905</WarningsNotAsErrors>
+    <!-- TreatWarningsAsErrors covers the compiler and NuGet; this covers the warnings of other MSBuild tasks too, such as a
+         package's "doesn't support net8.0" warning (a <Warning> with no code in its buildTransitive targets, #433). It follows
+         TreatWarningsAsErrors, so check.py's -p:TreatWarningsAsErrors=true turns it on as well. The SDK copies
+         WarningsNotAsErrors into MSBuild's list. NETSDK1138 (a target framework out of support) stays a warning: .NET 8's
+         support ended on 10.11.2026, and an SDK update would otherwise fail every build until 2.0 removes net8.0. -->
+    <MSBuildTreatWarningsAsErrors Condition="'$(TreatWarningsAsErrors)' == 'true'">true</MSBuildTreatWarningsAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NETSDK1138</WarningsNotAsErrors>
 
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
