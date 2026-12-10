@@ -10,11 +10,13 @@ permissions:
   contents: read
   pull-requests: read  # the step reads the PR's current labels
 
-# Opening a PR with labels fires "opened" and then "labeled"; only one run per PR is kept. Which one GitHub keeps when the two
-# arrive within a second isn't guaranteed, so the step reads the labels the PR has when it runs, not the ones in its event (#376).
+# Opening a PR with labels fires "opened" and then "labeled" for the same commit. A newer run waits for the running one
+# instead of cancelling it, since a run cancelled in progress stays on the PR as a failed check (#417); GitHub replaces only a
+# run still waiting, which has no job yet and so leaves no check. Each run reads the labels the PR has
+# when it runs, not the ones in its event (#376). RequiredChecksTest keeps label-triggered workflows from cancelling.
 concurrency:
   group: release-label-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   release-label:
