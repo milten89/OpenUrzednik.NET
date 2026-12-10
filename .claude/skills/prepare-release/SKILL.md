@@ -1,6 +1,6 @@
 ---
 name: prepare-release
-description: Prepare an OpenUrzednik.NET release (the release/X.Y branch, version, release notes, package checks and the PR into main), or, with "after", verify a published release and open the back-merge into develop. This is the only way releases are prepared. Use whenever the user asks to release, cut a release, prepare version X.Y.Z, ship 1.0, or check a release that just published. It never publishes: the maintainer merges the PR and approves the nuget-release deployment.
+description: 'Prepare an OpenUrzednik.NET release (the release/X.Y branch, version, release notes, package checks and the PR into main), or, with "after", verify a published release and open the back-merge into develop. This is the only way releases are prepared. Use whenever the user asks to release, cut a release, prepare version X.Y.Z, ship 1.0, or check a release that just published. It never publishes: the maintainer merges the PR and approves the nuget-release deployment.'
 argument-hint: "[version, e.g. 1.1.0] | after [version]"
 ---
 
