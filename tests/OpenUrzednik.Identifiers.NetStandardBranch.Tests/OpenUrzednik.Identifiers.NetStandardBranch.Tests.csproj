@@ -12,6 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="System.Text.Json" VersionOverride="10.0.16" />
     <ProjectReference Include="..\..\src\OpenUrzednik.Core\OpenUrzednik.Core.csproj" />
     <ProjectReference Include="..\OpenUrzednik.TestCommon\OpenUrzednik.TestCommon.csproj" />
     <ProjectReference Include="..\OpenUrzednik.Identifiers.NetStandardBranch.TestHost\OpenUrzednik.Identifiers.NetStandardBranch.TestHost.csproj" />

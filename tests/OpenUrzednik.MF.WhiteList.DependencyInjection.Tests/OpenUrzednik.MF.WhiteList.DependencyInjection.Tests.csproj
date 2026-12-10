@@ -8,6 +8,7 @@
   <ItemGroup>
     <!-- Polly.RateLimiting, for its rejection type, and AddStandardResilienceHandler for the WhiteListRetry test; the package itself only references Polly.Core. -->
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
+    <PackageReference Include="System.Text.Json" />
   </ItemGroup>
 
   <!-- The bodies captured from the API for the WireMock tests (their provenance is in WhiteListFixtures there). -->
