@@ -14,7 +14,7 @@ paths:
   - Integration tests (`tests/OpenUrzednik.IntegrationTests`): files by scenario (`.Errors.cs`, `.BuySell.cs`); names `<Method>[_<Overload>]_<Response>_<Result>`.
   - Rule tests (`tests/OpenUrzednik.Architecture.Tests`): `<Subject>_<Scope>_<Expectation>`, with `Always` as the scope when there's no condition.
 - Use `// Arrange / // Act / // Assert` sections.
-- Use deterministic data: `new Faker().WithConstantSeed()` (`TestConventionsTest` checks every `new Faker`), the DTO fakers in `tests/OpenUrzednik.Nbp.Tests/Fakes`, and `FakeTimeProvider`.
+- Use deterministic data: `var faker = new Faker().WithConstantSeed();` inside each test, never a shared `Faker` field or property (`TestConventionsTest` checks both), the DTO fakers in `tests/OpenUrzednik.Nbp.Tests/Fakes`, and `FakeTimeProvider`.
 - Fake HTTP in unit tests with `StubHttpMessageHandler`; mock interfaces with NSubstitute. Pass `TestContext.Current.CancellationToken` to async calls.
 - A method that takes a personal identifier (NIP, REGON, KRS number, PESEL, bank account number) has a test that proves it doesn't leak (ADR-0025): give the client a TestCommon `RecordingTelemetry` as logger and trace source, and assert `result.ShouldNotLeak(telemetry, identifier)` for success and every error that can echo it. Use a fake identifier with a valid check digit whose digit runs can't appear by chance in the output. `RecordingTelemetry` doesn't see what `IHttpClientFactory` logs through Microsoft's `ILogger` (ADR-0017): a DI package of a provider with display paths tests that in its own tests.
 - WireMock tests must use **response bodies captured from the real API**, not hand-written JSON.

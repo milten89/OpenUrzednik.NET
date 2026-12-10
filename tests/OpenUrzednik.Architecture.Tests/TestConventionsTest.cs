@@ -9,7 +9,8 @@ using Shouldly;
 namespace OpenUrzednik.Architecture.Tests;
 
 // .claude/rules/testing.md: a test's name follows the standard of its kind of test, a unit-test file holds the tests of one method or
-// of one concern that spans methods, and Faker data is seeded. Checked on tests/ as syntax, with no compilation. The kind comes from
+// of one concern that spans methods, and Faker data is seeded and created inside the test that uses it (no shared Faker field or
+// property). Checked on tests/ as syntax, with no compilation. The kind comes from
 // the project folder:
 // - Rule tests (this project): <Subject>_<Scope>_<Expectation>, exactly three parts; the scope is Always when there's no condition.
 // - Integration tests (tests/OpenUrzednik.IntegrationTests: WireMock and real API): <Method>[_<Overload>]_<Response>_<Result>,
@@ -143,6 +144,31 @@ public class TestConventionsTest
         creations.ShouldNotBeEmpty("no Faker creation found: the detection broke");
         violations.ShouldBeEmpty("seed the Faker where it's created: new Faker().WithConstantSeed() (TestCommon)");
     }
+
+    [Fact]
+    public void Faker_Always_BelongsToOneTest()
+    {
+        // Arrange: Faker fields and properties, and Faker creations outside a method, local function or lambda body.
+        var members = Sources.Value.SelectMany(source => source.Root.DescendantNodes()
+            .Where(node => node is FieldDeclarationSyntax field ? IsFakerType(field.Declaration.Type)
+                : node is PropertyDeclarationSyntax property && IsFakerType(property.Type))
+            .Select(node => (source, node)));
+        var creations = Sources.Value.SelectMany(source => source.Root.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>()
+            .Where(creation => IsFaker(creation) && !creation.Ancestors().Any(IsBody))
+            .Select(node => (source, node: (SyntaxNode)node)));
+
+        // Act
+        var violations = members.Concat(creations)
+            .Select(found => $"{found.source.Path}:{found.node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}")
+            .Distinct()
+            .ToList();
+
+        // Assert
+        violations.ShouldBeEmpty("create the Faker inside the test (var faker = new Faker().WithConstantSeed();), never in a shared field or property");
+    }
+
+    // A body that runs per call: a method, constructor excluded (it would only fill a shared field), a local function or a lambda.
+    private static bool IsBody(SyntaxNode node) => node is MethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax;
 
     private static bool HasParts(string name, int min, int max)
     {
