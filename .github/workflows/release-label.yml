@@ -1,10 +1,12 @@
 name: Release label
 
-# Every PR needs at least one release label, so the generated release notes can file it (.github/release.yml).
+# Every PR needs at least one release label, so the generated release notes can file it (.github/release.yml), and a PR
+# labelled bug adds a regression test or says why not (CLAUDE.md, #406).
 on:
   pull_request:
     branches: [ main, develop, 'release/*.x' ]
-    types: [ opened, reopened, labeled, unlabeled, synchronize ]
+    # edited: a PR body that gains a "No regression test:" line is checked again.
+    types: [ opened, reopened, edited, labeled, unlabeled, synchronize ]
 
 permissions:
   contents: read
@@ -66,3 +68,33 @@ jobs:
           exit 1
         fi
         echo "Release label(s): $(jq -r 'join(", ")' <<< "$matched")"
+
+    # CLAUDE.md (#406): a bug fix adds a test or check that prevents the whole bug class, or the PR says why not.
+    - name: Require a regression test for a bug fix
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: |
+        set -o pipefail
+        if ! pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER") || ! jq -e '.labels | type == "array"' <<< "$pr" > /dev/null; then
+          echo "::error::Could not read PR #$PR_NUMBER."
+          exit 1
+        fi
+        if ! jq -e 'any(.labels[]; .name == "bug")' <<< "$pr" > /dev/null; then
+          echo "Not labelled bug: no regression test required."
+          exit 0
+        fi
+        if jq -r '.body // ""' <<< "$pr" | tr -d '\r' | grep -qiE '^[[:space:]]*No regression test:[[:space:]]*[^[:space:]]'; then
+          echo "The PR says why it has no regression test."
+          exit 0
+        fi
+        if ! files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename'); then
+          echo "::error::Could not read the files of PR #$PR_NUMBER."
+          exit 1
+        fi
+        if grep -q '^tests/' <<< "$files"; then
+          echo "The bug fix changes tests: $(grep '^tests/' <<< "$files" | head -5 | paste -sd ' ' -)"
+          exit 0
+        fi
+        echo "::error::A bug fix adds a test or check that prevents the whole bug class (CLAUDE.md): change a file under tests/, or add a line \"No regression test: <why>\" to the PR body."
+        exit 1

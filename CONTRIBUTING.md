@@ -47,7 +47,7 @@ See [SECURITY.md](SECURITY.md). Don't report vulnerabilities in a public issue.
 
 ## Testing scripts and workflow steps
 
-`tests/Scripts/edge-tests.sh` tests the repository's scripts and the workflow steps with logic: the format hook, the release, notes and label checks, the `test (net472)` loop, the `/prepare-release` scripts, the mutation workflow's shard selection, summary and aggregate check, `package_guard.py`, `check.py` and `agent_config_check.py`. Each case takes its step from the workflow file in your checkout and runs it the way an Ubuntu runner does (`tests/Scripts/run-step.sh`), in a temp directory; nothing in the repository changes.
+`tests/Scripts/edge-tests.sh` tests the repository's scripts and the workflow steps with logic: the format hook, the release, notes and label checks, the `test (net472)` loop, the `/prepare-release` scripts, the mutation workflow's shard selection, summary and aggregate check, `package_guard.py`, `check.py`, `agent_config_check.py`, the Claude Code hooks and `install-hooks.py`. Each case takes its step from the workflow file in your checkout and runs it the way an Ubuntu runner does (`tests/Scripts/run-step.sh`), in a temp directory; nothing in the repository changes.
 
 ```bash
 bash tests/Scripts/edge-tests.sh
@@ -72,6 +72,8 @@ A checkout made by `git worktree` on Windows works too: the cases don't run git 
 ## Working with AI agents
 
 Instructions for agents (Claude Code, Copilot and others) are in [`CLAUDE.md`](CLAUDE.md), and the rest of each area's rules are in [`.claude/rules/`](.claude/rules/). [`AGENTS.md`](AGENTS.md) points to both and lists which rule file applies to which files.
+
+Claude Code runs the checks itself through hooks (`.claude/hooks/checks.py`, wired in `.claude/settings.json`): when it ends a turn with changed build inputs it runs `check.py --fast`, before `gh pr create` the default tier, after an edit of the agent configuration or a workflow, csproj or `version.json` the matching checks, and it may run `dotnet format` only with `--verify-no-changes`. A working tree that already passed isn't checked again. Whatever tool you use, `uv run .github/scripts/install-hooks.py` adds an opt-in git pre-push hook that runs `check.py --fast` (`--uninstall` removes it).
 
 The agent configuration (`CLAUDE.md`, `.claude/rules`, the skills, the agents and the settings) is checked against the Claude Code docs by `.github/scripts/agent_config_check.py` (the `build (net10.0)` job; locally `uv run .github/scripts/agent_config_check.py --root . --profile project --strict`). Fix a finding, or accept it in `.github/agent-config-allowlist.toml` with a reason. The script is vendored: its first line names the commit it was copied from, and an update replaces the whole file with a newer copy, never an edit in place.
 

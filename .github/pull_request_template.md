@@ -10,7 +10,7 @@ Closes #<issue>
 - [ ] Targets `develop` (or is a `release/X.Y` → `main` release PR, a `hotfix/*` → `main` PR, a `hotfix/N.x-*` → `release/N.x` security backport, or a `merge/vX.Y.Z` → `develop` back-merge)
 - [ ] `uv run .github/scripts/check.py` passes locally (`--full` for targets, packaging, scripts or workflows); skipped steps are named below
 - [ ] Tests cover new or changed behaviour, including error paths (unit + WireMock with real API payloads)
-- [ ] A bug fix adds a test or check that prevents the whole bug class, or says below why not
+- [ ] A bug fix adds a test or check that prevents the whole bug class, or says why not in a line `No regression test: <why>` (the `release-label` check looks for it)
 - [ ] Public API has XML docs; breaking changes are called out below
 - [ ] Complies with the [ADRs](../docs/adr/README.md), or adds or corrects an ADR for a new or changed decision (only unreleased `accepted` ADRs are corrected in place, with a dated line; released ones are superseded)
 - [ ] If an informational part of a README changed (description, installation, quick start, package table, section names), `README.pl.md` too (ADR-0009)
