@@ -48,7 +48,7 @@ public partial class HttpErrorTest
     [MemberData(nameof(ErrorsWithCondition))]
     public void Ctor_Always_IsItsConditionWithTheConditionsCodeAndMessage(OpenUrzednikError error, Type condition, string code)
     {
-        // Assert
+        // Act & Assert
         condition.IsInstanceOfType(error).ShouldBeTrue();
         error.Code.ShouldBe(code);
         error.Message.ShouldBe("message");
@@ -58,7 +58,7 @@ public partial class HttpErrorTest
     [MemberData(nameof(ErrorsWithStatusCode))]
     public void Ctor_Always_ImplementsStatusCodeInterface(OpenUrzednikError error, HttpStatusCode statusCode)
     {
-        // Assert
+        // Act & Assert
         error.ShouldBeAssignableTo<IOpenUrzednikHttpStatusCode>().ShouldNotBeNull().StatusCode.ShouldBe(statusCode);
         error.GetHttpStatus().ShouldBe(statusCode);
     }
@@ -78,7 +78,7 @@ public partial class HttpErrorTest
     [MemberData(nameof(ErrorsWithStatusCode))]
     public void Metadata_Always_FollowsTheMetadataRule(OpenUrzednikError error, HttpStatusCode statusCode)
     {
-        // Assert
+        // Act & Assert
         _ = statusCode;
         error.ShouldFollowTheMetadataRule();
     }
@@ -87,7 +87,7 @@ public partial class HttpErrorTest
     [MemberData(nameof(ErrorsWithStatusCode))]
     public void Metadata_Always_IsReadByCoresObsoleteAccessors(OpenUrzednikError error, HttpStatusCode statusCode)
     {
-        // Assert: code written against 1.0 keeps reading the status (ADR-0021)
+        // Act & Assert: code written against 1.0 keeps reading the status (ADR-0021)
 #pragma warning disable CS0618
         error.GetHttpStatusCode().ShouldBe((int)statusCode);
 #pragma warning restore CS0618

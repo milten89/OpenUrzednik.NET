@@ -12,7 +12,7 @@ public partial class NullOpenUrzednikTraceSourceTest
         // Arrange
         using var span = NullOpenUrzednikTraceSource.Instance.StartSpan("");
 
-        //  Assert
+        // Act & Assert
         span.IsRecording.ShouldBeFalse();
     }
 }

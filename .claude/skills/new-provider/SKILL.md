@@ -43,15 +43,15 @@ Notation, with MF White List as the example:
 
 ## 2. Telemetry (ADR-0025, ADR-0015)
 
-- [ ] `public static class <Prefix>Telemetry` with `SourceName = "<Package>"`, as `NbpTelemetry`.
-- [ ] `public static class <Prefix>LogEvents`: a REST provider mirrors the `RestLogEvents` ids (1xxx); the provider's own events from 2001 on; new ids only, never reused. A SOAP provider's ADR decides its HTTP-level ids.
+- [ ] `public static class <Prefix>Telemetry` with `SourceName = "<Package>"`, as `NbpTelemetry` (`TelemetryNamesTest` checks it).
+- [ ] `public static class <Prefix>LogEvents`: a REST provider mirrors the `RestLogEvents` ids (1xxx); the provider's own events from 2001 on; new ids only, never reused (`LogEventsTest` checks the ranges and the mirror). A SOAP provider's ADR decides its HTTP-level ids.
 - [ ] `<InternalsVisibleTo Include="<Package>" />` in Core's .NET-only group (`src/OpenUrzednik.Core/OpenUrzednik.Core.csproj`): every provider that uses the .NET fallback trace source, SOAP ones too.
-- [ ] Span names `<provider>.<area>.<operation>`, the HTTP span `<provider>.http.get` (from `RestProviderProfile`), tags `<provider>.<parameter>`; identifiers only masked or as display paths, proven per method with TestCommon's `ShouldNotLeak` (`/new-endpoint`).
+- [ ] Span names `<provider>.<area>.<operation>`, the HTTP span `<provider>.http.get` (from `RestProviderProfile`), tags `<provider>.<parameter>`; identifiers only masked or as display paths, proven per method with TestCommon's `ShouldNotLeak` (`/new-endpoint`). `TelemetryNamesTest` checks the span names, tag keys and the profile's short name; `LeakTestsTest` the leak tests.
 
 ## 3. Tests
 
 - [ ] `tests/<Package>.Tests` (unit, a `<Prefix>LogEventsTest` like `NbpLogEventsTest`) and `tests/<Package>.DependencyInjection.Tests`.
-- [ ] `tests/OpenUrzednik.IntegrationTests`: a `ProjectReference` to each package, `<Provider>/WireMock/`, `<Provider>/Fixtures/` (copied to the output like `Nbp\Fixtures`), and `[ManualFact]` real-API tests.
+- [ ] `tests/OpenUrzednik.IntegrationTests`: a `ProjectReference` to each package, `<Provider>/WireMock/`, `<Provider>/Fixtures/` (copied to the output like `Nbp\Fixtures`), and `[ManualFact]` real-API tests (`TestConventionsTest` checks they're explicit; `WireMockErrorPathsTest` that each client's `<Client>WireMockTest` covers ADR-0002's error paths).
 - [ ] Mutation testing ([ADR-0020](../../../docs/adr/0020-mutation-testing-of-every-target-branch.md)): a shard per project under test in `tests/Mutation/shards.json` (strict files: validators, mappers, models, URL building, error mapping, anything handling identifiers) with its `stryker-<shard>.json` (it mutates only the provider's code: `!**/Http/**`, plus `!**/Identifiers/**` and `!**/Privacy/**` if the provider imports them, since their hosts' shards mutate the shared source, and it runs only the provider's tests), and a matrix entry in `.github/workflows/mutation.yml`; `uv run tests/Mutation/run.py <shard>` passes before the first release. If strict code has netstandard2.0 branches (`#if NET` … `#else`) that produce mutants, add a host without the `NET` symbol and a `<shard>-netstandard` shard, like `tests/OpenUrzednik.Identifiers.NetStandardBranch.TestHost` (ADR-0020). Use `/stryker` to run the shard, read its report, and free mutants Stryker discards next to compile errors.
 - [ ] The adapter tests, with a `ProjectReference` in each test csproj: the fallback source in `tests/OpenUrzednik.Diagnostics.Tests` (like `NbpClientTracingTest`), logging and log-trace correlation in `tests/OpenUrzednik.Extensions.Logging.Tests` (like `NbpClientLoggingTest`, `NbpClientLogTraceCorrelationTest`).
 

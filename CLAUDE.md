@@ -64,7 +64,7 @@ Each line is a summary; the rule file it links holds the details.
 - Public classes not designed for inheritance are `sealed`; no breaking change within a major; never add a compatibility suppression beyond what ADR-0011 allows ([`compatibility.md`](.claude/rules/compatibility.md)).
 - `CancellationToken cancellationToken = default` is the last parameter of every async method; one public method per operation ([`client-api.md`](.claude/rules/client-api.md), ADR-0026).
 - Banned APIs (RS0030, `src/BannedSymbols.txt`) fail the build; never add a symbol exemption to make a build pass ([`code-conventions.md`](.claude/rules/code-conventions.md)).
-- Tests against the real API use `[ManualFact]`/`[ManualTheory]` and never run in default CI ([`testing.md`](.claude/rules/testing.md)).
+- Tests against the real API use `[ManualFact]`/`[ManualTheory]` and never run in default CI (checked by `TestConventionsTest`; [`testing.md`](.claude/rules/testing.md)).
 - Look APIs up instead of relying on memory: .NET and other Microsoft APIs on Microsoft Learn (the `microsoft-learn` server in `.mcp.json`, or learn.microsoft.com), including the "Applies to" list for netstandard2.0 and .NET Framework; library APIs with Context7 (the `context7` server) for the version in `Directory.Packages.props`; a provider's API with `/verify-api`.
 
 ## Performance

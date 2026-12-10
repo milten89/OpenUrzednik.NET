@@ -57,7 +57,7 @@ public partial class HttpErrorTest
     [MemberData(nameof(DerivedErrors))]
     public void Ctor_DerivedType_IsTheHttpSubclassWithItsStatusAndItsOwnDetail(OpenUrzednikError error, Type httpType, string code, HttpStatusCode statusCode)
     {
-        // Assert
+        // Act & Assert
         error.ShouldBeAssignableTo(httpType);
         error.Code.ShouldBe(code);
         error.ShouldBeAssignableTo<IOpenUrzednikHttpStatusCode>().ShouldNotBeNull().StatusCode.ShouldBe(statusCode);

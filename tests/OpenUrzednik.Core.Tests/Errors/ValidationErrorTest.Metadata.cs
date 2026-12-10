@@ -92,7 +92,7 @@ public partial class ValidationErrorTest
         long[] longs = [1L];
         double[] doubles = [1.5];
 
-        // Assert
+        // Act & Assert
         new ValidationError("m", "rule", null, numbers).Metadata[ValidationError.ValueMetadataKey].ShouldBeSameAs(numbers);
         new ValidationError("m", "rule", null, texts).Metadata[ValidationError.ValueMetadataKey].ShouldBeSameAs(texts);
         new ValidationError("m", "rule", null, flags).Metadata[ValidationError.ValueMetadataKey].ShouldBeSameAs(flags);
