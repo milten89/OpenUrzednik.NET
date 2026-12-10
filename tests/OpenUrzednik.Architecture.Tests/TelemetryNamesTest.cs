@@ -277,9 +277,9 @@ public class TelemetryNamesTest
 
     // The method or local function the node is in, with its parameters.
     private static (string Name, SeparatedSyntaxList<ParameterSyntax> Parameters)? EnclosingMethod(SyntaxNode node)
-        => node.Ancestors().Select(ancestor => ancestor switch
+        => node.Ancestors().Select<SyntaxNode, (string Name, SeparatedSyntaxList<ParameterSyntax> Parameters)?>(ancestor => ancestor switch
             {
-                MethodDeclarationSyntax method => ((string Name, SeparatedSyntaxList<ParameterSyntax> Parameters)?)(method.Identifier.ValueText, method.ParameterList.Parameters),
+                MethodDeclarationSyntax method => (method.Identifier.ValueText, method.ParameterList.Parameters),
                 LocalFunctionStatementSyntax function => (function.Identifier.ValueText, function.ParameterList.Parameters),
                 _ => null,
             })
