@@ -12,8 +12,8 @@
               CI and project lists (workflows, version.json, csproj, solution files, shards.json, docs/GITHUB-SETUP.md) run
               ProjectListsTest and RequiredChecksTest. A failure is reported to the agent; the edit stays.
 
-Wired in .claude/settings.json. The checks run in the repository the event is about: the command's working directory (stop,
-pre-bash) or the edited file's (post-edit), so a worktree is checked in its own tree. CLAUDE_PROJECT_DIR is the fallback
+Wired in .claude/settings.json. The checks run in the repository the event is about: the command's working directory (stop;
+pre-bash, after any `cd <path>` before `gh pr create`) or the edited file's (post-edit), so a worktree is checked in its own tree. CLAUDE_PROJECT_DIR is the fallback
 only when that isn't inside a git work tree; a work tree without check.py (an older ref) gets no check and a message saying so.
 The hook blocks only through its JSON output with exit code 0 (`decision: block`, or a PreToolUse `deny`); every other exit
 is non-blocking, and settings.json turns a failing launcher (uv, a missing script) into exit 1, so the hook never blocks the
@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -54,7 +55,7 @@ def repo_root(start: str | None) -> Path:
         folder = Path(start)
         folder = folder if folder.is_dir() else folder.parent
         if folder.is_dir():
-            top = subprocess.run(["git", "-C", str(folder), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+            top = git(folder, "rev-parse", "--show-toplevel")
             if top.returncode == 0 and top.stdout.strip():
                 return Path(top.stdout.strip())
     return FALLBACK_ROOT
@@ -72,7 +73,60 @@ def no_checks(root: Path, what: str) -> int:
 
 
 def git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *args], capture_output=True, text=True, cwd=root)
+    """Runs git in `root`. Without git on PATH (OSError) it returns a failed result instead of raising: the callers then fall
+    back or check nothing, and the hook never prints a traceback (#432)."""
+    try:
+        return subprocess.run(["git", *args], capture_output=True, text=True, cwd=root)
+    except OSError as error:
+        return subprocess.CompletedProcess(["git", *args], 127, "", str(error))
+
+
+CD = re.compile(r"^\s*(?:cd|pushd)(?:\s+(?P<path>.+?))?\s*$")
+
+
+def command_dir(command: str, end: int, cwd: str | None) -> str | None:
+    """The directory a command is in at offset `end`: the event's cwd, moved by each `cd <path>` (or `pushd`) segment before
+    it (#432). A `cd` inside a subshell that ends before `end` doesn't count; one inside the subshell `end` is in does. Gives
+    up, returning the cwd, on a pipeline or command substitution before `end`, a path that isn't a directory, and a `cd` this
+    can't parse (`cd -`, `cd $VAR`, `cd ~user` without that user)."""
+    before = command[:end]
+    if "`" in before or "$(" in before or re.search(r"(?<!\|)\|(?!\|)", before):
+        return cwd  # a cd in a pipeline or command substitution runs in a subshell of its own
+    while (inner := re.sub(r"\([^()]*\)", "", before)) != before:
+        before = inner  # a closed subshell's cd doesn't reach this command
+    before = before[before.rfind("(") + 1:]  # inside an open subshell, only its own commands count
+    folder = Path(cwd) if cwd else None
+    for segment in re.split(r"[;&|\n]+", before):
+        match = CD.match(segment)
+        if not match:
+            continue
+        try:
+            words = shlex.split(match.group("path") or "~")
+        except ValueError:
+            return cwd
+        words = [word for word in words if word not in ("-P", "-L")]
+        if words and re.match(r"^\d*>", words[-1]):
+            words = words[:-1]  # cd dir >/dev/null
+        elif len(words) > 1 and re.match(r"^\d*>$", words[-2]):
+            words = words[:-2]  # pushd dir > /dev/null
+        if len(words) != 1 or words[0] == "-" or "$" in words[0]:
+            return cwd
+        target = words[0]
+        msys = re.match(r"^/([a-zA-Z])(/|$)(.*)", target)
+        if os.name == "nt" and msys:  # a Git Bash path such as /c/.projects
+            target = f"{msys.group(1)}:/{msys.group(3)}"
+        try:
+            path = Path(target).expanduser()
+        except RuntimeError:  # ~user with no such user
+            return cwd
+        if not path.is_absolute():
+            if folder is None:
+                return cwd
+            path = folder / path
+        if not path.is_dir():
+            return cwd
+        folder = path
+    return str(folder) if folder else cwd
 
 
 def run(root: Path, command: list[str]) -> subprocess.CompletedProcess[str]:
@@ -128,8 +182,8 @@ def pre_bash(event: dict) -> int:
     if DOTNET_FORMAT.search(command) and "--verify-no-changes" not in command:
         return deny("Run `dotnet format` only with `--verify-no-changes`, on a tree that builds (CLAUDE.md, Commands): "
                     "its fix mode has broken code before. Fix what it reports by hand.")
-    if GH_PR_CREATE.search(command):
-        root = repo_root(event.get("cwd"))
+    if pr := GH_PR_CREATE.search(command):
+        root = repo_root(command_dir(command, pr.end(), event.get("cwd")))  # the end: the separator before it counts too
         if not has_checks(root):
             return no_checks(root, "the pre-PR check (check.py default tier)")
         result = run(root, check_py(root, "--skip-if-passed"))
