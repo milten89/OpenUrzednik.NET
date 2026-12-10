@@ -154,8 +154,9 @@ Every issue has an issue type, set by the form or at triage; PRs have none. The 
 |---|---|
 | `Bug` | Something doesn't work (GitHub's default type); the bug form sets it |
 | `Feature` | New functionality or a change to it (GitHub's default type); the feature and provider proposal forms set it |
-| `Task` | Any other work: docs, CI, dependencies, refactoring, research, repository settings (GitHub's default type) |
+| `Task` | Any other work: docs, CI, dependencies, refactoring, repository settings (GitHub's default type) |
 | `Epic` | A parent issue grouping a body of work ([Epics](#epics)); a custom type of the account, created in the web UI (Settings → Issue types; the API needs the `user` scope) |
+| `Spike` | Time-boxed research: a benchmark, or "what's the best way to implement X"; the spike form sets it. It ends in findings, not merged code: a comment with the results (BenchmarkDotNet numbers in the issue), a recommendation, and an ADR or follow-up issues when the answer is a decision; then it closes. Code written for a spike isn't merged as is. A custom type of the account, like `Epic` |
 
 ```bash
 gh issue edit <n> -R milten89/OpenUrzednik.NET --type Bug          # set or change the type
