@@ -1,0 +1,44 @@
+name: 🔬 Badanie / Spike
+description: Ograniczone w czasie badanie (benchmark, „jak najlepiej zrobić X”), które kończy się wnioskami, nie kodem. / Time-boxed research (a benchmark, "what's the best way to do X") that ends in findings, not code.
+type: Spike
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Możesz pisać po polsku lub po angielsku. / Polish or English is fine.
+
+        Badanie kończy się komentarzem z wnioskami i linkami do kolejnych zgłoszeń; kod napisany na potrzeby badania nie jest scalany w tej postaci. / A spike ends in a findings comment with links to its follow-up issues; code written for a spike isn't merged as is.
+  - type: textarea
+    id: question
+    attributes:
+      label: Pytanie / Question
+      description: Na jakie pytanie ma odpowiedzieć badanie? / What question should the spike answer?
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Opcje do porównania / Options to compare
+      description: Jakie rozwiązania porównać i według jakich kryteriów (czas, pamięć, alokacje, złożoność)? / Which approaches to compare, and by what (time, memory, allocations, complexity)?
+    validations:
+      required: true
+  - type: input
+    id: timebox
+    attributes:
+      label: Limit czasu / Timebox
+      description: Ile czasu można na to poświęcić najwyżej, np. „4 h”. / The most time to spend, e.g. "4 h".
+    validations:
+      required: true
+  - type: checkboxes
+    id: deliverable
+    attributes:
+      label: Oczekiwany wynik / Expected deliverable
+      options:
+        - label: Wyniki benchmarków (liczby z BenchmarkDotNet w zgłoszeniu) / Benchmark results (BenchmarkDotNet numbers in the issue)
+        - label: Rekomendacja / A recommendation
+        - label: ADR lub kolejne zgłoszenia, jeśli odpowiedź jest decyzją / An ADR or follow-up issues when the answer is a decision
+  - type: textarea
+    id: context
+    attributes:
+      label: Kontekst / Context
+      description: Powiązane zgłoszenia, ADR, ograniczenia. / Related issues, ADRs, constraints.

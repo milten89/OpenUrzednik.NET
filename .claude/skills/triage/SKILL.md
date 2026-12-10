@@ -82,7 +82,7 @@ Rules (definitions in [`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#fie
 - **Seq:** a free number between the neighbours in the intended order (steps of 10 where there is room; follow-ups take free numbers in between). When no neighbour gives a clear place, take one more than the highest Seq of the item's milestone (or of the items without one) that is still free.
 - **Parent issue:** the open epic the work belongs to ([Epics](../../../docs/GITHUB-SETUP.md#epics)), or none. A new body of work of several issues is proposed as a new epic in the notes (title, type `Epic`, sub-issues in order), not created.
 - **Effort:** an estimate of the maintainer's effort to review or do it, not the agent's: `XS` (< 15 min), `S` (< 30 min), `M` (about 1 h), `L` (several hours).
-- **Type:** `Bug`, `Feature`, `Task` (docs, CI, dependencies, refactoring, research) or `Epic` ([Issue types](../../../docs/GITHUB-SETUP.md#issue-types)). A form sets `Bug` or `Feature`: correct it if it doesn't fit.
+- **Type:** `Bug`, `Feature`, `Task` (docs, CI, dependencies, refactoring), `Spike` (time-boxed research: a benchmark, the best way to implement something; it ends in findings, not merged code) or `Epic` ([Issue types](../../../docs/GITHUB-SETUP.md#issue-types)). A form sets `Bug`, `Feature` or `Spike`: correct it if it doesn't fit.
 - **Labels:** area labels (`area:*`, `provider:*`), and `maintainer-only` only when the maintainer says so. No release label: the PR gets it, for what it changed. Remove one a form or an older issue carries. Only labels that exist; propose a new one in the notes instead of creating it, except a provider label (next item).
 - **Provider proposals:** `Backlog`, Priority `Low`, no milestone.
 - **Provider labels:** a proposal of a new provider, or of a variant package of one (ADR-0016), gets its own `provider:<name>` label: `<name>` in kebab case, color `#FBCA04`, description "Affects `<package>`" (a base provider's adds "(and its variants)"); e.g. `provider:white-list`, `provider:flat-file`. If it doesn't exist, the notes propose creating it and list the open and closed issues and PRs connected with the provider (found by its name, checked one by one); step 5 creates it and adds it to the proposal and to the listed items the maintainer approved. A variant's items carry the base provider's label too. The provider's ADR PR adds its row to the Labels table of `docs/GITHUB-SETUP.md`.
@@ -112,7 +112,7 @@ gh project item-edit --project-id PVT_kwHOAJh3Rs4BnebI --id <item id> --field-id
 # Priority or Effort: an option id; Target date: { fieldId: $f, dateValue: "YYYY-MM-DD" } (ids in docs/GITHUB-SETUP.md, "Fields")
 gh api graphql -f query='mutation($i: ID!, $f: ID!, $o: ID!) { setIssueFieldValue(input: { issueId: $i, issueFields: [{ fieldId: $f, singleSelectOptionId: $o }] }) { clientMutationId } }' \
   -f i="$(gh issue view <n> -R milten89/OpenUrzednik.NET --json id --jq .id)" -f f=<field id> -f o=<option id>
-gh issue edit <n> -R milten89/OpenUrzednik.NET --type <type>           # Bug, Feature, Task or Epic
+gh issue edit <n> -R milten89/OpenUrzednik.NET --type <type>           # Bug, Feature, Task, Spike or Epic
 gh issue edit <n> -R milten89/OpenUrzednik.NET --add-label <label>      # --remove-label for a wrong form label or a release label
 gh label create provider:<name> -R milten89/OpenUrzednik.NET --color FBCA04 --description "Affects <package>"   # a new provider label only
 gh pr edit <n> -R milten89/OpenUrzednik.NET --add-label provider:<name>  # a provider's PRs
