@@ -13,7 +13,8 @@
               ProjectListsTest and RequiredChecksTest. A failure is reported to the agent; the edit stays.
 
 Wired in .claude/settings.json. The checks run in the repository the event is about: the command's working directory (stop,
-pre-bash) or the edited file's (post-edit), so a worktree is checked in its own tree; CLAUDE_PROJECT_DIR is the fallback.
+pre-bash) or the edited file's (post-edit), so a worktree is checked in its own tree. CLAUDE_PROJECT_DIR is the fallback
+only when that isn't inside a git work tree; a work tree without check.py (an older ref) gets no check and a message saying so.
 The hook blocks only through its JSON output with exit code 0 (`decision: block`, or a PreToolUse `deny`); every other exit
 is non-blocking, and settings.json turns a failing launcher (uv, a missing script) into exit 1, so the hook never blocks the
 agent on its own failure. The edge cases are in tests/Scripts/edge-tests.sh (section P).
@@ -47,15 +48,27 @@ TAIL = 40
 
 
 def repo_root(start: str | None) -> Path:
-    """The git work tree that contains `start` (a directory or file), if it has check.py; else CLAUDE_PROJECT_DIR."""
+    """The git work tree that contains `start` (a directory or file); CLAUDE_PROJECT_DIR only when there's no `start` or it
+    isn't inside a work tree. A work tree without check.py (a ref older than #403) stays the root: see has_checks (#428)."""
     if start:
         folder = Path(start)
         folder = folder if folder.is_dir() else folder.parent
         if folder.is_dir():
             top = subprocess.run(["git", "-C", str(folder), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
-            if top.returncode == 0 and (Path(top.stdout.strip()) / ".github" / "scripts" / "check.py").is_file():
+            if top.returncode == 0 and top.stdout.strip():
                 return Path(top.stdout.strip())
     return FALLBACK_ROOT
+
+
+def has_checks(root: Path) -> bool:
+    return (root / ".github" / "scripts" / "check.py").is_file()
+
+
+def no_checks(root: Path, what: str) -> int:
+    """Checking another tree would say nothing about this one, so nothing runs; the agent is told why."""
+    print(json.dumps({"systemMessage": f"{root} has no .github/scripts/check.py (another repository, or a ref older than the script), so {what} "
+                                       "didn't run; check this tree by hand."}))
+    return 0
 
 
 def git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -90,6 +103,8 @@ def stop(event: dict) -> int:
     changed = git(root, "status", "--porcelain", "--", *BUILD_INPUTS)
     if changed.returncode != 0 or not changed.stdout.strip():
         return 0  # no build input differs from HEAD (or no git): nothing to check
+    if not has_checks(root):
+        return no_checks(root, "the end-of-turn check (check.py --fast)")
     result = run(root, check_py(root, "--fast", "--skip-if-passed"))
     if result.returncode == 0:
         return 0
@@ -115,6 +130,8 @@ def pre_bash(event: dict) -> int:
                     "its fix mode has broken code before. Fix what it reports by hand.")
     if GH_PR_CREATE.search(command):
         root = repo_root(event.get("cwd"))
+        if not has_checks(root):
+            return no_checks(root, "the pre-PR check (check.py default tier)")
         result = run(root, check_py(root, "--skip-if-passed"))
         if result.returncode != 0:
             return deny("`check.py` (default tier) fails, so the PR isn't opened (CLAUDE.md, Done checklist):\n" + tail(result.stdout))
@@ -130,6 +147,8 @@ def post_edit(event: dict) -> int:
         relative = Path(path).resolve().relative_to(root.resolve()).as_posix()
     except ValueError:
         return 0  # a file outside the repository
+    if (CONFIG_FILES.match(relative) or LIST_FILES.match(relative)) and not has_checks(root):
+        return no_checks(root, f"the checks after editing {relative}")
     if CONFIG_FILES.match(relative):
         launcher = ["uv", "run", "--quiet"] if shutil.which("uv") else [sys.executable, "-I"]
         script = root / ".github" / "scripts" / "agent_config_check.py"
