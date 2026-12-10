@@ -100,7 +100,7 @@ public partial class NbpGoldPriceClientTest
     }
 
     [Fact]
-    public async Task GetLatestAsync_StartsSpanWithoutTags()
+    public async Task GetLatestAsync_Always_StartsSpanWithoutTags()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
@@ -118,7 +118,7 @@ public partial class NbpGoldPriceClientTest
     }
 
     [Fact]
-    public async Task GetTopCountAsync_StartsSpanWithTopCountTag()
+    public async Task GetTopCountAsync_Always_StartsSpanWithTopCountTag()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
@@ -138,7 +138,7 @@ public partial class NbpGoldPriceClientTest
     }
 
     [Fact]
-    public async Task GetTodayAsync_StartsSpanWithoutTags()
+    public async Task GetTodayAsync_Always_StartsSpanWithoutTags()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();

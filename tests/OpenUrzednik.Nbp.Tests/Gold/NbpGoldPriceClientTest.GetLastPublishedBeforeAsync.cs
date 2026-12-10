@@ -180,7 +180,7 @@ public partial class NbpGoldPriceClientTest
     }
 
     [Fact]
-    public async Task GetLastPublishedBeforeAsync_StartsSpanWithDateTag()
+    public async Task GetLastPublishedBeforeAsync_Always_StartsSpanWithDateTag()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();

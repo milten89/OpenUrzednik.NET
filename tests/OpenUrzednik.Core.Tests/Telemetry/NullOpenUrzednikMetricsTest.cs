@@ -7,7 +7,7 @@ namespace OpenUrzednik.Core.Tests.Telemetry;
 public class NullOpenUrzednikMetricsTest
 {
     [Fact]
-    public void Instance_AlwaysReturnsSameInstance()
+    public void Instance_Always_ReturnsSameInstance()
     {
         // Act
         var instance1 = NullOpenUrzednikMetrics.Instance;

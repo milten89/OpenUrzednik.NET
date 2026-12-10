@@ -217,7 +217,7 @@ public partial class NbpCurrencyExchangeRateClientTest
     }
 
     [Fact]
-    public async Task GetBuySellLastPublishedBeforeAsync_StartsSpanWithCurrencyAndDateTags()
+    public async Task GetBuySellLastPublishedBeforeAsync_Always_StartsSpanWithCurrencyAndDateTags()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();

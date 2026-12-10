@@ -2,6 +2,7 @@ using Bogus;
 
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Nbp.Validation;
+using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -11,7 +12,7 @@ public class Iso4217ValidatorTest
 {
     private const string RuleName = "iso4217";
     private const string PropertyName = "currency";
-    private static readonly Faker Faker = new();
+    private static readonly Faker Faker = new Faker().WithConstantSeed();
 
     [Fact]
     public void Constructor_NullPropertyName_ThrowsArgumentNullException()

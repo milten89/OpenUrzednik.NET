@@ -8,7 +8,7 @@ namespace OpenUrzednik.Core.Tests;
 public partial class OpenUrzednikGenericResultTest
 {
     [Fact]
-    public void ImplicitConversion_FailedNonGenericResult_ShouldBeFailureWithSameErrors()
+    public void ImplicitOperator_FailedNonGenericResult_ShouldBeFailureWithSameErrors()
     {
         // Arrange
         var error = new TestError("Test error");

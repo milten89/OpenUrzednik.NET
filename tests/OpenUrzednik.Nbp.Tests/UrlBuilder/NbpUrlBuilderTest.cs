@@ -32,7 +32,7 @@ public class NbpUrlBuilderTest
     }
 
     [Fact]
-    public void Latest_ReturnsBaseUrlUnchanged()
+    public void Latest_Always_ReturnsBaseUrlUnchanged()
     {
         // Arrange
         var sut = new NbpUrlBuilder("exchangerates/rates/a/eur");
@@ -48,7 +48,7 @@ public class NbpUrlBuilderTest
     [InlineData(1)]
     [InlineData(10)]
     [InlineData(255)]
-    public void ForTopCount_ReturnsBaseUrlWithLastSegmentAndCount(int topCount)
+    public void ForTopCount_Always_ReturnsBaseUrlWithLastSegmentAndCount(int topCount)
     {
         // Arrange
         var sut = new NbpUrlBuilder("exchangerates/rates/a/eur");
@@ -63,7 +63,7 @@ public class NbpUrlBuilderTest
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    public void ForTopCount_DoesNotValidateAndFormatsValueVerbatim(int topCount)
+    public void ForTopCount_AnyValue_DoesNotValidateAndFormatsValueVerbatim(int topCount)
     {
         // Arrange
         var sut = new NbpUrlBuilder("cenyzlota");
@@ -76,7 +76,7 @@ public class NbpUrlBuilderTest
     }
 
     [Fact]
-    public void Today_ReturnsBaseUrlWithTodaySegment()
+    public void Today_Always_ReturnsBaseUrlWithTodaySegment()
     {
         // Arrange
         var sut = new NbpUrlBuilder("exchangerates/tables/a");
@@ -92,7 +92,7 @@ public class NbpUrlBuilderTest
     [InlineData(2026, 1, 5, "2026-01-05")]
     [InlineData(2026, 12, 31, "2026-12-31")]
     [InlineData(2000, 2, 29, "2000-02-29")]
-    public void ForDate_ReturnsBaseUrlWithZeroPaddedIsoDate(int year, int month, int day, string expectedDateSegment)
+    public void ForDate_Always_ReturnsBaseUrlWithZeroPaddedIsoDate(int year, int month, int day, string expectedDateSegment)
     {
         // Arrange
         var sut = new NbpUrlBuilder("cenyzlota");
@@ -106,7 +106,7 @@ public class NbpUrlBuilderTest
     }
 
     [Fact]
-    public void ForDateRange_ReturnsBaseUrlWithBothZeroPaddedIsoDates()
+    public void ForDateRange_Always_ReturnsBaseUrlWithBothZeroPaddedIsoDates()
     {
         // Arrange
         var sut = new NbpUrlBuilder("exchangerates/rates/a/eur");

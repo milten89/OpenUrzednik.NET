@@ -250,7 +250,7 @@ public partial class NbpCurrencyExchangeRateClientTest
     }
 
     [Fact]
-    public async Task GetLastPublishedBeforeAsync_StartsSpanWithCurrencyTableAndDateTags()
+    public async Task GetLastPublishedBeforeAsync_Always_StartsSpanWithCurrencyTableAndDateTags()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();

@@ -12,7 +12,7 @@ namespace OpenUrzednik.Nbp.Tests.Currency;
 public partial class NbpCurrencyExchangeRateClientTest
 {
     [Fact]
-    public async Task GetAsync_ConcurrentCallsOnOneClient_EachResultMatchesItsRequest()
+    public async Task GetAsync_Concurrent_CallsOnOneClient_EachResultMatchesItsRequest()
     {
         // Arrange
         const int callCount = 50;

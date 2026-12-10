@@ -1,0 +1,111 @@
+using System.Text.RegularExpressions;
+
+using Shouldly;
+
+namespace OpenUrzednik.Architecture.Tests;
+
+// .claude/rules/packaging-and-ci.md: the rulesets require status checks by job name. docs/GITHUB-SETUP.md lists each ruleset's
+// required checks in its "Required status checks" row; this test fails when a workflow no longer produces one of them (a renamed
+// job, a changed matrix), so the rename and the ruleset update land together. The rulesets themselves can't be read here: when
+// a ruleset changes, update its row.
+// A job's check name is its `name:` (or its key without one), with ${{ matrix.<key> }} expanded to each value of that key in the
+// job's matrix (an inline list `key: [a, b]` or `- key: value` entries of include; the matrix is read up to an exclude list).
+public class RequiredChecksTest
+{
+    [Fact]
+    public void RequiredCheck_Always_IsTheNameOfAWorkflowJob()
+    {
+        // Arrange
+        var required = RequiredChecks(RepositoryFiles.Read("docs/GITHUB-SETUP.md")).ToList();
+        var produced = new DirectoryInfo(RepositoryFiles.PathOf(".github/workflows")).EnumerateFiles("*.yml")
+            .SelectMany(file => CheckNames(File.ReadAllText(file.FullName)))
+            .ToHashSet(StringComparer.Ordinal);
+
+        // Act
+        var missing = required.Where(check => !produced.Contains(check)).Distinct().ToList();
+
+        // Assert
+        required.ShouldNotBeEmpty("no \"Required status checks\" row found in docs/GITHUB-SETUP.md");
+        produced.ShouldContain("format", "the job names of the workflows weren't read: the detection broke");
+        missing.ShouldBeEmpty("no workflow job has this name: rename the job back, or update the ruleset and its row in docs/GITHUB-SETUP.md");
+    }
+
+    // The backticked names in the last cell of every table row that starts with "| Required status checks".
+    private static IEnumerable<string> RequiredChecks(string setup) => setup.Split('\n')
+        .Where(line => line.StartsWith("| Required status checks", StringComparison.Ordinal))
+        .SelectMany(line => Regex.Matches(line.TrimEnd('\r', ' ', '|').Split('|').Last(), "`([^`]+)`").Cast<Match>().Select(match => match.Groups[1].Value));
+
+    private static IEnumerable<string> CheckNames(string workflow)
+    {
+        var lines = workflow.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+        var jobs = lines.FindIndex(line => Regex.IsMatch(line, @"^jobs:[ \t]*(#.*)?$"));
+        if (jobs < 0)
+            yield break;
+
+        var job = new List<string>();
+        string? key = null;
+        foreach (var line in lines.Skip(jobs + 1).Append(string.Empty).Append("end:"))
+        {
+            var jobKey = Regex.Match(line, @"^  (?<key>[A-Za-z0-9_-]+):[ \t]*(#.*)?$");
+            var topLevel = line.Length > 0 && !char.IsWhiteSpace(line[0]) && !line.StartsWith("#", StringComparison.Ordinal);
+            if (jobKey.Success || topLevel)
+            {
+                if (key is not null)
+                {
+                    foreach (var name in JobCheckNames(key, job))
+                        yield return name;
+                }
+
+                if (topLevel)
+                    yield break;
+                key = jobKey.Groups["key"].Value;
+                job.Clear();
+                continue;
+            }
+
+            job.Add(line);
+        }
+    }
+
+    private static IEnumerable<string> JobCheckNames(string key, List<string> job)
+    {
+        var nameLine = job.Select(line => Regex.Match(line, @"^    name:[ \t]*(?<name>.+?)[ \t]*$")).FirstOrDefault(match => match.Success);
+        var name = nameLine is null ? key : nameLine.Groups["name"].Value.Trim('\'', '"');
+        var placeholder = Regex.Match(name, @"\$\{\{\s*matrix\.(?<key>[A-Za-z0-9_-]+)\s*\}\}");
+        if (!placeholder.Success)
+            return [name];
+
+        var matrixKey = placeholder.Groups["key"].Value;
+        var matrix = MatrixLines(job).ToList();
+        var values = matrix
+            .Select(line => Regex.Match(line, $@"^[ \t]+{Regex.Escape(matrixKey)}:[ \t]*\[(?<values>[^\]]*)\]"))
+            .Where(match => match.Success)
+            .SelectMany(match => match.Groups["values"].Value.Split(','))
+            .Concat(matrix
+                .Select(line => Regex.Match(line, $@"^[ \t]+-[ \t]+{Regex.Escape(matrixKey)}:[ \t]*(?<value>[^#]+?)[ \t]*(#.*)?$"))
+                .Where(match => match.Success)
+                .Select(match => match.Groups["value"].Value))
+            .Select(value => value.Trim().Trim('\'', '"'))
+            .Where(value => value.Length > 0);
+        return values.Select(value => name.Replace(placeholder.Value, value));
+    }
+
+    // The lines of the job's `matrix:` mapping: every line after it that is indented deeper, so the steps' `- name:` lines don't count.
+    private static IEnumerable<string> MatrixLines(List<string> job)
+    {
+        var start = job.FindIndex(line => Regex.IsMatch(line, @"^[ \t]*matrix:[ \t]*(#.*)?$"));
+        if (start < 0)
+            yield break;
+        var indent = Indent(job[start]);
+        foreach (var line in job.Skip(start + 1))
+        {
+            // An exclude list removes combinations: its entries produce no check.
+            if (Regex.IsMatch(line, @"^[ \t]+exclude:[ \t]*(#.*)?$")
+                || (line.Trim().Length > 0 && !line.TrimStart().StartsWith("#", StringComparison.Ordinal) && Indent(line) <= indent))
+                yield break;
+            yield return line;
+        }
+    }
+
+    private static int Indent(string line) => line.Length - line.TrimStart(' ', '\t').Length;
+}

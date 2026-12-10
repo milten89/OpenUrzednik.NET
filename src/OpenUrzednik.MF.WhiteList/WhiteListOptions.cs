@@ -18,7 +18,7 @@ public sealed class WhiteListOptions
     /// <remarks>
     /// A read-only field, not a constant, so a patch that follows a move of the ministry's host reaches apps that name it without a rebuild.
     /// </remarks>
-    // Stryker disable once String : false survivor, Stryker can't activate a static field initializer; an empty URL fails WhiteListOptionsTest.DefaultApiUrl_IsTheProductionHostRoot and the connection tests (checked by hand)
+    // Stryker disable once String : false survivor, Stryker can't activate a static field initializer; an empty URL fails WhiteListOptionsTest.DefaultApiUrl_Always_IsTheProductionHostRoot and the connection tests (checked by hand)
     public static readonly string DefaultApiUrl = "https://wykazpodatnikowvat.mf.gov.pl/";
 
     /// <summary>
@@ -26,7 +26,7 @@ public sealed class WhiteListOptions
     /// Set <see cref="ApiUrl"/> to it to test an integration without querying the real register.
     /// </summary>
     /// <remarks>A read-only field, not a constant, for the same reason as <see cref="DefaultApiUrl"/>.</remarks>
-    // Stryker disable once String : false survivor, Stryker can't activate a static field initializer; an empty URL fails WhiteListOptionsTest.TestApiUrl_IsTheTestHostRoot and the connection tests (checked by hand)
+    // Stryker disable once String : false survivor, Stryker can't activate a static field initializer; an empty URL fails WhiteListOptionsTest.TestApiUrl_Always_IsTheTestHostRoot and the connection tests (checked by hand)
     public static readonly string TestApiUrl = "https://wykazpodatnikowvat-test.mf.gov.pl/";
 
     /// <summary>

@@ -191,7 +191,7 @@ public partial class NbpExchangeRateTableClientTest
     }
 
     [Fact]
-    public async Task GetLastPublishedBeforeAsync_StartsSpanWithTableAndDateTags()
+    public async Task GetLastPublishedBeforeAsync_Always_StartsSpanWithTableAndDateTags()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
