@@ -38,12 +38,23 @@ updates:
         update-types: [ "version-update:semver-major", "version-update:semver-minor" ]
       - dependency-name: "Polly.Core"
         update-types: [ "version-update:semver-major", "version-update:semver-minor" ]
+      # Test-only pin of a transitive WireMock.Net dependency: its 2.3.x line is the one that still supports net8.0 and net472
+      # (11.x targets net11.0 only, and would fail the whole test group's restore).
+      - dependency-name: "Microsoft.AspNetCore.WebUtilities"
+        update-types: [ "version-update:semver-major" ]
+    # Security updates (enabled and grouped in the repository settings) can't be told how to pin a transitive package: they add
+    # direct references to each project, some with VersionOverride (rejected: CentralPackageVersionOverrideEnabled=false) and
+    # some without a central version (NU1010, #419, #420). Close such a PR and make all of its changes by hand: raise the rows
+    # of vulnerable direct dependencies, and pin vulnerable transitive ones with a PackageVersion row plus a direct
+    # PackageReference where it's needed, with a removal note (.claude/rules/dependencies.md, #421).
     groups:
       # Every dependency of the published libraries in one PR.
       published-dependencies:
         patterns: [ "Microsoft.Extensions.Http", "Microsoft.Extensions.Options", "System.*", "Microsoft.Bcl.*", "Polly.Core" ]
+        # Test-only pins of transitive packages: updated with the test packages below.
+        exclude-patterns: [ "Microsoft.Bcl.Cryptography" ]
       test-dependencies:
-        patterns: [ "xunit*", "Microsoft.NET.Test.Sdk", "Microsoft.Testing.*", "NSubstitute*", "Shouldly", "Bogus", "WireMock.Net*", "TngTech.ArchUnitNET", "Microsoft.CodeAnalysis.CSharp",
+        patterns: [ "Microsoft.AspNetCore.WebUtilities", "Microsoft.Bcl.Cryptography", "xunit*", "Microsoft.NET.Test.Sdk", "Microsoft.Testing.*", "NSubstitute*", "Shouldly", "Bogus", "WireMock.Net*", "TngTech.ArchUnitNET", "Microsoft.CodeAnalysis.CSharp",
                     "Microsoft.Extensions.TimeProvider.Testing", "Microsoft.Extensions.Http.Resilience" ]
       build-tooling:
         patterns: [ "Nerdbank.GitVersioning", "Microsoft.CodeAnalysis.BannedApiAnalyzers", "Microsoft.CodeAnalysis.PublicApiAnalyzers" ]
