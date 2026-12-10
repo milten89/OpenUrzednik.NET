@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Edge-case tests of the repository's scripts and of the workflow steps with logic (branches, parsing, loops).
 #
-# Usage (Linux, WSL 2 on Windows, or macOS; tools: bash 3.2+, git, jq, yq (Mike Farah's), python3, pwsh, the .NET SDK):
+# Usage (Linux, WSL 2 on Windows, or macOS; tools: bash 3.2+, git, jq, yq (Mike Farah's), python3 3.11+ with PyYAML, pwsh, the .NET SDK):
 #   bash tests/Scripts/edge-tests.sh            # the repository this script is in
 #   bash tests/Scripts/edge-tests.sh <repo>     # another checkout
 # CI runs it in .github/workflows/scripts.yml. Exit codes: 0 every case passed (known failures don't count), 1 a case failed.
@@ -15,7 +15,7 @@
 # H/I the /prepare-release scripts (check_packages.py with generated packages, check_nuget.py's SemVer order offline),
 # J mutation.yml's shard selection (tests/Mutation/run.py --changed-since) on a copy of the repo's projects and configs,
 # K .github/scripts/package_guard.py on generated repositories, L mutation.yml's summary and aggregate check,
-# M the /prepare-release script that moves the unshipped public API to the shipped list, N .github/scripts/check.py.
+# M the /prepare-release script that moves the unshipped public API to the shipped list, N .github/scripts/check.py, O .github/scripts/agent_config_check.py.
 # When a script or a workflow step with logic is added or changed, add its cases here: the normal case, then the edge cases
 # (empty or missing input, unusual names and characters, re-runs, failures of the tools it calls). Single-command steps
 # (`dotnet build …`) need none. Exempt: assets/branding/generate.py, a one-off script rerun only for a new provider icon.
@@ -489,8 +489,8 @@ chk="$repo/.github/scripts/check.py"
 nlist() { CHECK_PY_PLATFORM="$1" python3 -I -B "$chk" --list "${@:2}"; }
 expect "N1 check: --fast runs build, test and format on net10.0 only" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list --fast) &&
   [ \"\$(grep -c '^RUN ' <<< \"\$out\")\" = 3 ] && grep -q '^RUN   format' <<< \"\$out\" && ! grep -qE 'net8.0|pack|package_guard' <<< \"\$out\""
-expect "N2 check: the default tier adds package_guard, the pack and net8.0, nothing of --full" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list) &&
-  grep -q '^RUN   package_guard' <<< \"\$out\" && grep -q '^RUN   pack' <<< \"\$out\" && grep -q '^RUN   test net8.0' <<< \"\$out\" && ! grep -qE 'net472|aot|edge|mutation' <<< \"\$out\""
+expect "N2 check: the default tier adds package_guard, the agent-config checker, the pack and net8.0, nothing of --full" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list) &&
+  grep -q '^RUN   package_guard' <<< \"\$out\" && grep -q '^RUN   agent config' <<< \"\$out\" && grep -q '^RUN   pack' <<< \"\$out\" && grep -q '^RUN   test net8.0' <<< \"\$out\" && ! grep -qE 'net472|aot|edge|mutation' <<< \"\$out\""
 expect "N3 check: --full on Linux skips net472" 0 "^SKIP  test net472  \(.NET Framework runs on Windows only" nlist linux --full
 expect "N3b check: --full on Linux runs the edge tests" 0 "^RUN   edge tests" nlist linux --full
 expect "N4 check: --full on Windows runs net472 per test project, without TestCommon and AotSmoke" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=win32 python3 -I -B '$chk' --list --full) &&
@@ -517,7 +517,7 @@ expect "N11b check: ... and nothing runs the tests" 0 "" bash -c "! grep -q '^te
 n12() {
   local d="$work/n12 $1"; rm -rf "$d"; mkdir -p "$d/.github/scripts" "$d/tests/Mutation" "$d/tests/Scripts" "$d/artifacts/aot"
   cp "$chk" "$d/.github/scripts/"
-  for f in .github/scripts/package_guard.py tests/Mutation/run.py; do echo 'print("stub")' > "$d/$f"; done
+  for f in .github/scripts/package_guard.py .github/scripts/agent_config_check.py tests/Mutation/run.py; do echo 'print("stub")' > "$d/$f"; done
   printf 'echo stub\n' > "$d/tests/Scripts/edge-tests.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$d/artifacts/aot/OpenUrzednik.AotSmoke"; chmod +x "$d/artifacts/aot/OpenUrzednik.AotSmoke"
   printf 'artifacts/\n' > "$d/.gitignore"
@@ -530,6 +530,36 @@ expect "N12 check: --full with a clean tree passes the mutation step without a n
 d=$(n12 dirty); echo "change" > "$d/uncommitted.txt"
 expect "N12b check: with uncommitted changes the mutation step says they weren't selected" 0 "PASS  mutation \(changed shards\) .*committed changes only: commit first" nfull "$d"
 expect "N10 check: no dotnet on PATH fails the steps that need it, without a traceback" 1 "FAIL  build net10.0 .*dotnet not found on PATH" env PATH=/nonexistent "$(command -v python3)" -I -B "$chk" --fast
+
+
+# ---------- O: .github/scripts/agent_config_check.py (vendored; the repo and generated roots, as build.yml runs it) ----------
+acc="$repo/.github/scripts/agent_config_check.py"
+o() { # o <name> -> a root with a short CLAUDE.md and one valid skill
+  local d="$work/o $1"; rm -rf "$d"; mkdir -p "$d/.claude/skills/ok" "$d/.github"
+  printf '# CLAUDE.md\n\nShort.\n' > "$d/CLAUDE.md"
+  printf -- '---\nname: ok\ndescription: A valid skill. Use when testing.\n---\n\nBody.\n' > "$d/.claude/skills/ok/SKILL.md"
+  echo "$d"
+}
+ocheck() { python3 -I -B "$acc" --root "$1" --profile project "${@:2}"; }
+if python3 -I -c 'import yaml, tomllib' 2>/dev/null; then
+  expect "O1 config: the repository passes in strict mode" 0 "0 error\(s\), 0 warning\(s\)" ocheck "$repo" --strict
+  d=$(o clean)
+  expect "O2 config: a clean generated root passes" 0 "0 error\(s\), 0 warning\(s\)" ocheck "$d" --strict
+  d=$(o badyaml); printf -- '---\nname: bad\ndescription: Breaks: here, with a colon.\n---\n' > "$d/.claude/skills/ok/SKILL.md"
+  expect "O3 config: unquoted ': ' in a skill description is invalid YAML" 1 "ERROR .*skill-frontmatter-start" ocheck "$d"
+  d=$(o noreason); printf '[[allow]]\nrule = "claude-md-lines"\npath = "CLAUDE.md"\nreason = ""\n' > "$d/.github/agent-config-allowlist.toml"
+  expect "O4 config: an allowlist entry without a reason fails" 1 "allowlist-reason" ocheck "$d"
+  d=$(o stale); printf '[[allow]]\nrule = "claude-md-lines"\npath = "CLAUDE.md"\nreason = "x"\n' > "$d/.github/agent-config-allowlist.toml"
+  expect "O5 config: an unused allowlist entry is a warning" 0 "WARN .*allowlist-stale" ocheck "$d"
+  expect "O5b config: ... which fails in strict mode" 1 "allowlist-stale" ocheck "$d" --strict
+  d=$(o long); for i in $(seq 1 210); do echo "line $i"; done >> "$d/CLAUDE.md"
+  expect "O6 config: a CLAUDE.md over 200 lines fails in strict mode" 1 "claude-md-lines" ocheck "$d" --strict
+  expect "O7 config: an unknown option is a usage error" 2 "" ocheck "$d" --nope
+  # Without PyYAML (-S leaves out the system and site packages), the checker says what it needs, as the CI step would.
+  expect "O8 config: no PyYAML is a clear usage error, no traceback" 2 "needs PyYAML" python3 -I -S -B "$acc" --root "$d"
+else
+  skipped=$((skipped+1)); results+=("SKIP  O config: python3 has no PyYAML or tomllib (install python3-yaml, Python 3.11+)")
+fi
 
 printf '%s\n' "${results[@]}"
 echo "== $pass passed, $fail failed, $known known failures, $skipped skipped"

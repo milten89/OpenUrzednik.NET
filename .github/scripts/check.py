@@ -14,8 +14,9 @@ Options: --base <ref> is the branch the mutation shards are selected against (de
 Tiers:
   --fast   build OpenUrzednik.slnx for net10.0 with TreatWarningsAsErrors, run its tests (the unit and architecture tests;
            explicit tests against real APIs don't run), then dotnet format --verify-no-changes.
-  default  everything in --fast, plus package_guard.py, the pack of OpenUrzednik.Packages.slnf (package validation, which
-           builds every target, netstandard2.0 included) and build and tests for net8.0.
+  default  everything in --fast, plus package_guard.py, the agent-config checker (agent_config_check.py), the pack of
+           OpenUrzednik.Packages.slnf (package validation, which builds every target, netstandard2.0 included) and build and
+           tests for net8.0.
   --full   everything in the default tier, plus the net472 tests (Windows only, built per test project as CI does), the
            Native AOT publish and run of tests/OpenUrzednik.AotSmoke, tests/Scripts/edge-tests.sh (Linux or macOS; on Windows
            run it in WSL 2) and tests/Mutation/run.py --changed-since <base> --all (the shards the committed changes affect;
@@ -84,6 +85,9 @@ def build_steps(base: str) -> list[Step]:
         Step("test net10.0", "fast", [["dotnet", "test", "OpenUrzednik.slnx", "--framework", "net10.0", "--no-build"]], needs="build net10.0", runtime="10"),
         Step("format", "fast", [["dotnet", "format", "OpenUrzednik.slnx", "--verify-no-changes"]], needs="build net10.0"),
         Step("package_guard", "default", [[py, "-I", ".github/scripts/package_guard.py"]]),
+        # The checker needs PyYAML: uv provides it from the script's metadata; without uv, the python3 running this needs it.
+        Step("agent config", "default", [[*(["uv", "run"] if shutil.which("uv") else [py, "-I"]), ".github/scripts/agent_config_check.py",
+                                          "--root", ".", "--profile", "project", "--strict"]]),
         Step("pack (package validation)", "default", [["dotnet", "pack", "OpenUrzednik.Packages.slnf", "-c", "Release", "-p:TreatWarningsAsErrors=true", "--output", "artifacts/check-packages"]]),
         Step("build net8.0", "default", [["dotnet", "build", "OpenUrzednik.slnx", "--framework", "net8.0", "-p:TreatWarningsAsErrors=true"]]),
         Step("test net8.0", "default", [["dotnet", "test", "OpenUrzednik.slnx", "--framework", "net8.0", "--no-build"]], needs="build net8.0", runtime="8"),
