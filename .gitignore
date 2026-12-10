@@ -70,3 +70,6 @@ StrykerOutput/
 .claude/settings.local.json
 .claude/worktrees/
 CLAUDE.local.md
+
+# Python bytecode of the repository scripts and hooks (a run without -B writes it next to the script)
+__pycache__/
