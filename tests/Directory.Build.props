@@ -15,10 +15,12 @@
   <!-- Items are evaluated after every property, so a project that sets IsTestProject=false (TestCommon) doesn't get the runner. -->
   <ItemGroup Condition="'$(IsTestProject)' == 'true'">
     <PackageReference Include="xunit.v3" />
-    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
-    <!-- CodeCoverage 18.12.0 brings System.Text.Json 10.0.10 on net8.0 and net472, vulnerable (GHSA-jhxf-6qff-p2jg): take the
-         central version instead (net10.0 has a fixed one built in). Remove once CodeCoverage brings a fixed version. -->
-    <PackageReference Include="System.Text.Json" Condition="'$(TargetFramework)' == 'net8.0' or '$(TargetFramework)' == 'net472'" />
+    <!-- Not on net8.0 (#426): CodeCoverage needs System.Text.Json 10.x there, which would replace the 8.0.x built into .NET 8,
+         the copy a .NET 8 app loads (our net8.0 builds take no System.Text.Json package). CI uploads net10.0's coverage only. -->
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Condition="'$(TargetFramework)' != 'net8.0'" />
+    <!-- CodeCoverage 18.12.0 brings System.Text.Json 10.0.10 on net472, vulnerable (GHSA-jhxf-6qff-p2jg): take the central
+         version instead (net10.0 has a fixed one built in). Remove once CodeCoverage brings a fixed version. -->
+    <PackageReference Include="System.Text.Json" Condition="'$(TargetFramework)' == 'net472'" />
     <!-- VSTest only, kept for IDEs that don't run Microsoft.Testing.Platform yet (xUnit's advice). -->
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit.runner.visualstudio" />
