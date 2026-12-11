@@ -14,7 +14,7 @@ public partial class NullOpenUrzednikLoggerTest
     [InlineData(OpenUrzednikLogLevel.Error)]
     [InlineData(OpenUrzednikLogLevel.Critical)]
     [InlineData(OpenUrzednikLogLevel.None)]
-    public void IsEnabled_ReturnFalse(OpenUrzednikLogLevel logLevel)
+    public void IsEnabled_Always_ReturnsFalse(OpenUrzednikLogLevel logLevel)
     {
         // Act & Assert
         NullOpenUrzednikLogger.Instance.IsEnabled(logLevel).ShouldBeFalse();

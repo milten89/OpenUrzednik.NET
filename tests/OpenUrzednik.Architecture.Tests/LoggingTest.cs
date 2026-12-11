@@ -8,7 +8,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Architecture.Tests;
 
-// ADR-0025 and CLAUDE.md, Telemetry: IOpenUrzednikLogger calls use constant message templates, never interpolation, and a Debug or
+// ADR-0025 and .claude/rules/telemetry.md: IOpenUrzednikLogger calls use constant message templates, never interpolation, and a Debug or
 // Trace entry is built only after IsEnabled said the level is on. Checked on src/ as syntax, with no compilation:
 // - A file with #if is parsed once per build it can be part of: netstandard2.0, net472 (which compiles the shared polyfills in
 //   the tests) and each .NET target of the root Directory.Build.props, in Debug and Release, so every branch any build compiles
@@ -26,7 +26,7 @@ public class LoggingTest
     // The ILogger adapter: it implements IOpenUrzednikLogger over Microsoft's ILogger, whose Log takes the level in a variable.
     private const string AdapterFolder = "src/OpenUrzednik.Extensions.Logging/";
 
-    private static readonly Lazy<IReadOnlyList<string[]>> BuildSymbols = new(() => Builds().ToList());
+    private static readonly Lazy<IReadOnlyList<string[]>> BuildSymbols = new(() => SourceBuilds.Symbols);
 
     private static readonly Lazy<IReadOnlyList<SourceFile>> Sources = new(ReadSources);
 
@@ -110,7 +110,7 @@ public class LoggingTest
             .ToList();
 
         // Assert
-        unknown.ShouldBeEmpty("no parsed build defines this symbol, so its #if branch goes unchecked: add the build to LoggingTest.Builds");
+        unknown.ShouldBeEmpty("no parsed build defines this symbol, so its #if branch goes unchecked: add the build to SourceBuilds.Builds");
     }
 
     private static IEnumerable<LogCall> LogCalls()
@@ -269,24 +269,6 @@ public class LoggingTest
             })
             .ToList();
     }
-
-    // The symbols the SDK defines for each build a src/ file can be part of: netstandard2.0 (src/Directory.Build.props), net472
-    // (tests/Directory.Build.props; it compiles the shared polyfills) and every .NET target of the root Directory.Build.props.
-    private static IEnumerable<string[]> Builds()
-    {
-        yield return ["NETSTANDARD", "NETSTANDARD2_0", .. OrGreater("NETSTANDARD", ["1_0", "1_1", "1_2", "1_3", "1_4", "1_5", "1_6", "2_0"])];
-        yield return ["NETFRAMEWORK", "NET472", .. OrGreater("NET", ["20", "30", "35", "40", "45", "451", "452", "46", "461", "462", "47", "471", "472"])];
-        var targets = Regex.Match(RepositoryFiles.Read("Directory.Build.props"), @"<TargetFrameworks>(?<targets>[^<]+)</TargetFrameworks>").Groups["targets"].Value;
-        foreach (var major in Regex.Matches(targets, @"\bnet(?<major>\d+)\.0\b").Cast<Match>().Select(match => int.Parse(match.Groups["major"].Value, System.Globalization.CultureInfo.InvariantCulture)))
-        {
-            yield return ["NET", "NETCOREAPP", $"NET{major}_0",
-                .. OrGreater("NETCOREAPP", ["1_0", "1_1", "2_0", "2_1", "2_2", "3_0", "3_1"]),
-                .. OrGreater("NET", Enumerable.Range(5, major - 4).Select(version => $"{version}_0"))];
-        }
-    }
-
-    private static IEnumerable<string> OrGreater(string prefix, IEnumerable<string> versions)
-        => versions.Select(version => $"{prefix}{version}_OR_GREATER");
 
     private sealed record SourceFile(string Path, string Text, SyntaxTree[] Trees);
 

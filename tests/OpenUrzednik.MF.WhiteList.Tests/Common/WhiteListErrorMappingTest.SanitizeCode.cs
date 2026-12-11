@@ -1,5 +1,3 @@
-using System.Net;
-
 using OpenUrzednik.MF.WhiteList.Common;
 
 using Shouldly;
@@ -53,22 +51,5 @@ public sealed partial class WhiteListErrorMappingTest
 
         // Assert
         sanitized.ShouldBeNull();
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("  ")]
-    [InlineData("1234567890")]
-    [InlineData("WL-1234567890")]
-    public async Task MapAsync_CodeOfAnotherShape_EchoesItNowhere(string code)
-    {
-        // Act
-        var error = await SendAsync(Response(HttpStatusCode.BadRequest, Body(code, "Nieprawidłowy parametr.")));
-
-        // Assert
-        var badRequest = error.ShouldBeOfType<WhiteListBadRequestError>();
-        badRequest.WhiteListCode.ShouldBeNull();
-        badRequest.Metadata[WhiteListErrorMetadata.WhiteListCodeMetadataKey].ShouldBeNull();
-        badRequest.Message.ShouldBe($"MF White List API rejected the request to {RequestPath}: Nieprawidłowy parametr.");
     }
 }

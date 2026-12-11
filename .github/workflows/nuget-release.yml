@@ -23,7 +23,7 @@ jobs:
   # Creating a support branch from a release tag pushes nothing new to release: skip that run.
   build:
     if: ${{ !github.event.created }}
-    uses: ./.github/workflows/build.yml
+    uses: $/.github/workflows/build.yml
 
   deploy:
     needs: build
@@ -31,26 +31,19 @@ jobs:
     environment: nuget-release
     permissions:
       id-token: write
-      contents: write   # needed to push tags and create GitHub Releases
+      contents: write   # needed to create the tag and the GitHub Release
 
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # NBGV needs full history to compute versions
+          persist-credentials: false
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
-
-      - name: Cache NuGet packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-pack-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj', '**/packages.lock.json') }}
-          restore-keys: |
-            nuget-${{ runner.os }}-pack-
 
       - name: Restore & Build & Pack
         run: |
@@ -115,6 +108,8 @@ jobs:
 
       # One tag and one GitHub Release for all packages. Each part is skipped if it exists, so a failed run can be re-run.
       # A release from a support branch (release/N.x) is never marked Latest: that stays the newest major.
+      # The tag is a lightweight tag on the released commit (HEAD, the pushed $GITHUB_SHA), created through the API: the
+      # checkout keeps no credentials. The checkout fetched every tag (fetch-depth: 0), so a re-run finds one made before.
       - name: Tag and create the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -124,8 +119,8 @@ jobs:
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
             echo "Tag $tag already exists, skipping."
           else
-            git tag "$tag"
-            git push origin "$tag"
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$(git rev-parse HEAD)" >/dev/null
+            echo "Tagged $tag."
           fi
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release $tag already exists, skipping."

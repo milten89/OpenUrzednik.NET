@@ -1,11 +1,13 @@
 #nullable enable
 OpenUrzednik.Core.Errors.BadRequestError
+OpenUrzednik.Core.Errors.BadRequestError.BadRequestError(string! message) -> void
 OpenUrzednik.Core.Errors.BadRequestError.BadRequestError(string! message, int? statusCode = null) -> void
 OpenUrzednik.Core.Errors.ConnectionFailedError
 OpenUrzednik.Core.Errors.ConnectionFailedError.ConnectionFailedError(string! message, System.Exception? exception = null) -> void
 OpenUrzednik.Core.Errors.ConnectionFailedError.Exception.get -> System.Exception?
 OpenUrzednik.Core.Errors.HttpErrorMetadata
 OpenUrzednik.Core.Errors.NotFoundError
+OpenUrzednik.Core.Errors.NotFoundError.NotFoundError(string! message) -> void
 OpenUrzednik.Core.Errors.NotFoundError.NotFoundError(string! message, int? statusCode = null) -> void
 OpenUrzednik.Core.Errors.OpenUrzednikError
 OpenUrzednik.Core.Errors.OpenUrzednikError.AddMetadata(string! key, object? value) -> void
@@ -14,25 +16,45 @@ OpenUrzednik.Core.Errors.OpenUrzednikError.Message.get -> string!
 OpenUrzednik.Core.Errors.OpenUrzednikError.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
 OpenUrzednik.Core.Errors.OpenUrzednikError.OpenUrzednikError(string! code, string! message) -> void
 OpenUrzednik.Core.Errors.OpenUrzednikError.ToException() -> OpenUrzednik.Core.Exceptions.OpenUrzednikException!
+OpenUrzednik.Core.Errors.RangeValidationError
+OpenUrzednik.Core.Errors.RangeValidationError.EndName.get -> string!
+OpenUrzednik.Core.Errors.RangeValidationError.StartName.get -> string!
+OpenUrzednik.Core.Errors.RangeValidationError<T>
+OpenUrzednik.Core.Errors.RangeValidationError<T>.End.get -> T
+OpenUrzednik.Core.Errors.RangeValidationError<T>.RangeValidationError(string! message, string! ruleName, string! startName, T start, string! endName, T end) -> void
+OpenUrzednik.Core.Errors.RangeValidationError<T>.Start.get -> T
 OpenUrzednik.Core.Errors.RateLimitExceededError
+OpenUrzednik.Core.Errors.RateLimitExceededError.RateLimitExceededError(string! message, System.TimeSpan? retryAfter) -> void
 OpenUrzednik.Core.Errors.RateLimitExceededError.RateLimitExceededError(string! message, System.TimeSpan? retryAfter, int? statusCode = null) -> void
 OpenUrzednik.Core.Errors.RateLimitExceededError.RetryAfter.get -> System.TimeSpan?
 OpenUrzednik.Core.Errors.RequestTimeoutError
 OpenUrzednik.Core.Errors.RequestTimeoutError.Exception.get -> System.Exception?
+OpenUrzednik.Core.Errors.RequestTimeoutError.RequestTimeoutError(string! message) -> void
 OpenUrzednik.Core.Errors.RequestTimeoutError.RequestTimeoutError(string! message, System.TimeSpan? timeout = null, System.Exception? exception = null, int? statusCode = null) -> void
+OpenUrzednik.Core.Errors.RequestTimeoutError.RequestTimeoutError(string! message, System.TimeSpan? timeout) -> void
+OpenUrzednik.Core.Errors.RequestTimeoutError.RequestTimeoutError(string! message, System.TimeSpan? timeout, System.Exception? exception) -> void
 OpenUrzednik.Core.Errors.RequestTimeoutError.Timeout.get -> System.TimeSpan?
 OpenUrzednik.Core.Errors.SerializationError
 OpenUrzednik.Core.Errors.SerializationError.Exception.get -> System.Exception?
 OpenUrzednik.Core.Errors.SerializationError.SerializationError(string! message, System.Exception? exception = null) -> void
 OpenUrzednik.Core.Errors.ServiceUnavailableError
 OpenUrzednik.Core.Errors.ServiceUnavailableError.Exception.get -> System.Exception?
+OpenUrzednik.Core.Errors.ServiceUnavailableError.ServiceUnavailableError(string! message) -> void
+OpenUrzednik.Core.Errors.ServiceUnavailableError.ServiceUnavailableError(string! message, System.Exception? exception) -> void
 OpenUrzednik.Core.Errors.ServiceUnavailableError.ServiceUnavailableError(string! message, int? statusCode = null, System.Exception? exception = null) -> void
 OpenUrzednik.Core.Errors.UnauthorizedError
+OpenUrzednik.Core.Errors.UnauthorizedError.UnauthorizedError(string! message) -> void
 OpenUrzednik.Core.Errors.UnauthorizedError.UnauthorizedError(string! message, int? statusCode = null) -> void
 OpenUrzednik.Core.Errors.UnknownError
+OpenUrzednik.Core.Errors.UnknownError.UnknownError(string! message) -> void
 OpenUrzednik.Core.Errors.UnknownError.UnknownError(string! message, int? statusCode = null) -> void
 OpenUrzednik.Core.Errors.ValidationError
+OpenUrzednik.Core.Errors.ValidationError.Name.get -> string?
+OpenUrzednik.Core.Errors.ValidationError.RuleName.get -> string!
 OpenUrzednik.Core.Errors.ValidationError.ValidationError(string! message, string! ruleName, string? name, object? value) -> void
+OpenUrzednik.Core.Errors.ValidationError<T>
+OpenUrzednik.Core.Errors.ValidationError<T>.ValidationError(string! message, string! ruleName, string? name, T value) -> void
+OpenUrzednik.Core.Errors.ValidationError<T>.Value.get -> T
 OpenUrzednik.Core.Exceptions.BadRequestException
 OpenUrzednik.Core.Exceptions.BadRequestException.BadRequestException(string! message) -> void
 OpenUrzednik.Core.Exceptions.BadRequestException.BadRequestException(string! message, System.Exception! innerException) -> void
@@ -98,6 +120,9 @@ OpenUrzednik.Core.OpenUrzednikResult<TValue>.OpenUrzednikResult(TValue value) ->
 OpenUrzednik.Core.OpenUrzednikResult<TValue>.TryGetValue(out TValue value) -> bool
 OpenUrzednik.Core.OpenUrzednikResult<TValue>.Value.get -> TValue
 OpenUrzednik.Core.OpenUrzednikResultExtensions
+OpenUrzednik.Core.Telemetry.IOpenUrzednikHistogramMeasurement
+OpenUrzednik.Core.Telemetry.IOpenUrzednikHistogramMeasurement.BucketBoundaries.get -> System.Collections.Generic.IReadOnlyList<double>?
+OpenUrzednik.Core.Telemetry.IOpenUrzednikHistogramMeasurement.Value.get -> double
 OpenUrzednik.Core.Telemetry.IOpenUrzednikLogger
 OpenUrzednik.Core.Telemetry.IOpenUrzednikLogger.IsEnabled(OpenUrzednik.Core.Telemetry.OpenUrzednikLogLevel level) -> bool
 OpenUrzednik.Core.Telemetry.IOpenUrzednikLogger.Log(OpenUrzednik.Core.Telemetry.OpenUrzednikLogLevel level, OpenUrzednik.Core.Telemetry.OpenUrzednikEventId eventId, System.Exception? exception, string! messageTemplate) -> void
@@ -105,6 +130,14 @@ OpenUrzednik.Core.Telemetry.IOpenUrzednikLogger.Log(OpenUrzednik.Core.Telemetry.
 OpenUrzednik.Core.Telemetry.IOpenUrzednikLogger.Log<T0, T1, T2>(OpenUrzednik.Core.Telemetry.OpenUrzednikLogLevel level, OpenUrzednik.Core.Telemetry.OpenUrzednikEventId eventId, System.Exception? exception, string! messageTemplate, string! name0, T0 value0, string! name1, T1 value1, string! name2, T2 value2) -> void
 OpenUrzednik.Core.Telemetry.IOpenUrzednikLogger.Log<T0, T1>(OpenUrzednik.Core.Telemetry.OpenUrzednikLogLevel level, OpenUrzednik.Core.Telemetry.OpenUrzednikEventId eventId, System.Exception? exception, string! messageTemplate, string! name0, T0 value0, string! name1, T1 value1) -> void
 OpenUrzednik.Core.Telemetry.IOpenUrzednikLogger.Log<T0>(OpenUrzednik.Core.Telemetry.OpenUrzednikLogLevel level, OpenUrzednik.Core.Telemetry.OpenUrzednikEventId eventId, System.Exception? exception, string! messageTemplate, string! name0, T0 value0) -> void
+OpenUrzednik.Core.Telemetry.IOpenUrzednikMeasurement
+OpenUrzednik.Core.Telemetry.IOpenUrzednikMeasurement.Description.get -> string!
+OpenUrzednik.Core.Telemetry.IOpenUrzednikMeasurement.Name.get -> string!
+OpenUrzednik.Core.Telemetry.IOpenUrzednikMeasurement.Tags.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, object?>>!
+OpenUrzednik.Core.Telemetry.IOpenUrzednikMeasurement.Unit.get -> string!
+OpenUrzednik.Core.Telemetry.IOpenUrzednikMetrics
+OpenUrzednik.Core.Telemetry.IOpenUrzednikMetrics.IsEnabled(string! measurementName) -> bool
+OpenUrzednik.Core.Telemetry.IOpenUrzednikMetrics.Record(OpenUrzednik.Core.Telemetry.IOpenUrzednikMeasurement! measurement) -> void
 OpenUrzednik.Core.Telemetry.IOpenUrzednikSpan
 OpenUrzednik.Core.Telemetry.IOpenUrzednikSpan.AddEvent(string! name) -> void
 OpenUrzednik.Core.Telemetry.IOpenUrzednikSpan.AddEvent<T>(string! name, string! tagKey, T tagValue) -> void
@@ -113,6 +146,8 @@ OpenUrzednik.Core.Telemetry.IOpenUrzednikSpan.RecordException(System.Exception! 
 OpenUrzednik.Core.Telemetry.IOpenUrzednikSpan.SetStatus(OpenUrzednik.Core.Telemetry.OpenUrzednikSpanStatus status, string? description = null) -> void
 OpenUrzednik.Core.Telemetry.IOpenUrzednikSpan.SetTag<T>(string! key, T value) -> void
 OpenUrzednik.Core.Telemetry.IOpenUrzednikSpanExtensions
+OpenUrzednik.Core.Telemetry.IOpenUrzednikSpanTiming
+OpenUrzednik.Core.Telemetry.IOpenUrzednikSpanTiming.StopTiming() -> System.TimeSpan?
 OpenUrzednik.Core.Telemetry.IOpenUrzednikTraceSource
 OpenUrzednik.Core.Telemetry.IOpenUrzednikTraceSource.StartSpan(string! operationName) -> OpenUrzednik.Core.Telemetry.IOpenUrzednikSpan!
 OpenUrzednik.Core.Telemetry.NullOpenUrzednikLogger
@@ -122,6 +157,9 @@ OpenUrzednik.Core.Telemetry.NullOpenUrzednikLogger.Log(OpenUrzednik.Core.Telemet
 OpenUrzednik.Core.Telemetry.NullOpenUrzednikLogger.Log<T0, T1, T2>(OpenUrzednik.Core.Telemetry.OpenUrzednikLogLevel level, OpenUrzednik.Core.Telemetry.OpenUrzednikEventId eventId, System.Exception? exception, string! messageTemplate, string! name0, T0 value0, string! name1, T1 value1, string! name2, T2 value2) -> void
 OpenUrzednik.Core.Telemetry.NullOpenUrzednikLogger.Log<T0, T1>(OpenUrzednik.Core.Telemetry.OpenUrzednikLogLevel level, OpenUrzednik.Core.Telemetry.OpenUrzednikEventId eventId, System.Exception? exception, string! messageTemplate, string! name0, T0 value0, string! name1, T1 value1) -> void
 OpenUrzednik.Core.Telemetry.NullOpenUrzednikLogger.Log<T0>(OpenUrzednik.Core.Telemetry.OpenUrzednikLogLevel level, OpenUrzednik.Core.Telemetry.OpenUrzednikEventId eventId, System.Exception? exception, string! messageTemplate, string! name0, T0 value0) -> void
+OpenUrzednik.Core.Telemetry.NullOpenUrzednikMetrics
+OpenUrzednik.Core.Telemetry.NullOpenUrzednikMetrics.IsEnabled(string! measurementName) -> bool
+OpenUrzednik.Core.Telemetry.NullOpenUrzednikMetrics.Record(OpenUrzednik.Core.Telemetry.IOpenUrzednikMeasurement! measurement) -> void
 OpenUrzednik.Core.Telemetry.NullOpenUrzednikTraceSource
 OpenUrzednik.Core.Telemetry.NullOpenUrzednikTraceSource.NullOpenUrzednikTraceSource() -> void
 OpenUrzednik.Core.Telemetry.NullOpenUrzednikTraceSource.StartSpan(string! operationName) -> OpenUrzednik.Core.Telemetry.IOpenUrzednikSpan!
@@ -143,6 +181,14 @@ OpenUrzednik.Core.Telemetry.OpenUrzednikSpanStatus
 OpenUrzednik.Core.Telemetry.OpenUrzednikSpanStatus.Error = 2 -> OpenUrzednik.Core.Telemetry.OpenUrzednikSpanStatus
 OpenUrzednik.Core.Telemetry.OpenUrzednikSpanStatus.Ok = 1 -> OpenUrzednik.Core.Telemetry.OpenUrzednikSpanStatus
 OpenUrzednik.Core.Telemetry.OpenUrzednikSpanStatus.Unset = 0 -> OpenUrzednik.Core.Telemetry.OpenUrzednikSpanStatus
+OpenUrzednik.Core.Telemetry.OpenUrzednikTelemetry
+OpenUrzednik.Core.Telemetry.OpenUrzednikTelemetry.Logger.get -> OpenUrzednik.Core.Telemetry.IOpenUrzednikLogger?
+OpenUrzednik.Core.Telemetry.OpenUrzednikTelemetry.Logger.set -> void
+OpenUrzednik.Core.Telemetry.OpenUrzednikTelemetry.Metrics.get -> OpenUrzednik.Core.Telemetry.IOpenUrzednikMetrics?
+OpenUrzednik.Core.Telemetry.OpenUrzednikTelemetry.Metrics.set -> void
+OpenUrzednik.Core.Telemetry.OpenUrzednikTelemetry.OpenUrzednikTelemetry() -> void
+OpenUrzednik.Core.Telemetry.OpenUrzednikTelemetry.TraceSource.get -> OpenUrzednik.Core.Telemetry.IOpenUrzednikTraceSource?
+OpenUrzednik.Core.Telemetry.OpenUrzednikTelemetry.TraceSource.set -> void
 OpenUrzednik.Core.Validation.ValueValidator<T>
 OpenUrzednik.Core.Validation.ValueValidator<T>.GetValidationErrorResult(string! message) -> OpenUrzednik.Core.OpenUrzednikResult
 OpenUrzednik.Core.Validation.ValueValidator<T>.GetValidationErrorResult(string! message, string? propertyName, object! value) -> OpenUrzednik.Core.OpenUrzednikResult
@@ -156,9 +202,15 @@ const OpenUrzednik.Core.Errors.BadRequestError.ErrorCode = "badRequest" -> strin
 const OpenUrzednik.Core.Errors.ConnectionFailedError.ErrorCode = "connectionFailed" -> string!
 const OpenUrzednik.Core.Errors.HttpErrorMetadata.StatusCodeKey = "statusCode" -> string!
 const OpenUrzednik.Core.Errors.NotFoundError.ErrorCode = "notFound" -> string!
+const OpenUrzednik.Core.Errors.RangeValidationError.EndMetadataKey = "end" -> string!
+const OpenUrzednik.Core.Errors.RangeValidationError.EndNameMetadataKey = "endName" -> string!
+const OpenUrzednik.Core.Errors.RangeValidationError.StartMetadataKey = "start" -> string!
+const OpenUrzednik.Core.Errors.RangeValidationError.StartNameMetadataKey = "startName" -> string!
 const OpenUrzednik.Core.Errors.RateLimitExceededError.ErrorCode = "rateLimitExceeded" -> string!
+const OpenUrzednik.Core.Errors.RateLimitExceededError.RetryAfterDurationMetadataKey = "retryAfterDuration" -> string!
 const OpenUrzednik.Core.Errors.RateLimitExceededError.RetryAfterMetadataKey = "retryAfter" -> string!
 const OpenUrzednik.Core.Errors.RequestTimeoutError.ErrorCode = "requestTimeout" -> string!
+const OpenUrzednik.Core.Errors.RequestTimeoutError.TimeoutMetadataKey = "timeout" -> string!
 const OpenUrzednik.Core.Errors.SerializationError.ErrorCode = "serialization" -> string!
 const OpenUrzednik.Core.Errors.ServiceUnavailableError.ErrorCode = "serviceUnavailable" -> string!
 const OpenUrzednik.Core.Errors.UnauthorizedError.ErrorCode = "unauthorized" -> string!
@@ -167,7 +219,18 @@ const OpenUrzednik.Core.Errors.ValidationError.ErrorCode = "validation" -> strin
 const OpenUrzednik.Core.Errors.ValidationError.NameMetadataKey = "name" -> string!
 const OpenUrzednik.Core.Errors.ValidationError.RuleNameMetadataKey = "ruleName" -> string!
 const OpenUrzednik.Core.Errors.ValidationError.ValueMetadataKey = "value" -> string!
+override OpenUrzednik.Core.Errors.BadRequestError.CreateException() -> OpenUrzednik.Core.Exceptions.OpenUrzednikException!
+override OpenUrzednik.Core.Errors.NotFoundError.CreateException() -> OpenUrzednik.Core.Exceptions.OpenUrzednikException!
 override OpenUrzednik.Core.Errors.OpenUrzednikError.ToString() -> string!
+override OpenUrzednik.Core.Errors.RateLimitExceededError.CollectMetadata(System.Collections.Generic.IDictionary<string!, object?>! metadata) -> void
+override OpenUrzednik.Core.Errors.RateLimitExceededError.CreateException() -> OpenUrzednik.Core.Exceptions.OpenUrzednikException!
+override OpenUrzednik.Core.Errors.RequestTimeoutError.CollectMetadata(System.Collections.Generic.IDictionary<string!, object?>! metadata) -> void
+override OpenUrzednik.Core.Errors.RequestTimeoutError.CreateException() -> OpenUrzednik.Core.Exceptions.OpenUrzednikException!
+override OpenUrzednik.Core.Errors.ServiceUnavailableError.CreateException() -> OpenUrzednik.Core.Exceptions.OpenUrzednikException!
+override OpenUrzednik.Core.Errors.UnauthorizedError.CreateException() -> OpenUrzednik.Core.Exceptions.OpenUrzednikException!
+override OpenUrzednik.Core.Errors.UnknownError.CreateException() -> OpenUrzednik.Core.Exceptions.OpenUrzednikException!
+override OpenUrzednik.Core.Errors.ValidationError.CollectMetadata(System.Collections.Generic.IDictionary<string!, object?>! metadata) -> void
+override OpenUrzednik.Core.Errors.ValidationError.CreateException() -> OpenUrzednik.Core.Exceptions.OpenUrzednikException!
 override OpenUrzednik.Core.Telemetry.OpenUrzednikEventId.Equals(object? obj) -> bool
 override OpenUrzednik.Core.Telemetry.OpenUrzednikEventId.GetHashCode() -> int
 override OpenUrzednik.Core.Telemetry.OpenUrzednikEventId.ToString() -> string!
@@ -191,4 +254,6 @@ static OpenUrzednik.Core.Telemetry.IOpenUrzednikSpanExtensions.RecordErrors(this
 static OpenUrzednik.Core.Telemetry.OpenUrzednikEventId.operator !=(OpenUrzednik.Core.Telemetry.OpenUrzednikEventId left, OpenUrzednik.Core.Telemetry.OpenUrzednikEventId right) -> bool
 static OpenUrzednik.Core.Telemetry.OpenUrzednikEventId.operator ==(OpenUrzednik.Core.Telemetry.OpenUrzednikEventId left, OpenUrzednik.Core.Telemetry.OpenUrzednikEventId right) -> bool
 static readonly OpenUrzednik.Core.Telemetry.NullOpenUrzednikLogger.Instance -> OpenUrzednik.Core.Telemetry.NullOpenUrzednikLogger!
+static readonly OpenUrzednik.Core.Telemetry.NullOpenUrzednikMetrics.Instance -> OpenUrzednik.Core.Telemetry.NullOpenUrzednikMetrics!
 static readonly OpenUrzednik.Core.Telemetry.NullOpenUrzednikTraceSource.Instance -> OpenUrzednik.Core.Telemetry.NullOpenUrzednikTraceSource!
+virtual OpenUrzednik.Core.Errors.OpenUrzednikError.CollectMetadata(System.Collections.Generic.IDictionary<string!, object?>! metadata) -> void

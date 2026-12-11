@@ -4,7 +4,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Architecture.Tests;
 
-// CLAUDE.md, Client API: CancellationToken cancellationToken = default is the last parameter of every async method, in both
+// .claude/rules/client-api.md: CancellationToken cancellationToken = default is the last parameter of every async method, in both
 // interfaces and implementations. In src/, CA1068 checks the order at build time; these tests check the name, the default, and
 // that every public async method has one. Exempt: Core's result combinators (EnsureSuccessAsync, MapAsync, BindAsync), which
 // continue an operation the caller started with its own token, and a method whose signature comes from outside the packages

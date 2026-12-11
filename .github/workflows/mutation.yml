@@ -58,6 +58,7 @@ jobs:
       with:
         # Full history: NBGV computes versions during Stryker's build, and the selection below diffs against the PR's base.
         fetch-depth: 0
+        persist-credentials: false
 
     # On a PR into develop, only the job's shards that the PR's changes affect run; the steps below skip when none does, and the
     # job passes. Every other run takes all of them. A failed selection (exit 2) fails the job, never skips it.
@@ -136,8 +137,8 @@ jobs:
         retention-days: 30
 
   mutation:
-    # NOTE: "mutation" is the required status check of the "develop-mutation" ruleset (develop), and of the "release-mutation"
-    # ruleset (main, release/*.x) once that one is created after 1.1.0 ships (docs/GITHUB-SETUP.md). If you rename this job,
+    # NOTE: "mutation" is the required status check of the "develop-mutation" ruleset (develop) and of the "release-mutation"
+    # ruleset (main, release/*.x) (docs/GITHUB-SETUP.md). If you rename this job,
     # update both rulesets.
     name: mutation
     needs: shard

@@ -66,7 +66,7 @@ The client takes the host from the first place that sets one: `WhiteListOptions.
 
 With a DI container, use [OpenUrzednik.MF.WhiteList.DependencyInjection](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.DependencyInjection): `builder.Services.AddOpenUrzednikMFWhiteList()` registers both clients.
 
-Errors such as an exceeded daily limit, an entity that isn't on the list, a timeout or an invalid NIP come back in the result, not as exceptions. If you prefer exceptions, call `EnsureSuccess()` on the result. A `null` argument is a programming error: the method throws `ArgumentNullException` right away, before it returns a task. A resilience handler's rejections (timeout, open circuit breaker, rate limiter) become errors only when the clients are registered with `AddOpenUrzednikMFWhiteList()`; with your own `HttpClient` setup they come out as Polly exceptions.
+Errors such as an exceeded daily limit, an entity that isn't on the list, a timeout or an invalid NIP come back in the result, not as exceptions. If you prefer exceptions, call `EnsureSuccess()` on the result. A `null` argument is a programming error: the method throws `ArgumentNullException` right away, before it returns a task. A resilience handler's rejections (timeout, open circuit breaker, rate limiter) become errors when the clients come from the DI package (`AddOpenUrzednikMFWhiteList()` or `AddKeyedOpenUrzednikMFWhiteList()`), or when you call `AddOpenUrzednikMFWhiteListRejectionHandler()` on your own client's builder; otherwise they come out as Polly exceptions.
 
 ## Methods
 
@@ -144,7 +144,7 @@ The API's own errors come back as the provider's error types. They derive from t
 | WL2 `X`: the service is inactive | `WhiteListServiceInactiveError` (a `ServiceUnavailableError`) |
 | The entity isn't on the list (a search with no subject, an account with no subject, WL2 `B`) | `WhiteListNotFoundError` (a `NotFoundError`, with the proof) |
 | Any other status (401, 403, 404, 408, …) | The shared HTTP error for that status, e.g. `HttpNotFoundError`, with the code in the message |
-| A bad argument | `ValidationError<string>` for an identifier (the value is masked), `ValidationError<DateTime>` for a date |
+| A bad argument | `ValidationError<string>` for an identifier (the value is masked), `ValidationError<DateTime>` for a date, `ValidationError<int>` for a batch that is empty or has more than 30 identifiers |
 | Timeout, no connection, a body that isn't the expected JSON | `RequestTimeoutError`, `ConnectionFailedError`, `SerializationError` |
 
 An entity that isn't on the list is an error, not an empty success, so `EnsureSuccess()` stops on it and `is NotFoundError` handles it, but the proof isn't lost: it is on the error. A check never ends in `WhiteListNotFoundError`: an answer has `AccountAssigned` `true` or `false` (validation, HTTP and serialization failures still apply). Messages and metadata hold the API's code only in its documented shape, never an identifier: identifiers an API message echoes are masked, also with separators (`736-812-54-16`).
@@ -214,7 +214,7 @@ Each client method starts one span on the `OpenUrzednik.MF.WhiteList` source, wi
 | `mf_white_list.status.nip` | `WhiteListStatusClient.GetVatStatusByNipAsync` | `mf_white_list.nip`, `mf_white_list.date` (only the overload with a date) |
 | `mf_white_list.http.get` | the request of any method | `http.request.method`, `server.address` (e.g. `wykazpodatnikowvat.mf.gov.pl`, or the `ApiUrl` host), `server.port` (always set, e.g. `443`), `url.path` (the display path, e.g. `/api/search/nip/{nip}`), `http.response.status_code` |
 
-Tag values: `mf_white_list.nip`, `mf_white_list.regon` and `mf_white_list.bank_account` are always masked (only the last four characters stay visible), `mf_white_list.date` is the date as `yyyy-MM-dd`, and `mf_white_list.count` is the number of identifiers of a batch, which carries none of them. A failed span has the `Error` status and an `error.type` tag with the error code (see [Errors](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.Core/README.md#errors)). A batch call whose entries failed is a success, so its span has no `error.type`.
+Tag values: `mf_white_list.nip`, `mf_white_list.regon` and `mf_white_list.bank_account` are always masked (only the last four characters stay visible), `mf_white_list.date` is the date as `yyyy-MM-dd`, and `mf_white_list.count` is the number of identifiers of a batch, which carries none of them. A failed span has the `Error` status and an `error.type` tag with the error code (see [Errors](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.Core/README.md#errors)). A method that throws, a cancelled call included, gets `error.type` `_OTHER`, and so does its `mf_white_list.http.get` span. A batch call whose entries failed is a success, so its span has no `error.type`.
 
 ### Metrics
 
@@ -224,7 +224,7 @@ Each client method records one measurement on the `OpenUrzednik.MF.WhiteList` me
 |---|---|---|
 | `openurzednik.client.operation.duration` | histogram, seconds (`s`) | `openurzednik.operation` (the method's span name above, e.g. `mf_white_list.search.nip`), `openurzednik.provider` (`mf_white_list`), `error.type` (only on failure), `server.address`, `server.port` |
 
-The duration is exactly the span's when the operation is traced, and otherwise measured with the client's `TimeProvider`. `error.type` is the first error's code (as on the span), or `_OTHER` when the method threw, e.g. because the caller cancelled it. The suggested bucket boundaries (OpenTelemetry's for RPC calls, 0.1 ms to 60 s) apply on .NET 10 and .NET Framework; on .NET 8 the listener's defaults apply. No tag carries an identifier.
+The duration is exactly the span's when the operation is traced, and otherwise measured with the client's `TimeProvider`. `error.type` is the first error's code (as on the span), or `_OTHER` when the method threw, e.g. because the caller cancelled it. `notFound` is a normal answer, not an outage: a subject that isn't on the list comes back as a `WhiteListNotFoundError` with its proof, so leave it out of error-rate alerts (`error.type != notFound`). A 404 from the server (a wrong `ApiUrl`, a gateway, a moved host) is `notFound` too, as an `HttpNotFoundError`: watch for it through the `mf_white_list.http.get` span's `http.response.status_code` or log event 1101 (`NotFound`), which a register answer never produces. The suggested bucket boundaries (OpenTelemetry's for RPC calls, 0.1 ms to 60 s) apply on .NET 10 and .NET Framework; on .NET 8 the listener's defaults apply. No tag carries an identifier.
 
 ### Log events
 
@@ -246,7 +246,7 @@ Every entry has an event id; `WhiteListLogEvents` lists them as constants, and t
 | 1109 | `ErrorBodyUnreadable` | Debug | The body of an error response couldn't be read. |
 | 1201 | `EmptyResponse` | Error | A success response had no payload. |
 | 1202 | `DeserializationFailed` | Error | A success response wasn't the expected JSON. |
-| 1203 | `DecodingFailed` | Error | A success response declared a charset that can't be decoded. |
+| 1203 | `DecodingFailed` | Error | A success response declared a charset that can't be decoded, or its compressed body couldn't be decompressed. |
 | 2001 | `ValidationFailed` | Debug | The arguments failed validation; no request was sent. |
 | 2002 | `NotOnList` | Debug | The register has no entity for the identifier: a search with no subject, an account with no subjects, or WL2 `B`; the answer is a `WhiteListNotFoundError` with the proof. A batch with failed entries also writes one entry, with the counts of entries not on the list and of rejected entries. |
 | 2003 | `MappingFailed` | Error | A response lacked data the model needs. |

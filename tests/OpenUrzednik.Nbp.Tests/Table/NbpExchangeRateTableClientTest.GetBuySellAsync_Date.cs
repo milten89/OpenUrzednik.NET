@@ -120,7 +120,7 @@ public partial class NbpExchangeRateTableClientTest
     }
 
     [Fact]
-    public async Task GetBuySellAsync_DateWithTimeOfDayAndKind_UsesOnlyTheDatePart()
+    public async Task GetBuySellAsync_Date_WithTimeOfDayAndKind_UsesOnlyTheDatePart()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();

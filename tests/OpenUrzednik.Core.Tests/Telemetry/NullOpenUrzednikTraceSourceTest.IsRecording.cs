@@ -7,12 +7,12 @@ namespace OpenUrzednik.Core.Tests.Telemetry;
 public partial class NullOpenUrzednikTraceSourceTest
 {
     [Fact]
-    public void IsRecording_ReturnFalse()
+    public void IsRecording_Always_ReturnsFalse()
     {
         // Arrange
         using var span = NullOpenUrzednikTraceSource.Instance.StartSpan("");
 
-        //  Assert
+        // Act & Assert
         span.IsRecording.ShouldBeFalse();
     }
 }

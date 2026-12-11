@@ -36,7 +36,7 @@ public class ValidationErrorOfTTest
     [Fact]
     public void Metadata_DateTimeOffsetAndDuration_AreIsoStrings()
     {
-        // Assert
+        // Act & Assert
         new ValidationError<DateTimeOffset>("m", "rule", null, new DateTimeOffset(2026, 1, 5, 14, 30, 0, TimeSpan.Zero))
             .Metadata[ValidationError.ValueMetadataKey].ShouldBe("2026-01-05T14:30:00+00:00");
         new ValidationError<TimeSpan>("m", "rule", null, TimeSpan.FromMinutes(90))

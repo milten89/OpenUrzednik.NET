@@ -8,7 +8,7 @@ namespace OpenUrzednik.Core.Tests;
 public partial class OpenUrzednikResultTest
 {
     [Fact]
-    public void DefaultCtor_ShouldBeSuccess()
+    public void DefaultCtor_Always_ShouldBeSuccess()
     {
         // Act
         var result = new OpenUrzednikResult();

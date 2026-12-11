@@ -2,6 +2,7 @@ using Bogus;
 
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Nbp.Validation;
+using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -11,7 +12,6 @@ public class Iso4217ValidatorTest
 {
     private const string RuleName = "iso4217";
     private const string PropertyName = "currency";
-    private static readonly Faker Faker = new();
 
     [Fact]
     public void Constructor_NullPropertyName_ThrowsArgumentNullException()
@@ -41,7 +41,8 @@ public class Iso4217ValidatorTest
     public void Validate_RandomThreeLetterAlphaCode_ReturnsSuccess()
     {
         // Arrange
-        var currency = Faker.Random.String2(3, "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+        var faker = new Faker().WithConstantSeed();
+        var currency = faker.Random.String2(3, "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
         var validator = new Iso4217Validator(PropertyName, currency);
 
         // Act

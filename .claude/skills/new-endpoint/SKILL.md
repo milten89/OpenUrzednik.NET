@@ -53,21 +53,20 @@ Work through every step. Do not skip tests. If a step conflicts with an ADR, sto
   - each validation rule (boundary values)
   - HTTP failure passthrough
   - empty response
-  - telemetry: span name, tags, recorded errors (`error.type`); a new log call gets a new event id (`RestLogEvents` for the HTTP layer, the provider's events and `<Prefix>LogEvents` for the rest; NBP: `NbpEvents` + `NbpLogEvents`), never a reused one
-  - identifiers: the value appears nowhere unmasked (messages, metadata, log arguments, span tags), with a fake identifier that passes its check digits. Required for every method that takes an identifier: call it with a `RecordingTelemetry` (TestCommon) as logger and trace source, for success and for each error the API can echo the identifier in, and assert `result.ShouldNotLeak(telemetry, identifier)`; it searches logs, spans, error messages and metadata, and exceptions, for the value, its digits and any 5 consecutive digits
+  - telemetry: span name, tags, recorded errors (`error.type`); a new log call gets a new event id (`RestLogEvents` for the HTTP layer, the provider's events and `<Prefix>LogEvents` for the rest; NBP: `NbpEvents` + `NbpLogEvents`), never a reused one (`TelemetryNamesTest` and `LogEventsTest` check the names and ids)
+  - identifiers: the value appears nowhere unmasked (messages, metadata, log arguments, span tags), with a fake identifier that passes its check digits. Required for every method that takes an identifier: call it with a `RecordingTelemetry` (TestCommon) as logger and trace source, for success and for each error the API can echo the identifier in, and assert `result.ShouldNotLeak(telemetry, identifier)`; it searches logs, spans, error messages and metadata, and exceptions, for the value, its digits and any 5 consecutive digits (`LeakTestsTest` fails while a method with an identifier parameter has no `<Method>_…` test that calls it)
   - Use `Faker().WithConstantSeed()`, the DTO fakers, `StubHttpMessageHandler`, `FakeTimeProvider`.
 - **Mapper** tests in `MapperTest.<MapMethod>.cs`; a **validator** test per new validator.
 - **WireMock** (`tests/OpenUrzednik.IntegrationTests/<Provider>/WireMock/`):
   - success with the captured real body; if responses can contain personal data, capture from the provider's test environment or from legal-person records, replace remaining personal fields with fake values of the same format, and never commit API keys, session ids or tokens. Hand-written bodies are only for cases the real API can't produce (an empty answer `[]`, malformed JSON)
-  - every error path in the canonical list in [ADR-0002](../../../docs/adr/0002-result-pattern-and-error-handling.md)'s Confirmation
+  - every error path in the canonical list in [ADR-0002](../../../docs/adr/0002-result-pattern-and-error-handling.md)'s Confirmation, named by its `<Response>` part (`WireMockErrorPathsTest` checks each client; `.claude/rules/testing.md` lists the names)
   - Assert the request path and `Accept` header.
 - **Real API** test with `[ManualFact]` (explicit: runs with `--explicit on` or when `OPEN_URZEDNIK_INTEGRATION_TEST_ENABLED` is set). Against the provider's test environment when it has one, and never spending a scarce daily quota.
 
 ## 8. Finish
 
-- `dotnet build OpenUrzednik.slnx -p:TreatWarningsAsErrors=true`, `dotnet test OpenUrzednik.slnx -f net10.0`, `dotnet format OpenUrzednik.slnx --verify-no-changes`.
-- A new or changed public method changes a package's API, so also run `dotnet pack OpenUrzednik.Packages.slnf -c Release` (package validation; see `CLAUDE.md`, Commands).
-- `dotnet test OpenUrzednik.slnx -f net472` on Windows (the netstandard2.0 build on .NET Framework; CI runs it as `test (net472)`).
+- `uv run .github/scripts/check.py`: build, tests and format, plus the pack, whose package validation a new or changed public method needs (see `CLAUDE.md`, Done checklist).
+- On Windows, `uv run .github/scripts/check.py --full` also runs the net472 tests (the netstandard2.0 build on .NET Framework; CI runs it as `test (net472)`).
 - The provider's mutation shard: `uv run tests/Mutation/run.py <shard>` (`/stryker`). The provider shards have `break` 100 (`tests/Mutation/shards.json`), so no mutant may survive.
 - The Native AOT smoke app, when the method adds a DTO, a `JsonTypeInfo` or other serialization code: add an offline call with a captured fixture to `tests/OpenUrzednik.AotSmoke/Program.cs` for a new response type, then `dotnet publish tests/OpenUrzednik.AotSmoke -f net10.0` and run the binary (needs clang on Linux or the C++ build tools on Windows; CI does both as `aot (net10.0)`). The publish checks all library code, since every assembly is rooted; the run exercises only the calls in `Program.cs`.
 - The provider's notes in `/verify-api` (endpoint, error cases, quota, test environment), in the same PR.

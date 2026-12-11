@@ -23,7 +23,7 @@ public partial class NbpGoldPriceClientTest
     [Theory]
     [InlineData(2013, 1, 1)]
     [InlineData(2000, 1, 1)]
-    public async Task GetAsync_DateBeforeMinDate_ReturnsFailureWithoutSendingRequest(int year, int month, int day)
+    public async Task GetAsync_Date_BeforeMinDate_ReturnsFailureWithoutSendingRequest(int year, int month, int day)
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
@@ -74,7 +74,7 @@ public partial class NbpGoldPriceClientTest
         // Act
         var result = await sut.GetAsync(date, TestContext.Current.CancellationToken);
 
-        // Arrange
+        // Assert
         result.IsFailure.ShouldBeTrue();
         result.Errors.Count.ShouldBe(1);
         result.Errors[0].ShouldBeOfType<NotFoundError>();
@@ -118,7 +118,7 @@ public partial class NbpGoldPriceClientTest
     }
 
     [Fact]
-    public async Task GetAsync_DateWithTimeOfDayAndKind_UsesOnlyTheDatePart()
+    public async Task GetAsync_Date_WithTimeOfDayAndKind_UsesOnlyTheDatePart()
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();

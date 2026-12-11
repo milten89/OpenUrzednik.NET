@@ -12,11 +12,12 @@ public partial class OpenUrzednikGenericResultTest
     public void Size_ReferenceTypeValue_IsTwoPointers()
     {
         // The result is designed to stay two machine words wide (value + errors), so it can be passed in registers.
+        // Act & Assert
         Unsafe.SizeOf<OpenUrzednikResult<object>>().ShouldBe(2 * IntPtr.Size);
     }
 
     [Fact]
-    public void DefaultValue_ShouldBeFailureWithUnknownError()
+    public void DefaultValue_Always_ShouldBeFailureWithUnknownError()
     {
         // Act
         var result = default(OpenUrzednikResult<string>);
@@ -29,7 +30,7 @@ public partial class OpenUrzednikGenericResultTest
     }
 
     [Fact]
-    public void UninitializedArrayElement_ShouldBeFailureWithUninitializedError()
+    public void UninitializedArrayElement_Always_ShouldBeFailureWithUninitializedError()
     {
         // Arrange
         var results = new OpenUrzednikResult<int>[1];

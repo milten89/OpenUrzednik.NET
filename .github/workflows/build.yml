@@ -34,6 +34,7 @@ jobs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0   # NBGV needs full history to compute versions
+        persist-credentials: false
 
     # All SDKs are installed in every job: projects multi-target, so restore/build always needs the newest SDK,
     # and tests for a TFM need its runtime.
@@ -58,6 +59,12 @@ jobs:
       if: matrix.tfm == 'net10.0'
       run: python3 .github/scripts/package_guard.py
 
+    # CLAUDE.md, the rules, skills, agents and settings against the Claude Code docs (vendored checker; exceptions with a reason
+    # in .github/agent-config-allowlist.toml). The runner's python3 has PyYAML, the checker's one dependency.
+    - name: Check the agent configuration
+      if: matrix.tfm == 'net10.0'
+      run: python3 -I .github/scripts/agent_config_check.py --root . --profile project --strict
+
     - name: Restore dependencies
       run: dotnet restore OpenUrzednik.slnx
 
@@ -80,10 +87,14 @@ jobs:
     - name: Build (${{ matrix.tfm }})
       run: dotnet build OpenUrzednik.slnx --configuration Release --no-restore --framework ${{ matrix.tfm }}
 
+    # Coverage only on net10.0, the one uploaded: the net8.0 test projects don't reference the coverage package, which would
+    # bring System.Text.Json 10.x in place of .NET 8's own copy (#426, testing.md).
     - name: Run Tests (${{ matrix.tfm }})
+      env:
+        COVERAGE: ${{ matrix.tfm == 'net10.0' && '--coverage --coverage-output-format cobertura' || '' }}
       run: >
         dotnet test OpenUrzednik.slnx --configuration Release --no-build --framework ${{ matrix.tfm }}
-        --coverage --coverage-output-format cobertura --results-directory ./TestResults
+        $COVERAGE --results-directory ./TestResults
 
     # Package validation (EnablePackageValidation in src/Directory.Build.props) runs on pack. It needs every target of the
     # packages, so this builds the netstandard2.0 and net8.0 builds too; once is enough, so only in the net10.0 job.
@@ -112,6 +123,7 @@ jobs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0   # NBGV needs full history to compute versions
+        persist-credentials: false
 
     - name: Setup .NET SDK
       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -143,6 +155,7 @@ jobs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0   # NBGV needs full history to compute versions
+        persist-credentials: false
 
     - name: Setup .NET SDK
       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0

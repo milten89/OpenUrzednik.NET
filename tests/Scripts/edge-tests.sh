@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Edge-case tests of the repository's scripts and of the workflow steps with logic (branches, parsing, loops).
 #
-# Usage (Linux, WSL 2 on Windows, or macOS; tools: bash 3.2+, git, jq, yq (Mike Farah's), python3, pwsh, the .NET SDK):
+# Usage (Linux, WSL 2 on Windows, or macOS; tools: bash 3.2+, git, jq, yq (Mike Farah's), python3 3.11+ with PyYAML, pwsh, the .NET SDK):
 #   bash tests/Scripts/edge-tests.sh            # the repository this script is in
 #   bash tests/Scripts/edge-tests.sh <repo>     # another checkout
 # CI runs it in .github/workflows/scripts.yml. Exit codes: 0 every case passed (known failures don't count), 1 a case failed.
@@ -11,11 +11,12 @@
 # follow the branch you have checked out.
 #
 # Covered: A format-cs.sh hook, B/C/G nuget-release.yml (version check, notes check, tag and release),
-# D build.yml PR notes check, E release-label.yml, F build.yml test (net472) loop,
+# D build.yml PR notes check, E release-label.yml (label and regression-test steps), F build.yml test (net472) loop,
 # H/I the /prepare-release scripts (check_packages.py with generated packages, check_nuget.py's SemVer order offline),
 # J mutation.yml's shard selection (tests/Mutation/run.py --changed-since) on a copy of the repo's projects and configs,
 # K .github/scripts/package_guard.py on generated repositories, L mutation.yml's summary and aggregate check,
-# M the /prepare-release script that moves the unshipped public API to the shipped list.
+# M the /prepare-release script that moves the unshipped public API to the shipped list, N .github/scripts/check.py, O .github/scripts/agent_config_check.py,
+# P the Claude Code hooks (.claude/hooks/checks.py), Q .github/scripts/install-hooks.py.
 # When a script or a workflow step with logic is added or changed, add its cases here: the normal case, then the edge cases
 # (empty or missing input, unusual names and characters, re-runs, failures of the tools it calls). Single-command steps
 # (`dotnet build …`) need none. Exempt: assets/branding/generate.py, a one-off script rerun only for a new provider icon.
@@ -190,18 +191,51 @@ d=$(dd nonotes 1.2.0); expect "D5 PR check: missing notes fails" nonzero "missin
 d=$(dd comments 1.2.0); printf '{\n  // comment\n  "version": "1.2.0"\n}\n' > "$d/version.json"; echo x > "$d/docs/release-notes/v1.2.0.md"
 expect "D6 PR check: version.json with a // comment (NBGV allows it)" 0 "" run-step --base main --workspace "$d" "$pr_step"
 
-# ---------- E: release-label ----------
+# ---------- E: release-label (a stub gh answers the API call with $LABELS, or fails with GH_FAIL set) ----------
 label_step="$(step release-label.yml release-label "Require a release label")"
+ebin="$work/e-bin"; mkdir -p "$ebin"
+printf '#!/bin/sh\necho "gh $*" >> "%s/gh.log"\nif [ -n "$GH_FAIL" ]; then echo '"'"'{"message":"Not Found","status":"404"}'"'"'; echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi\nprintf "%%s\n" "$LABELS"\n' "$ebin" > "$ebin/gh"; chmod +x "$ebin/gh"
 e() { local d="$work/e-$1"; rm -rf "$d"; mkdir -p "$d/.github"; cp "$repo/.github/release.yml" "$d/.github/"; echo "$d"; }
+erun() { PATH="$ebin:$PATH" run-step --env PR_NUMBER=373 "$@"; }
 d=$(e base)
-expect "E1 labels: none fails" nonzero "Add at least one release label" run-step --workspace "$d" --env 'PR_LABELS=[]' "$label_step"
-expect "E2 labels: spaces/quotes/unicode in other labels" 0 "Release label\(s\): bug" run-step --workspace "$d" --env 'PR_LABELS=["good first issue","say \"hi\"","zażółć","bug"]' "$label_step"
-expect "E3 labels: a label literally named * doesn't count" nonzero "Add at least one" run-step --workspace "$d" --env 'PR_LABELS=["*"]' "$label_step"
-expect "E4 labels: case differs (CI) doesn't count" nonzero "Add at least one" run-step --workspace "$d" --env 'PR_LABELS=["CI"]' "$label_step"
+expect "E1 labels: none fails" nonzero "Add at least one release label" erun --workspace "$d" --env 'LABELS=[]' "$label_step"
+expect "E2 labels: spaces/quotes/unicode in other labels" 0 "Release label\(s\): bug" erun --workspace "$d" --env 'LABELS=["good first issue","say \"hi\"","zażółć","bug"]' "$label_step"
+expect "E3 labels: a label literally named * doesn't count" nonzero "Add at least one" erun --workspace "$d" --env 'LABELS=["*"]' "$label_step"
+expect "E4 labels: case differs (CI) doesn't count" nonzero "Add at least one" erun --workspace "$d" --env 'LABELS=["CI"]' "$label_step"
 d=$(e noexclude); yq -i 'del(.changelog.exclude)' "$d/.github/release.yml"
-expect "E5 labels: release.yml without exclude still works" 0 "Release label\(s\): ci" run-step --workspace "$d" --env 'PR_LABELS=["ci"]' "$label_step"
+expect "E5 labels: release.yml without exclude still works" 0 "Release label\(s\): ci" erun --workspace "$d" --env 'LABELS=["ci"]' "$label_step"
 d=$(e anchor); printf 'x: &l [ "ci" ]\nchangelog:\n  categories:\n    - title: CI\n      labels: *l\n' > "$d/.github/release.yml"
-expect "E6 labels: YAML anchor/alias in release.yml" 0 "Release label\(s\): ci" run-step --workspace "$d" --env 'PR_LABELS=["ci"]' "$label_step"
+expect "E6 labels: YAML anchor/alias in release.yml" 0 "Release label\(s\): ci" erun --workspace "$d" --env 'LABELS=["ci"]' "$label_step"
+d=$(e api); rm -f "$ebin/gh.log"
+expect "E7 labels: read from the API for this PR, not the event (#376)" 0 "Release label\(s\): dependencies" bash -c "PATH='$ebin':\$PATH run-step --env PR_NUMBER=373 --workspace '$d' --env 'LABELS=[\"dependencies\"]' '$label_step' && grep -q 'gh api repos/milten89/OpenUrzednik.NET/pulls/373 --jq' '$ebin/gh.log'"
+# Like the real gh api, the stub prints the error body on stdout: the step must stop before treating it as labels.
+expect "E8 labels: a failing API call fails the step, never passes" 1 "Could not read the labels of PR #373" bash -c "PATH='$ebin':\$PATH GH_FAIL=1 run-step --env PR_NUMBER=373 --workspace '$d' --env 'LABELS=[\"bug\"]' '$label_step' > '$work/e8.out' 2>&1; code=\$?; cat '$work/e8.out'; ! grep -q 'PR labels:' '$work/e8.out' || exit 9; exit \$code"
+d=$(e badyaml); printf 'changelog:\n  categories: [ unclosed\n' > "$d/.github/release.yml"
+expect "E9 labels: an unreadable release.yml fails with a clear message" 1 "Could not read the release labels from .github/release.yml" erun --workspace "$d" --env 'LABELS=["bug"]' "$label_step"
+
+# The regression-test step (#406): a second stub gh answers pulls/<n> with $PR_JSON and pulls/<n>/files with $FILES
+# (one name per line), or fails for the endpoint named in $GH_FAIL_ON (pr, files).
+reg_step="$(step release-label.yml release-label "Require a regression test for a bug fix")"
+rbin="$work/r-bin"; mkdir -p "$rbin"
+cat > "$rbin/gh" <<'STUB'
+#!/bin/sh
+case "$*" in
+  */files*) [ "$GH_FAIL_ON" = files ] && { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; printf '%s\n' "$FILES" ;;
+  *) [ "$GH_FAIL_ON" = pr ] && { echo '{"message":"Not Found"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; printf '%s\n' "$PR_JSON" ;;
+esac
+STUB
+chmod +x "$rbin/gh"
+rrun() { PATH="$rbin:$PATH" run-step --env PR_NUMBER=373 --workspace "$work" "$@"; }
+expect "E10 regression: a PR not labelled bug passes" 0 "Not labelled bug" rrun --env 'PR_JSON={"labels":[{"name":"ci"}],"body":""}' --env FILES=src/a.cs "$reg_step"
+expect "E11 regression: a bug fix changing tests/ passes" 0 "changes tests: tests/X.Tests/ATest.cs" rrun --env 'PR_JSON={"labels":[{"name":"bug"}],"body":"Closes #1"}' --env "FILES=src/a.cs
+tests/X.Tests/ATest.cs" "$reg_step"
+expect "E12 regression: a bug fix without tests and without a reason fails" 1 "change a file under tests/, or add a line" rrun --env 'PR_JSON={"labels":[{"name":"bug"}],"body":"Closes #1"}' --env FILES=src/a.cs "$reg_step"
+expect "E13 regression: a 'No regression test:' line with a reason passes (CRLF body, any case)" 0 "says why it has no regression test" rrun --env 'PR_JSON={"labels":[{"name":"bug"}],"body":"Closes #1\r\n\r\nno regression test: only a typo in a message\r\n"}' --env FILES=src/a.cs "$reg_step"
+expect "E14 regression: the line without a reason doesn't count" 1 "change a file under tests/" rrun --env 'PR_JSON={"labels":[{"name":"bug"}],"body":"No regression test:   "}' --env FILES=src/a.cs "$reg_step"
+expect "E15 regression: a file named like tests/ elsewhere doesn't count" 1 "change a file under tests/" rrun --env 'PR_JSON={"labels":[{"name":"bug"}],"body":null}' --env FILES=src/tests/a.cs "$reg_step"
+expect "E16 regression: a failing PR read fails the step" 1 "Could not read PR #373" rrun --env GH_FAIL_ON=pr --env 'PR_JSON=x' --env FILES=x "$reg_step"
+expect "E17 regression: a failing files read fails the step" 1 "Could not read the files of PR #373" rrun --env GH_FAIL_ON=files --env 'PR_JSON={"labels":[{"name":"bug"}],"body":""}' --env FILES=x "$reg_step"
+expect "E18 regression: the step also runs on body edits" 0 "" bash -c "yq '.on.pull_request.types[]' '$repo/.github/workflows/release-label.yml' | grep -qx edited"
 
 # ---------- F: test (net472) build loop (pwsh, Windows job), with a stub dotnet ----------
 f="$work/f"; mkdir -p "$f/bin" "$f/tests/A.Tests" "$f/tests/OpenUrzednik.TestCommon" "$f/tests/B Tests" "$f/tests/OpenUrzednik.AotSmoke"
@@ -219,15 +253,19 @@ g() { # g <name> -> a clone of a bare origin, with notes and artifacts, and a st
   local d="$work/g-$1"; rm -rf "$d" "$d.git"; git init -q --bare "$d.git"; git clone -q "$d.git" "$d" 2>/dev/null
   mkdir -p "$d/docs/release-notes" "$d/artifacts" "$d/bin"; echo "# notes" > "$d/docs/release-notes/v1.0.0.md"; : > "$d/artifacts/X.1.0.0.nupkg"
   git -C "$d" add -A; git -C "$d" -c user.name=t -c user.email=t@t commit -q -m one; git -C "$d" push -q origin HEAD 2>/dev/null
-  printf '#!/bin/sh\necho "gh $*" >> "%s/gh.log"\nif [ "$1 $2" = "release view" ]; then [ -f "%s/release-exists" ]; exit $?; fi\nexit 0\n' "$d" "$d" > "$d/bin/gh"; chmod +x "$d/bin/gh"
+  printf '#!/bin/sh\necho "gh $*" >> "%s/gh.log"\nif [ "$1 $2" = "release view" ]; then [ -f "%s/release-exists" ]; exit $?; fi\nif [ "$1" = api ]; then exit "${GH_API_EXIT:-0}"; fi\nexit 0\n' "$d" "$d" > "$d/bin/gh"; chmod +x "$d/bin/gh"
   echo "$d"
 }
 d=$(g fresh)
-expect "G1 tag: first run tags, pushes and creates the release with the notes file" 0 "" bash -c "cd '$d' && PATH='$d/bin':\$PATH run-step --event push --base main --env VERSION=1.0.0 '$tag_step' && git -C '$d.git' rev-parse -q --verify refs/tags/v1.0.0 && grep -q 'release create v1.0.0 ./artifacts/X.1.0.0.nupkg --verify-tag --title v1.0.0 --notes-file docs/release-notes/v1.0.0.md' gh.log"
+expect "G1 tag: first run tags HEAD through the API (no git push) and creates the release with the notes file" 0 "" bash -c "cd '$d' && PATH='$d/bin':\$PATH run-step --event push --base main --env VERSION=1.0.0 '$tag_step' &&
+  grep -qx \"gh api --method POST repos/milten89/OpenUrzednik.NET/git/refs -f ref=refs/tags/v1.0.0 -f sha=\$(git rev-parse HEAD)\" gh.log && ! git -C '$d.git' rev-parse -q --verify refs/tags/v1.0.0 &&
+  grep -q 'release create v1.0.0 ./artifacts/X.1.0.0.nupkg --verify-tag --title v1.0.0 --notes-file docs/release-notes/v1.0.0.md' gh.log"
+d=$(g apifails)
+expect "G1b tag: a failed tag creation fails the step before the release" nonzero "" bash -c "cd '$d' && PATH='$d/bin':\$PATH GH_API_EXIT=1 run-step --event push --base main --env VERSION=1.0.0 '$tag_step'; code=\$?; grep -q 'release create' gh.log && exit 0; exit \$code"
 d=$(g rerun); git -C "$d" tag v1.0.0; git -C "$d" push -q origin v1.0.0; touch "$d/release-exists"
-expect "G2 tag: re-run with tag and release present skips both" 0 "already exists, skipping.*|Tag v1.0.0 already exists" bash -c "cd '$d' && PATH='$d/bin':\$PATH run-step --event push --base main --env VERSION=1.0.0 '$tag_step' && ! grep -q 'release create' gh.log"
+expect "G2 tag: re-run with tag and release present skips both" 0 "already exists, skipping.*|Tag v1.0.0 already exists" bash -c "cd '$d' && PATH='$d/bin':\$PATH run-step --event push --base main --env VERSION=1.0.0 '$tag_step' && ! grep -qE 'release create|gh api' gh.log"
 d=$(g half); git -C "$d" tag v1.0.0; git -C "$d" push -q origin v1.0.0
-expect "G3 tag: re-run after a failed release creation creates only the release" 0 "Tag v1.0.0 already exists" bash -c "cd '$d' && PATH='$d/bin':\$PATH run-step --event push --base main --env VERSION=1.0.0 '$tag_step' && grep -q 'release create' gh.log"
+expect "G3 tag: re-run after a failed release creation creates only the release" 0 "Tag v1.0.0 already exists" bash -c "cd '$d' && PATH='$d/bin':\$PATH run-step --event push --base main --env VERSION=1.0.0 '$tag_step' && grep -q 'release create' gh.log && ! grep -q 'gh api' gh.log"
 d=$(g latest-main)
 expect "G4 tag: a release from main is marked Latest" 0 "" bash -c "cd '$d' && PATH='$d/bin':\$PATH run-step --event push --base main --env VERSION=1.0.0 --env GITHUB_REF_NAME=main '$tag_step' && grep -q 'release create .* --latest=true' gh.log"
 d=$(g latest-support)
@@ -324,14 +362,15 @@ kgit() { git -C "$1" -c user.name=t -c user.email=t@t "${@:2}"; }
 kversion() { python3 -I -c 'import json, sys; p = sys.argv[1] + "/version.json"; d = json.load(open(p)); d["version"] = sys.argv[2]; json.dump(d, open(p, "w"), indent=2)' "$1" "$2"; }
 # kbaseline <dir> <version>: sets src/Directory.Build.props' PackageValidationBaselineVersion
 kbaseline() { python3 -I -c 'import re, sys; p = sys.argv[1] + "/src/Directory.Build.props"; s = open(p).read(); open(p, "w").write(re.sub(r"<PackageValidationBaselineVersion>[^<]*<", "<PackageValidationBaselineVersion>" + sys.argv[2] + "<", s))' "$1" "$2"; }
-# kg <name> -> a repository with the real root and src props and key, and a package src/P that v1.0.0 shipped. The version and
+# kg <name> -> a repository with the real root and src props, Directory.Packages.props, nuget.config and key, and a package
+# src/P that v1.0.0 shipped, referencing the logging abstraction. The version and
 # the baseline are set here, not taken from the checkout, so the cases hold on every branch (a release PR, a back-merge, a
 # hotfix): the first commit is v1.0.0 (tagged), the second develop after it (1.1.0-preview, baseline 1.0.0).
 kg() {
   local d="$work/k-$1"; rm -rf "$d"; mkdir -p "$d/src/P"
-  cp "$repo/Directory.Build.props" "$repo/OpenUrzednik.snk" "$d/"; cp "$repo/src/Directory.Build.props" "$d/src/"
+  cp "$repo/Directory.Build.props" "$repo/Directory.Packages.props" "$repo/nuget.config" "$repo/OpenUrzednik.snk" "$d/"; cp "$repo/src/Directory.Build.props" "$d/src/"
   printf '{\n  "version": "1.0.0",\n  "assemblyVersion": { "precision": "major" }\n}\n' > "$d/version.json"; kbaseline "$d" 1.0.0
-  printf '<Project Sdk="Microsoft.NET.Sdk">\n</Project>\n' > "$d/src/P/P.csproj"
+  printf '<Project Sdk="Microsoft.NET.Sdk">\n  <ItemGroup>\n    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />\n  </ItemGroup>\n</Project>\n' > "$d/src/P/P.csproj"
   kgit "$d" init -q; kgit "$d" add -A; kgit "$d" commit -qm release; kgit "$d" tag v1.0.0
   kversion "$d" '1.1.0-preview.{height}'; kgit "$d" add -A; kgit "$d" commit -qm develop
   echo "$d"
@@ -348,9 +387,12 @@ ksup() {
 }
 # kprop <file> <xml>: adds a PropertyGroup with the given content to an MSBuild file
 kprop() { python3 -I -c 'import sys; p = sys.argv[1]; s = open(p).read(); i = s.rindex("</Project>"); open(p, "w").write(s[:i] + "  <PropertyGroup>\n    " + sys.argv[2] + "\n  </PropertyGroup>\n" + s[i:])' "$1" "$2"; }
+# kedit <file> <regex> <replacement>: a regex replacement (python's re.sub, multiline); a regex that matches nothing leaves
+# "kedit: no match" as the file's content, so the case fails instead of testing the unchanged file.
+kedit() { python3 -I -c 'import re, sys; p = sys.argv[1]; s = open(p, encoding="utf-8").read(); t, n = re.subn(sys.argv[2], sys.argv[3], s, flags=re.M | re.S); open(p, "w", encoding="utf-8").write(t if n else "kedit: no match\n")' "$1" "$2" "$3"; }
 
 d=$(kg ok)
-expect "K1 guard: the repository's own props and key pass" 0 "Package guard: OK .*latest release v1.0.0" guard "$d"
+expect "K1 guard: the repository's own props, Directory.Packages.props, nuget.config and key pass" 0 "Package guard: OK .*latest release v1.0.0" guard "$d"
 d=$(kg cp1); ksup "$d" CP0001 T:OpenUrzednik.P.Removed; kcommit "$d"
 expect "K2 guard: a suppression other than CP0006 fails" 1 "only CP0006 for a new client-interface member" guard "$d"
 d=$(kg cp6); ksup "$d" CP0006 "M:OpenUrzednik.P.IPClient.GetAsync(System.Threading.CancellationToken)"; kcommit "$d"
@@ -425,6 +467,139 @@ printf '#nullable enable\nOpenUrzednik.P.New() -> void\n' > "$d/src/P/PublicAPI.
 printf '#nullable enable\nOpenUrzednik.P.NetOnly() -> void\n' > "$d/src/P/PublicAPI/net/PublicAPI.Unshipped.txt"; kcommit "$d"
 expect "K13e guard: a package that isn't packable yet keeps its unshipped entries, .NET-only ones too" 0 "Package guard: OK" guard "$d"
 
+# Dependency versions (dependencies.md). kdeps <dir> <abstraction version> [net8.0 overrides, default 8.0.x; "" none] [more
+# rows]: generated Directory.Packages.props on targets net8.0;net10.0, so the cases don't depend on the checkout's versions.
+K_NET8=$'  <ItemGroup Condition="\'$(TargetFramework)\' == \'net8.0\'">\n    <PackageVersion Update="Microsoft.Extensions.Http" Version="8.0.1" />\n    <PackageVersion Update="Microsoft.Extensions.Options" Version="8.0.2" />\n  </ItemGroup>\n'
+kdeps() {
+  kedit "$1/Directory.Build.props" '<TargetFrameworks>[^<]*<' '<TargetFrameworks>net8.0;net10.0<'
+  printf '<Project>\n  <ItemGroup>\n    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="%s" />\n    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.1" />\n    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.1" />\n%s  </ItemGroup>\n%s</Project>\n' \
+    "$2" "${4:-}" "${3-$K_NET8}" > "$1/Directory.Packages.props"
+}
+d=$(kg deps); kdeps "$d" 8.0.0; kcommit "$d"
+expect "K14 guard: an abstraction at x.0.0 of the oldest target and 8.0.x overrides pass" 0 "Package guard: OK" guard "$d"
+d=$(kg abspatch); kdeps "$d" 8.0.1; kcommit "$d"
+expect "K14b guard: an abstraction a src/ project references above x.0.0 fails" 1 "Microsoft.Extensions.Logging.Abstractions 8.0.1: an abstraction .*stays at 8.0.0" guard "$d"
+d=$(kg absunused); kdeps "$d" 10.0.3; printf '<Project Sdk="Microsoft.NET.Sdk">\n</Project>\n' > "$d/src/P/P.csproj"; kcommit "$d"
+expect "K14c guard: an abstraction no src/ project references (tests only) isn't held to x.0.0" 0 "Package guard: OK" guard "$d"
+d=$(kg absoldest); kdeps "$d" 8.0.0; kedit "$d/Directory.Build.props" '<TargetFrameworks>[^<]*<' '<TargetFrameworks>net10.0;net9.0<'; kcommit "$d"
+expect "K14d guard: the oldest .NET target of the root props sets the abstraction's version, in any order" 1 "Logging.Abstractions 8.0.0: .*stays at 9.0.0" guard "$d"
+d=$(kg absupdate); kdeps "$d" 8.0.0 "$K_NET8"$'  <ItemGroup Condition="\'$(TargetFramework)\' == \'net10.0\'">\n    <PackageVersion Update="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />\n  </ItemGroup>\n'; kcommit "$d"
+expect "K14e guard: an abstraction raised in a conditioned Update row fails too" 1 "Logging.Abstractions 10.0.0: an abstraction" guard "$d"
+d=$(kg nonet); kdeps "$d" 8.0.0; kedit "$d/Directory.Build.props" '<TargetFrameworks>[^<]*<' '<TargetFrameworks>netstandard2.0<'; kcommit "$d"
+expect "K14f guard: root props without a netX.0 target fails" 1 "TargetFrameworks has no netX.0" guard "$d"
+# kadvisory <dir> <comment>: a comment right above the abstraction's row
+kadvisory() { kedit "$1/Directory.Packages.props" '(    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions")' "    <!-- $2 -->\n\\1"; }
+d=$(kg absadvisory); kdeps "$d" 8.0.1; kadvisory "$d" "GHSA-abcd-12ef-wxyz: vulnerable up to 8.0.0, fixed in 8.0.1"; kcommit "$d"
+expect "K14g guard: an abstraction raised to an x.0.N patch with an advisory comment above its row passes" 0 "Package guard: OK" guard "$d"
+d=$(kg abscve); kdeps "$d" 8.0.2; kadvisory "$d" "Fixes CVE-2026-12345."; kcommit "$d"
+expect "K14h guard: ... a CVE id counts as the advisory too" 0 "Package guard: OK" guard "$d"
+d=$(kg absnoid); kdeps "$d" 8.0.1; kadvisory "$d" "raised by hand for a vulnerability"; kcommit "$d"
+expect "K14i guard: a comment that names no advisory doesn't allow the patch" 1 "Logging.Abstractions 8.0.1: an abstraction" guard "$d"
+d=$(kg absminor); kdeps "$d" 8.1.0; kadvisory "$d" "GHSA-abcd-12ef-wxyz: fixed in 8.1.0"; kcommit "$d"
+expect "K14j guard: a minor raise fails even with an advisory comment" 1 "Logging.Abstractions 8.1.0: an abstraction" guard "$d"
+d=$(kg absfar); kdeps "$d" 8.0.1 "$K_NET8"$'  <!-- GHSA-abcd-12ef-wxyz -->\n'; kcommit "$d"
+expect "K14k guard: an advisory comment elsewhere in the file doesn't count" 1 "Logging.Abstractions 8.0.1: an abstraction" guard "$d"
+d=$(kg net10only); kdeps "$d" 10.0.0; kedit "$d/Directory.Build.props" '<TargetFrameworks>[^<]*<' '<TargetFrameworks>net10.0<'; kcommit "$d"
+expect "K14l guard: the 2.0 shape (net10.0 only, abstraction 10.0.0, 10.0.x rows, a leftover net8.0 override) passes" 0 "Package guard: OK" guard "$d"
+d=$(kg nooverride); kdeps "$d" 8.0.0 ""; kcommit "$d"
+expect "K15 guard: missing net8.0 overrides of Microsoft.Extensions.Http and .Options fail" 1 "Microsoft.Extensions.Options needs one PackageVersion Update conditioned on '\\$\(TargetFramework\)' == 'net8.0' with version 8.0.x \(missing\)" guard "$d"
+d=$(kg override10); kdeps "$d" 8.0.0 "${K_NET8/8.0.1/10.0.1}"; kcommit "$d"
+expect "K15b guard: a net8.0 override on another line than 8.0.x fails" 1 "Microsoft.Extensions.Http needs one .*\(10.0.1\)" guard "$d"
+d=$(kg overridetfm); kdeps "$d" 8.0.0 "${K_NET8/net8.0/net10.0}"; kcommit "$d"
+expect "K15c guard: overrides conditioned on another target don't count" 1 "Microsoft.Extensions.Http needs one .*\(missing\)" guard "$d"
+d=$(kg overridesame); kdeps "$d" 8.0.0 ""; kedit "$d/Directory.Packages.props" '"10\.0\.1"' '"8.0.5"'; kcommit "$d"
+expect "K15d guard: no override is needed while the row is on the oldest target's major" 0 "Package guard: OK" guard "$d"
+d=$(kg twoincludes); kdeps "$d" 8.0.0 "$K_NET8" $'    <PackageVersion Include="Polly.Core" Version="8.0.0" Condition="\'$(TargetFramework)\' == \'net8.0\'" />\n    <PackageVersion Include="polly.core" Version="8.1.0" Condition="\'$(TargetFramework)\' != \'net8.0\'" />\n'; kcommit "$d"
+expect "K16 guard: two conditioned Include rows of one package (any case) fail" 1 "Polly.Core has 2 conditioned Include rows" guard "$d"
+d=$(kg nopackages); kgit "$d" rm -q Directory.Packages.props; kcommit "$d"
+expect "K17 guard: no Directory.Packages.props fails" 1 "Directory.Packages.props: missing" guard "$d"
+d=$(kg badpackages); printf '<Project>' > "$d/Directory.Packages.props"; kcommit "$d"
+expect "K17b guard: an unreadable Directory.Packages.props fails" 1 "Directory.Packages.props: not valid XML" guard "$d"
+d=$(kg noclear); kedit "$d/nuget.config" '<packageSources>\s*<clear />' '<packageSources>'; kcommit "$d"
+expect "K18 guard: nuget.config without <clear /> in packageSources fails" 1 "packageSources has no <clear />" guard "$d"
+d=$(kg othersource); kedit "$d/nuget.config" '(<add key="nuget.org"[^>]*/>)' '\1\n    <add key="local feed" value="/tmp/feed" />'; kcommit "$d"
+expect "K18b guard: a second package source fails" 1 "packageSources lists nuget.org=.*, local feed=/tmp/feed" guard "$d"
+d=$(kg nostar); kedit "$d/nuget.config" '<package pattern="\*" />' '<package pattern="OpenUrzednik.*" />'; kcommit "$d"
+expect "K18c guard: a mapping without * fails" 1 "packageSourceMapping must map" guard "$d"
+d=$(kg othermapping); kedit "$d/nuget.config" '</packageSourceMapping>' '  <packageSource key="local">\n      <package pattern="Foo" />\n    </packageSource>\n  </packageSourceMapping>'; kcommit "$d"
+expect "K18d guard: a mapping to another source fails" 1 "packageSourceMapping must map" guard "$d"
+d=$(kg nonuget); kgit "$d" rm -q nuget.config; kcommit "$d"
+expect "K18e guard: no nuget.config fails" 1 "nuget.config: missing at the repository root" guard "$d"
+d=$(kg nugetcase); kgit "$d" mv nuget.config NuGet.Config; kcommit "$d"
+expect "K18f guard: nuget.config spelled NuGet.Config passes" 0 "Package guard: OK" guard "$d"
+
+# Package README links (docs.md, ADR-0009). Links in code, to other hosts, mailto: and anchors are left alone.
+k_url="https://github.com/milten89/OpenUrzednik.NET"
+kreadme() { mkdir -p "$(dirname "$1/$2")"; printf '%s\n' "$3" > "$1/$2"; kcommit "$1"; }   # kreadme <dir> <path> <text>
+d=$(kg readme); kreadme "$d" src/P/README.md "# P
+[![NuGet](https://img.shields.io/nuget/v/P.svg)](https://www.nuget.org/packages/P) [repo]($k_url) [docs]($k_url/blob/main/docs/x.md)
+[folder]($k_url/tree/main/samples/) [issue]($k_url/issues/1) [mail](mailto:a@b.c) [here](#p) ['quoted' title]($k_url/blob/main/a.md \"t\")
+\`[code](../x.md)\` and
+\`\`\`
+[fenced](../../docs/x.md)
+\`\`\`
+[ref]: $k_url/blob/main/CONTRIBUTING.md"
+kreadme "$d" README.md "# Root
+[relative](docs/x.md) [develop]($k_url/blob/develop/docs/x.md)"
+expect "K19 guard: package README links through main, to other hosts, anchors and code pass; the root README is no package README" 0 "Package guard: OK" guard "$d"
+d=$(kg relative); kreadme "$d" src/P/README.md "# P
+See [the ADR](../../docs/adr/0009-documentation-language.md)."
+expect "K19b guard: a relative link in a package README fails" 1 "src/P/README.md:2: ../../docs/adr/0009-documentation-language.md: a relative link" guard "$d"
+d=$(kg relimage); kreadme "$d" src/P/README.pl.md "# P
+[![logo](icon.png)]($k_url)"
+expect "K19c guard: a relative image inside a link, in README.pl.md, fails" 1 "src/P/README.pl.md:2: icon.png: a relative link" guard "$d"
+d=$(kg develop); kreadme "$d" src/P/README.md "# P
+[a]($k_url/blob/develop/docs/a.md) [b]($k_url/tree/release/1.x/docs)"
+expect "K19d guard: blob/develop and tree/<other branch> links fail" 1 "links through 'develop'.*links through 'release'" bash -c "$(declare -f guard); pg='$pg'; guard '$d' | tr '\n' ' '; exit \${PIPESTATUS[0]}"
+d=$(kg refdef); kreadme "$d" src/P/README.md "# P
+See [the guide][g].
+
+[g]: ../../CONTRIBUTING.md"
+expect "K19e guard: a relative reference definition fails" 1 "src/P/README.md:4: ../../CONTRIBUTING.md: a relative link" guard "$d"
+
+# Anchors of README.pl.md links: GitHub's slugs (inline code kept, punctuation dropped, -1 for a repeated heading, Unicode).
+d=$(kg anchors); kreadme "$d" src/P/README.md "# P
+## Usage
+## The proof of a check (\`requestId\`)
+## Dates & .NET Framework
+## Usage
+## Zażółć gęślą
+## 🚀 Quick start
+## \`_camelCase\` fields and _emphasis_
+<a name=\"custom\"></a>
+\`\`\`
+## not a heading
+\`\`\`"
+kreadme "$d" src/P/README.pl.md "# P
+## Instalacja
+[a]($k_url/blob/main/src/P/README.md#usage) [b]($k_url/blob/main/src/P/README.md#usage-1)
+[c]($k_url/blob/main/src/P/README.md#the-proof-of-a-check-requestid) [d]($k_url/blob/main/src/P/README.md#dates--net-framework)
+[e]($k_url/blob/main/src/P/README.md#zażółć-gęślą) [f]($k_url/blob/main/src/P/README.md#custom) [g](#instalacja)
+[h]($k_url/blob/main/src/Other/README.md#not-tracked) [i](https://example.com/README.md#elsewhere)
+[j]($k_url/blob/main/src/P/README.md#-quick-start) [k]($k_url/blob/main/src/P/README.md#_camelcase-fields-and-emphasis)
+[l]($k_url/blob/main/src/P/README.md#za%C5%BC%C3%B3%C5%82%C4%87-g%C4%99%C5%9Bl%C4%85)"
+kreadme "$d" README.md "# Root
+## Supported platforms"
+kreadme "$d" README.pl.md "# Root
+[a](README.md#supported-platforms) [b](src/P/README.md#usage) [c](./src/P/../P/README.md#dates--net-framework)"
+expect "K20 guard: README.pl.md anchors that the target's headings have pass (inline code, emoji, Unicode, percent-encoded)" 0 "Package guard: OK" guard "$d"
+kreadme "$d" src/P/README.pl.md "# P
+[a]($k_url/blob/main/src/P/README.md#not-a-heading) [b](#brak)"
+expect "K20b guard: a missing anchor in the English README, and a missing same-file anchor, fail" 1 "README.md has no heading with the anchor #not-a-heading.*README.pl.md has no heading with the anchor #brak" \
+  bash -c "$(declare -f guard); pg='$pg'; guard '$d' | tr '\n' ' '; exit \${PIPESTATUS[0]}"
+d=$(kg rootanchor); kreadme "$d" README.md "# Root
+## Tests"
+kreadme "$d" README.pl.md "# Root
+[a](README.md#testy) [b](README.md)"
+expect "K20c guard: the root README.pl.md's relative link to a missing anchor fails" 1 "README.pl.md:2: README.md#testy: README.md has no heading with the anchor #testy" guard "$d"
+d=$(kg fenced); kreadme "$d" src/P/README.md "# P"
+kreadme "$d" src/P/README.pl.md "# P
+\`\`\`
+[x]($k_url/blob/main/src/P/README.md#in-code)
+\`\`\`
+\`[y](#inline)\`"
+expect "K20d guard: anchors in code blocks and inline code aren't checked" 0 "Package guard: OK" guard "$d"
+
 # ---------- M: .claude/skills/prepare-release/scripts/ship_public_api.py ----------
 ship="$repo/.claude/skills/prepare-release/scripts/ship_public_api.py"
 # m <name> -> a folder with src/P (shipped A, B; unshipped C and *REMOVED*B) and src/Q R (a space) with a .NET-only folder
@@ -473,6 +648,215 @@ expect "L4 check: every shard passed" 0 "" run-step --workspace "$d" --env RESUL
 for r in failure cancelled skipped ""; do
   expect "L5 check: shard result '$r' fails" 1 "didn't pass" run-step --workspace "$d" --env "RESULT=$r" "$check_step"
 done
+
+
+# ---------- N: .github/scripts/check.py (tiers from --list; runs of --fast with a stub dotnet) ----------
+chk="$repo/.github/scripts/check.py"
+nlist() { CHECK_PY_PLATFORM="$1" python3 -I -B "$chk" --list "${@:2}"; }
+expect "N1 check: --fast runs build, test and format on net10.0 only" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list --fast) &&
+  [ \"\$(grep -c '^RUN ' <<< \"\$out\")\" = 3 ] && grep -q '^RUN   format' <<< \"\$out\" && ! grep -qE 'net8.0|pack|package_guard' <<< \"\$out\""
+expect "N2 check: the default tier adds package_guard, the agent-config checker, the pack and net8.0, nothing of --full" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list) &&
+  grep -q '^RUN   package_guard' <<< \"\$out\" && grep -q '^RUN   agent config' <<< \"\$out\" && grep -q '^RUN   pack' <<< \"\$out\" && grep -q '^RUN   test net8.0' <<< \"\$out\" && ! grep -qE 'net472|aot|edge|zizmor|mutation' <<< \"\$out\""
+expect "N3 check: --full on Linux skips net472" 0 "^SKIP  test net472  \(.NET Framework runs on Windows only" nlist linux --full
+expect "N3b check: --full on Linux runs the edge tests" 0 "^RUN   edge tests" nlist linux --full
+# A stub uvx logs its calls to n-calls and exits 13 (a zizmor finding) when ZFAIL is set; it stands in for a real uvx on PATH.
+mkdir -p "$work/zbin"
+printf '#!/usr/bin/env bash\necho "uvx $*" >> "%s/n-calls"\n[ -n "${ZFAIL:-}" ] && exit 13\nexit 0\n' "$work" > "$work/zbin/uvx"; chmod +x "$work/zbin/uvx"
+zpin=$(sed -n 's/^ *ZIZMOR_VERSION: *"\{0,1\}\([0-9][^" ]*\)"\{0,1\}.*/\1/p' "$repo/.github/workflows/scripts.yml")
+expect "N3c check: --full runs zizmor through uvx with the scripts job's pin (${zpin:-none found})" 0 "^        uvx zizmor==${zpin:-none} --offline \.github/$" \
+  env PATH="$work/zbin:$PATH" CHECK_PY_PLATFORM=linux python3 -I -B "$chk" --list --full
+expect "N3d check: --full without uvx on PATH skips zizmor, with the reason" 0 "^SKIP  zizmor  \(uvx isn't on PATH" \
+  env PATH=/nonexistent CHECK_PY_PLATFORM=linux "$(command -v python3)" -I -B "$chk" --list --full
+expect "N4 check: --full on Windows runs net472 per test project, without TestCommon and AotSmoke" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=win32 python3 -I -B '$chk' --list --full) &&
+  grep -q '^RUN   test net472' <<< \"\$out\" && grep -q 'OpenUrzednik.Architecture.Tests.csproj --framework net472' <<< \"\$out\" &&
+  ! grep -qE '(TestCommon|AotSmoke).csproj --framework net472' <<< \"\$out\" && grep -q 'AotSmoke.exe' <<< \"\$out\""
+expect "N4b check: --full on Windows skips the edge tests with a pointer to WSL 2" 0 "^SKIP  edge tests  \(needs Linux or macOS.*WSL 2" nlist win32 --full
+expect "N5 check: --base reaches the mutation selection" 0 "run.py --changed-since upstream/develop --all" nlist linux --full --base upstream/develop
+expect "N5b check: an empty --base is a usage error" 2 "needs a ref" nlist linux --full --base ""
+expect "N6 check: --fast and --full together are a usage error" 2 "not allowed with" nlist linux --fast --full
+expect "N6b check: an unknown option is a usage error" 2 "unrecognized arguments" nlist linux --quick
+# A stub dotnet logs its calls, fails the command named in NFAIL (build, test, format) and lists the runtimes in NRUNTIMES.
+mkdir -p "$work/nbin"
+printf '#!/usr/bin/env bash\nif [ "$1" = build ] && [ -n "${NTOUCH:-}" ]; then echo moved >> "$NTOUCH"; fi\nif [ "$1" = --list-runtimes ]; then for r in ${NRUNTIMES-10.0.0}; do echo "Microsoft.NETCore.App $r [/x]"; done; exit 0; fi\necho "$*" >> "%s/n-calls"\n[ "$1" = "${NFAIL:-}" ] && exit 3\nexit 0\n' "$work" > "$work/nbin/dotnet"; chmod +x "$work/nbin/dotnet"
+nrun() { rm -f "$work/n-calls"; PATH="$work/nbin:$PATH" NFAIL="${1:-}" NRUNTIMES="${2-10.0.0}" python3 -I -B "$chk" --fast; }   # nrun [fail] [runtimes]
+expect "N7 check: every step passes" 0 "3 passed, 0 failed, 0 skipped" nrun
+expect "N7b check: a re-run gives the same result" 0 "3 passed, 0 failed, 0 skipped" nrun
+expect "N8 check: a failed build skips the tests and the format check that need it" 1 "SKIP  test net10.0 +needs a passing 'build net10.0'" nrun build
+expect "N8b check: ... and the summary counts it" 1 "0 passed, 1 failed, 2 skipped" nrun build
+expect "N9 check: a failed test run still runs the format check" 1 "PASS  format" nrun test
+expect "N9b check: ... and names the failed command" 1 "FAIL  test net10.0 .*exit code 3: dotnet test" nrun test
+expect "N11 check: tests of a target whose runtime isn't installed are skipped, not failed" 0 "SKIP  test net10.0 +the .NET 10 runtime isn't installed" nrun "" "8.0.0 11.0.1"
+expect "N11b check: ... and nothing runs the tests" 0 "" bash -c "! grep -q '^test' '$work/n-calls'"
+# n12 <name> -> a git repo with check.py and passing stubs of the scripts and the AOT app it calls, everything committed
+n12() {
+  local d="$work/n12 $1"; rm -rf "$d"; mkdir -p "$d/.github/scripts" "$d/tests/Mutation" "$d/tests/Scripts" "$d/artifacts/aot"
+  cp "$chk" "$d/.github/scripts/"
+  for f in .github/scripts/package_guard.py .github/scripts/agent_config_check.py tests/Mutation/run.py; do echo 'print("stub")' > "$d/$f"; done
+  printf 'echo stub\n' > "$d/tests/Scripts/edge-tests.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$d/artifacts/aot/OpenUrzednik.AotSmoke"; chmod +x "$d/artifacts/aot/OpenUrzednik.AotSmoke"
+  mkdir -p "$d/.github/workflows"; printf 'jobs:\n  scripts:\n    env:\n      ZIZMOR_VERSION: "9.9.9"\n' > "$d/.github/workflows/scripts.yml"
+  printf 'artifacts/\n' > "$d/.gitignore"
+  git -C "$d" init -q && git -C "$d" -c user.name=t -c user.email=t@t add -A && git -C "$d" -c user.name=t -c user.email=t@t commit -qm base
+  echo "$d"
+}
+nfull() { PATH="$work/nbin:$work/zbin:$PATH" NRUNTIMES="8.0.0 10.0.0" CHECK_PY_PLATFORM=linux python3 -I -B "$1/.github/scripts/check.py" --full; }
+d=$(n12 clean)
+expect "N12 check: --full with a clean tree passes the mutation step without a note" 0 "PASS  mutation \(changed shards\) +[0-9]+s$" nfull "$d"
+d=$(n12 dirty); echo "change" > "$d/uncommitted.txt"
+expect "N12b check: with uncommitted changes the mutation step says they weren't selected" 0 "PASS  mutation \(changed shards\) .*committed changes only: commit first" nfull "$d"
+d=$(n12 zizmor)
+expect "N12c check: --full runs zizmor offline on .github/ with the pinned version" 0 "" bash -c "$(declare -f nfull); work='$work'; rm -f '$work/n-calls'; nfull '$d' >/dev/null && grep -qx 'uvx zizmor==9.9.9 --offline .github/' '$work/n-calls'"
+expect "N12d check: a zizmor finding (exit 13) fails the step" 1 "FAIL  zizmor .*exit code 13: uvx zizmor==9.9.9" env ZFAIL=1 bash -c "$(declare -f nfull); work='$work'; nfull '$d'"
+printf 'jobs:\n  scripts:\n    env:\n      ZIZMOR_VERSION: 1.2.3   # bump by hand\n' > "$d/.github/workflows/scripts.yml"
+expect "N12e check: an unquoted pin with a comment is read" 0 "uvx zizmor==1\.2\.3 --offline" env PATH="$work/zbin:$PATH" CHECK_PY_PLATFORM=linux python3 -I -B "$d/.github/scripts/check.py" --list --full
+printf 'jobs:\n  scripts:\n    steps: []\n' > "$d/.github/workflows/scripts.yml"
+expect "N12f check: no ZIZMOR_VERSION pin fails the step without calling uvx" 1 "FAIL  zizmor .*no ZIZMOR_VERSION pin in \.github/workflows/scripts\.yml" \
+  bash -c "$(declare -f nfull); work='$work'; rm -f '$work/n-calls'; nfull '$d'; code=\$?; if grep -q '^uvx' '$work/n-calls'; then exit 99; fi; exit \$code"
+rm -f "$d/.github/workflows/scripts.yml"
+expect "N12g check: no scripts.yml lists the zizmor step as failed" 0 "^FAIL  zizmor  \(no ZIZMOR_VERSION pin" env PATH="$work/zbin:$PATH" CHECK_PY_PLATFORM=linux python3 -I -B "$d/.github/scripts/check.py" --list --full
+nfast() { PATH="$work/nbin:$PATH" NFAIL="${NFAIL:-}" NRUNTIMES="10.0.0" python3 -I -B "$1/.github/scripts/check.py" --fast "${@:2}"; }
+d=$(n12 skip)
+expect "N13 check: a passing run records the tree, so --skip-if-passed runs nothing" 0 "fast tier already passed for this working tree" bash -c "$(declare -f nfast); work='$work'; nfast '$d' >/dev/null && nfast '$d' --skip-if-passed"
+echo "edit" > "$d/changed.txt"
+expect "N13b check: a changed tree runs again" 0 "3 passed, 0 failed" nfast "$d" --skip-if-passed
+d=$(n12 failed)
+expect "N13c check: a failed run records nothing, so --skip-if-passed runs again" 1 "0 passed, 1 failed, 2 skipped" bash -c "$(declare -f nfast); work='$work'; NFAIL=build nfast '$d' >/dev/null; NFAIL=build nfast '$d' --skip-if-passed"
+d=$(n12 higher)
+expect "N13d check: a passed higher tier covers --fast" 0 "full tier already passed" bash -c "$(declare -f nfull nfast); work='$work'; nfull '$d' >/dev/null; nfast '$d' --skip-if-passed"
+expect "N13e check: --skip-if-passed outside git runs the checks" 0 "3 passed, 0 failed" bash -c "mkdir -p '$work/n13 nogit/.github/scripts' && cp '$chk' '$work/n13 nogit/.github/scripts/' && PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 GIT_CEILING_DIRECTORIES='$work' python3 -I -B '$work/n13 nogit/.github/scripts/check.py' --fast --skip-if-passed"
+d=$(n12 locked); mkdir -p "$d/.git/openurzednik-check"; echo "$$" > "$d/.git/openurzednik-check/lock"
+expect "N14 check: a live run's lock makes --skip-if-passed skip instead of building alongside" 0 "SKIP  another check.py run \(pid $$\)" nfast "$d" --skip-if-passed
+expect "N14b check: ... and a run without --skip-if-passed fail" 1 "FAIL  another check.py run" nfast "$d"
+echo 999999 > "$d/.git/openurzednik-check/lock"
+expect "N14c check: a dead run's lock is taken over" 0 "3 passed, 0 failed" nfast "$d"
+expect "N14d check: ... and released after the run" 0 "" test ! -e "$d/.git/openurzednik-check/lock"
+d=$(n12 moving)
+expect "N15 check: a tree that changes during the run isn't recorded" 0 "3 passed, 0 failed" bash -c "$(declare -f nfast); work='$work'; NTOUCH='$d/new.txt' nfast '$d' >/dev/null && nfast '$d' --skip-if-passed"
+d=$(n12 ignored)
+expect "N16 check: a new file in an ignored folder keeps the pass" 0 "fast tier already passed" bash -c "$(declare -f nfast); work='$work'; nfast '$d' >/dev/null && mkdir -p '$d/artifacts/out' && echo x > '$d/artifacts/out/build.dll' && nfast '$d' --skip-if-passed"
+expect "N10 check: no dotnet on PATH fails the steps that need it, without a traceback" 1 "FAIL  build net10.0 .*dotnet not found on PATH" env PATH=/nonexistent "$(command -v python3)" -I -B "$chk" --fast
+
+
+# ---------- O: .github/scripts/agent_config_check.py (vendored; the repo and generated roots, as build.yml runs it) ----------
+acc="$repo/.github/scripts/agent_config_check.py"
+o() { # o <name> -> a root with a short CLAUDE.md and one valid skill
+  local d="$work/o $1"; rm -rf "$d"; mkdir -p "$d/.claude/skills/ok" "$d/.github"
+  printf '# CLAUDE.md\n\nShort.\n' > "$d/CLAUDE.md"
+  printf -- '---\nname: ok\ndescription: A valid skill. Use when testing.\n---\n\nBody.\n' > "$d/.claude/skills/ok/SKILL.md"
+  echo "$d"
+}
+ocheck() { python3 -I -B "$acc" --root "$1" --profile project "${@:2}"; }
+if python3 -I -c 'import yaml, tomllib' 2>/dev/null; then
+  expect "O1 config: the repository passes in strict mode" 0 "0 error\(s\), 0 warning\(s\)" ocheck "$repo" --strict
+  d=$(o clean)
+  expect "O2 config: a clean generated root passes" 0 "0 error\(s\), 0 warning\(s\)" ocheck "$d" --strict
+  d=$(o badyaml); printf -- '---\nname: bad\ndescription: Breaks: here, with a colon.\n---\n' > "$d/.claude/skills/ok/SKILL.md"
+  expect "O3 config: unquoted ': ' in a skill description is invalid YAML" 1 "ERROR .*skill-frontmatter-start" ocheck "$d"
+  d=$(o noreason); printf '[[allow]]\nrule = "claude-md-lines"\npath = "CLAUDE.md"\nreason = ""\n' > "$d/.github/agent-config-allowlist.toml"
+  expect "O4 config: an allowlist entry without a reason fails" 1 "allowlist-reason" ocheck "$d"
+  d=$(o stale); printf '[[allow]]\nrule = "claude-md-lines"\npath = "CLAUDE.md"\nreason = "x"\n' > "$d/.github/agent-config-allowlist.toml"
+  expect "O5 config: an unused allowlist entry is a warning" 0 "WARN .*allowlist-stale" ocheck "$d"
+  expect "O5b config: ... which fails in strict mode" 1 "allowlist-stale" ocheck "$d" --strict
+  d=$(o long); for i in $(seq 1 210); do echo "line $i"; done >> "$d/CLAUDE.md"
+  expect "O6 config: a CLAUDE.md over 200 lines fails in strict mode" 1 "claude-md-lines" ocheck "$d" --strict
+  expect "O7 config: an unknown option is a usage error" 2 "" ocheck "$d" --nope
+  # Without PyYAML (-S leaves out the system and site packages), the checker says what it needs, as the CI step would.
+  expect "O8 config: no PyYAML is a clear usage error, no traceback" 2 "needs PyYAML" python3 -I -S -B "$acc" --root "$d"
+else
+  skipped=$((skipped+1)); results+=("SKIP  O config: python3 has no PyYAML or tomllib (install python3-yaml, Python 3.11+)")
+fi
+
+
+# ---------- P: .claude/hooks/checks.py (the Claude Code hooks), in a git repo with stub check scripts and dotnet ----------
+hooks_py="$repo/.claude/hooks/checks.py"
+# A stub check.py logs its arguments, prints $TREE for --tree-hash, and exits with $CHECK_EXIT; the config check and dotnet stubs
+# exit with $CFG_EXIT and $DN_EXIT.
+p() { # p <name> -> a committed repo with the stubs
+  local d="$work/p $1"; rm -rf "$d"; mkdir -p "$d/.claude/hooks" "$d/.github/scripts" "$d/src" "$d/tests/Scripts" "$d/pbin"
+  cp "$hooks_py" "$d/.claude/hooks/"
+  cat > "$d/.github/scripts/check.py" <<'STUB'
+import os, sys
+open(os.path.join(os.path.dirname(__file__), "calls"), "a").write(" ".join(sys.argv[1:]) + "\n")
+if "--tree-hash" in sys.argv:
+    print(os.environ.get("TREE", "t1"))
+    sys.exit(0)
+print("STUB SUMMARY", *sys.argv[1:])
+sys.exit(int(os.environ.get("CHECK_EXIT", "0")))
+STUB
+  printf 'import os, sys\nprint("CONFIG STUB")\nsys.exit(int(os.environ.get("CFG_EXIT", "0")))\n' > "$d/.github/scripts/agent_config_check.py"
+  printf '#!/bin/sh\necho "DOTNET STUB $*"\nexit "${DN_EXIT:-0}"\n' > "$d/pbin/dotnet"; chmod +x "$d/pbin/dotnet"
+  echo "class A {}" > "$d/src/A.cs"; echo "x" > "$d/tests/Scripts/t.sh"; echo "# C" > "$d/CLAUDE.md"; echo "calls" > "$d/.gitignore"
+  git -C "$d" init -q && git -C "$d" -c user.name=t -c user.email=t@t add -A && git -C "$d" -c user.name=t -c user.email=t@t commit -qm base
+  echo "$d"
+}
+phook() { # phook <repo> <subcommand> <json>: uv isn't on the runner, so the config check runs with the same python3
+  PATH="$1/pbin:$PATH" CLAUDE_PROJECT_DIR="$1" python3 -I -B "$1/.claude/hooks/checks.py" "$2" <<< "$3"
+}
+pcalls() { cat "$1/.github/scripts/calls" 2>/dev/null; }
+pr_create="gh pr""create"; pr_create="${pr_create/pr/pr }"   # spelled apart, so this file never contains the command itself
+d=$(p clean)
+expect "P1 hooks stop: no build input changed runs nothing" 0 "" bash -c "$(declare -f phook pcalls); phook '$d' stop '{}' && [ -z \"\$(pcalls '$d')\" ]"
+echo "change" >> "$d/tests/Scripts/t.sh"
+expect "P1b hooks stop: a change only under tests/Scripts runs nothing" 0 "" bash -c "$(declare -f phook pcalls); phook '$d' stop '{}' && [ -z \"\$(pcalls '$d')\" ]"
+d=$(p pass); echo "class B {}" >> "$d/src/A.cs"
+expect "P2 hooks stop: a changed src that passes check.py lets the turn end" 0 "" bash -c "$(declare -f phook pcalls); phook '$d' stop '{}' && pcalls '$d' | grep -qx -- '--fast --skip-if-passed'"
+d=$(p fail); echo "class B {}" >> "$d/src/A.cs"
+expect "P3 hooks stop: a failing check blocks the stop with its summary" 0 "\"decision\": \"block\".*STUB SUMMARY --fast --skip-if-passed" env CHECK_EXIT=1 bash -c "$(declare -f phook); phook '$d' stop '{\"stop_hook_active\":false}'"
+expect "P4 hooks stop: the same failing tree at the next stop doesn't block again" 0 "systemMessage.*still fails" env CHECK_EXIT=1 bash -c "$(declare -f phook); phook '$d' stop '{\"stop_hook_active\":true}'"
+expect "P5 hooks stop: a changed failing tree blocks again" 0 "\"decision\": \"block\".*fails on the changed files" env CHECK_EXIT=1 TREE=t2 bash -c "$(declare -f phook); phook '$d' stop '{\"stop_hook_active\":true}'"
+expect "P5b hooks stop: a tree that can't be hashed at the next stop doesn't block again" 0 "systemMessage.*still fails" env CHECK_EXIT=1 TREE= bash -c "$(declare -f phook); phook '$d' stop '{\"stop_hook_active\":true}'"
+d2=$(p other); echo "class C {}" >> "$d2/src/A.cs"
+expect "P5c hooks stop: the event's cwd picks the repository to check, not CLAUDE_PROJECT_DIR" 0 "" bash -c "$(declare -f phook pcalls); rm -f '$d/.github/scripts/calls'; CHECK_EXIT=0 phook '$d' stop '{\"cwd\":\"$d2/src\"}' && pcalls '$d2' | grep -qx -- '--fast --skip-if-passed' && [ -z \"\$(pcalls '$d')\" ]"
+# A work tree of a ref older than check.py (#428): checking CLAUDE_PROJECT_DIR instead would say nothing about it.
+d3=$(p old); rm "$d3/.github/scripts/check.py" "$d3/.github/scripts/agent_config_check.py"; echo "class D {}" >> "$d3/src/A.cs"
+expect "P5d hooks stop: a cwd in a work tree without check.py runs nothing in CLAUDE_PROJECT_DIR and says why" 0 "" bash -c "$(declare -f phook pcalls); rm -f '$d/.github/scripts/calls'; out=\$(CHECK_EXIT=1 phook '$d' stop '{\"cwd\":\"$d3/src\"}') && echo \"\$out\" | grep -q 'systemMessage.*has no .github/scripts/check.py' && ! echo \"\$out\" | grep -q decision && [ -z \"\$(pcalls '$d')\" ]"
+expect "P5e hooks stop: a cwd outside any git work tree falls back to CLAUDE_PROJECT_DIR" 0 "" bash -c "$(declare -f phook pcalls); rm -f '$d2/.github/scripts/calls'; mkdir -p '$work/p nogit'; CHECK_EXIT=0 phook '$d2' stop '{\"cwd\":\"$work/p nogit\"}' && pcalls '$d2' | grep -qx -- '--fast --skip-if-passed'"
+d=$(p bash)
+expect "P6 hooks pre-bash: dotnet format without --verify-no-changes is denied" 0 "\"permissionDecision\": \"deny\".*only with .--verify-no-changes." phook "$d" pre-bash '{"tool_input":{"command":"dotnet format OpenUrzednik.slnx"}}'
+expect "P6b hooks pre-bash: ... after && and in whitespace fix mode too" 0 "\"permissionDecision\": \"deny\"" phook "$d" pre-bash '{"tool_input":{"command":"cd x && dotnet  format whitespace . --folder"}}'
+expect "P6c hooks pre-bash: dotnet format --verify-no-changes is allowed" 0 "" phook "$d" pre-bash '{"tool_input":{"command":"dotnet format OpenUrzednik.slnx --verify-no-changes"}}'
+expect "P6d hooks pre-bash: a command that only mentions it (echo, a quoted string) is allowed" 0 "" phook "$d" pre-bash '{"tool_input":{"command":"echo \"dotnet format OpenUrzednik.slnx\""}}'
+expect "P7 hooks pre-bash: a PR with a failing default tier is denied" 0 "\"permissionDecision\": \"deny\".*PR isn.t opened.*STUB SUMMARY --skip-if-passed" env CHECK_EXIT=1 bash -c "$(declare -f phook); phook '$d' pre-bash '{\"tool_input\":{\"command\":\"$pr_create --base develop --title x\"}}'"
+expect "P7b hooks pre-bash: ... and is opened when the tier passes" 0 "" phook "$d" pre-bash "{\"tool_input\":{\"command\":\"cd /x && $pr_create --base develop\"}}"
+expect "P7d hooks pre-bash: a PR command after cd <other repo> checks that repo, not the cwd's" 0 "" bash -c "$(declare -f phook pcalls); rm -f '$d/.github/scripts/calls' '$d2/.github/scripts/calls'; CHECK_EXIT=0 phook '$d' pre-bash '{\"cwd\":\"$d\",\"tool_input\":{\"command\":\"cd \\\"$d2\\\" && $pr_create --base develop\"}}' && pcalls '$d2' | grep -qx -- '--skip-if-passed' && [ -z \"\$(pcalls '$d')\" ]"
+expect "P7e hooks pre-bash: ... a quoted relative cd resolves against the cwd" 0 "" bash -c "$(declare -f phook pcalls); rm -f '$d/.github/scripts/calls' '$d2/.github/scripts/calls'; CHECK_EXIT=0 phook '$d' pre-bash '{\"cwd\":\"$d/src\",\"tool_input\":{\"command\":\"cd \\\"../../p other\\\"; $pr_create\"}}' && pcalls '$d2' | grep -qx -- '--skip-if-passed' && [ -z \"\$(pcalls '$d')\" ]"
+expect "P7f hooks pre-bash: ... a cd to a missing path falls back to the cwd" 0 "" bash -c "$(declare -f phook pcalls); rm -f '$d/.github/scripts/calls' '$d2/.github/scripts/calls'; CHECK_EXIT=0 phook '$d' pre-bash '{\"cwd\":\"$d\",\"tool_input\":{\"command\":\"cd /nonexistent/x && $pr_create\"}}' && pcalls '$d' | grep -qx -- '--skip-if-passed' && [ -z \"\$(pcalls '$d2')\" ]"
+expect "P7g hooks pre-bash: ... a cd to ~ of a missing user, a closed subshell's cd and a piped cd fall back to the cwd" 0 "" bash -c "$(declare -f phook pcalls); for c in 'cd ~nosuchuser_xyz && ' 'cd ~nosuchuser_xyz/x; ' \"(cd \\\"$d2\\\" && git status); \" \"cd \\\"$d2\\\" | cat; \" \"cd \\\"$d2\\\" | \"; do rm -f '$d/.github/scripts/calls' '$d2/.github/scripts/calls'; json=\$(python3 -c 'import json,sys; print(json.dumps({\"cwd\": sys.argv[1], \"tool_input\": {\"command\": sys.argv[2]}}))' '$d' \"\${c}$pr_create\"); out=\$(CHECK_EXIT=0 phook '$d' pre-bash \"\$json\" 2>&1) || { echo \"exit for: \$c\"; exit 1; }; echo \"\$out\" | grep -q Traceback && { echo \"traceback for: \$c\"; exit 1; }; pcalls '$d' | grep -qx -- '--skip-if-passed' && [ -z \"\$(pcalls '$d2')\" ] || { echo \"wrong tree for: \$c\"; exit 1; }; done"
+expect "P7h hooks pre-bash: ... a cd inside the PR command's own subshell counts" 0 "" bash -c "$(declare -f phook pcalls); rm -f '$d/.github/scripts/calls' '$d2/.github/scripts/calls'; json=\$(python3 -c 'import json,sys; print(json.dumps({\"cwd\": sys.argv[1], \"tool_input\": {\"command\": sys.argv[2]}}))' '$d' \"(cd '$d2' && $pr_create)\"); CHECK_EXIT=0 phook '$d' pre-bash \"\$json\" && pcalls '$d2' | grep -qx -- '--skip-if-passed' && [ -z \"\$(pcalls '$d')\" ]"
+expect "P7c hooks pre-bash: a PR from a work tree without check.py runs nothing in CLAUDE_PROJECT_DIR and isn't denied" 0 "" bash -c "$(declare -f phook pcalls); rm -f '$d/.github/scripts/calls'; out=\$(CHECK_EXIT=1 phook '$d' pre-bash '{\"cwd\":\"$d3\",\"tool_input\":{\"command\":\"$pr_create --base main\"}}') && echo \"\$out\" | grep -q 'systemMessage.*pre-PR check' && ! echo \"\$out\" | grep -q deny && [ -z \"\$(pcalls '$d')\" ]"
+rm -f "$d/.github/scripts/calls"
+expect "P8 hooks pre-bash: any other command, or one that only mentions it, runs nothing" 0 "" bash -c "$(declare -f phook pcalls); phook '$d' pre-bash '{\"tool_input\":{\"command\":\"git status\"}}' && CHECK_EXIT=1 phook '$d' pre-bash '{\"tool_input\":{\"command\":\"cat <<EOF\\nexpect \\\\\"$pr_create\\\\\"\\nEOF\"}}' && [ -z \"\$(pcalls '$d')\" ]"
+expect "P9 hooks post-edit: a CLAUDE.md edit with a failing config check is reported" 0 "\"decision\": \"block\".*CONFIG STUB" env CFG_EXIT=1 bash -c "$(declare -f phook); phook '$d' post-edit '{\"tool_input\":{\"file_path\":\"$d/CLAUDE.md\"}}'"
+expect "P9b hooks post-edit: ... and is silent when it passes" 0 "" phook "$d" post-edit "{\"tool_input\":{\"file_path\":\"$d/.claude/rules/x.md\"}}"
+expect "P10 hooks post-edit: a workflow edit with failing list tests is reported" 0 "\"decision\": \"block\".*DOTNET STUB test tests/OpenUrzednik.Architecture.Tests" env DN_EXIT=1 bash -c "$(declare -f phook); phook '$d' post-edit '{\"tool_input\":{\"file_path\":\"$d/.github/workflows/build.yml\"}}'"
+expect "P10b hooks post-edit: a csproj edit runs the list tests too" 0 "ProjectListsTest or RequiredChecksTest fails after editing src/X/X.csproj" env DN_EXIT=1 bash -c "$(declare -f phook); phook '$d' post-edit '{\"tool_input\":{\"file_path\":\"$d/src/X/X.csproj\"}}'"
+expect "P10c hooks post-edit: an edit inside .claude/worktrees runs nothing in the main tree" 0 "" bash -c "$(declare -f phook); [ -z \"\$(CFG_EXIT=1 phook '$d' post-edit '{\"tool_input\":{\"file_path\":\"$d/.claude/worktrees/x/CLAUDE.md\"}}')\" ]"
+expect "P11 hooks post-edit: other files and files outside the repo run nothing" 0 "" bash -c "$(declare -f phook); out=\$(DN_EXIT=1 CFG_EXIT=1 phook '$d' post-edit '{\"tool_input\":{\"file_path\":\"$d/src/A.cs\"}}'; DN_EXIT=1 CFG_EXIT=1 phook '$d' post-edit '{\"tool_input\":{\"file_path\":\"/tmp/CLAUDE.md\"}}'); [ -z \"\$out\" ]"
+expect "P11b hooks post-edit: a config or list file in a work tree without check.py is not blocked and says why" 0 "" bash -c "$(declare -f phook); out=\$(DN_EXIT=1 CFG_EXIT=1 phook '$d' post-edit '{\"tool_input\":{\"file_path\":\"$d3/CLAUDE.md\"}}'; DN_EXIT=1 phook '$d' post-edit '{\"tool_input\":{\"file_path\":\"$d3/version.json\"}}') && [ \"\$(echo \"\$out\" | grep -c 'systemMessage.*has no .github/scripts/check.py')\" = 2 ] && ! echo \"\$out\" | grep -q decision"
+expect "P12 hooks: malformed input never blocks" 0 "" bash -c "$(declare -f phook); [ -z \"\$(phook '$d' stop 'not json')\" ] && [ -z \"\$(phook '$d' pre-bash '[]')\" ]"
+# Without git on PATH (only the stubs' folder), every subcommand exits 0 with no traceback and no block (#432).
+expect "P12d hooks: no git on PATH never blocks and prints no traceback" 0 "" bash -c "py=\$(command -v python3); out=\$(for sub in stop pre-bash post-edit; do PATH='$d/pbin' CLAUDE_PROJECT_DIR='$d' CHECK_EXIT=0 \"\$py\" -I -B '$d/.claude/hooks/checks.py' \$sub <<< '{\"cwd\":\"$d/src\",\"tool_input\":{\"command\":\"$pr_create\",\"file_path\":\"$d/CLAUDE.md\"}}' 2>&1 || echo \"exit \$?\"; done); ! echo \"\$out\" | grep -qE 'Traceback|exit [0-9]|decision|deny'"
+expect "P12b hooks: an unknown subcommand exits 1, which Claude Code doesn't treat as a block" 1 "usage: checks.py" phook "$d" nope '{}'
+expect "P12c hooks: settings.json turns a failing launcher into exit 1, never 2 (a block)" 0 "" bash -c "python3 -I -c 'import json, sys; cmds = [h[\"command\"] for e in json.load(open(sys.argv[1]))[\"hooks\"].values() for g in e for h in g[\"hooks\"] if \"checks.py\" in h[\"command\"]]; sys.exit(0 if cmds and all(c.endswith(\"|| exit 1\") for c in cmds) else 1)' '$repo/.claude/settings.json'"
+
+# ---------- Q: .github/scripts/install-hooks.py (the opt-in pre-push hook), in generated git repos ----------
+inst="$repo/.github/scripts/install-hooks.py"
+q() { local d="$work/q $1"; rm -rf "$d"; mkdir -p "$d/.github/scripts"; cp "$inst" "$d/.github/scripts/"; git -C "$d" init -q; echo "$d"; }
+qinst() { python3 -I -B "$1/.github/scripts/install-hooks.py" "${@:2}"; }
+d=$(q fresh)
+expect "Q1 install-hooks: writes an executable pre-push hook with its marker" 0 "installed .*pre-push" bash -c "$(declare -f qinst); qinst '$d' && [ -x '$d/.git/hooks/pre-push' ] && grep -q 'written by .github/scripts/install-hooks.py' '$d/.git/hooks/pre-push'"
+expect "Q2 install-hooks: a re-run updates its own hook" 0 "updated .*pre-push" qinst "$d"
+printf 'import sys\nprint("CHECK", *sys.argv[1:])\n' > "$d/.github/scripts/check.py"
+expect "Q3 install-hooks: the hook runs check.py --fast --skip-if-passed (python3 when uv is missing)" 0 "CHECK --fast --skip-if-passed" bash -c "cd '$d' && PATH=/usr/bin:/bin sh .git/hooks/pre-push"
+d=$(q foreign); printf '#!/bin/sh\necho mine\n' > "$d/.git/hooks/pre-push"
+expect "Q4 install-hooks: a foreign pre-push hook is left alone" 1 "wasn.t written by this script" bash -c "$(declare -f qinst); qinst '$d'; code=\$?; grep -q mine '$d/.git/hooks/pre-push' || exit 9; exit \$code"
+expect "Q4b install-hooks: ... and --uninstall doesn't remove it" 0 "is not ours" bash -c "$(declare -f qinst); qinst '$d' --uninstall && grep -q mine '$d/.git/hooks/pre-push'"
+expect "Q5 install-hooks: --force replaces it" 0 "installed" qinst "$d" --force
+expect "Q5b install-hooks: --uninstall removes its own hook" 0 "removed" bash -c "$(declare -f qinst); qinst '$d' --uninstall && [ ! -e '$d/.git/hooks/pre-push' ]"
+expect "Q6 install-hooks: outside a git repository fails" 2 "not a git repository" bash -c "mkdir -p '$work/q nogit/.github/scripts' && cp '$inst' '$work/q nogit/.github/scripts/' && GIT_CEILING_DIRECTORIES='$work' python3 -I -B '$work/q nogit/.github/scripts/install-hooks.py'"
+expect "Q7 install-hooks: --force and --uninstall together are a usage error" 2 "not allowed with" qinst "$d" --force --uninstall
+d=$(q hookspath); mkdir -p "$work/q managed"; printf '#!/bin/sh\necho managed\n' > "$work/q managed/pre-push"; git -C "$d" config core.hooksPath "$work/q managed"
+expect "Q8 install-hooks: with core.hooksPath set, writes .git/hooks and leaves that folder alone" 0 "note: core.hooksPath is" bash -c "$(declare -f qinst); qinst '$d' && [ -x '$d/.git/hooks/pre-push' ] && grep -qx 'echo managed' '$work/q managed/pre-push'"
 
 printf '%s\n' "${results[@]}"
 echo "== $pass passed, $fail failed, $known known failures, $skipped skipped"
