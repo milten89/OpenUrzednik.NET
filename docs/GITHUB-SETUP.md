@@ -167,7 +167,7 @@ A trivial fix (about 5–10 changed lines, no public API, no ADR, not a hotfix o
 
 ## Milestones
 
-A release is a milestone named after its version (`1.0.0`). It holds only the issues that must be closed before that release PR opens, all of them Priority Urgent or High; nice-to-haves stay outside. A bug with Priority Urgent or High goes into the next release's milestone. The release PR opens only when the milestone has no open issues:
+A release is a milestone named after its version (`1.0.0`). Its description says what the release is for, and the order or rules its issues follow when there are any (`2.0.0`). It holds only the issues that must be closed before that release PR opens, all of them Priority Urgent or High; nice-to-haves stay outside. A bug with Priority Urgent or High goes into the next release's milestone. The release PR opens only when the milestone has no open issues:
 
 ```bash
 gh api repos/milten89/OpenUrzednik.NET/milestones --jq '.[] | select(.title == "1.0.0") | .open_issues'
@@ -175,7 +175,7 @@ gh api repos/milten89/OpenUrzednik.NET/milestones --jq '.[] | select(.title == "
 
 ## Epics
 
-An issue has at most one milestone, which says when it ships. What it belongs to is its **parent issue**: a body of work (a provider's package, a major release) is an issue of type `Epic`, whose sub-issues are the work, in the order its body gives. An epic closes when all its sub-issues are done; it can span several milestones and has the milestone of its last part, if any. The project shows GitHub's "Parent issue" and "Sub-issues progress" fields (built-in fields, made visible in a view through the web UI: + → the field). Sub-issues are attached in the web UI or through the API:
+An issue has at most one milestone, which says when it ships. What it belongs to is its **parent issue**: a body of work (a provider's package, a feature area) is an issue of type `Epic`, whose sub-issues are the work, in the order its body gives. A release is not an epic: its milestone groups its issues, and the milestone's description holds any order or rules ([Milestones](#milestones)). An epic closes when all its sub-issues are done; it can span several milestones and has the milestone of its last part, if any. The project shows GitHub's "Parent issue" and "Sub-issues progress" fields (built-in fields, made visible in a view through the web UI: + → the field). Sub-issues are attached in the web UI or through the API:
 
 ```bash
 gh api graphql -f query='mutation($p:ID!,$c:ID!){addSubIssue(input:{issueId:$p,subIssueId:$c}){issue{number}}}' \
