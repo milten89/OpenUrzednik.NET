@@ -44,6 +44,11 @@ Check every changed line against those rules. A change that contradicts an ADR a
 
 **Workflow injection** (adapted from the `github_actions_workflow` rule of Anthropic's security-guidance plugin, Apache-2.0): in `.github/workflows/`, flag untrusted event data (`github.event.*` titles, bodies, branch names, commit messages and author names; `github.head_ref`) expanded with `${{ }}` inside a `run:` script instead of passed through `env:`, and a `pull_request_target` or `workflow_run` job that checks out or runs the PR's code. Either is **Blocking**. zizmor checks both in the `scripts` job (findings in Code Scanning, category `zizmor`; `check.py --full` locally): flag a new ignore in `.github/zizmor.yml` without a reason that holds.
 
+**MF White List flat file** ([ADR-0027](../../docs/adr/0027-white-list-flat-file-storage-and-lookup.md))
+- A member added to or changed on a released `IWhiteListFlatFileStore`, `IWhiteListFlatFileArchiveStore`, `IWhiteListFlatFileArchiveFormat` or `IWhiteListFlatFileRetentionPolicy` (a new capability is a new interface checked with `is`).
+- Hashing, a NIP, an account number or hex hashes outside the base flat-file package: stores and archive formats see only `WhiteListFlatFileHash` values and the day's info.
+- A store package's dependency without its own ADR, and a hosting package dependency other than `Microsoft.Extensions.Hosting.Abstractions`.
+
 **Performance** (`.claude/rules/performance.md`)
 - Compare the changed code with what it replaces and look for anything slower on the .NET targets: new allocations per call (`Substring`, string concatenation or interpolation, arrays built from constants, closures, boxing, LINQ, `params` arrays), reflection instead of generics, extra `Task`s or `async` state machines, extra awaits or copies, work done before an `IsEnabled` check.
 - A change made for netstandard2.0 must not make .NET slower: the difference belongs in a polyfill, or else in a narrow `#if NET`.
