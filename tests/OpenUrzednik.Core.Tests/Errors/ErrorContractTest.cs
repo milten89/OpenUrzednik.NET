@@ -10,6 +10,7 @@ public class ErrorContractTest
     [Theory]
     [InlineData(BadRequestError.ErrorCode, "badRequest")]
     [InlineData(ConnectionFailedError.ErrorCode, "connectionFailed")]
+    [InlineData(IntegrityCheckFailedError.ErrorCode, "integrityCheckFailed")]
     [InlineData(NotFoundError.ErrorCode, "notFound")]
     [InlineData(RateLimitExceededError.ErrorCode, "rateLimitExceeded")]
     [InlineData(RequestTimeoutError.ErrorCode, "requestTimeout")]
@@ -35,6 +36,22 @@ public class ErrorContractTest
         RateLimitExceededError.RetryAfterMetadataKey.ShouldBe("retryAfter");
         error.Metadata[RateLimitExceededError.RetryAfterMetadataKey].ShouldBe(TimeSpan.FromSeconds(30));
 #pragma warning restore CS0618
+    }
+
+    [Fact]
+    public void ChecksumMismatchError_Always_KeepsTheIntegrityCodeAndStoresTheChecksumsUnderTheirMetadataKeys()
+    {
+        // Act
+        var error = new ChecksumMismatchError("message", "SHA-512", "ab12", "cd34");
+
+        // Assert
+        error.Code.ShouldBe("integrityCheckFailed");
+        ChecksumMismatchError.AlgorithmMetadataKey.ShouldBe("algorithm");
+        ChecksumMismatchError.ExpectedMetadataKey.ShouldBe("expected");
+        ChecksumMismatchError.ActualMetadataKey.ShouldBe("actual");
+        error.Metadata[ChecksumMismatchError.AlgorithmMetadataKey].ShouldBe("SHA-512");
+        error.Metadata[ChecksumMismatchError.ExpectedMetadataKey].ShouldBe("ab12");
+        error.Metadata[ChecksumMismatchError.ActualMetadataKey].ShouldBe("cd34");
     }
 
     [Fact]

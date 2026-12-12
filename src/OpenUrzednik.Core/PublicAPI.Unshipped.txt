@@ -1,1 +1,17 @@
 #nullable enable
+OpenUrzednik.Core.Errors.ChecksumMismatchError
+OpenUrzednik.Core.Errors.ChecksumMismatchError.Actual.get -> string!
+OpenUrzednik.Core.Errors.ChecksumMismatchError.Algorithm.get -> string!
+OpenUrzednik.Core.Errors.ChecksumMismatchError.ChecksumMismatchError(string! message, string! algorithm, string! expected, string! actual) -> void
+OpenUrzednik.Core.Errors.ChecksumMismatchError.Expected.get -> string!
+OpenUrzednik.Core.Errors.IntegrityCheckFailedError
+OpenUrzednik.Core.Errors.IntegrityCheckFailedError.IntegrityCheckFailedError(string! message) -> void
+OpenUrzednik.Core.Exceptions.IntegrityCheckFailedException
+OpenUrzednik.Core.Exceptions.IntegrityCheckFailedException.IntegrityCheckFailedException(string! message) -> void
+OpenUrzednik.Core.Exceptions.IntegrityCheckFailedException.IntegrityCheckFailedException(string! message, System.Exception! innerException) -> void
+const OpenUrzednik.Core.Errors.ChecksumMismatchError.ActualMetadataKey = "actual" -> string!
+const OpenUrzednik.Core.Errors.ChecksumMismatchError.AlgorithmMetadataKey = "algorithm" -> string!
+const OpenUrzednik.Core.Errors.ChecksumMismatchError.ExpectedMetadataKey = "expected" -> string!
+const OpenUrzednik.Core.Errors.IntegrityCheckFailedError.ErrorCode = "integrityCheckFailed" -> string!
+override OpenUrzednik.Core.Errors.ChecksumMismatchError.CollectMetadata(System.Collections.Generic.IDictionary<string!, object?>! metadata) -> void
+override OpenUrzednik.Core.Errors.IntegrityCheckFailedError.CreateException() -> OpenUrzednik.Core.Exceptions.OpenUrzednikException!

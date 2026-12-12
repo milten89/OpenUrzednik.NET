@@ -188,6 +188,120 @@ public partial class RestRequestExecutorTest
         }
     }
 
+    // A response body without a length that delivers at most chunkSize bytes per read, as a network stream does.
+    private sealed class ChunkedStream(byte[] body, int chunkSize) : AsyncReadStream
+    {
+        private int _position;
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            var read = Math.Min(Math.Min(count, chunkSize), body.Length - _position);
+            Array.Copy(body, _position, buffer, offset, read);
+            _position += read;
+            return Task.FromResult(read);
+        }
+    }
+
+    // A download destination whose writes fail, e.g. a full disk.
+    private sealed class FailingWriteStream(Exception exception) : Stream
+    {
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            => Task.FromException(exception);
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    // A download destination that accepts each write only once the gate opens.
+    private sealed class GatedWriteStream(Task gate) : Stream
+    {
+        private readonly MemoryStream _written = new();
+
+        public byte[] Written => _written.ToArray();
+
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            await gate.ConfigureAwait(false);
+            _written.Write(buffer, offset, count);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                _written.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    // A slow download destination whose writes honour their token: a write cancelled by it throws OperationCanceledException.
+    private sealed class SlowWriteStream(TimeSpan delay) : Stream
+    {
+        private readonly MemoryStream _written = new();
+
+        public byte[] Written => _written.ToArray();
+
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+            _written.Write(buffer, offset, count);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                _written.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    // A response body whose stream can't be opened: the failure comes from opening it, unwrapped (buffered content would wrap an
+    // IOException in an HttpRequestException on .NET).
+    private sealed class FailingOpenContent(Exception exception) : HttpContent
+    {
+        protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromException<Stream>(exception);
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => Task.FromException(exception);
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
+
     // Answers once the gate opens.
     private sealed class GatedHttpMessageHandler(Task gate, HttpResponseMessage response) : HttpMessageHandler
     {

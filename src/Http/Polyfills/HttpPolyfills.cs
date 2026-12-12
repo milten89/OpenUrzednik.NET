@@ -9,7 +9,7 @@ namespace OpenUrzednik.Http.Infrastructure;
 /// netstandard2.0 has no cancellation token on these reads. The token stops the wait, so the request deadline still
 /// applies, but the read itself goes on in the background until the response is disposed. .NET Framework's network streams also ignore
 /// the token once a read has started, so the stream reads wait through the same bound. It also lacks the span overload of
-/// <c>string.Concat</c>.
+/// <c>string.Concat</c> and the memory overload of <c>Stream.WriteAsync</c>.
 /// </summary>
 internal static class HttpPolyfills
 {
@@ -31,6 +31,15 @@ internal static class HttpPolyfills
             throw new ArgumentException("The buffer must be backed by an array.", nameof(buffer));
 
         return stream.ReadAsync(segment.Array!, segment.Offset, segment.Count, cancellationToken).WaitAsync(cancellationToken);
+    }
+
+    // A download's writes to the caller's destination: the stream's own array overload, without WaitAsync, so a write is never abandoned.
+    internal static Task WriteAsync(this Stream stream, ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
+    {
+        if (!MemoryMarshal.TryGetArray(buffer, out var segment))
+            throw new ArgumentException("The buffer must be backed by an array.", nameof(buffer));
+
+        return stream.WriteAsync(segment.Array!, segment.Offset, segment.Count, cancellationToken);
     }
 
     internal static async Task<T> WaitAsync<T>(this Task<T> task, CancellationToken cancellationToken)
