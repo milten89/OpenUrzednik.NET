@@ -1,0 +1,39 @@
+using Bogus;
+
+using OpenUrzednik.Core;
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.TestCommon;
+using OpenUrzednik.TestCommon.Extensions;
+
+using Shouldly;
+
+using static OpenUrzednik.MF.WhiteList.FlatFile.Tests.FlatFileSamples;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
+
+// Library code awaits with ConfigureAwait(false): a check started on a UI or ASP.NET (.NET Framework) context never resumes on it.
+// Each run makes one read late, so every await on the way to it starts on the caller's context.
+public sealed partial class BinaryDayValidatorTest
+{
+    [Fact]
+    public async Task ValidateAsync_InASynchronizationContext_NeverResumesOnIt()
+    {
+        // Arrange: the header, each list, each index and the masks are one read each.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+
+        for (var yieldAt = 1; yieldAt <= 6; yieldAt++)
+        {
+            using var stream = new YieldingStream(new MemoryStream(file), new YieldSchedule(yieldAt));
+            Task<OpenUrzednikResult<BinaryDayInfo>>? validate = null;
+
+            // Act
+            var posts = await CountingSynchronizationContext.CountPostsAsync(
+                () => validate = BinaryDayValidator.ValidateAsync(stream, SampleDay, TestContext.Current.CancellationToken));
+
+            // Assert
+            posts.ShouldBe(0, $"read {yieldAt}");
+            (await validate!).IsSuccess.ShouldBeTrue();
+        }
+    }
+}

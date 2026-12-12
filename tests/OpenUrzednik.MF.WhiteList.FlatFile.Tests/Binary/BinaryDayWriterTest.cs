@@ -1,0 +1,178 @@
+using Bogus;
+
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.TestCommon.Extensions;
+
+using Shouldly;
+
+using static OpenUrzednik.MF.WhiteList.FlatFile.Tests.FlatFileSamples;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
+
+public class BinaryDayWriterTest
+{
+    [Fact]
+    public async Task Dispose_NotCompleted_DeletesTheFileAndTheSideFile()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var hashes = SortedHashes(faker, 2).SelectMany(h => h).ToArray();
+        using var directory = new TempDirectory();
+        var writer = new BinaryDayWriter(directory.File("day.bin"), static stream => stream);
+        writer.BeginExempt();
+        await writer.WriteAsync(hashes, 0, hashes.Length, TestContext.Current.CancellationToken);
+        directory.Files().Length.ShouldBe(2);
+
+        // Act
+        writer.Dispose();
+
+        // Assert
+        directory.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task CompleteAsync_ExemptWrittenFirst_CopiesItAfterTheActiveListAndDeletesTheSideFile()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var active = SortedHashes(faker, 3);
+        var exempt = SortedHashes(faker, 2);
+        using var directory = new TempDirectory();
+        var path = directory.File("day.bin");
+
+        // Act
+        using (var writer = new BinaryDayWriter(path, static stream => stream))
+        {
+            writer.BeginExempt();
+            await writer.WriteAsync(exempt.SelectMany(h => h).ToArray(), 0, 128, TestContext.Current.CancellationToken);
+            writer.BeginActive();
+            await writer.WriteAsync(active.SelectMany(h => h).ToArray(), 0, 192, TestContext.Current.CancellationToken);
+            await writer.CompleteAsync(SampleDay, 7, [Mask], TestContext.Current.CancellationToken);
+        }
+
+        // Assert
+        directory.Files().ShouldBe([path]);
+        var file = File.ReadAllBytes(path);
+        file.AsSpan(4096, 192).ToArray().ShouldBe(active.SelectMany(h => h).ToArray());
+        file.AsSpan(4096 + 192, 128).ToArray().ShouldBe(exempt.SelectMany(h => h).ToArray());
+        using var stream = new MemoryStream(file);
+        var validated = await BinaryDayValidator.ValidateAsync(stream, SampleDay, TestContext.Current.CancellationToken);
+        validated.IsSuccess.ShouldBeTrue();
+        validated.Value.TransformationCount.ShouldBe(7);
+    }
+
+    [Fact]
+    public async Task WriteAsync_UnsortedHashes_MarksTheListUnsorted()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        using var writer = new BinaryDayWriter(directory.File("day.bin"), static stream => stream);
+        writer.BeginActive();
+        byte[] hashes = [.. HashOf((0, 2)), .. HashOf((0, 1))];
+
+        // Act
+        await writer.WriteAsync(hashes, 0, hashes.Length, TestContext.Current.CancellationToken);
+
+        // Assert
+        writer.Active.IsSorted.ShouldBeFalse();
+        writer.Active.FirstUnsortedIndex.ShouldBe(1);
+        writer.Exempt.Count.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task BeginExempt_AfterActive_WritesInPlaceWithoutASideFile()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var active = SortedHashes(faker, 2).SelectMany(h => h).ToArray();
+        var exempt = SortedHashes(faker, 2).SelectMany(h => h).ToArray();
+        using var directory = new TempDirectory();
+        var path = directory.File("day.bin");
+        using var writer = new BinaryDayWriter(path, static stream => stream);
+        writer.BeginActive();
+        await writer.WriteAsync(active, 0, active.Length, TestContext.Current.CancellationToken);
+
+        // Act
+        writer.BeginExempt();
+        await writer.WriteAsync(exempt, 0, exempt.Length, TestContext.Current.CancellationToken);
+
+        // Assert
+        directory.Files().ShouldBe([path]);
+        writer.Active.Count.ShouldBe(2);
+        writer.Exempt.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task WriteAsync_Offset_WritesOnlyTheHashesFromThere()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var hashes = SortedHashes(faker, 3);
+        var stage = hashes.SelectMany(h => h).ToArray();
+        using var directory = new TempDirectory();
+        var path = directory.File("day.bin");
+
+        // Act
+        using (var writer = new BinaryDayWriter(path, static stream => stream))
+        {
+            writer.BeginActive();
+            await writer.WriteAsync(stage, 64, 128, TestContext.Current.CancellationToken);
+            writer.BeginExempt();
+            await writer.CompleteAsync(SampleDay, 1, [], TestContext.Current.CancellationToken);
+        }
+
+        // Assert
+        var file = File.ReadAllBytes(path);
+        file.AsSpan(4096, 128).ToArray().ShouldBe(hashes.Skip(1).SelectMany(h => h).ToArray());
+        using var stream = new MemoryStream(file);
+        (await BinaryDayValidator.ValidateAsync(stream, SampleDay, TestContext.Current.CancellationToken)).Value.ActiveCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Dispose_FileStillOpenElsewhere_DoesNotThrow()
+    {
+        // Arrange: the wrapper keeps the file's handle open after the writer closes it, so on Windows the delete fails (sharing
+        // violation); elsewhere it succeeds.
+        using var directory = new TempDirectory();
+        Stream? held = null;
+        var writer = new BinaryDayWriter(directory.File("day.bin"), stream => new KeptOpenStream(held = stream));
+
+        try
+        {
+            // Act & Assert
+            Should.NotThrow(writer.Dispose);
+        }
+        finally
+        {
+            held!.Dispose();
+        }
+    }
+
+    // Disposing it leaves the inner stream open.
+    private sealed class KeptOpenStream(Stream inner) : Stream
+    {
+        public override bool CanRead => inner.CanRead;
+
+        public override bool CanSeek => inner.CanSeek;
+
+        public override bool CanWrite => inner.CanWrite;
+
+        public override long Length => inner.Length;
+
+        public override long Position
+        {
+            get => inner.Position;
+            set => inner.Position = value;
+        }
+
+        public override void Flush() => inner.Flush();
+
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+
+        public override void SetLength(long value) => inner.SetLength(value);
+
+        public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+    }
+}

@@ -1,0 +1,18 @@
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+
+/// <summary>
+/// Bounds on what a day may hold (the design of #321): far above today's file (3.3 million active hashes, 5,000 rounds, 1,508 masks,
+/// a 502 MB JSON), and low enough that a damaged or hostile file can't make the library allocate or write without limit.
+/// </summary>
+internal static class FlatFileLimits
+{
+    /// <summary>At most 2^26 (67,108,864) hashes in each list, 4 GiB of hashes.</summary>
+    internal const long MaxListCount = 1L << 26;
+
+    internal const int MinTransformationCount = 1;
+    internal const int MaxTransformationCount = 100_000;
+    internal const int MaxMaskCount = 10_000;
+
+    /// <summary>The ministry's JSON: at most 2 GiB.</summary>
+    internal const long MaxJsonLength = 2L << 30;
+}
