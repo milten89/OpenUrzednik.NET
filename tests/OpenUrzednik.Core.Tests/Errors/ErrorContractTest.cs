@@ -10,6 +10,7 @@ public class ErrorContractTest
     [Theory]
     [InlineData(BadRequestError.ErrorCode, "badRequest")]
     [InlineData(ConnectionFailedError.ErrorCode, "connectionFailed")]
+    [InlineData(IntegrityCheckFailedError.ErrorCode, "integrityCheckFailed")]
     [InlineData(NotFoundError.ErrorCode, "notFound")]
     [InlineData(RateLimitExceededError.ErrorCode, "rateLimitExceeded")]
     [InlineData(RequestTimeoutError.ErrorCode, "requestTimeout")]

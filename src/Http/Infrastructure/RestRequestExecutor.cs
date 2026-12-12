@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
@@ -19,8 +20,9 @@ namespace OpenUrzednik.Http.Infrastructure;
 /// </summary>
 /// <remarks>
 /// Requests use absolute URIs built from <see cref="BaseAddress"/>, so the <see cref="HttpClient"/> is never changed and can be shared.
-/// Failures during normal execution are returned: non-success statuses, empty or malformed JSON, connection failures and timeouts.
-/// Only caller cancellation throws <see cref="OperationCanceledException"/>.
+/// Failures during normal execution are returned: non-success statuses, empty or malformed JSON, a body over a download's limit,
+/// connection failures and timeouts. Only caller cancellation throws <see cref="OperationCanceledException"/>, and a download's
+/// destination stream throws its own exceptions.
 /// </remarks>
 internal sealed class RestRequestExecutor
 {
@@ -30,6 +32,10 @@ internal sealed class RestRequestExecutor
     // Not in netstandard2.0's HttpStatusCode and MediaTypeNames.
     private const HttpStatusCode TooManyRequests = (HttpStatusCode)429;
     private const string JsonMediaType = "application/json";
+    // A download copies the body as bytes, whatever its media type.
+    private const string AnyMediaType = "*/*";
+    // The size of a download's copy buffer, rented from the shared pool: Stream.CopyToAsync's default.
+    private const int DownloadBufferSize = 81920;
 
     // Timers can fire up to one system clock tick (about 15.6 ms on Windows) before their due time.
     internal static readonly TimeSpan TimerResolution = TimeSpan.FromMilliseconds(16);
@@ -167,16 +173,7 @@ internal sealed class RestRequestExecutor
         cancellationToken.ThrowIfCancellationRequested();
 
         var requestUri = new Uri(BaseAddress, relativePath.TrimStart('/'));
-
-        // OpenTelemetry HTTP client semantic conventions (ADR-0025): the address the client was given, before any DelegatingHandler
-        // rewrites it. server.port is always set, as .NET 9+ does.
-        using var traceSpan = _telemetry.TraceSource.StartSpan(_spanName);
-        traceSpan.SetTag("http.request.method", "GET");
-        traceSpan.SetTag("server.address", _serverAddress);
-        traceSpan.SetTag("server.port", _serverPort);
-        // Built only while recording: both values allocate (#345).
-        if (traceSpan.IsRecording)
-            traceSpan.SetTag("url.path", displayPath is null ? requestUri.AbsolutePath : DisplayUrlPath(displayPath));
+        using var traceSpan = StartRequestSpan(requestUri, displayPath);
 
         // Expected failures are returned as errors; this only marks the span when something unexpected escapes,
         // without catching it (ADR-0002 forbids catch (Exception)). A cancelled call counts too, as for the operation's span and metric
@@ -191,10 +188,7 @@ internal sealed class RestRequestExecutor
         finally
         {
             if (!completed)
-            {
-                traceSpan.SetTag("error.type", OperationScope.OtherErrorType);
-                traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Unexpected exception");
-            }
+                MarkUnexpectedException(traceSpan);
         }
     }
 
@@ -202,23 +196,8 @@ internal sealed class RestRequestExecutor
     {
         var timeout = Timeout;
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(JsonMediaType));
-
-        // The display URI replaces the request URI in status errors and in the DI package's HttpClient logging (ADR-0017).
-        string? displayUri = null;
-        if (displayPath is not null)
-        {
-            displayUri = DisplayUri(displayPath);
-            DisplayUriRequestOption.Set(request, displayUri);
-        }
-
-        // With ResponseHeadersRead, HttpClient.Timeout stops applying once the headers arrive,
-        // so the deadline is applied to reading the body as well.
-        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        // HasValue, not `timeout is { } deadline`, so that mutation testing checks CancelAfter: see the constructor (ADR-0020).
-        if (timeout.HasValue)
-            timeoutSource.CancelAfter(timeout.GetValueOrDefault());
+        using var request = CreateRequest(requestUri, JsonMediaType, displayPath, out var displayUri);
+        using var timeoutSource = CreateTimeoutSource(timeout, cancellationToken);
         var requestToken = timeoutSource.Token;
 
         var sendResult = await SendAsync(request, messagePath, timeout, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
@@ -226,9 +205,7 @@ internal sealed class RestRequestExecutor
             return OpenUrzednikResult.Failure<TDto>(sendResult.Errors);
 
         using var response = sentResponse;
-        // Only while recording: the Activity adapter boxes the int (#345).
-        if (traceSpan.IsRecording)
-            traceSpan.SetTag("http.response.status_code", (int)response.StatusCode);
+        TagStatusCode(traceSpan, response);
 
         if (!response.IsSuccessStatusCode)
             return await MapErrorResponseAsync(response, requestUri, messagePath, displayUri, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
@@ -277,6 +254,273 @@ internal sealed class RestRequestExecutor
             // A compressed body that can't be decompressed (AutomaticDecompression): GZipStream and DeflateStream throw this, not an IOException.
             return DecodingFailure<TDto>(messagePath, traceSpan, ex);
         }
+    }
+
+    /// <summary>
+    /// Sends a GET request for <paramref name="relativePath"/>, resolved against <see cref="BaseAddress"/> as by
+    /// <see cref="GetAsync{TDto}(string, JsonTypeInfo{TDto}, CancellationToken)"/>, and copies the body to <paramref name="destination"/>
+    /// as it arrives, through one pooled buffer, never holding the whole body in memory. The request sends <c>Accept: */*</c>, and
+    /// uses the same span, error mapping and logs as <c>GetAsync</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="Timeout"/> covers the whole download, the body included: set it to cover the largest body at the slowest expected
+    /// speed. A <c>Content-Length</c> above <paramref name="maxLength"/>, or a body that grows past it, is a <see cref="SerializationError"/>,
+    /// returned before the bytes over the limit are written. A broken connection while the body streams is a
+    /// <see cref="ConnectionFailedError"/>, and the deadline a <see cref="RequestTimeoutError"/>.
+    /// </para>
+    /// <para>
+    /// The writes to <paramref name="destination"/> take <paramref name="cancellationToken"/>, not the deadline, and its exceptions
+    /// propagate unchanged (e.g. <see cref="IOException"/> for a full disk, <see cref="UnauthorizedAccessException"/>,
+    /// <see cref="NotSupportedException"/>): the destination is the caller's stream, not the transport. On any failure the destination
+    /// may hold part of the body, which the caller discards or truncates. Nothing is written to it before the response's status is known.
+    /// </para>
+    /// </remarks>
+    /// <param name="relativePath">The path relative to <see cref="BaseAddress"/>.</param>
+    /// <param name="destination">The writable stream the body is copied to, from its current position. It isn't flushed or disposed.</param>
+    /// <param name="maxLength">The largest body accepted, in bytes.</param>
+    /// <param name="cancellationToken">Cancels the request; cancellation throws <see cref="OperationCanceledException"/>.</param>
+    /// <returns>The number of bytes copied and the response's validators, or the errors of a failed request.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="relativePath"/> is empty, or <paramref name="destination"/> isn't writable.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="relativePath"/> or <paramref name="destination"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxLength"/> isn't positive.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public Task<OpenUrzednikResult<RestDownload>> DownloadAsync(string relativePath, Stream destination, long maxLength, CancellationToken cancellationToken = default)
+        => DownloadCoreAsync(relativePath, null, destination, maxLength, cancellationToken);
+
+    /// <summary>
+    /// Downloads <paramref name="relativePath"/>, like <see cref="DownloadAsync(string, Stream, long, CancellationToken)"/>, for a request
+    /// whose path or query carries personal identifiers or secrets: <paramref name="displayPath"/> replaces the request URI everywhere the
+    /// executor writes it, as in <see cref="GetAsync{TDto}(string, string, JsonTypeInfo{TDto}, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="relativePath">The path relative to <see cref="BaseAddress"/>, sent as given.</param>
+    /// <param name="displayPath">The path and query written to telemetry and messages, in the same form as <paramref name="relativePath"/>.</param>
+    /// <param name="destination">The writable stream the body is copied to, from its current position. It isn't flushed or disposed.</param>
+    /// <param name="maxLength">The largest body accepted, in bytes.</param>
+    /// <param name="cancellationToken">Cancels the request; cancellation throws <see cref="OperationCanceledException"/>.</param>
+    /// <returns>The number of bytes copied and the response's validators, or the errors of a failed request.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="relativePath"/> or <paramref name="displayPath"/> is empty, or <paramref name="destination"/> isn't writable.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="relativePath"/>, <paramref name="displayPath"/> or <paramref name="destination"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxLength"/> isn't positive.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public Task<OpenUrzednikResult<RestDownload>> DownloadAsync(string relativePath, string displayPath, Stream destination, long maxLength, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(displayPath);
+        return DownloadCoreAsync(relativePath, displayPath, destination, maxLength, cancellationToken);
+    }
+
+    private async Task<OpenUrzednikResult<RestDownload>> DownloadCoreAsync(string relativePath, string? displayPath, Stream destination, long maxLength, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
+        ArgumentNullException.ThrowIfNull(destination);
+        if (!destination.CanWrite)
+            throw new ArgumentException("The destination stream must be writable.", nameof(destination));
+        if (maxLength <= 0)
+            throw new ArgumentOutOfRangeException(nameof(maxLength), maxLength, "The limit must be positive.");
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var requestUri = new Uri(BaseAddress, relativePath.TrimStart('/'));
+        using var traceSpan = StartRequestSpan(requestUri, displayPath);
+
+        // As in GetCoreAsync: marks the span when something unexpected escapes (a destination failure, the caller's cancellation).
+        var completed = false;
+        try
+        {
+            var result = await SendAndCopyAsync(requestUri, displayPath ?? relativePath, displayPath, destination, maxLength, traceSpan, cancellationToken).ConfigureAwait(false);
+            completed = true;
+            return result;
+        }
+        finally
+        {
+            if (!completed)
+                MarkUnexpectedException(traceSpan);
+        }
+    }
+
+    private async Task<OpenUrzednikResult<RestDownload>> SendAndCopyAsync(Uri requestUri, string messagePath, string? displayPath, Stream destination, long maxLength, IOpenUrzednikSpan traceSpan, CancellationToken cancellationToken)
+    {
+        var timeout = Timeout;
+
+        using var request = CreateRequest(requestUri, AnyMediaType, displayPath, out var displayUri);
+        using var timeoutSource = CreateTimeoutSource(timeout, cancellationToken);
+        var requestToken = timeoutSource.Token;
+
+        var sendResult = await SendAsync(request, messagePath, timeout, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
+        if (!sendResult.TryGetValue(out var sentResponse))
+            return OpenUrzednikResult.Failure<RestDownload>(sendResult.Errors);
+
+        using var response = sentResponse;
+        TagStatusCode(traceSpan, response);
+
+        // As in GetAsync: nothing is written to the destination before the status is known.
+        if (!response.IsSuccessStatusCode)
+            return await MapErrorResponseAsync(response, requestUri, messagePath, displayUri, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
+
+        // .NET Framework leaves Content null when there is no body: no declared length, and ReadBodyStreamAsync reads it as empty.
+        var content = response.Content;
+        var declaredLength = content?.Headers.ContentLength;
+        if (declaredLength.GetValueOrDefault() > maxLength)
+            return BodyTooLarge(messagePath, maxLength, traceSpan);
+
+        var opened = await OpenBodyAsync(content!, messagePath, timeout, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
+        if (!opened.TryGetValue(out var openedBody))
+            return OpenUrzednikResult.Failure<RestDownload>(opened.Errors);
+
+        using var body = openedBody;
+        var buffer = ArrayPool<byte>.Shared.Rent(DownloadBufferSize);
+        long length = 0;
+        while (true)
+        {
+            var chunk = await ReadChunkAsync(body, buffer, messagePath, timeout, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
+            if (!chunk.TryGetValue(out var read))
+                return OpenUrzednikResult.Failure<RestDownload>(chunk.Errors);
+            if (read == 0)
+                break;
+
+            length += read;
+            if (length > maxLength)
+                return BodyTooLarge(messagePath, maxLength, traceSpan);
+
+            // Outside ReadChunkAsync's catches: the destination is the caller's stream, so its exceptions propagate (ADR-0002 maps only
+            // the transport's). The caller's token, not the deadline: a write the deadline cancelled would throw instead of returning
+            // the timeout, which the next read returns.
+            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+        }
+
+        // Only after a complete copy: on a failure, a read the deadline abandoned may still write into the buffer (netstandard2.0's
+        // WaitAsync, HttpPolyfills), so the buffer is left to the garbage collector instead of going back to the pool.
+        // Stryker disable once Statement : equivalent, returning the buffer only lets the pool reuse it (ADR-0020)
+        ArrayPool<byte>.Shared.Return(buffer);
+
+        var headers = response.Headers;
+        return OpenUrzednikResult.Success(new RestDownload(length, headers.ETag?.ToString(), content?.Headers.LastModified, AcceptsByteRanges(headers)));
+    }
+
+    // Opens a download's body stream, bounded by the request token: like a read, it can fail with the connection or the deadline.
+    private async ValueTask<OpenUrzednikResult<Stream>> OpenBodyAsync(HttpContent content, string messagePath, TimeSpan? timeout, IOpenUrzednikSpan traceSpan, CancellationToken requestToken, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return OpenUrzednikResult.Success(await content.ReadBodyStreamAsync(requestToken).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The limit is known only when the deadline cancelled the read, as in SendAndReadAsync.
+            return TimeoutFailure(requestToken.IsCancellationRequested ? timeout : null, messagePath, traceSpan, ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            return NetworkFailure(messagePath, traceSpan, ex);
+        }
+        catch (IOException ex)
+        {
+            return NetworkFailure(messagePath, traceSpan, ex);
+        }
+    }
+
+    // Reads the next part of a download's body into the whole buffer, bounded by the request token; 0 at the end of the body.
+    private async ValueTask<OpenUrzednikResult<int>> ReadChunkAsync(Stream body, byte[] buffer, string messagePath, TimeSpan? timeout, IOpenUrzednikSpan traceSpan, CancellationToken requestToken, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return OpenUrzednikResult.Success(await body.ReadAsync(buffer.AsMemory(), requestToken).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            return TimeoutFailure(requestToken.IsCancellationRequested ? timeout : null, messagePath, traceSpan, ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            return NetworkFailure(messagePath, traceSpan, ex);
+        }
+        catch (IOException ex)
+        {
+            return NetworkFailure(messagePath, traceSpan, ex);
+        }
+        catch (InvalidDataException ex)
+        {
+            // A compressed body that can't be decompressed (AutomaticDecompression), as in SendAndReadAsync.
+            return DecodingFailure<int>(messagePath, traceSpan, ex);
+        }
+    }
+
+    // A download's body over its limit: declared by Content-Length, or found while it streams.
+    private OpenUrzednikResult BodyTooLarge(string messagePath, long maxLength, IOpenUrzednikSpan traceSpan)
+    {
+        // No log event of its own: a new RestLogEvents id would add a public constant to every provider's log events (ADR-0025).
+        _telemetry.Logger.Log(OpenUrzednikLogLevel.Error, RestLogEvents.DecodingFailed, null, "{provider} response from {path} exceeds {limit} bytes",
+            "provider", _profile.Name, "path", messagePath, "limit", maxLength);
+        traceSpan.SetTag("error.type", SerializationError.ErrorCode);
+        traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Body exceeds limit");
+        return new SerializationError($"{_profile.DisplayName} response from {messagePath} exceeds the limit of {maxLength} bytes.");
+    }
+
+    // Whether the response says the resource accepts byte ranges (Accept-Ranges: bytes; range units are case-insensitive, RFC 9110).
+    private static bool AcceptsByteRanges(HttpResponseHeaders headers)
+    {
+        foreach (var unit in headers.AcceptRanges)
+        {
+            if (string.Equals(unit, "bytes", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    // OpenTelemetry HTTP client semantic conventions (ADR-0025): the address the client was given, before any DelegatingHandler
+    // rewrites it. server.port is always set, as .NET 9+ does. GetAsync and DownloadAsync share the span.
+    private IOpenUrzednikSpan StartRequestSpan(Uri requestUri, string? displayPath)
+    {
+        var traceSpan = _telemetry.TraceSource.StartSpan(_spanName);
+        traceSpan.SetTag("http.request.method", "GET");
+        traceSpan.SetTag("server.address", _serverAddress);
+        traceSpan.SetTag("server.port", _serverPort);
+        // Built only while recording: both values allocate (#345).
+        if (traceSpan.IsRecording)
+            traceSpan.SetTag("url.path", displayPath is null ? requestUri.AbsolutePath : DisplayUrlPath(displayPath));
+        return traceSpan;
+    }
+
+    private static void MarkUnexpectedException(IOpenUrzednikSpan traceSpan)
+    {
+        traceSpan.SetTag("error.type", OperationScope.OtherErrorType);
+        traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Unexpected exception");
+    }
+
+    // The GET request. The display URI replaces the request URI in status errors and in the DI package's HttpClient logging (ADR-0017).
+    private HttpRequestMessage CreateRequest(Uri requestUri, string mediaType, string? displayPath, out string? displayUri)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(mediaType));
+
+        displayUri = null;
+        if (displayPath is not null)
+        {
+            displayUri = DisplayUri(displayPath);
+            DisplayUriRequestOption.Set(request, displayUri);
+        }
+
+        return request;
+    }
+
+    // With ResponseHeadersRead, HttpClient.Timeout stops applying once the headers arrive,
+    // so the deadline is applied to reading the body as well.
+    private static CancellationTokenSource CreateTimeoutSource(TimeSpan? timeout, CancellationToken cancellationToken)
+    {
+        var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // HasValue, not `timeout is { } deadline`, so that mutation testing checks CancelAfter: see the constructor (ADR-0020).
+        if (timeout.HasValue)
+            timeoutSource.CancelAfter(timeout.GetValueOrDefault());
+        return timeoutSource;
+    }
+
+    // Called by GetAsync and DownloadAsync once the response is in a `using`. Not async, so it adds no state machine on the hot path.
+    private static void TagStatusCode(IOpenUrzednikSpan traceSpan, HttpResponseMessage response)
+    {
+        // Only while recording: the Activity adapter boxes the int (#345).
+        if (traceSpan.IsRecording)
+            traceSpan.SetTag("http.response.status_code", (int)response.StatusCode);
     }
 
     // A success body that can't be decoded: an unknown charset, or a compressed body that can't be decompressed.

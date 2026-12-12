@@ -20,6 +20,7 @@ public class ErrorMetadataTest
         // Core
         [typeof(BadRequestError)] = () => new BadRequestError("Bad request."),
         [typeof(ConnectionFailedError)] = () => new ConnectionFailedError("Connection failed.", new IOException("Reset by peer.")),
+        [typeof(IntegrityCheckFailedError)] = () => new IntegrityCheckFailedError("Checksum mismatch.", "SHA-512", new string('a', 128), new string('b', 128)),
         [typeof(NotFoundError)] = () => new NotFoundError("Not found."),
         [typeof(RateLimitExceededError)] = () => new RateLimitExceededError("Too many requests.", TimeSpan.FromSeconds(30)),
         [typeof(RequestTimeoutError)] = () => new RequestTimeoutError("Timed out.", TimeSpan.FromSeconds(10)),

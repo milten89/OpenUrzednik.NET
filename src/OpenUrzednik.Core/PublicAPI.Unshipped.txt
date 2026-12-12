@@ -1,1 +1,15 @@
 #nullable enable
+OpenUrzednik.Core.Errors.IntegrityCheckFailedError
+OpenUrzednik.Core.Errors.IntegrityCheckFailedError.Actual.get -> string?
+OpenUrzednik.Core.Errors.IntegrityCheckFailedError.Algorithm.get -> string?
+OpenUrzednik.Core.Errors.IntegrityCheckFailedError.Expected.get -> string?
+OpenUrzednik.Core.Errors.IntegrityCheckFailedError.IntegrityCheckFailedError(string! message, string? algorithm, string? expected = null, string? actual = null) -> void
+OpenUrzednik.Core.Exceptions.IntegrityCheckFailedException
+OpenUrzednik.Core.Exceptions.IntegrityCheckFailedException.IntegrityCheckFailedException(string! message) -> void
+OpenUrzednik.Core.Exceptions.IntegrityCheckFailedException.IntegrityCheckFailedException(string! message, System.Exception! innerException) -> void
+const OpenUrzednik.Core.Errors.IntegrityCheckFailedError.ActualMetadataKey = "actual" -> string!
+const OpenUrzednik.Core.Errors.IntegrityCheckFailedError.AlgorithmMetadataKey = "algorithm" -> string!
+const OpenUrzednik.Core.Errors.IntegrityCheckFailedError.ErrorCode = "integrityCheckFailed" -> string!
+const OpenUrzednik.Core.Errors.IntegrityCheckFailedError.ExpectedMetadataKey = "expected" -> string!
+override OpenUrzednik.Core.Errors.IntegrityCheckFailedError.CollectMetadata(System.Collections.Generic.IDictionary<string!, object?>! metadata) -> void
+override OpenUrzednik.Core.Errors.IntegrityCheckFailedError.CreateException() -> OpenUrzednik.Core.Exceptions.OpenUrzednikException!
