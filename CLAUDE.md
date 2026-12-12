@@ -8,7 +8,7 @@ The rest of each area's rules are in [`.claude/rules/`](.claude/rules/). Claude 
 
 OpenUrzednik.NET is a set of unofficial .NET client libraries for Polish public APIs, published to NuGet as separate packages.
 
-- `src/OpenUrzednik.Core`: results, errors, telemetry abstractions. The providers are `src/OpenUrzednik.Nbp` (the reference provider) and `src/OpenUrzednik.MF.WhiteList`, each with a `.DependencyInjection` package. `src/Http`, `src/Identifiers`, `src/Privacy` and `src/Dates` are shared internal source, not packages.
+- `src/OpenUrzednik.Core`: results, errors, telemetry abstractions. The providers are `src/OpenUrzednik.Nbp` (the reference provider) and `src/OpenUrzednik.MF.WhiteList`, each with a `.DependencyInjection` package; `src/OpenUrzednik.MF.WhiteList.FlatFile` (the daily flat file, 7z through SharpCompress, ADR-0027) is not packable yet. `src/Http`, `src/Identifiers`, `src/Privacy` and `src/Dates` are shared internal source, not packages.
 - Tests are in `tests/` (layout in [`testing.md`](.claude/rules/testing.md)). `samples/` holds runnable examples against the real NBP API, built in CI and not packed.
 
 Work is tracked in GitHub issues and the project [OpenUrzednik.NET](https://github.com/users/milten89/projects/2). Pick work from there unless told otherwise: `/start-issue`.

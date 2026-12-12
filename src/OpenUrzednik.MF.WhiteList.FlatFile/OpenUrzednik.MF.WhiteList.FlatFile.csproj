@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Unofficial .NET reader of the Polish Ministry of Finance VAT White List flat file (plik płaski): checks a NIP and bank account against the daily 7z archive without calling the API. Not affiliated with the Ministry of Finance.</Description>
+    <PackageTags>MF;WhiteList;BialaLista;FlatFile;VAT;NIP;Poland;Gov</PackageTags>
+    <OpenUrzednikPackageIcon>icon-mf.png</OpenUrzednikPackageIcon>
+    <!-- Not packable until the package has a usable API (ADR-0016, ADR-0027): every merge into develop publishes previews of all
+         packable projects. No release yet, so there is no baseline to validate against. -->
+    <IsPackable>false</IsPackable>
+    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+    <!-- The one third-party package ADR-0024 approves for a provider variant: SharpCompress, the 7z reader (src/Directory.Build.targets checks the list). -->
+    <OpenUrzednikAllowedPackageReferences>SharpCompress</OpenUrzednikAllowedPackageReferences>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenUrzednik.MF.WhiteList\OpenUrzednik.MF.WhiteList.csproj" />
+  </ItemGroup>
+
+  <!-- Only the shared options checks (https base URL, timeout) of the HTTP layer, compiled in as internal source (ADR-0019). The whole
+       layer (Http.props, with the Transport.Http package and the BCL packages on netstandard2.0) comes with the download client of #321. -->
+  <ItemGroup>
+    <Compile Include="..\Http\Infrastructure\RestOptions.cs" Link="Http\Infrastructure\RestOptions.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SharpCompress" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+</Project>

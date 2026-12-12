@@ -67,6 +67,14 @@
       ],
       "break": 100
     },
+    "mf-white-list-flat-file": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/**"
+      ],
+      "break": 100
+    },
     "mf-white-list-di": {
       "workdir": "src/OpenUrzednik.MF.WhiteList.DependencyInjection",
       "config": "tests/Mutation/stryker-mf-white-list-di.json",

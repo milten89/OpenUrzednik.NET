@@ -1,0 +1,88 @@
+using System.Globalization;
+
+using OpenUrzednik.Http.Infrastructure;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile;
+
+/// <summary>
+/// Settings for the MF White List flat file: where the daily archive is downloaded from and prepared, how long the download may take,
+/// and how many days and archives the caches keep. Every property is optional; with none set, the defaults below apply.
+/// Stores have typed options of their own and are not properties of this class (ADR-0027).
+/// </summary>
+/// <remarks>Minor versions may add options; each new one is optional and keeps today's behaviour when unset (ADR-0011).</remarks>
+public sealed class WhiteListFlatFileOptions
+{
+    private const string DisplayName = "MF White List flat file";
+
+    /// <summary>
+    /// The directory of the ministry's daily flat files, used when <see cref="DownloadUrl"/> isn't set. The archive of a day is
+    /// <c>YYYYMMDD.7z</c> under it.
+    /// </summary>
+    /// <remarks>
+    /// A read-only field, not a constant, so a patch that follows a move of the ministry's host reaches apps that name it without a rebuild.
+    /// </remarks>
+    // Stryker disable once String : false survivor, Stryker can't activate a static field initializer; an empty URL fails WhiteListFlatFileOptionsTest.DefaultDownloadUrl_Always_IsTheMinistryDirectory (checked by hand)
+    public static readonly string DefaultDownloadUrl = "https://wykazpodatnikowvat.mf.gov.pl/plikplaski/";
+
+    /// <summary>
+    /// The directory URL the daily archives are downloaded from, e.g. a mirror or a proxy: must be an absolute <c>https</c> URL without a
+    /// query or fragment (a trailing <c>/</c> is added when missing). When <see langword="null"/>, <see cref="DefaultDownloadUrl"/> is used.
+    /// </summary>
+    public string? DownloadUrl { get; set; }
+
+    /// <summary>
+    /// The directory where a day's archive and working file are prepared (about 0.5 GB of free space per day). When set, it must be a
+    /// rooted path (not empty or white space). When <see langword="null"/>, a fixed folder under
+    /// <see cref="Environment.SpecialFolder.LocalApplicationData"/> is used.
+    /// </summary>
+    public string? WorkDirectory { get; set; }
+
+    /// <summary>
+    /// Deadline for the whole download of one archive, not for one request. Must be positive (at most <see cref="int.MaxValue"/>
+    /// milliseconds) or <see cref="System.Threading.Timeout.InfiniteTimeSpan"/>. When <see langword="null"/>, it is 30 minutes. It does
+    /// not fall back to <see cref="HttpClient.Timeout"/>, unlike the options of the API clients.
+    /// </summary>
+    public TimeSpan? Timeout { get; set; }
+
+    /// <summary>
+    /// How many imported days the hot cache keeps, the input of the default retention policy. Must be at least 1. Defaults to 2.
+    /// </summary>
+    public int HotCacheMaxDays { get; set; } = 2;
+
+    /// <summary>
+    /// How many downloaded archives the cold cache keeps, oldest first out. 0 switches the cold cache off; a negative number is invalid.
+    /// Defaults to 30, the number of days the ministry keeps its files.
+    /// </summary>
+    public int ColdCacheMaxFiles { get; set; } = 30;
+
+    /// <summary>
+    /// Checks the values the package would reject, e.g. to fail at startup instead of on the first refresh.
+    /// </summary>
+    /// <exception cref="ArgumentException"><see cref="DownloadUrl"/> isn't an absolute <c>https</c> URL without a query or fragment,
+    /// <see cref="WorkDirectory"/> is empty or not a rooted path, <see cref="Timeout"/> isn't positive (at most
+    /// <see cref="int.MaxValue"/> milliseconds) or <see cref="System.Threading.Timeout.InfiniteTimeSpan"/>,
+    /// <see cref="HotCacheMaxDays"/> is less than 1 or <see cref="ColdCacheMaxFiles"/> is negative.</exception>
+    public void Validate()
+    {
+        // Locals and `is not null`, not pattern variables, so that mutation testing checks the calls: see RestOptions (ADR-0020).
+        var downloadUrl = DownloadUrl;
+        if (downloadUrl is not null)
+            RestOptions.ParseBaseUrl(downloadUrl, DisplayName, nameof(DownloadUrl));
+
+        var workDirectory = WorkDirectory;
+        if (workDirectory is not null && (string.IsNullOrWhiteSpace(workDirectory) || !Path.IsPathRooted(workDirectory)))
+            throw new ArgumentException($"Invalid {DisplayName} work directory: it must be a rooted path.", nameof(WorkDirectory));
+
+        RestOptions.ValidateTimeout(Timeout, DisplayName, nameof(Timeout));
+
+        if (HotCacheMaxDays < 1)
+            throw new ArgumentException(
+                $"Invalid {DisplayName} hot cache size: {HotCacheMaxDays.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 day.",
+                nameof(HotCacheMaxDays));
+
+        if (ColdCacheMaxFiles < 0)
+            throw new ArgumentException(
+                $"Invalid {DisplayName} cold cache size: {ColdCacheMaxFiles.ToString(CultureInfo.InvariantCulture)}. It must be 0 (cache off) or more.",
+                nameof(ColdCacheMaxFiles));
+    }
+}
