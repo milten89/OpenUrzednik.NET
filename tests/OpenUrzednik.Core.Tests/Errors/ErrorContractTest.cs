@@ -39,6 +39,22 @@ public class ErrorContractTest
     }
 
     [Fact]
+    public void ChecksumMismatchError_Always_KeepsTheIntegrityCodeAndStoresTheChecksumsUnderTheirMetadataKeys()
+    {
+        // Act
+        var error = new ChecksumMismatchError("message", "SHA-512", "ab12", "cd34");
+
+        // Assert
+        error.Code.ShouldBe("integrityCheckFailed");
+        ChecksumMismatchError.AlgorithmMetadataKey.ShouldBe("algorithm");
+        ChecksumMismatchError.ExpectedMetadataKey.ShouldBe("expected");
+        ChecksumMismatchError.ActualMetadataKey.ShouldBe("actual");
+        error.Metadata[ChecksumMismatchError.AlgorithmMetadataKey].ShouldBe("SHA-512");
+        error.Metadata[ChecksumMismatchError.ExpectedMetadataKey].ShouldBe("ab12");
+        error.Metadata[ChecksumMismatchError.ActualMetadataKey].ShouldBe("cd34");
+    }
+
+    [Fact]
     public void ValidationError_WithNameAndValue_StoresThemUnderTheirMetadataKeys()
     {
         // Act
