@@ -8,7 +8,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Options;
 
 public sealed partial class WhiteListFlatFileOptionsTest
 {
-    private static readonly string RootedDirectory = Path.Combine(Path.GetTempPath(), "white-list-flat-file");
+    // GetTempPath ends with a separator; concatenation, not Path.Combine (CodeQL cs/path-combine).
+    private static readonly string RootedDirectory = Path.GetTempPath() + "white-list-flat-file";
 
     [Fact]
     public void Validate_Defaults_DoesNotThrow()
