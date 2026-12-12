@@ -23,6 +23,7 @@ internal static class SrcAssemblies
         typeof(Extensions.Logging.OpenUrzednikLogger).Assembly,
         typeof(MF.WhiteList.IWhiteListErrorCode).Assembly,
         typeof(global::Microsoft.Extensions.DependencyInjection.WhiteListServiceCollectionExtensions).Assembly,
+        typeof(MF.WhiteList.FlatFile.WhiteListFlatFileTelemetry).Assembly,
         typeof(Nbp.NbpGoldPriceClient).Assembly,
         typeof(global::Microsoft.Extensions.DependencyInjection.NbpServiceCollectionExtensions).Assembly,
         typeof(Transport.Http.HttpNotFoundError).Assembly,

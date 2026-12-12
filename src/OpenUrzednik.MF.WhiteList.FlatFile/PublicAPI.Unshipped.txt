@@ -1,0 +1,17 @@
+#nullable enable
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileTelemetry
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileTelemetry.SourceName = "OpenUrzednik.MF.WhiteList.FlatFile" -> string!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.ColdCacheMaxFiles.get -> int
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.ColdCacheMaxFiles.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.DownloadUrl.get -> string?
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.DownloadUrl.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.HotCacheMaxDays.get -> int
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.HotCacheMaxDays.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.Timeout.get -> System.TimeSpan?
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.Timeout.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.Validate() -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.WhiteListFlatFileOptions() -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.WorkDirectory.get -> string?
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.WorkDirectory.set -> void
+static readonly OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.DefaultDownloadUrl -> string!

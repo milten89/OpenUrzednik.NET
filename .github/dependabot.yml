@@ -42,6 +42,8 @@ updates:
         update-types: [ "version-update:semver-major", "version-update:semver-minor" ]
       - dependency-name: "Polly.Core"
         update-types: [ "version-update:semver-major", "version-update:semver-minor" ]
+      - dependency-name: "SharpCompress"
+        update-types: [ "version-update:semver-major", "version-update:semver-minor" ]
       # Test-only pin of a transitive WireMock.Net dependency: its 2.3.x line is the one that still supports net8.0 and net472
       # (11.x targets net11.0 only, and would fail the whole test group's restore).
       - dependency-name: "Microsoft.AspNetCore.WebUtilities"
@@ -58,7 +60,7 @@ updates:
     groups:
       # Every dependency of the published libraries in one PR.
       published-dependencies:
-        patterns: [ "Microsoft.Extensions.Http", "Microsoft.Extensions.Options", "System.*", "Microsoft.Bcl.*", "Polly.Core" ]
+        patterns: [ "Microsoft.Extensions.Http", "Microsoft.Extensions.Options", "System.*", "Microsoft.Bcl.*", "Polly.Core", "SharpCompress" ]
         # Test-only pins of transitive packages: updated with the test packages below.
         exclude-patterns: [ "Microsoft.Bcl.Cryptography" ]
       test-dependencies:
