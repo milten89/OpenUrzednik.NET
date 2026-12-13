@@ -67,41 +67,6 @@ internal static class ArchiveDecoder
     internal static async Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(Stream archive, string outputPath, DateOnly expectedDate,
         DecoderSettings settings, CancellationToken cancellationToken)
     {
-        var succeeded = false;
-        try
-        {
-            var result = await ReadAsync(archive, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
-            succeeded = result.IsSuccess;
-            return result;
-        }
-        finally
-        {
-            // A day decoded before its checksum failed, or before the rest of the archive broke or the caller cancelled, isn't kept.
-            if (!succeeded)
-                DeleteOutput(outputPath);
-        }
-    }
-
-    // Best effort, so the result or exception that ended the decode stays the one the caller gets.
-    private static void DeleteOutput(string outputPath)
-    {
-        try
-        {
-            File.Delete(outputPath);
-        }
-        catch (IOException)
-        {
-            // A file the operating system won't delete yet (another process opened it): it stays for a later clean-up of the work directory.
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // A file the process may not delete: it stays for a later clean-up of the work directory.
-        }
-    }
-
-    private static async Task<OpenUrzednikResult<BinaryDayInfo>> ReadAsync(Stream archive, string outputPath, DateOnly expectedDate,
-        DecoderSettings settings, CancellationToken cancellationToken)
-    {
         var length = archive.Length;
         if (length > FlatFileLimits.MaxArchiveLength)
             return Corrupt("The flat file's archive is longer than the limit.");
@@ -179,49 +144,78 @@ internal static class ArchiveDecoder
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
         byte[]? expected = null;
         BinaryDayInfo? info = null;
-        while (SharpCompressCalls.Call(reader, static entries => entries.MoveToNextEntry()))
+        var succeeded = false;
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            using var entry = SharpCompressCalls.Call(reader, static entries => entries.OpenEntryStream());
-            var finished = false;
-            try
+            while (SharpCompressCalls.Call(reader, static entries => entries.MoveToNextEntry()))
             {
-                if (reader.Entry.Key == checksumKey)
+                cancellationToken.ThrowIfCancellationRequested();
+                using var entry = SharpCompressCalls.Call(reader, static entries => entries.OpenEntryStream());
+                var finished = false;
+                try
                 {
-                    expected = ReadChecksum(entry);
-                }
-                else
-                {
-                    using var json = new HashingReadStream(entry, sha);
-                    var decoded = await JsonDayDecoder.DecodeAsync(json, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
-                    if (decoded.IsFailure)
-                        return decoded;
-                    info = decoded.Value;
-                }
+                    if (reader.Entry.Key == checksumKey)
+                    {
+                        // Read to its end, so the reader may stop here; a .sha512sum before the JSON then spares decoding it.
+                        expected = ReadChecksum(entry);
+                        if (expected is null)
+                            return new(new WhiteListFlatFileChecksumInvalidError("The flat file's .sha512sum entry holds no SHA-512 checksum."));
+                    }
+                    else
+                    {
+                        using var json = new HashingReadStream(entry, sha);
+                        var decoded = await JsonDayDecoder.DecodeAsync(json, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
+                        if (decoded.IsFailure)
+                            return decoded;
+                        info = decoded.Value;
+                    }
 
-                finished = true;
+                    finished = true;
+                }
+                finally
+                {
+                    // An entry left before its end (an error, the caller's cancellation): SharpCompress 0.50.12's EntryStream.Dispose,
+                    // next, would decompress the rest of it, ignoring the token, unless the reader is cancelled. No entry is read after it.
+                    if (!finished)
+                        reader.Cancel();
+                }
             }
-            finally
+
+            // The entries were checked: the reader went through both, so the checksum was read and the JSON decoded.
+            var actual = sha.GetHashAndReset();
+            if (!actual.AsSpan().SequenceEqual(expected!))
             {
-                // An entry left before its end (an error, the caller's cancellation): SharpCompress 0.50.12's EntryStream.Dispose, next,
-                // would decompress the rest of it, ignoring the token, unless the reader is cancelled. No entry is read after it.
-                if (!finished)
-                    reader.Cancel();
+                return new(new WhiteListFlatFileChecksumMismatchError("The flat file's JSON doesn't match the checksum in its .sha512sum entry.",
+                    "SHA-512", LowerHex.ToString(expected!), LowerHex.ToString(actual)));
             }
+
+            succeeded = true;
+            return new OpenUrzednikResult<BinaryDayInfo>(info!);
         }
-
-        if (expected is null)
-            return new(new WhiteListFlatFileChecksumInvalidError("The flat file's .sha512sum entry holds no SHA-512 checksum."));
-
-        var actual = sha.GetHashAndReset();
-        if (!actual.AsSpan().SequenceEqual(expected))
+        finally
         {
-            return new(new WhiteListFlatFileChecksumMismatchError("The flat file's JSON doesn't match the checksum in its .sha512sum entry.",
-                "SHA-512", LowerHex.ToString(expected), LowerHex.ToString(actual)));
+            // The day file exists once the JSON decoder succeeded (before that, the decoder deletes what it wrote, and a file that was
+            // there before stays): a day decoded before its checksum failed, the archive broke or the caller cancelled isn't kept.
+            if (info is not null && !succeeded)
+                DeleteOutput(outputPath);
         }
+    }
 
-        // The entries were checked: the reader went through the JSON, so it was decoded.
-        return new OpenUrzednikResult<BinaryDayInfo>(info!);
+    // Best effort, so the result or exception that ended the decode stays the one the caller gets.
+    private static void DeleteOutput(string outputPath)
+    {
+        try
+        {
+            File.Delete(outputPath);
+        }
+        catch (IOException)
+        {
+            // A file the operating system won't delete yet (another process opened it): it stays for a later clean-up of the work directory.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // A file the process may not delete: it stays for a later clean-up of the work directory.
+        }
     }
 
     // Byte by byte (at most MaxChecksumLength bytes, checked against the entry's size; LZMA decodes into its own window). A read of

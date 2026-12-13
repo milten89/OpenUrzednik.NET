@@ -186,6 +186,45 @@ public sealed partial class ArchiveDecoderTest
             .ShouldBe("The flat file's .sha512sum entry holds no SHA-512 checksum.");
     }
 
+    [Fact]
+    public async Task DecodeAsync_ChecksumWithoutAChecksumBeforeTheJson_ReturnsChecksumInvalidWithoutDecoding()
+    {
+        // Arrange: the day file would be opened only when the JSON is decoded.
+        using var directory = new TempDirectory();
+        var opened = false;
+        var settings = new DecoderSettings
+        {
+            WrapFile = file =>
+            {
+                opened = true;
+                return file;
+            },
+        };
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes("checksum-first-malformed.7z"), directory, settings);
+
+        // Assert
+        ShouldFailWith<WhiteListFlatFileChecksumInvalidError>(result, directory);
+        opened.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task DecodeAsync_OutputFileExists_ThrowsAndKeepsIt()
+    {
+        // Arrange: a file the decoder didn't write.
+        using var directory = new TempDirectory();
+        File.WriteAllText(directory.File("day.bin"), "someone else's");
+        using var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
+
+        // Act
+        await Should.ThrowAsync<IOException>(() => ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day,
+            TestContext.Current.CancellationToken));
+
+        // Assert
+        File.ReadAllText(directory.File("day.bin")).ShouldBe("someone else's");
+    }
+
     [Theory]
     [InlineData("unsorted.7z")]
     [InlineData("duplicate.7z")]

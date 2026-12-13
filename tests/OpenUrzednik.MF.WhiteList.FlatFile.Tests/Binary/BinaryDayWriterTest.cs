@@ -154,12 +154,18 @@ public class BinaryDayWriterTest
         // Arrange
         using var directory = new TempDirectory();
         var failure = new InvalidOperationException("wrap failed");
+        Stream? opened = null;
 
         // Act
-        var thrown = Should.Throw<InvalidOperationException>(() => new BinaryDayWriter(directory.File("day.bin"), _ => throw failure));
+        var thrown = Should.Throw<InvalidOperationException>(() => new BinaryDayWriter(directory.File("day.bin"), file =>
+        {
+            opened = file;
+            throw failure;
+        }));
 
-        // Assert: deleted, which on Windows needs the handle closed first.
+        // Assert: closed on every system (Linux deletes an open file too), and deleted.
         thrown.ShouldBeSameAs(failure);
+        opened.ShouldNotBeNull().CanWrite.ShouldBeFalse();
         directory.Files().ShouldBeEmpty();
     }
 

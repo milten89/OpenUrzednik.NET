@@ -32,6 +32,7 @@ Made with 7-Zip 26.06 (x64, 2026-11-06) on Windows, with the switches of the min
 | `checksum-missing.7z` | the JSON alone | no `.sha512sum` |
 | `checksum-wrong.7z`, `checksum-first-wrong.7z` | the JSON, the checksum of `not the flat file's JSON` (in both orders) | a checksum mismatch |
 | `checksum-malformed.7z` | the JSON, `not a checksum` | a `.sha512sum` without a checksum |
+| `checksum-first-malformed.7z` | `not a checksum`, then the JSON | a `.sha512sum` without a checksum before the JSON, which isn't decoded then |
 | `checksum-empty.7z` | an empty `.sha512sum`, the JSON (7-Zip stores an empty file first) | an empty `.sha512sum` |
 | `checksum-1024.7z`, `checksum-1025.7z` | the JSON, its checksum line padded with spaces to 1,024 or 1,025 bytes | the 1 KiB limit |
 | `extra-entry.7z` | the JSON, its checksum, `readme.txt` | a third entry |
