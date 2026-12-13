@@ -1,0 +1,3 @@
+# The ministry's test JSON is kept byte for byte, its mixed line endings included (generate_archives.py checks its SHA-256).
+20191121.json -text
+*.7z binary

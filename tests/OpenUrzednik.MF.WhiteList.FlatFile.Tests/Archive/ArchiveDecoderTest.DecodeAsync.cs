@@ -1,0 +1,429 @@
+using Bogus;
+
+using OpenUrzednik.Core.Errors;
+using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.MF.WhiteList.FlatFile.Json;
+using OpenUrzednik.TestCommon.Extensions;
+
+using SharpCompress.Common;
+
+using Shouldly;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Archive;
+
+public sealed partial class ArchiveDecoderTest
+{
+    private const string EntriesMessage = "The flat file's archive doesn't hold exactly the day's JSON and its .sha512sum.";
+    private const string NoStartHeaderMessage = "The flat file's archive has no valid 7z start header.";
+    private const string UnreadableMessage = "The flat file's archive can't be read.";
+
+    // What SharpCompress throws on a damaged archive, besides its own exceptions (the decoder's catch clauses).
+    private static readonly Type[] PinnedExceptions =
+    [
+        typeof(IndexOutOfRangeException),
+        typeof(NotSupportedException),
+        typeof(NullReferenceException),
+        typeof(OverflowException),
+        typeof(ArgumentNullException),
+    ];
+
+    [Fact]
+    public async Task DecodeAsync_MinistryLayout_DecodesTheTestDay()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes("valid.7z"), directory);
+
+        // Assert
+        await ShouldDecodeTheTestDayAsync(result, directory);
+    }
+
+    [Fact]
+    public async Task DecodeAsync_ChecksumBeforeTheJson_DecodesTheTestDay()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes("checksum-first.7z"), directory);
+
+        // Assert
+        await ShouldDecodeTheTestDayAsync(result, directory);
+    }
+
+    [Fact]
+    public async Task DecodeAsync_DefaultSettings_DecodesTheTestDay()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        using var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
+
+        // Act
+        var result = await ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day, TestContext.Current.CancellationToken);
+
+        // Assert
+        await ShouldDecodeTheTestDayAsync(result, directory);
+    }
+
+    [Fact]
+    public async Task DecodeAsync_StreamAtItsEnd_ReadsFromTheStartAndLeavesItOpen()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        using var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
+        archive.Position = archive.Length;
+
+        // Act
+        var result = await ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day, new DecoderSettings(),
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        await ShouldDecodeTheTestDayAsync(result, directory);
+        archive.CanRead.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task DecodeAsync_JsonAtTheLimit_DecodesTheTestDay()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes("valid.7z"), directory, new DecoderSettings { MaxLength = ArchiveFixtures.JsonLength });
+
+        // Assert
+        await ShouldDecodeTheTestDayAsync(result, directory);
+    }
+
+    [Fact]
+    public async Task DecodeAsync_JsonOverTheLimit_ReturnsSerializationError()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes("valid.7z"), directory, new DecoderSettings { MaxLength = ArchiveFixtures.JsonLength - 1 });
+
+        // Assert
+        ShouldFailToRead(result, directory, "The flat file's JSON is longer than the limit.");
+    }
+
+    [Fact]
+    public async Task DecodeAsync_ChecksumOfTheLimitLength_DecodesTheTestDay()
+    {
+        // Arrange: the checksum line padded to 1,024 bytes.
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes("checksum-1024.7z"), directory);
+
+        // Assert
+        await ShouldDecodeTheTestDayAsync(result, directory);
+    }
+
+    [Fact]
+    public async Task DecodeAsync_ChecksumOverTheLimit_ReturnsSerializationError()
+    {
+        // Arrange: 1,025 bytes.
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes("checksum-1025.7z"), directory);
+
+        // Assert
+        ShouldFailToRead(result, directory, "The flat file's .sha512sum entry is longer than the limit.");
+    }
+
+    [Theory]
+    [InlineData("checksum-wrong.7z")]
+    [InlineData("checksum-first-wrong.7z")]
+    public async Task DecodeAsync_WrongChecksum_ReturnsChecksumMismatchAndDeletesTheDay(string fixture)
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes(fixture), directory);
+
+        // Assert
+        var error = ShouldFailWith<WhiteListFlatFileChecksumMismatchError>(result, directory);
+        error.Message.ShouldBe("The flat file's JSON doesn't match the checksum in its .sha512sum entry.");
+        error.Algorithm.ShouldBe("SHA-512");
+        error.Expected.ShouldBe(ArchiveFixtures.WrongSha512);
+        error.Actual.ShouldBe(ArchiveFixtures.JsonSha512);
+    }
+
+    [Fact]
+    public async Task DecodeAsync_NoChecksumEntry_ReturnsChecksumMissing()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes("checksum-missing.7z"), directory);
+
+        // Assert
+        ShouldFailWith<WhiteListFlatFileChecksumMissingError>(result, directory).Message.ShouldBe("The flat file's archive has no .sha512sum entry.");
+    }
+
+    [Fact]
+    public async Task DecodeAsync_ChecksumEntryWithoutAChecksum_ReturnsChecksumMissingAndDeletesTheDay()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes("checksum-malformed.7z"), directory);
+
+        // Assert
+        ShouldFailWith<WhiteListFlatFileChecksumMissingError>(result, directory).Message
+            .ShouldBe("The flat file's .sha512sum entry holds no SHA-512 checksum.");
+    }
+
+    [Theory]
+    [InlineData("unsorted.7z")]
+    [InlineData("duplicate.7z")]
+    public async Task DecodeAsync_ListOutOfOrder_ReturnsNotSorted(string fixture)
+    {
+        // Arrange: the second active hash is lower than the first, or equal to it.
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes(fixture), directory);
+
+        // Assert
+        var error = ShouldFailWith<WhiteListFlatFileNotSortedError>(result, directory);
+        error.List.ShouldBe(WhiteListFlatFileList.Active);
+        error.Index.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task DecodeAsync_MalformedJson_ReturnsSerializationError()
+    {
+        // Arrange: the JSON cut after 1,000 bytes, with its checksum.
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes("malformed-json.7z"), directory);
+
+        // Assert
+        ShouldFailToRead(result, directory, "The flat file's JSON can't be read.");
+    }
+
+    [Fact]
+    public async Task DecodeAsync_AnotherDaysArchive_ReturnsDateMismatch()
+    {
+        // Arrange: entries named 20191122.json and 20191122.json.sha512sum.
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes("another-day.7z"), directory);
+
+        // Assert
+        var error = ShouldFailWith<WhiteListFlatFileDateMismatchError>(result, directory);
+        error.Message.ShouldBe("The flat file's archive holds another day than the one requested.");
+        error.ExpectedDate.ShouldBe(new DateTime(2019, 11, 21));
+        error.ActualDate.ShouldBe(new DateTime(2019, 11, 22));
+    }
+
+    [Theory]
+    [InlineData("extra-entry.7z")]          // a third entry
+    [InlineData("two-json.7z")]             // 20191121.json and 20191121.json.json
+    [InlineData("wrong-names.7z")]          // 20191121.text and its .sha512sum
+    [InlineData("only-other.7z")]           // readme.txt alone
+    [InlineData("invalid-date-name.7z")]    // 20191321.json
+    [InlineData("long-name.7z")]            // 020191121.json
+    public async Task DecodeAsync_OtherEntries_ReturnsSerializationError(string fixture)
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes(fixture), directory);
+
+        // Assert
+        ShouldFailToRead(result, directory, EntriesMessage).Exception.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task DecodeAsync_ArchiveOverTheLimit_ReturnsSerializationError()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(new ZeroStream(FlatFileLimits.MaxArchiveLength + 1), directory);
+
+        // Assert
+        ShouldFailToRead(result, directory, "The flat file's archive is longer than the limit.");
+    }
+
+    [Fact]
+    public async Task DecodeAsync_ArchiveAtTheLimit_ChecksItsStartHeader()
+    {
+        // Arrange: 1 GiB of zeros.
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(new ZeroStream(FlatFileLimits.MaxArchiveLength), directory);
+
+        // Assert
+        ShouldFailToRead(result, directory, NoStartHeaderMessage);
+    }
+
+    [Fact]
+    public async Task DecodeAsync_ShorterThanAStartHeader_ReturnsSerializationError()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes("valid.7z").AsSpan(0, SevenZipStartHeader.Length - 1).ToArray(), directory);
+
+        // Assert
+        ShouldFailToRead(result, directory, "The flat file's archive is shorter than a 7z start header.");
+    }
+
+    [Fact]
+    public async Task DecodeAsync_NotA7zArchive_ReturnsSerializationError()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(System.Text.Encoding.UTF8.GetBytes("{\"naglowek\":{\"dataGenerowaniaDanych\":\"20191121\"}}"), directory);
+
+        // Assert
+        ShouldFailToRead(result, directory, NoStartHeaderMessage);
+    }
+
+    [Fact]
+    public async Task DecodeAsync_Truncated_ReturnsSerializationError()
+    {
+        // Arrange: every length from the start header to one byte short; the next header, at the end, is cut off each time.
+        var archive = ArchiveFixtures.Bytes("valid.7z");
+
+        for (var length = SevenZipStartHeader.Length; length < archive.Length; length++)
+        {
+            using var directory = new TempDirectory();
+
+            // Act
+            var result = await DecodeAsync(archive.AsSpan(0, length).ToArray(), directory);
+
+            // Assert
+            ShouldFailToRead(result, directory, NoStartHeaderMessage);
+        }
+    }
+
+    [Fact]
+    public async Task DecodeAsync_DamagedData_ReturnsSharpCompressException()
+    {
+        // Arrange: a bit of the LZMA data flipped (found by the fuzz test); the decoder's own data check fails.
+        var archive = ArchiveFixtures.Bytes("valid.7z");
+        archive[568] ^= 0x01;
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(archive, directory);
+
+        // Assert
+        ShouldFailToRead(result, directory, UnreadableMessage).Exception.ShouldBeAssignableTo<SharpCompressException>();
+    }
+
+    [Theory]
+    [InlineData("valid.7z", 563, 0x10, null, typeof(IndexOutOfRangeException))]    // LZMA data: OutWindow.GetByte
+    [InlineData("valid.7z", 1812, 0x02, null, typeof(NotSupportedException))]      // packed header's coder id: DecoderRegistry
+    [InlineData("valid.7z", 1803, null, 133, typeof(NullReferenceException))]      // packed header's streams: ReadAndDecodePackedStreams
+    [InlineData("plain-header.7z", 1819, null, 191, typeof(OverflowException))]    // file times: ReadNumberVector
+    [InlineData("plain-header.7z", 1698, 0x20, null, typeof(ArgumentNullException))] // coder properties: DecoderRegistry
+    public async Task DecodeAsync_DamagedHeader_ReturnsPinnedException(string fixture, int position, int? flip, int? value, Type exception)
+    {
+        // Arrange: one byte changed (found by the fuzz test); a change past the LZMA data gets valid CRCs, so SharpCompress parses it.
+        var archive = ArchiveFixtures.Bytes(fixture);
+        archive[position] = (byte)(flip is null ? value!.Value : archive[position] ^ flip.Value);
+        if (position >= ArchiveFixtures.NextHeaderStart(archive))
+            ArchiveFixtures.FixCrcs(archive);
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(archive, directory);
+
+        // Assert
+        ShouldFailToRead(result, directory, UnreadableMessage).Exception.ShouldBeOfType(exception);
+    }
+
+    [Fact]
+    public async Task DecodeAsync_RandomlyDamaged_ReturnsAnErrorOrThePinnedExceptions()
+    {
+        // Arrange: seeded fuzzing, as the exploration that found the pinned types: bits flipped anywhere after the start header, and
+        // bytes of the unpacked file list changed with valid CRCs. Every run ends, in time, as a result: the day, or an error whose
+        // exception is SharpCompress's own or a pinned type.
+        var faker = new Faker().WithConstantSeed();
+        var valid = ArchiveFixtures.Bytes("valid.7z");
+        var plain = ArchiveFixtures.Bytes("plain-header.7z");
+        var listStart = ArchiveFixtures.NextHeaderStart(plain);
+
+        for (var run = 0; run < 200; run++)
+        {
+            byte[] archive;
+            if (run % 2 == 0)
+            {
+                archive = (byte[])valid.Clone();
+                archive[faker.Random.Int(SevenZipStartHeader.Length, archive.Length - 1)] ^= (byte)(1 << faker.Random.Int(0, 7));
+            }
+            else
+            {
+                archive = (byte[])plain.Clone();
+                archive[faker.Random.Int(listStart, archive.Length - 1)] = faker.Random.Byte();
+                ArchiveFixtures.FixCrcs(archive);
+            }
+
+            using var directory = new TempDirectory();
+
+            // Act
+            var decode = Task.Run(() => DecodeAsync(archive, directory), TestContext.Current.CancellationToken);
+            (await Task.WhenAny(decode, Task.Delay(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken))).ShouldBe(decode, $"run {run}");
+            var result = await decode;
+
+            // Assert
+            if (result.IsSuccess)
+            {
+                result.Value.ActiveCount.ShouldBe(ArchiveFixtures.ActiveCount);
+                continue;
+            }
+
+            directory.Files().ShouldBeEmpty();
+            var error = result.Errors.ShouldHaveSingleItem();
+            if (error is SerializationError { Exception: { } exception } && exception is not SharpCompressException
+                && exception is not System.Text.Json.JsonException)
+            {
+                PinnedExceptions.ShouldContain(exception.GetType(), $"run {run}");
+            }
+            else
+            {
+                error.ShouldBeAssignableTo<OpenUrzednik.Core.Errors.OpenUrzednikError>();
+                (error is SerializationError or IntegrityCheckFailedError).ShouldBeTrue($"run {run}: {error.GetType()}");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task DecodeAsync_CancelledWhileDecompressing_Throws()
+    {
+        // Arrange: the token is cancelled when SharpCompress first reads the archive, before the JSON's first read.
+        using var directory = new TempDirectory();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var archive = new CancellingStream(ArchiveFixtures.Bytes("valid.7z"), source);
+
+        // Act
+        var exception = await Should.ThrowAsync<Exception>(() => ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day,
+            source.Token));
+
+        // Assert
+        exception.ShouldBeAssignableTo<OperationCanceledException>();
+        directory.Files().ShouldBeEmpty();
+    }
+}

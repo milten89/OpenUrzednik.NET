@@ -1,0 +1,53 @@
+# Flat-file fixtures: provenance
+
+The 7z archives in this folder are test fixtures of `OpenUrzednik.MF.WhiteList.FlatFile` (issue #449, ADR-0024, ADR-0027). They are built by `generate_archives.py` from one file the Ministry of Finance publishes for testing.
+
+## Source
+
+| | |
+|---|---|
+| File | `20191121.json`, kept byte for byte (`.gitattributes` turns off line-ending conversion; the file mixes CRLF and LF) |
+| Published on | the ministry's flat-file page, <https://www.gov.pl/web/kas/plik-plaski>, attachment "20191121.json" |
+| URL | <https://www.gov.pl/attachment/048438fc-c7e7-4cf5-94b1-45eb86958427> |
+| Fetched | 2026-12-13 |
+| Size | 2,818 bytes |
+| SHA-256 | `1b8a04a2fb033992a0c1f176089d2746890cac804863d00d605ed8dee761afd9` (the generator checks it) |
+| Content | header date `20191121`, `liczbaTransformacji` `"5000"`, 15 active and 2 exempt hashes, 1 mask (`XX10205561YYYYXXXXXXXXXXXX`) |
+
+The page also publishes the 17 test pairs (`dane_testowe.txt`, <https://www.gov.pl/attachment/7c2ce944-fc0c-4785-bf4b-59649be6f84d>) and a copy of the same JSON named `20260930.json` (<https://www.gov.pl/attachment/5c659533-5642-40bb-93f5-86b94153ddf9>), whose lists and mask are identical but whose header says `20260907`. Checked on 2026-12-13 with the hash chain of ADR-0027 (`date + NIP + account`, 5,000 rounds of lowercase hex SHA-512): 14 of the 17 pairs give a hash of `20191121.json` with the date `20191121` (12 active, 2 exempt), none with `20260907` or `20260930`. The other three are accounts at bank `10205561`, the bank of the file's one mask; whether the mask matches them wasn't checked here. So the fixtures use `20191121.json` and its date, as ADR-0027 says.
+
+## Archives
+
+Made with 7-Zip 26.06 (x64, 2026-11-06) on Windows, with the switches of the ministry's archive (ADR-0024): `7z a -t7z -m0=LZMA2 -md=32m -ms=on -mhc=on`. Each input file gets the modification time 2019-11-21 00:00:00 UTC, so the same 7-Zip version writes the same bytes again. On inputs this small 7-Zip shrinks the dictionary to fit (`LZMA2:12` in `7z l -slt`); the real archive keeps 32 MB.
+
+7-Zip stores entries sorted by name, so the JSON comes before its `.sha512sum`. The archives that need another order are made with temporary names in that order and renamed with `7z rn`, which keeps the order; the generator checks each archive's order with `7z l -slt`. The order inside the ministry's real archive wasn't checked: its server ignores range requests, so reading the file list means downloading all 250 MB. The decoder accepts either order.
+
+| Archive | Entries (in archive order) | What it tests |
+|---|---|---|
+| `valid.7z` | `20191121.json`, `20191121.json.sha512sum` | the ministry's layout |
+| `checksum-first.7z` | the same, `.sha512sum` first | the other order |
+| `unsorted.7z` | the JSON with its first two active hashes swapped, its checksum | a list out of order |
+| `duplicate.7z` | the JSON with its second active hash replaced by the first, its checksum | a duplicate |
+| `malformed-json.7z` | the JSON's first 1,000 bytes, their checksum | JSON that can't be read |
+| `checksum-missing.7z` | the JSON alone | no `.sha512sum` |
+| `checksum-wrong.7z`, `checksum-first-wrong.7z` | the JSON, the checksum of `not the flat file's JSON` (in both orders) | a checksum mismatch |
+| `checksum-malformed.7z` | the JSON, `not a checksum` | a `.sha512sum` without a checksum |
+| `checksum-1024.7z`, `checksum-1025.7z` | the JSON, its checksum line padded with spaces to 1,024 or 1,025 bytes | the 1 KiB limit |
+| `extra-entry.7z` | the JSON, its checksum, `readme.txt` | a third entry |
+| `two-json.7z` | `20191121.json`, `20191121.json.json` | a second entry that isn't the checksum |
+| `wrong-names.7z` | `20191121.text`, `20191121.text.sha512sum` | names of 13 characters without `.json` |
+| `only-other.7z` | `readme.txt` | no JSON |
+| `invalid-date-name.7z` | `20191321.json`, its `.sha512sum` | a name that isn't a date |
+| `long-name.7z` | `020191121.json`, its `.sha512sum` | a name with nine digits |
+| `another-day.7z` | `20191122.json`, its `.sha512sum` (the same JSON) | an archive of another day |
+| `plain-header.7z` | as `valid.7z`, but made with `-mhc=off` | a seed for the fuzz tests: its file list isn't packed, so changed bytes reach SharpCompress's header parser |
+
+Truncated archives and other damage are made by the tests from `valid.7z` and `plain-header.7z` (`ArchiveDecoderTest`).
+
+## Regenerating
+
+```bash
+uv run tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/Fixtures/generate_archives.py [--seven-zip PATH]
+```
+
+Another 7-Zip version may write other bytes. The tests that change bytes at fixed positions (`DecodeAsync_DamagedData…`, `DecodeAsync_DamagedHeader…`) then need new positions: fuzz the new fixture as `DecodeAsync_RandomlyDamaged…` does and pick a change that ends in each pinned exception.
