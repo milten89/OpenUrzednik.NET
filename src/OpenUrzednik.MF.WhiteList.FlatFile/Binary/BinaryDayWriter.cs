@@ -44,10 +44,7 @@ internal sealed class BinaryDayWriter : IDisposable
         {
             // A writer that fails to start is never disposed: it closes and deletes its new file itself, and the exception goes on.
             if (!opened)
-            {
-                stream.Dispose();
-                DeleteQuietly(path);
-            }
+                Abandon(stream, path);
         }
     }
 
@@ -140,6 +137,13 @@ internal sealed class BinaryDayWriter : IDisposable
 
     // Doesn't throw (CA1065 for Dispose; the constructor's own exception goes on): a file the operating system won't delete yet is
     // left for a later clean-up of the work directory.
+    // Closes and deletes a file the writer opened but never took over.
+    private static void Abandon(Stream stream, string path)
+    {
+        stream.Dispose();
+        DeleteQuietly(path);
+    }
+
     private static void DeleteQuietly(string path)
     {
         try

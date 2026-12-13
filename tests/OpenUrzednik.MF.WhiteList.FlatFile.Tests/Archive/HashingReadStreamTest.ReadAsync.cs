@@ -24,7 +24,7 @@ public sealed partial class HashingReadStreamTest
 
         // Assert
         read.ShouldBe(content);
-        hash.ShouldBe(SHA512.Create().ComputeHash(content));
+        hash.ShouldBe(Sha512(content));
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public sealed partial class HashingReadStreamTest
 
         // Assert
         read.ShouldBe(content);
-        hash.ShouldBe(SHA512.Create().ComputeHash(content));
+        hash.ShouldBe(Sha512(content));
     }
 
     [Fact]
