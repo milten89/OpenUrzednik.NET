@@ -1,0 +1,256 @@
+using Bogus;
+
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.TestCommon.Extensions;
+
+using Shouldly;
+
+using static OpenUrzednik.MF.WhiteList.FlatFile.Tests.FlatFileSamples;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
+
+public sealed partial class BinaryDayValidatorTest
+{
+    [Fact]
+    public async Task ValidateAsync_FileTheDecoderWrote_ReturnsTheDay()
+    {
+        // Arrange: more hashes than one read of the validator (4,096).
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker, active: 5_000, exempt: 4_200);
+
+        // Act
+        var result = await ValidateAsync(file);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Date.ShouldBe(SampleDay);
+        result.Value.TransformationCount.ShouldBe(5000);
+        result.Value.ActiveCount.ShouldBe(5_000);
+        result.Value.ExemptCount.ShouldBe(4_200);
+        result.Value.Masks.ShouldBe([Mask, "XX10202525YYYYYYYYYYYYYYYY"]);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_EmptyListsAndNoMasks_ReturnsTheDay()
+    {
+        // Arrange
+        var file = await FileAsync([], []);
+
+        // Act
+        var result = await ValidateAsync(file);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.ActiveCount.ShouldBe(0);
+        result.Value.Masks.ShouldBeEmpty();
+        file.Length.ShouldBe(4096 + (2 * 262_144));
+    }
+
+    [Fact]
+    public async Task ValidateAsync_ExpectedDateWithTimeOfDay_ComparesTheDay()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+
+        // Act
+        var result = await ValidateAsync(file, DateOnly.FromDateTime(new DateTime(2026, 12, 12, 18, 30, 0)));
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4095)]
+    public async Task ValidateAsync_ShorterThanTheHeader_IsHeaderInvalid(int length)
+    {
+        // Act
+        var result = await ValidateAsync(new byte[length]);
+
+        // Assert
+        result.Errors.Single().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe("headerLength");
+    }
+
+    [Fact]
+    public async Task ValidateAsync_HeaderOfZeros_IsHeaderInvalidMagic()
+    {
+        // Act
+        var result = await ValidateAsync(new byte[4096]);
+
+        // Assert
+        result.Errors.Single().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe("magic");
+    }
+
+    [Fact]
+    public async Task ValidateAsync_OtherDay_IsDateMismatch()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+
+        // Act
+        var result = await ValidateAsync(file, new DateOnly(2026, 12, 13));
+
+        // Assert
+        var error = result.Errors.Single().ShouldBeOfType<WhiteListFlatFileDateMismatchError>();
+        error.ExpectedDate.ShouldBe(new DateTime(2026, 12, 13));
+        error.ActualDate.ShouldBe(new DateTime(2026, 12, 12));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public async Task ValidateAsync_LengthNotAsCounted_IsCountMismatch(int change)
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var valid = await FileAsync(faker);
+        var file = new byte[valid.Length + change];
+        Array.Copy(valid, file, Math.Min(valid.Length, file.Length));
+
+        // Act
+        var result = await ValidateAsync(file);
+
+        // Assert
+        var error = result.Errors.Single().ShouldBeOfType<WhiteListFlatFileCountMismatchError>();
+        error.ActiveCount.ShouldBe(5);
+        error.ExemptCount.ShouldBe(3);
+        error.MaskCount.ShouldBe(2);
+        error.ExpectedLength.ShouldBe(valid.Length);
+        error.ActualLength.ShouldBe(file.Length);
+    }
+
+    [Theory]
+    [InlineData("activeList")]
+    [InlineData("exemptList")]
+    [InlineData("activeIndex")]
+    [InlineData("exemptIndex")]
+    [InlineData("masks")]
+    [InlineData("checksum")]
+    public async Task ValidateAsync_ChangedByte_IsChecksumMismatch(string section)
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+        var stored = file.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength).ToArray();
+        var offset = section switch
+        {
+            "activeList" => 4096 + 70,
+            "exemptList" => (int)ReadInt64(file, BinaryDayFormat.ExemptListOffsetOffset) + 191,
+            "activeIndex" => (int)ReadInt64(file, BinaryDayFormat.ActiveIndexOffsetOffset) + 262_143,
+            "exemptIndex" => (int)ReadInt64(file, BinaryDayFormat.ExemptIndexOffsetOffset),
+            "masks" => file.Length - 1,
+            _ => BinaryDayFormat.ChecksumOffset + 31,
+        };
+        file[offset] ^= 0x01;
+
+        // Act
+        var result = await ValidateAsync(file);
+
+        // Assert
+        var error = result.Errors.Single().ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
+        error.Algorithm.ShouldBe("SHA-256");
+        error.Expected.ShouldBe(Hex(file.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength).ToArray()));
+        error.Actual.ShouldBe(Hex(section == "checksum" ? stored : Recomputed(file)));
+        error.Actual.ShouldNotBe(error.Expected);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_UnsortedAndChangedFile_ReportsTheChecksumFirst()
+    {
+        // Arrange: hashes 1 and 2 swapped without a new checksum.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+        Swap(file, 4096 + 64, 4096 + 128);
+
+        // Act
+        var result = await ValidateAsync(file);
+
+        // Assert
+        result.Errors.Single().ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
+    }
+
+    [Theory]
+    [InlineData(true, WhiteListFlatFileList.Active, 2)]
+    [InlineData(false, WhiteListFlatFileList.Exempt, 1)]
+    public async Task ValidateAsync_UnsortedList_IsNotSortedWithThePosition(bool active, WhiteListFlatFileList list, long index)
+    {
+        // Arrange: the hashes at index - 1 and index swapped, with a new checksum; the prefix counts, so the index, stay valid.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+        var start = active ? 4096 : (int)ReadInt64(file, BinaryDayFormat.ExemptListOffsetOffset);
+        Swap(file, start + (int)((index - 1) * 64), start + (int)(index * 64));
+        RewriteChecksum(file);
+
+        // Act
+        var result = await ValidateAsync(file);
+
+        // Assert
+        var error = result.Errors.Single().ShouldBeOfType<WhiteListFlatFileNotSortedError>();
+        error.List.ShouldBe(list);
+        error.Index.ShouldBe(index);
+    }
+
+    [Theory]
+    [InlineData(BinaryDayFormat.ActiveIndexOffsetOffset, "activeIndex")]
+    [InlineData(BinaryDayFormat.ExemptIndexOffsetOffset, "exemptIndex")]
+    public async Task ValidateAsync_IndexNotOfTheList_IsHeaderInvalid(int offsetField, string field)
+    {
+        // Arrange: the last bucket start moved, with a new checksum.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+        file[(int)ReadInt64(file, offsetField) + 262_140] ^= 0x01;
+        RewriteChecksum(file);
+
+        // Act
+        var result = await ValidateAsync(file);
+
+        // Assert
+        result.Errors.Single().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe(field);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(51)]
+    public async Task ValidateAsync_InvalidMask_IsHeaderInvalidMasks(int position)
+    {
+        // Arrange: a character of the masks section changed to Z, with a new checksum.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+        file[(int)ReadInt64(file, BinaryDayFormat.MasksOffsetOffset) + position] = (byte)'Z';
+        RewriteChecksum(file);
+
+        // Act
+        var result = await ValidateAsync(file);
+
+        // Assert
+        result.Errors.Single().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe("masks");
+    }
+
+    [Fact]
+    public async Task ValidateAsync_StreamEndingEarly_ThrowsEndOfStreamException()
+    {
+        // Arrange: the stream reports the full length but ends inside the active list.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+        using var stream = new TrickleStream(file, 1_000, endAt: 4096 + 100);
+
+        // Act & Assert
+        await Should.ThrowAsync<EndOfStreamException>(() => BinaryDayValidator.ValidateAsync(stream, SampleDay, TestContext.Current.CancellationToken));
+    }
+
+    private static void Swap(byte[] file, int first, int second)
+    {
+        var copy = file.AsSpan(first, 64).ToArray();
+        file.AsSpan(second, 64).CopyTo(file.AsSpan(first, 64));
+        copy.CopyTo(file.AsSpan(second, 64));
+    }
+
+    private static byte[] Recomputed(byte[] file)
+    {
+        var copy = (byte[])file.Clone();
+        RewriteChecksum(copy);
+        return copy.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength).ToArray();
+    }
+}

@@ -2,6 +2,7 @@ using System.Net;
 
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.MF.WhiteList;
+using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.TestCommon;
 using OpenUrzednik.Transport.Http;
 
@@ -50,6 +51,14 @@ public class ErrorMetadataTest
         [typeof(WhiteListServiceInactiveError)] = () => new WhiteListServiceInactiveError("Inactive.", "WL-196"),
         [typeof(WhiteListServiceUnavailableError)] = () => new WhiteListServiceUnavailableError("Unavailable.", HttpStatusCode.ServiceUnavailable, "WL-191"),
         [typeof(WhiteListUnknownError)] = () => new WhiteListUnknownError("Unknown.", HttpStatusCode.InternalServerError, "WL-100"),
+
+        // OpenUrzednik.MF.WhiteList.FlatFile
+        [typeof(WhiteListFlatFileChecksumMismatchError)] = () => new WhiteListFlatFileChecksumMismatchError("Checksum mismatch.", "SHA-512", new string('a', 128), new string('b', 128)),
+        [typeof(WhiteListFlatFileChecksumMissingError)] = () => new WhiteListFlatFileChecksumMissingError("No checksum."),
+        [typeof(WhiteListFlatFileCountMismatchError)] = () => new WhiteListFlatFileCountMismatchError("Bad length.", 3, 2, 1, 4_096, 4_000),
+        [typeof(WhiteListFlatFileDateMismatchError)] = () => new WhiteListFlatFileDateMismatchError("Other day.", Date, Date.AddDays(-1)),
+        [typeof(WhiteListFlatFileHeaderInvalidError)] = () => new WhiteListFlatFileHeaderInvalidError("Bad header.", "magic"),
+        [typeof(WhiteListFlatFileNotSortedError)] = () => new WhiteListFlatFileNotSortedError("Unsorted.", WhiteListFlatFileList.Active, 7),
     };
 
     public static TheoryData<string> SampleTypes() => new(Samples.Keys.Select(Name));

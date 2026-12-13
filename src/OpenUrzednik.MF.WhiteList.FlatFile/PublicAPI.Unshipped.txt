@@ -15,3 +15,77 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.WhiteListFlatFileOpt
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.WorkDirectory.get -> string?
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.WorkDirectory.set -> void
 static readonly OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.DefaultDownloadUrl -> string!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveContent
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveContent.Dispose() -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveContent.Kind.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveContent.Stream.get -> System.IO.Stream!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind.Binary = 2 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind.MinistryArchive = 1 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileChecksumMismatchError
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileChecksumMismatchError.WhiteListFlatFileChecksumMismatchError(string! message, string! algorithm, string! expected, string! actual) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileChecksumMissingError
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileChecksumMissingError.WhiteListFlatFileChecksumMissingError(string! message) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCountMismatchError
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCountMismatchError.ActiveCount.get -> long
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCountMismatchError.ActualLength.get -> long
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCountMismatchError.ExemptCount.get -> long
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCountMismatchError.ExpectedLength.get -> long
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCountMismatchError.MaskCount.get -> int
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCountMismatchError.WhiteListFlatFileCountMismatchError(string! message, long activeCount, long exemptCount, int maskCount, long expectedLength, long actualLength) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDateMismatchError
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDateMismatchError.ActualDate.get -> System.DateTime
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDateMismatchError.ExpectedDate.get -> System.DateTime
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDateMismatchError.WhiteListFlatFileDateMismatchError(string! message, System.DateTime expectedDate, System.DateTime actualDate) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.ActiveCount.get -> long
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.Date.get -> System.DateTime
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.Dispose() -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.ExemptCount.get -> long
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.Masks.get -> System.Collections.Generic.IReadOnlyList<string!>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.OpenActive(long startIndex = 0) -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHashReader!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.OpenExempt(long startIndex = 0) -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHashReader!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.TransformationCount.get -> int
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.CompareTo(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash other) -> int
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.CopyTo(System.Span<byte> destination) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.Equals(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash other) -> bool
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.WhiteListFlatFileHash() -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHashReader
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHashReader.Dispose() -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHashReader.Position.get -> long
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHashReader.ReadAsync(System.Memory<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash> buffer, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHeaderInvalidError
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHeaderInvalidError.Field.get -> string!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHeaderInvalidError.WhiteListFlatFileHeaderInvalidError(string! message, string! field) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileList
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileList.Active = 1 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileList
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileList.Exempt = 2 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileList
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileList.None = 0 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileList
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNotSortedError
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNotSortedError.Index.get -> long
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNotSortedError.List.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileList
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNotSortedError.WhiteListFlatFileNotSortedError(string! message, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileList list, long index) -> void
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCountMismatchError.ActiveCountMetadataKey = "activeCount" -> string!
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCountMismatchError.ActualLengthMetadataKey = "actualLength" -> string!
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCountMismatchError.ExemptCountMetadataKey = "exemptCount" -> string!
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCountMismatchError.ExpectedLengthMetadataKey = "expectedLength" -> string!
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCountMismatchError.MaskCountMetadataKey = "maskCount" -> string!
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDateMismatchError.ActualDateMetadataKey = "actualDate" -> string!
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDateMismatchError.ExpectedDateMetadataKey = "expectedDate" -> string!
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.Size = 64 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHeaderInvalidError.FieldMetadataKey = "field" -> string!
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNotSortedError.IndexMetadataKey = "index" -> string!
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNotSortedError.ListMetadataKey = "list" -> string!
+override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.Equals(object? obj) -> bool
+override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.GetHashCode() -> int
+override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.ToString() -> string!
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveContent.Binary(System.IO.Stream! file) -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveContent!
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveContent.MinistryArchive(System.IO.Stream! archive) -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveContent!
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.FromBytes(System.ReadOnlySpan<byte> bytes) -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.operator !=(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash right) -> bool
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.operator <(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash right) -> bool
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.operator <=(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash right) -> bool
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.operator ==(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash right) -> bool
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.operator >(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash right) -> bool
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.operator >=(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash right) -> bool

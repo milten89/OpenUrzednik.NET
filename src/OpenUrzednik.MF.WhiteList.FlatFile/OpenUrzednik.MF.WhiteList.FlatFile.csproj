@@ -22,8 +22,16 @@
     <Compile Include="..\Http\Infrastructure\RestOptions.cs" Link="Http\Infrastructure\RestOptions.cs" />
   </ItemGroup>
 
+  <!-- The shared date helpers and the DateOnly alias for netstandard2.0 (ADR-0005), compiled in as internal source. -->
+  <Import Project="..\Dates\Dates.props" />
+
   <ItemGroup>
     <PackageReference Include="SharpCompress" />
+  </ItemGroup>
+
+  <!-- The unit tests reach the internal binary day file and JSON decoder; the key comes from PublicKey (root Directory.Build.props). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenUrzednik.MF.WhiteList.FlatFile.Tests" />
   </ItemGroup>
 
   <ItemGroup>
