@@ -81,13 +81,13 @@ public sealed class SevenZipPackedHeaderReaderTest
     }
 
     [Fact]
-    public void Skip_TheRest_LeavesNothing()
+    public void Advance_TheRest_LeavesNothing()
     {
         // Arrange
         var reader = new SevenZipPackedHeader.Reader([1, 2, 3]);
 
         // Act
-        reader.Skip(3);
+        reader.Advance(3);
 
         // Assert
         reader.Failed.ShouldBeFalse();
@@ -96,13 +96,13 @@ public sealed class SevenZipPackedHeaderReaderTest
     }
 
     [Fact]
-    public void Skip_Part_ReadsWhatFollows()
+    public void Advance_Part_ReadsWhatFollows()
     {
         // Arrange
         var reader = new SevenZipPackedHeader.Reader([1, 2, 3]);
 
         // Act
-        reader.Skip(2);
+        reader.Advance(2);
 
         // Assert
         reader.Byte().ShouldBe(3);
@@ -112,13 +112,13 @@ public sealed class SevenZipPackedHeaderReaderTest
     [Theory]
     [InlineData(4UL)]
     [InlineData(ulong.MaxValue)]
-    public void Skip_PastTheEnd_FailsWithoutThrowing(ulong count)
+    public void Advance_PastTheEnd_FailsWithoutThrowing(ulong count)
     {
         // Arrange
         var reader = new SevenZipPackedHeader.Reader([1, 2, 3]);
 
         // Act
-        reader.Skip(count);
+        reader.Advance(count);
 
         // Assert
         reader.Failed.ShouldBeTrue();

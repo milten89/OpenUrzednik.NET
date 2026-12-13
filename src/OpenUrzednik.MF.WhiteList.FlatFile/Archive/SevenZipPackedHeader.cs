@@ -58,9 +58,9 @@ internal static class SevenZipPackedHeader
         var flags = reader.Byte();
         if ((flags & ComplexOrReserved) != 0)
             reader.Fail();
-        reader.Skip((ulong)(flags & IdLengthMask));
+        reader.Advance((ulong)(flags & IdLengthMask));
         if ((flags & HasProperties) != 0)
-            reader.Skip(reader.Number());
+            reader.Advance(reader.Number());
         reader.Expect(CodersUnpackSize);
         var unpackSize = reader.Number();
         if (reader.Failed)
@@ -96,7 +96,7 @@ internal static class SevenZipPackedHeader
                 Fail();
         }
 
-        internal void Skip(ulong count)
+        internal void Advance(ulong count)
         {
             if (count > (ulong)_data.Length)
             {
@@ -113,6 +113,8 @@ internal static class SevenZipPackedHeader
         /// </summary>
         internal ulong Number()
         {
+            // + and / rather than |= and >>=: the bytes never overlap and the mask stays positive, so ^= and >>>= would be equivalent
+            // mutants (ADR-0020).
             var first = Byte();
             ulong value = 0;
             var mask = 0x80;
@@ -120,8 +122,8 @@ internal static class SevenZipPackedHeader
             {
                 if ((first & mask) == 0)
                     return value | ((ulong)(first & (mask - 1)) << (8 * i));
-                value |= (ulong)Byte() << (8 * i);
-                mask >>= 1;
+                value += (ulong)Byte() << (8 * i);
+                mask /= 2;
             }
 
             return value;
