@@ -32,8 +32,23 @@ internal sealed class BinaryDayWriter : IDisposable
     {
         _path = path;
         _wrap = wrap;
-        _file = wrap(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.Asynchronous));
-        _file.Position = BinaryDayFormat.HeaderLength;
+        var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.Asynchronous);
+        var opened = false;
+        try
+        {
+            _file = wrap(stream);
+            _file.Position = BinaryDayFormat.HeaderLength;
+            opened = true;
+        }
+        finally
+        {
+            // A writer that fails to start is never disposed: it closes and deletes its new file itself, and the exception goes on.
+            if (!opened)
+            {
+                stream.Dispose();
+                DeleteQuietly(path);
+            }
+        }
     }
 
     internal SortedHashScanner Active { get; } = new();
@@ -120,17 +135,24 @@ internal sealed class BinaryDayWriter : IDisposable
         if (_completed)
             return;
 
+        DeleteQuietly(_path);
+    }
+
+    // Doesn't throw (CA1065 for Dispose; the constructor's own exception goes on): a file the operating system won't delete yet is
+    // left for a later clean-up of the work directory.
+    private static void DeleteQuietly(string path)
+    {
         try
         {
-            File.Delete(_path);
+            File.Delete(path);
         }
         catch (IOException)
         {
-            // Dispose doesn't throw (CA1065): the file is left for a later clean-up of the work directory.
+            // Left for a later clean-up of the work directory.
         }
         catch (UnauthorizedAccessException)
         {
-            // Dispose doesn't throw (CA1065): the file is left for a later clean-up of the work directory.
+            // Left for a later clean-up of the work directory.
         }
     }
 

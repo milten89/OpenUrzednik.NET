@@ -148,6 +148,36 @@ public class BinaryDayWriterTest
         }
     }
 
+    [Fact]
+    public void Ctor_WrapThrows_ClosesAndDeletesTheFile()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        var failure = new InvalidOperationException("wrap failed");
+
+        // Act
+        var thrown = Should.Throw<InvalidOperationException>(() => new BinaryDayWriter(directory.File("day.bin"), _ => throw failure));
+
+        // Assert: deleted, which on Windows needs the handle closed first.
+        thrown.ShouldBeSameAs(failure);
+        directory.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Ctor_PositionThrows_DeletesTheFile()
+    {
+        // Arrange: a wrapper whose Position setter throws (the file it wraps is already closed).
+        using var directory = new TempDirectory();
+
+        // Act & Assert
+        Should.Throw<ObjectDisposedException>(() => new BinaryDayWriter(directory.File("day.bin"), file =>
+        {
+            file.Dispose();
+            return file;
+        }));
+        directory.Files().ShouldBeEmpty();
+    }
+
     // Disposing it leaves the inner stream open.
     private sealed class KeptOpenStream(Stream inner) : Stream
     {

@@ -42,6 +42,12 @@ internal static class SevenZipStartHeader
             && nextHeaderOffset <= after - nextHeaderSize;
     }
 
+    /// <summary>Where the next header starts in the archive; for a header <see cref="IsValid"/> accepted.</summary>
+    internal static long NextHeaderStart(ReadOnlySpan<byte> header) => Length + (long)BinaryPrimitives.ReadUInt64LittleEndian(header.Slice(12));
+
+    /// <summary>The next header's size, 1 to <see cref="MaxNextHeaderSize"/>; for a header <see cref="IsValid"/> accepted.</summary>
+    internal static int NextHeaderSize(ReadOnlySpan<byte> header) => (int)BinaryPrimitives.ReadUInt64LittleEndian(header.Slice(20));
+
     // The CRC-32 of 7z (and ZIP), bit by bit: it runs once per archive over 20 bytes, so it needs no table. A division, not a shift:
     // on a uint, >>> is the same as >>, an equivalent mutant (ADR-0020).
     internal static uint Crc32(ReadOnlySpan<byte> data)

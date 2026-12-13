@@ -54,6 +54,22 @@ internal static class ArchiveFixtures
         FixStartHeaderCrc(archive);
     }
 
+    /// <summary>The archive with its next header (at the end) replaced, and the start header's size and both CRCs to match.</summary>
+    internal static byte[] WithNextHeader(byte[] archive, byte[] nextHeader)
+    {
+        var start = NextHeaderStart(archive);
+        var changed = new byte[start + nextHeader.Length];
+        archive.AsSpan(0, start).CopyTo(changed);
+        nextHeader.CopyTo(changed, start);
+        BinaryPrimitives.WriteUInt64LittleEndian(changed.AsSpan(20), (ulong)nextHeader.Length);
+        FixCrcs(changed);
+        return changed;
+    }
+
+    /// <summary>The next header (at the end of the archive).</summary>
+    internal static byte[] NextHeader(byte[] archive)
+        => archive.AsSpan(NextHeaderStart(archive), (int)BinaryPrimitives.ReadUInt64LittleEndian(archive.AsSpan(20))).ToArray();
+
     /// <summary>Recomputes the start header's CRC, after a test changed bytes 12 to 31.</summary>
     internal static void FixStartHeaderCrc(byte[] archive)
         => BinaryPrimitives.WriteUInt32LittleEndian(archive.AsSpan(8), SevenZipStartHeader.Crc32(archive.AsSpan(12, 20)));

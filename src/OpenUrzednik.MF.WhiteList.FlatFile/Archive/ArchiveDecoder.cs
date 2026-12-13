@@ -27,8 +27,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 /// <para>
 /// An archive that isn't a 7z archive, is damaged or truncated, holds other entries or breaks a limit is a
 /// <see cref="SerializationError"/> (with SharpCompress's exception, when it threw one); an archive of another day a
-/// <see cref="WhiteListFlatFileDateMismatchError"/>; no checksum a <see cref="WhiteListFlatFileChecksumMissingError"/>, and another one
-/// a <see cref="WhiteListFlatFileChecksumMismatchError"/>; the JSON's own errors come from <see cref="JsonDayDecoder"/>. Only
+/// <see cref="WhiteListFlatFileDateMismatchError"/>; no <c>.sha512sum</c> entry a <see cref="WhiteListFlatFileChecksumMissingError"/>,
+/// one that is empty, over 1 KiB or holds no checksum a <see cref="WhiteListFlatFileChecksumInvalidError"/>, and another checksum a
+/// <see cref="WhiteListFlatFileChecksumMismatchError"/>; the JSON's own errors come from <see cref="JsonDayDecoder"/>. Only
 /// SharpCompress's read API is used, never its writers or <c>WriteToDirectory</c>. I/O failures of the work directory propagate
 /// (ADR-0027), as does the caller's cancellation.
 /// </para>
@@ -113,6 +114,13 @@ internal static class ArchiveDecoder
         if (!SevenZipStartHeader.IsValid(header, length))
             return Corrupt("The flat file's archive has no valid 7z start header.");
 
+        var nextHeader = new byte[Math.Min(SevenZipStartHeader.NextHeaderSize(header), SevenZipPackedHeader.PrefixLength)];
+        archive.Position = SevenZipStartHeader.NextHeaderStart(header);
+        await archive.ReadExactlyAsync(nextHeader.AsMemory(), cancellationToken).ConfigureAwait(false);
+        var packedHeaderError = SevenZipPackedHeader.Check(nextHeader);
+        if (packedHeaderError is not null)
+            return Corrupt(packedHeaderError);
+
         // Only the calls into SharpCompress turn their exceptions into ArchiveReadException (SharpCompressCalls); the package's own
         // code, the JSON decoder and the day file included, throws as it is.
         try
@@ -157,7 +165,7 @@ internal static class ArchiveDecoder
         if (checksum is null)
             return new(new WhiteListFlatFileChecksumMissingError("The flat file's archive has no .sha512sum entry."));
         if (checksum.Size > FlatFileLimits.MaxChecksumLength)
-            return Corrupt("The flat file's .sha512sum entry is longer than the limit.");
+            return new(new WhiteListFlatFileChecksumInvalidError("The flat file's .sha512sum entry is longer than the limit."));
 
         return await DecodeEntriesAsync(sevenZip, checksum.Key!, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
     }
@@ -203,7 +211,7 @@ internal static class ArchiveDecoder
         }
 
         if (expected is null)
-            return new(new WhiteListFlatFileChecksumMissingError("The flat file's .sha512sum entry holds no SHA-512 checksum."));
+            return new(new WhiteListFlatFileChecksumInvalidError("The flat file's .sha512sum entry holds no SHA-512 checksum."));
 
         var actual = sha.GetHashAndReset();
         if (!actual.AsSpan().SequenceEqual(expected))

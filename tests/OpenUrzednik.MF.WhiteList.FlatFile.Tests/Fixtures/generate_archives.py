@@ -98,6 +98,8 @@ def variants(json: bytes) -> dict[str, list[tuple[str, bytes]]]:
         "checksum-wrong": [(name, json), (sums, wrong_sum)],
         "checksum-first-wrong": [(sums, wrong_sum), (name, json)],
         "checksum-malformed": [(name, json), (sums, b"not a checksum\n")],
+        # 7-Zip stores an empty file before the others.
+        "checksum-empty": [(sums, b""), (name, json)],
         "checksum-1024": [(name, json), (sums, padded_1024)],
         "checksum-1025": [(name, json), (sums, padded_1025)],
         "extra-entry": [(name, json), (sums, good_sum), ("readme.txt", b"An entry the ministry's archive doesn't have.\n")],

@@ -125,7 +125,7 @@ public sealed partial class ArchiveDecoderTest
     }
 
     [Fact]
-    public async Task DecodeAsync_ChecksumOverTheLimit_ReturnsSerializationError()
+    public async Task DecodeAsync_ChecksumOverTheLimit_ReturnsChecksumInvalid()
     {
         // Arrange: 1,025 bytes.
         using var directory = new TempDirectory();
@@ -134,7 +134,8 @@ public sealed partial class ArchiveDecoderTest
         var result = await DecodeAsync(ArchiveFixtures.Bytes("checksum-1025.7z"), directory);
 
         // Assert
-        ShouldFailToRead(result, directory, "The flat file's .sha512sum entry is longer than the limit.");
+        ShouldFailWith<WhiteListFlatFileChecksumInvalidError>(result, directory).Message
+            .ShouldBe("The flat file's .sha512sum entry is longer than the limit.");
     }
 
     [Theory]
@@ -169,17 +170,19 @@ public sealed partial class ArchiveDecoderTest
         ShouldFailWith<WhiteListFlatFileChecksumMissingError>(result, directory).Message.ShouldBe("The flat file's archive has no .sha512sum entry.");
     }
 
-    [Fact]
-    public async Task DecodeAsync_ChecksumEntryWithoutAChecksum_ReturnsChecksumMissingAndDeletesTheDay()
+    [Theory]
+    [InlineData("checksum-malformed.7z")]   // "not a checksum"
+    [InlineData("checksum-empty.7z")]
+    public async Task DecodeAsync_ChecksumEntryWithoutAChecksum_ReturnsChecksumInvalidAndDeletesTheDay(string fixture)
     {
         // Arrange
         using var directory = new TempDirectory();
 
         // Act
-        var result = await DecodeAsync(ArchiveFixtures.Bytes("checksum-malformed.7z"), directory);
+        var result = await DecodeAsync(ArchiveFixtures.Bytes(fixture), directory);
 
         // Assert
-        ShouldFailWith<WhiteListFlatFileChecksumMissingError>(result, directory).Message
+        ShouldFailWith<WhiteListFlatFileChecksumInvalidError>(result, directory).Message
             .ShouldBe("The flat file's .sha512sum entry holds no SHA-512 checksum.");
     }
 
@@ -301,6 +304,38 @@ public sealed partial class ArchiveDecoderTest
     }
 
     [Fact]
+    public async Task DecodeAsync_PackedFileListOverTheLimit_ReturnsSerializationError()
+    {
+        // Arrange: valid.7z's packed header declaring 1 MiB + 1 unpacked, with valid CRCs.
+        var valid = ArchiveFixtures.Bytes("valid.7z");
+        var header = ArchiveFixtures.NextHeader(valid);
+        byte[] changed = [.. header.AsSpan(0, 24), .. SevenZipPackedHeaderTest.Encode(SevenZipPackedHeader.MaxUnpackSize + 1), .. header.AsSpan(26)];
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.WithNextHeader(valid, changed), directory);
+
+        // Assert
+        ShouldFailToRead(result, directory, SevenZipPackedHeader.TooLargeMessage);
+    }
+
+    [Fact]
+    public async Task DecodeAsync_PackedFileListOfAnotherLayout_ReturnsSerializationError()
+    {
+        // Arrange: two folders.
+        var archive = ArchiveFixtures.Bytes("valid.7z");
+        archive[ArchiveFixtures.NextHeaderStart(archive) + 10] = 0x02;
+        ArchiveFixtures.FixCrcs(archive);
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(archive, directory);
+
+        // Assert
+        ShouldFailToRead(result, directory, SevenZipPackedHeader.InvalidMessage);
+    }
+
+    [Fact]
     public async Task DecodeAsync_Truncated_ReturnsSerializationError()
     {
         // Arrange: every length from the start header to one byte short; the next header, at the end, is cut off each time.
@@ -334,17 +369,24 @@ public sealed partial class ArchiveDecoderTest
     }
 
     [Theory]
-    [InlineData("valid.7z", 1812, 0x02, null, typeof(NotSupportedException))]      // packed header's coder id: DecoderRegistry
-    [InlineData("valid.7z", 1803, null, 133, typeof(NullReferenceException))]      // packed header's streams: ReadAndDecodePackedStreams
-    [InlineData("plain-header.7z", 1819, null, 191, typeof(OverflowException))]    // file times: ReadNumberVector
-    [InlineData("plain-header.7z", 1698, 0x20, null, typeof(ArgumentNullException))] // coder properties: DecoderRegistry
-    public async Task DecodeAsync_DamagedHeader_ReturnsPinnedException(string fixture, int position, int? flip, int? value, Type exception)
+    [InlineData("valid.7z", "1812^2", typeof(NotSupportedException))]                   // packed header's coder id: DecoderRegistry
+    [InlineData("plain-header.7z", "1686=8 1719=118", typeof(NullReferenceException))]  // file list: ArchiveReader
+    [InlineData("plain-header.7z", "1819=191", typeof(OverflowException))]              // file times: ReadNumberVector
+    [InlineData("plain-header.7z", "1698^32", typeof(ArgumentNullException))]           // coder properties: DecoderRegistry
+    public async Task DecodeAsync_DamagedHeader_ReturnsPinnedException(string fixture, string changes, Type exception)
     {
-        // Arrange: one byte changed (found by the fuzz test); a change past the LZMA data gets valid CRCs, so SharpCompress parses it.
+        // Arrange: bytes of the next header set (=) or flipped (^), as the fuzz test found them, with valid CRCs, so SharpCompress
+        // parses them.
         var archive = ArchiveFixtures.Bytes(fixture);
-        archive[position] = (byte)(flip is null ? value!.Value : archive[position] ^ flip.Value);
-        if (position >= ArchiveFixtures.NextHeaderStart(archive))
-            ArchiveFixtures.FixCrcs(archive);
+        foreach (var change in changes.Split(' '))
+        {
+            var parts = change.Split('=', '^');
+            var position = int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
+            var value = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+            archive[position] = (byte)(change.Contains('=') ? value : archive[position] ^ value);
+        }
+
+        ArchiveFixtures.FixCrcs(archive);
         using var directory = new TempDirectory();
 
         // Act
@@ -469,7 +511,6 @@ public sealed partial class ArchiveDecoderTest
     public async Task DecodeAsync_OwnCodeThrowsAPinnedType_Propagates(Type type)
     {
         // Arrange: the package's own code (here the day file) throwing a type SharpCompress throws on damage is a bug, not damage.
-        // (The seam throws after the writer created the file, which then stays open, so the directory isn't checked.)
         using var directory = new TempDirectory();
         using var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
         var settings = new DecoderSettings { WrapFile = _ => throw (Exception)Activator.CreateInstance(type)! };
@@ -480,5 +521,6 @@ public sealed partial class ArchiveDecoderTest
 
         // Assert
         exception.ShouldBeOfType(type);
+        directory.Files().ShouldBeEmpty();
     }
 }
