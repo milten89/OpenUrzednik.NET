@@ -18,7 +18,7 @@ public class BinaryDayWriterTest
         var faker = new Faker().WithConstantSeed();
         var hashes = SortedHashes(faker, 2).SelectMany(h => h).ToArray();
         using var directory = new TempDirectory();
-        var writer = new BinaryDayWriter(directory.File("day.bin"), static stream => stream);
+        using var writer = new BinaryDayWriter(directory.File("day.bin"), static stream => stream);
         writer.BeginExempt();
         await writer.WriteAsync(hashes, 0, hashes.Length, TestContext.Current.CancellationToken);
         directory.Files().Length.ShouldBe(2);

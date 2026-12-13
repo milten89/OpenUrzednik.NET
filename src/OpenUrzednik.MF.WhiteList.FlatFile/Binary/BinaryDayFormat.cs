@@ -6,10 +6,54 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 /// bucket starts) and the masks (<see cref="MaskLength"/> ASCII bytes each).
 /// </summary>
 /// <remarks>
-/// Header fields, by offset: 0 magic (8 bytes), 8 version (u32), 12 header length (u32), 16 date (i32, yyyymmdd), 20 rounds (i32),
-/// 24 active count (i64), 32 exempt count (i64), 40 mask count (i32), 44 mask length (i32), 48–80 the offsets of the active list,
-/// the exempt list, the active index, the exempt index and the masks (i64 each), 88 file length (i64), 96 the SHA-256 of bytes
-/// [<see cref="HeaderLength"/>, end) followed by header bytes [0, 96), then zeros up to <see cref="HeaderLength"/>.
+/// The layout, in the style of an RFC packet diagram (byte offsets, little-endian):
+/// <code>
+/// Header (HeaderLength = 4096 bytes)
+///
+///  Offset  0       1       2       3       4       5       6       7
+///        +-------+-------+-------+-------+-------+-------+-------+-------+
+///      0 |  89      4F      55      57      4C      46      0D      0A   |  magic "\x89OUWLF\r\n"
+///        +-------------------------------+-------------------------------+
+///      8 |         version (u32)         |      header length (u32)      |
+///        +-------------------------------+-------------------------------+
+///     16 |     date (i32, yyyymmdd)      |         rounds (i32)          |
+///        +-------------------------------+-------------------------------+
+///     24 |                       active count (i64)                      |
+///        +---------------------------------------------------------------+
+///     32 |                       exempt count (i64)                      |
+///        +-------------------------------+-------------------------------+
+///     40 |        mask count (i32)       |       mask length (i32)       |
+///        +-------------------------------+-------------------------------+
+///     48 |                    active list offset (i64)                   |
+///     56 |                    exempt list offset (i64)                   |
+///     64 |                   active index offset (i64)                   |
+///     72 |                   exempt index offset (i64)                   |
+///     80 |                       masks offset (i64)                      |
+///     88 |                       file length (i64)                       |
+///        +---------------------------------------------------------------+
+///     96 |                                                               |
+///    ... |   SHA-256 of bytes [4096, end) followed by bytes [0, 96)      |
+///    120 |                                                               |
+///        +---------------------------------------------------------------+
+///    128 |                  reserved, zero up to 4096                    |
+///        +---------------------------------------------------------------+
+///
+/// File (the sections follow each other with no padding)
+///
+///        +---------------------------------------------+ 0
+///        | header                         4096 B       |
+///        +---------------------------------------------+ 4096
+///        | active list    active count x 64 B, sorted  |
+///        +---------------------------------------------+ exempt list offset
+///        | exempt list    exempt count x 64 B, sorted  |
+///        +---------------------------------------------+ active index offset
+///        | active index   65536 x u32 (256 KiB)        |  entry p = position of the first hash
+///        +---------------------------------------------+  whose 16-bit prefix is >= p
+///        | exempt index   65536 x u32 (256 KiB)        |
+///        +---------------------------------------------+ masks offset
+///        | masks          mask count x 26 B ASCII      |
+///        +---------------------------------------------+ file length
+/// </code>
 /// </remarks>
 internal static class BinaryDayFormat
 {

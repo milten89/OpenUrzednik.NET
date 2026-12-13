@@ -81,9 +81,11 @@ public sealed class WhiteListFlatFileDay : IDisposable
         }
         catch (IOException)
         {
+            // Left for a later clean-up of the work directory (see above).
         }
         catch (UnauthorizedAccessException)
         {
+            // Left for a later clean-up of the work directory (see above).
         }
     }
 

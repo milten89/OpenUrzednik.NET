@@ -126,9 +126,11 @@ internal sealed class BinaryDayWriter : IDisposable
         }
         catch (IOException)
         {
+            // Dispose doesn't throw (CA1065): the file is left for a later clean-up of the work directory.
         }
         catch (UnauthorizedAccessException)
         {
+            // Dispose doesn't throw (CA1065): the file is left for a later clean-up of the work directory.
         }
     }
 

@@ -24,8 +24,11 @@ public sealed partial class BinaryDayValidatorTest
     private static async Task<byte[]> FileAsync(Faker faker, int active = 5, int exempt = 3)
         => await FileAsync(SortedHashes(faker, active), SortedHashes(faker, exempt), Mask, "XX10202525YYYYYYYYYYYYYYYY");
 
-    private static Task<OpenUrzednikResult<BinaryDayInfo>> ValidateAsync(byte[] file, DateOnly? expected = null)
-        => BinaryDayValidator.ValidateAsync(new MemoryStream(file), expected ?? SampleDay, TestContext.Current.CancellationToken);
+    private static async Task<OpenUrzednikResult<BinaryDayInfo>> ValidateAsync(byte[] file, DateOnly? expected = null)
+    {
+        using var stream = new MemoryStream(file);
+        return await BinaryDayValidator.ValidateAsync(stream, expected ?? SampleDay, TestContext.Current.CancellationToken);
+    }
 
     // A file changed after it was written gets a new SHA-256, so the check after the checksum sees the change.
     private static void RewriteChecksum(byte[] file)
