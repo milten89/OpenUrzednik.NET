@@ -334,7 +334,6 @@ public sealed partial class ArchiveDecoderTest
     }
 
     [Theory]
-    [InlineData("valid.7z", 563, 0x10, null, typeof(IndexOutOfRangeException))]    // LZMA data: OutWindow.GetByte
     [InlineData("valid.7z", 1812, 0x02, null, typeof(NotSupportedException))]      // packed header's coder id: DecoderRegistry
     [InlineData("valid.7z", 1803, null, 133, typeof(NullReferenceException))]      // packed header's streams: ReadAndDecodePackedStreams
     [InlineData("plain-header.7z", 1819, null, 191, typeof(OverflowException))]    // file times: ReadNumberVector
@@ -411,19 +410,75 @@ public sealed partial class ArchiveDecoderTest
     }
 
     [Fact]
-    public async Task DecodeAsync_CancelledWhileDecompressing_Throws()
+    public async Task DecodeAsync_CancelledWhileDecompressing_ThrowsWithoutReadingTheRest()
     {
-        // Arrange: the token is cancelled when SharpCompress first reads the archive, before the JSON's first read.
+        // Arrange: large-unsorted.7z packs 1 MB of JSON into several LZMA2 chunks (541 KB). The token is cancelled when SharpCompress
+        // starts on the packed data (the file list at the end takes a few hundred bytes), so the JSON's first read throws.
         using var directory = new TempDirectory();
         using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        using var archive = new CancellingStream(ArchiveFixtures.Bytes("valid.7z"), source);
+        using var archive = new CountingStream(ArchiveFixtures.Bytes("large-unsorted.7z"), source, cancelAt: 1_000);
 
         // Act
         var exception = await Should.ThrowAsync<Exception>(() => ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day,
             source.Token));
 
+        // Assert: the rest of the entry isn't decompressed when it is disposed.
+        exception.ShouldBeAssignableTo<OperationCanceledException>();
+        directory.Files().ShouldBeEmpty();
+        archive.BytesRead.ShouldBeLessThan(archive.Length / 2);
+    }
+
+    [Fact]
+    public async Task DecodeAsync_ErrorEarlyInALargeJson_ReturnsWithoutReadingTheRest()
+    {
+        // Arrange: the first two of 8,000 hashes are out of order.
+        using var directory = new TempDirectory();
+        using var archive = new CountingStream(ArchiveFixtures.Bytes("large-unsorted.7z"));
+        var length = archive.Length;
+
+        // Act
+        var result = await ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day, TestContext.Current.CancellationToken);
+
+        // Assert: the rest of the entry isn't decompressed when it is disposed.
+        ShouldFailWith<WhiteListFlatFileNotSortedError>(result, directory).Index.ShouldBe(1);
+        archive.BytesRead.ShouldBeLessThan(length / 2);
+    }
+
+    [Fact]
+    public async Task DecodeAsync_CancelledAfterTheJson_ThrowsAndDeletesTheDay()
+    {
+        // Arrange: valid.7z has the JSON first; the token is cancelled when the decoded day file is closed, before the .sha512sum.
+        using var directory = new TempDirectory();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
+        var settings = new DecoderSettings { WrapFile = file => new CancelOnDisposeStream(file, source) };
+
+        // Act
+        var exception = await Should.ThrowAsync<Exception>(() => ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day,
+            settings, source.Token));
+
         // Assert
         exception.ShouldBeAssignableTo<OperationCanceledException>();
         directory.Files().ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(typeof(NullReferenceException))]
+    [InlineData(typeof(NotSupportedException))]
+    [InlineData(typeof(IndexOutOfRangeException))]
+    public async Task DecodeAsync_OwnCodeThrowsAPinnedType_Propagates(Type type)
+    {
+        // Arrange: the package's own code (here the day file) throwing a type SharpCompress throws on damage is a bug, not damage.
+        // (The seam throws after the writer created the file, which then stays open, so the directory isn't checked.)
+        using var directory = new TempDirectory();
+        using var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
+        var settings = new DecoderSettings { WrapFile = _ => throw (Exception)Activator.CreateInstance(type)! };
+
+        // Act
+        var exception = await Should.ThrowAsync<Exception>(() => ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day,
+            settings, TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ShouldBeOfType(type);
     }
 }

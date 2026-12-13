@@ -58,6 +58,20 @@ def replace_active(json: bytes, first: bytes, second: bytes) -> bytes:
 # The one archive with other switches: its file list isn't packed, so the fuzz tests change the list itself, not LZMA data.
 PLAIN_HEADER = "plain-header"
 
+# Synthetic hashes (the SHA-512 of "large-<i>", not the ministry's): enough that the packed JSON spans several LZMA2 chunks.
+LARGE_COUNT = 8000
+
+
+def large_unsorted_json() -> bytes:
+    """A JSON in the ministry's layout with LARGE_COUNT active hashes, the first two swapped: the decoder stops at the start."""
+    hashes = sorted(hashlib.sha512(f"large-{i}".encode("ascii")).hexdigest() for i in range(LARGE_COUNT))
+    hashes[0], hashes[1] = hashes[1], hashes[0]
+    active = ",".join(f'"{h}"' for h in hashes)
+    return (
+        f'{{"naglowek":{{"dataGenerowaniaDanych":"{DAY}","liczbaTransformacji":"5000"}},'
+        f'"skrotyPodatnikowCzynnych":[{active}],"skrotyPodatnikowZwolnionych":[],"maski":["XX10205561YYYYXXXXXXXXXXXX"]}}'
+    ).encode("ascii")
+
 
 def variants(json: bytes) -> dict[str, list[tuple[str, bytes]]]:
     """The archives to build: each a list of (entry name, content) in archive order."""
@@ -73,6 +87,7 @@ def variants(json: bytes) -> dict[str, list[tuple[str, bytes]]]:
     padded_1024 = good_sum.rstrip(b"\n").ljust(1023, b" ") + b"\n"
     padded_1025 = good_sum.rstrip(b"\n").ljust(1024, b" ") + b"\n"
     other_day = "20191122.json"
+    large = large_unsorted_json()
     return {
         "valid": [(name, json), (sums, good_sum)],
         "checksum-first": [(sums, good_sum), (name, json)],
@@ -94,6 +109,7 @@ def variants(json: bytes) -> dict[str, list[tuple[str, bytes]]]:
         "long-name": [(f"0{DAY}.json", json), (f"0{DAY}.json.sha512sum", sha512sum(json, f"0{DAY}.json"))],
         "another-day": [(other_day, json), (f"{other_day}.sha512sum", sha512sum(json, other_day))],
         PLAIN_HEADER: [(name, json), (sums, good_sum)],
+        "large-unsorted": [(name, large), (sums, sha512sum(large, name))],
     }
 
 

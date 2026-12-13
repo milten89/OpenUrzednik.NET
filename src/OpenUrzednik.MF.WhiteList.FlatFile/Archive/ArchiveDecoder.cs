@@ -8,7 +8,6 @@ using OpenUrzednik.MF.WhiteList.FlatFile.Json;
 
 using SharpCompress.Archives;
 using SharpCompress.Archives.SevenZip;
-using SharpCompress.Common;
 using SharpCompress.Readers;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Archive;
@@ -67,11 +66,36 @@ internal static class ArchiveDecoder
     internal static async Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(Stream archive, string outputPath, DateOnly expectedDate,
         DecoderSettings settings, CancellationToken cancellationToken)
     {
-        var result = await ReadAsync(archive, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
-        // A day decoded before its checksum failed, or before the rest of the archive broke, isn't kept.
-        if (result.IsFailure)
+        var succeeded = false;
+        try
+        {
+            var result = await ReadAsync(archive, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
+            succeeded = result.IsSuccess;
+            return result;
+        }
+        finally
+        {
+            // A day decoded before its checksum failed, or before the rest of the archive broke or the caller cancelled, isn't kept.
+            if (!succeeded)
+                DeleteOutput(outputPath);
+        }
+    }
+
+    // Best effort, so the result or exception that ended the decode stays the one the caller gets.
+    private static void DeleteOutput(string outputPath)
+    {
+        try
+        {
             File.Delete(outputPath);
-        return result;
+        }
+        catch (IOException)
+        {
+            // A file the operating system won't delete yet (another process opened it): it stays for a later clean-up of the work directory.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // A file the process may not delete: it stays for a later clean-up of the work directory.
+        }
     }
 
     private static async Task<OpenUrzednikResult<BinaryDayInfo>> ReadAsync(Stream archive, string outputPath, DateOnly expectedDate,
@@ -89,36 +113,17 @@ internal static class ArchiveDecoder
         if (!SevenZipStartHeader.IsValid(header, length))
             return Corrupt("The flat file's archive has no valid 7z start header.");
 
+        // Only the calls into SharpCompress turn their exceptions into ArchiveReadException (SharpCompressCalls); the package's own
+        // code, the JSON decoder and the day file included, throws as it is.
         try
         {
-            using var sevenZip = SevenZipArchive.OpenArchive(archive, new ReaderOptions { LeaveStreamOpen = true });
+            using var sevenZip = SharpCompressCalls.Call(archive,
+                static stream => SevenZipArchive.OpenArchive(stream, new ReaderOptions { LeaveStreamOpen = true }));
             return await ReadEntriesAsync(sevenZip, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
         }
-        // What SharpCompress 0.50.12 throws on a damaged archive, besides its own exceptions: found and pinned by the fuzz tests
-        // (ArchiveDecoderTest.DecodeAsync_Damaged…), each from its header parser or LZMA decoder. A type not listed here propagates.
-        catch (SharpCompressException exception)
+        catch (ArchiveReadException exception)
         {
-            return Corrupt(exception);
-        }
-        catch (IndexOutOfRangeException exception)
-        {
-            return Corrupt(exception);
-        }
-        catch (NotSupportedException exception)
-        {
-            return Corrupt(exception);
-        }
-        catch (NullReferenceException exception)
-        {
-            return Corrupt(exception);
-        }
-        catch (OverflowException exception)
-        {
-            return Corrupt(exception);
-        }
-        catch (ArgumentNullException exception)
-        {
-            return Corrupt(exception);
+            return Corrupt(exception.InnerException!);
         }
     }
 
@@ -128,7 +133,8 @@ internal static class ArchiveDecoder
         IArchiveEntry? json = null;
         IArchiveEntry? checksum = null;
         var day = default(DateOnly);
-        foreach (var entry in sevenZip.Entries)
+        // Listing the entries reads and parses the archive's file list.
+        foreach (var entry in SharpCompressCalls.Call(sevenZip, static archive => new List<IArchiveEntry>(archive.Entries)))
         {
             if (json is null && TryGetDay(entry.Key, out day))
                 json = entry;
@@ -160,25 +166,40 @@ internal static class ArchiveDecoder
     private static async Task<OpenUrzednikResult<BinaryDayInfo>> DecodeEntriesAsync(IArchive sevenZip, string checksumKey, string outputPath,
         DateOnly expectedDate, DecoderSettings settings, CancellationToken cancellationToken)
     {
-        using var reader = sevenZip.ExtractAllEntries();
+        using var reader = SharpCompressCalls.Call(sevenZip, static archive => archive.ExtractAllEntries());
         // Stryker disable once Statement : equivalent, IncrementalHash holds no file or lock; disposing it only frees its hash state early
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
         byte[]? expected = null;
         BinaryDayInfo? info = null;
-        while (reader.MoveToNextEntry())
+        while (SharpCompressCalls.Call(reader, static entries => entries.MoveToNextEntry()))
         {
-            using var entry = reader.OpenEntryStream();
-            if (reader.Entry.Key == checksumKey)
+            cancellationToken.ThrowIfCancellationRequested();
+            using var entry = SharpCompressCalls.Call(reader, static entries => entries.OpenEntryStream());
+            var finished = false;
+            try
             {
-                expected = ReadChecksum(entry);
-                continue;
-            }
+                if (reader.Entry.Key == checksumKey)
+                {
+                    expected = ReadChecksum(entry);
+                }
+                else
+                {
+                    using var json = new HashingReadStream(entry, sha);
+                    var decoded = await JsonDayDecoder.DecodeAsync(json, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
+                    if (decoded.IsFailure)
+                        return decoded;
+                    info = decoded.Value;
+                }
 
-            using var json = new HashingReadStream(entry, sha);
-            var decoded = await JsonDayDecoder.DecodeAsync(json, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
-            if (decoded.IsFailure)
-                return decoded;
-            info = decoded.Value;
+                finished = true;
+            }
+            finally
+            {
+                // An entry left before its end (an error, the caller's cancellation): SharpCompress 0.50.12's EntryStream.Dispose, next,
+                // would decompress the rest of it, ignoring the token, unless the reader is cancelled. No entry is read after it.
+                if (!finished)
+                    reader.Cancel();
+            }
         }
 
         if (expected is null)
@@ -202,7 +223,7 @@ internal static class ArchiveDecoder
         var buffer = new byte[FlatFileLimits.MaxChecksumLength];
         var length = 0;
         int value;
-        while ((value = entry.ReadByte()) != -1)
+        while ((value = SharpCompressCalls.Call(entry, static stream => stream.ReadByte())) != -1)
             buffer[length++] = (byte)value;
         var checksum = new byte[Sha512Sum.HashLength];
         return Sha512Sum.TryParse(buffer.AsSpan(0, length), checksum) ? checksum : null;

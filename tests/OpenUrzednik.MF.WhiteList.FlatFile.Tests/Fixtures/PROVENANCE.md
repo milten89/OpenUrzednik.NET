@@ -1,6 +1,6 @@
 # Flat-file fixtures: provenance
 
-The 7z archives in this folder are test fixtures of `OpenUrzednik.MF.WhiteList.FlatFile` (issue #449, ADR-0024, ADR-0027). They are built by `generate_archives.py` from one file the Ministry of Finance publishes for testing.
+The 7z archives in this folder are test fixtures of `OpenUrzednik.MF.WhiteList.FlatFile` (issue #449, ADR-0024, ADR-0027). They are built by `generate_archives.py` from one file the Ministry of Finance publishes for testing, except `large-unsorted.7z`, whose JSON the script makes up.
 
 ## Source
 
@@ -41,6 +41,7 @@ Made with 7-Zip 26.06 (x64, 2026-11-06) on Windows, with the switches of the min
 | `long-name.7z` | `020191121.json`, its `.sha512sum` | a name with nine digits |
 | `another-day.7z` | `20191122.json`, its `.sha512sum` (the same JSON) | an archive of another day |
 | `plain-header.7z` | as `valid.7z`, but made with `-mhc=off` | a seed for the fuzz tests: its file list isn't packed, so changed bytes reach SharpCompress's header parser |
+| `large-unsorted.7z` | a synthetic JSON of 1 MB (8,000 active hashes, each the SHA-512 of `large-<i>`, not the ministry's data; the first two swapped), its checksum | an error early in a JSON that spans several LZMA2 chunks (541 KB packed): the decoder stops without decompressing the rest |
 
 Truncated archives and other damage are made by the tests from `valid.7z` and `plain-header.7z` (`ArchiveDecoderTest`).
 

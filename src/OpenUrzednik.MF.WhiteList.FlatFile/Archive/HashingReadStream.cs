@@ -9,7 +9,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 /// <remarks>
 /// SharpCompress forces its own asynchronous 7z reads onto the synchronous ones, because its LZMA decoder's asynchronous path can
 /// corrupt its state (<c>SevenZipArchive.SyncOnlyStream</c>, 0.50.12); the read API this package uses doesn't, so this stream does.
-/// Decompression is work for the CPU either way. It doesn't own the entry's stream.
+/// Decompression is work for the CPU either way. Every read goes through <see cref="SharpCompressCalls"/>, so a damaged archive comes
+/// out as an <see cref="ArchiveReadException"/>. It doesn't own the entry's stream.
 /// </remarks>
 internal sealed class HashingReadStream(Stream inner, IncrementalHash hash) : Stream
 {
@@ -29,7 +30,7 @@ internal sealed class HashingReadStream(Stream inner, IncrementalHash hash) : St
 
     public override int Read(byte[] buffer, int offset, int count)
     {
-        var read = inner.Read(buffer, offset, count);
+        var read = SharpCompressCalls.Call((inner, buffer, offset, count), static state => state.inner.Read(state.buffer, state.offset, state.count));
         hash.AppendData(buffer, offset, read);
         return read;
     }
@@ -42,13 +43,16 @@ internal sealed class HashingReadStream(Stream inner, IncrementalHash hash) : St
     }
 
 #if NET
-    // The decoder's reads on .NET.
+    // The decoder's reads on .NET, into its array: SharpCompress's entry stream overrides only the array overload of Read, so a span
+    // read would rent and copy a second buffer.
     public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var read = inner.Read(buffer.Span);
-        hash.AppendData(buffer.Span.Slice(0, read));
-        return new ValueTask<int>(read);
+        // In its own statement, so mutation testing can change the condition (ADR-0020, /stryker section 5).
+        var isArray = System.Runtime.InteropServices.MemoryMarshal.TryGetArray<byte>(buffer, out var segment);
+        if (!isArray)
+            throw new ArgumentException("The buffer must be backed by an array.", nameof(buffer));
+        return new ValueTask<int>(Read(segment.Array!, segment.Offset, segment.Count));
     }
 #endif
 
