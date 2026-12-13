@@ -56,6 +56,41 @@ public sealed partial class HashingReadStreamTest
         inner.Reads.ShouldBe(0);
     }
 
+#if NET
+    [Fact]
+    public async Task ReadAsync_MemoryNotBackedByAnArray_Throws()
+    {
+        // Arrange: the decoder always reads into an array; any other memory is a programmer error.
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
+        var inner = new TrickleStream(new byte[10], 10);
+        using var sut = new HashingReadStream(inner, sha);
+        using var manager = new UnmanagedMemory(10);
+
+        // Act & Assert
+        var exception = await Should.ThrowAsync<ArgumentException>(() => sut.ReadAsync(manager.Memory, TestContext.Current.CancellationToken).AsTask());
+        exception.ParamName.ShouldBe("buffer");
+        inner.Reads.ShouldBe(0);
+    }
+
+    // Memory that no array backs.
+    private sealed class UnmanagedMemory(int length) : System.Buffers.MemoryManager<byte>
+    {
+        private readonly byte[] _bytes = new byte[length];
+
+        public override Span<byte> GetSpan() => _bytes;
+
+        public override System.Buffers.MemoryHandle Pin(int elementIndex = 0) => default;
+
+        public override void Unpin()
+        {
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+        }
+    }
+#endif
+
     [Fact]
     public async Task ReadAsync_MemoryWithCancelledToken_ThrowsBeforeReading()
     {
