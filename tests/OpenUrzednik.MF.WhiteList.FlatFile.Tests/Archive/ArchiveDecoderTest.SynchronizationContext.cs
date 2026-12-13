@@ -1,0 +1,52 @@
+using OpenUrzednik.Core;
+using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.MF.WhiteList.FlatFile.Json;
+using OpenUrzednik.TestCommon;
+
+using Shouldly;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Archive;
+
+// Library code awaits with ConfigureAwait(false): a decode started on a UI or ASP.NET (.NET Framework) context never resumes on it.
+// Each run makes one asynchronous read of the archive (its start header) or write of the day file late, so every await on the way to
+// it starts on the caller's context. SharpCompress's own reads are synchronous.
+public sealed partial class ArchiveDecoderTest
+{
+    [Theory]
+    [InlineData("valid.7z")]
+    [InlineData("checksum-wrong.7z")]
+    public async Task DecodeAsync_InASynchronizationContext_NeverResumesOnIt(string fixture)
+    {
+        // Arrange
+        var archive = ArchiveFixtures.Bytes(fixture);
+        var counted = await DecodeOnContextAsync(archive, new YieldSchedule(0));
+        counted.Directory.Dispose();
+        var calls = counted.Schedule.Calls;
+
+        for (var yieldAt = 1; yieldAt <= calls; yieldAt++)
+        {
+            // Act
+            var (posts, result, _, directory) = await DecodeOnContextAsync(archive, new YieldSchedule(yieldAt));
+            using var scope = directory;
+
+            // Assert
+            posts.ShouldBe(0, $"call {yieldAt} of {calls}");
+            result.IsSuccess.ShouldBe(fixture == "valid.7z");
+        }
+
+        calls.ShouldBeGreaterThan(2);
+    }
+
+    private static async Task<(int Posts, OpenUrzednikResult<BinaryDayInfo> Result, YieldSchedule Schedule, TempDirectory Directory)> DecodeOnContextAsync(
+        byte[] archive, YieldSchedule schedule)
+    {
+        var directory = new TempDirectory();
+        using var stream = new YieldingStream(new MemoryStream(archive), schedule);
+        var settings = new DecoderSettings { WrapFile = file => new YieldingStream(file, schedule) };
+        Task<OpenUrzednikResult<BinaryDayInfo>>? decode = null;
+        var posts = await CountingSynchronizationContext.CountPostsAsync(
+            () => decode = ArchiveDecoder.DecodeAsync(stream, directory.File("day.bin"), ArchiveFixtures.Day, settings, TestContext.Current.CancellationToken));
+        return (posts, await decode!, schedule, directory);
+    }
+}

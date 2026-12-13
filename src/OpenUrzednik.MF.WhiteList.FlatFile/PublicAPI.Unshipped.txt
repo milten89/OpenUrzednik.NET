@@ -22,6 +22,8 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveContent.Stream.get ->
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind.Binary = 2 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind.MinistryArchive = 1 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileChecksumInvalidError
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileChecksumInvalidError.WhiteListFlatFileChecksumInvalidError(string! message) -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileChecksumMismatchError
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileChecksumMismatchError.WhiteListFlatFileChecksumMismatchError(string! message, string! algorithm, string! expected, string! actual) -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileChecksumMissingError

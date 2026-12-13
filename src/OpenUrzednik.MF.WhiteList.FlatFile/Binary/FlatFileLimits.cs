@@ -15,4 +15,10 @@ internal static class FlatFileLimits
 
     /// <summary>The ministry's JSON: at most 2 GiB.</summary>
     internal const long MaxJsonLength = 2L << 30;
+
+    /// <summary>The ministry's 7z archive: at most 1 GiB (249 MB on 20.11.2026).</summary>
+    internal const long MaxArchiveLength = 1L << 30;
+
+    /// <summary>The archive's <c>.sha512sum</c> entry: at most 1 KiB (one line of 128 hex digits and the JSON's name).</summary>
+    internal const int MaxChecksumLength = 1024;
 }

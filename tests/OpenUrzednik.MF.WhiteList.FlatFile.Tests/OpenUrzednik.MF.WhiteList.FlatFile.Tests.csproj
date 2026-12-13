@@ -5,6 +5,11 @@
     <ProjectReference Include="..\OpenUrzednik.TestCommon\OpenUrzednik.TestCommon.csproj" />
   </ItemGroup>
 
+  <!-- The 7z fixtures (Fixtures/generate_archives.py and PROVENANCE.md), embedded under their file names. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Fixtures\*.7z" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- The shared date helpers come with the package's internals (src/Dates); Dates.props gives the package this global using, the tests need it too. -->
   <ItemGroup>
     <Using Include="OpenUrzednik.Dates" />
