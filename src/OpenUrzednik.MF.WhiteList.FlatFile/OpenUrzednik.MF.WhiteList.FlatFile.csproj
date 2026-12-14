@@ -16,11 +16,9 @@
     <ProjectReference Include="..\OpenUrzednik.MF.WhiteList\OpenUrzednik.MF.WhiteList.csproj" />
   </ItemGroup>
 
-  <!-- Only the shared options checks (https base URL, timeout) of the HTTP layer, compiled in as internal source (ADR-0019). The whole
-       layer (Http.props, with the Transport.Http package and the BCL packages on netstandard2.0) comes with the download client of #321. -->
-  <ItemGroup>
-    <Compile Include="..\Http\Infrastructure\RestOptions.cs" Link="Http\Infrastructure\RestOptions.cs" />
-  </ItemGroup>
+  <!-- The shared HTTP layer, compiled in as internal source (ADR-0019): the download client streams the archive through it. Its
+       netstandard2.0 BCL packages come with the project reference to OpenUrzednik.MF.WhiteList. -->
+  <Import Project="..\Http\Http.props" />
 
   <!-- The shared date helpers and the DateOnly alias for netstandard2.0 (ADR-0005), compiled in as internal source. -->
   <Import Project="..\Dates\Dates.props" />

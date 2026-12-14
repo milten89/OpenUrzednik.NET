@@ -1,0 +1,65 @@
+using System.Net;
+
+using Microsoft.Extensions.Time.Testing;
+
+using OpenUrzednik.Core;
+using OpenUrzednik.TestCommon;
+
+using Shouldly;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Download;
+
+// Library code awaits with ConfigureAwait(false): a call started on a UI or ASP.NET (.NET Framework) context never resumes on it. Each
+// run makes one asynchronous call late (a read of the body or the source, a write or read of a work file), so every await on the way
+// to it starts on the caller's context.
+public sealed partial class WhiteListFlatFileDownloadClientTest
+{
+    [Theory]
+    [MemberData(nameof(Methods))]
+    public async Task AnyMethod_InASynchronizationContext_NeverResumesOnIt(string method, string spanName)
+    {
+        // Arrange
+        var binary = await BinaryFileAsync();
+        var calls = (await CallOnContextAsync(method, binary, new YieldSchedule(0))).Schedule.Calls;
+
+        for (var yieldAt = 1; yieldAt <= calls; yieldAt++)
+        {
+            // Act
+            var (posts, result, _) = await CallOnContextAsync(method, binary, new YieldSchedule(yieldAt));
+
+            // Assert
+            posts.ShouldBe(0, $"{spanName}: call {yieldAt} of {calls}");
+            result.IsSuccess.ShouldBeTrue();
+            result.Value.Dispose();
+        }
+
+        calls.ShouldBeGreaterThan(2);
+    }
+
+    private async Task<(int Posts, OpenUrzednikResult<WhiteListFlatFileDay> Result, YieldSchedule Schedule)> CallOnContextAsync(string method,
+        byte[] binary, YieldSchedule schedule)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var body = new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new YieldingStream(new MemoryStream(ArchiveFixtures.Bytes("valid.7z")), schedule)),
+        };
+        var httpClient = new HttpClient(new StubHttpMessageHandler(body));
+        _httpClients.Add(httpClient);
+        var sut = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _directory.FullPath }, new FakeTimeProvider(Now))
+        {
+            WrapWorkFile = file => new YieldingStream(file, schedule),
+        };
+        using var archive = new YieldingStream(new MemoryStream(ArchiveFixtures.Bytes("valid.7z")), schedule);
+        using var file = new YieldingStream(new MemoryStream(binary), schedule);
+
+        Task<OpenUrzednikResult<WhiteListFlatFileDay>>? call = null;
+        var posts = await CountingSynchronizationContext.CountPostsAsync(() => call = method switch
+        {
+            nameof(WhiteListFlatFileDownloadClient.DownloadAsync) => sut.DownloadAsync(Day, cancellationToken),
+            nameof(WhiteListFlatFileDownloadClient.OpenArchiveAsync) => sut.OpenArchiveAsync(Day, archive, cancellationToken),
+            _ => sut.OpenBinaryAsync(Day, file, cancellationToken),
+        });
+        return (posts, await call!, schedule);
+    }
+}

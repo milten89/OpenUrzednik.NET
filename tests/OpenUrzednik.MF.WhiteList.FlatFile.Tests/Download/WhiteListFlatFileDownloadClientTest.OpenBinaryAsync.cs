@@ -1,0 +1,191 @@
+using OpenUrzednik.Core.Errors;
+
+using Shouldly;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Download;
+
+public sealed partial class WhiteListFlatFileDownloadClientTest
+{
+    [Fact]
+    public async Task OpenBinaryAsync_ValidFile_ReturnsTheDayAndLeavesTheStreamOpen()
+    {
+        // Arrange
+        var sut = CreateSut();
+        using var file = new MemoryStream(await BinaryFileAsync());
+
+        // Act
+        var result = await sut.OpenBinaryAsync(Day.AddHours(7), file, TestContext.Current.CancellationToken);
+
+        // Assert
+        ShouldBeTheTestDay(result);
+        file.CanRead.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task OpenBinaryAsync_FileOverTheLimit_ReturnsSerializationError()
+    {
+        // Arrange
+        var bytes = await BinaryFileAsync();
+        var sut = CreateSut(maxBinaryLength: bytes.Length - 1);
+        using var file = new MemoryStream(bytes);
+
+        // Act
+        var result = await sut.OpenBinaryAsync(Day, file, TestContext.Current.CancellationToken);
+
+        // Assert
+        ShouldFailWith<SerializationError>(result).Message.ShouldBe("The flat file's binary day file is longer than the limit.");
+    }
+
+    [Fact]
+    public async Task OpenBinaryAsync_FileAtTheLimit_ReturnsTheDay()
+    {
+        // Arrange
+        var bytes = await BinaryFileAsync();
+        var sut = CreateSut(maxBinaryLength: bytes.Length);
+        using var file = new MemoryStream(bytes);
+
+        // Act
+        var result = await sut.OpenBinaryAsync(Day, file, TestContext.Current.CancellationToken);
+
+        // Assert
+        ShouldBeTheTestDay(result);
+    }
+
+    [Fact]
+    public async Task OpenBinaryAsync_EmptyFile_IsNotOverTheLimitAndFailsTheCheck()
+    {
+        // Arrange
+        var sut = CreateSut();
+        using var file = new MemoryStream();
+
+        // Act
+        var result = await sut.OpenBinaryAsync(Day, file, TestContext.Current.CancellationToken);
+
+        // Assert
+        ShouldFailWith<WhiteListFlatFileHeaderInvalidError>(result);
+    }
+
+    [Fact]
+    public async Task OpenBinaryAsync_StreamNotAtItsStart_ReadsFromItsPosition()
+    {
+        // Arrange
+        var sut = CreateSut();
+        using var file = new MemoryStream([9, 9, .. await BinaryFileAsync()]) { Position = 2 };
+
+        // Act
+        var result = await sut.OpenBinaryAsync(Day, file, TestContext.Current.CancellationToken);
+
+        // Assert
+        ShouldBeTheTestDay(result);
+    }
+
+    [Fact]
+    public async Task OpenBinaryAsync_FileOfAnotherDay_ReturnsDateMismatchAndDeletesTheCopy()
+    {
+        // Arrange
+        var sut = CreateSut();
+        using var file = new MemoryStream(await BinaryFileAsync());
+
+        // Act
+        var result = await sut.OpenBinaryAsync(Day.AddDays(-1), file, TestContext.Current.CancellationToken);
+
+        // Assert
+        var error = ShouldFailWith<WhiteListFlatFileDateMismatchError>(result);
+        error.ExpectedDate.ShouldBe(Day.AddDays(-1));
+        error.ActualDate.ShouldBe(Day);
+    }
+
+    [Fact]
+    public async Task OpenBinaryAsync_TruncatedFile_ReturnsCountMismatchAndDeletesTheCopy()
+    {
+        // Arrange
+        var sut = CreateSut();
+        var bytes = await BinaryFileAsync();
+        using var file = new MemoryStream(bytes, 0, bytes.Length - 1);
+
+        // Act
+        var result = await sut.OpenBinaryAsync(Day, file, TestContext.Current.CancellationToken);
+
+        // Assert
+        ShouldFailWith<WhiteListFlatFileCountMismatchError>(result).ActualLength.ShouldBe(bytes.Length - 1);
+    }
+
+    [Fact]
+    public async Task OpenBinaryAsync_NotABinaryDayFile_ReturnsHeaderInvalidAndDeletesTheCopy()
+    {
+        // Arrange
+        var sut = CreateSut();
+        using var file = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
+
+        // Act
+        var result = await sut.OpenBinaryAsync(Day, file, TestContext.Current.CancellationToken);
+
+        // Assert
+        ShouldFailWith<WhiteListFlatFileHeaderInvalidError>(result);
+    }
+
+    [Fact]
+    public async Task OpenBinaryAsync_Cancelled_ThrowsAndLeavesNoFile()
+    {
+        // Arrange
+        var sut = CreateSut();
+        using var file = new MemoryStream(await BinaryFileAsync());
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        // Act
+        await Should.ThrowAsync<OperationCanceledException>(() => sut.OpenBinaryAsync(Day, file, cts.Token));
+
+        // Assert
+        _directory.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task OpenBinaryAsync_CancelledWhileChecking_ThrowsAndLeavesNoFile()
+    {
+        // Arrange
+        var sut = CreateSut();
+        using var cts = new CancellationTokenSource();
+        using var file = new CancellingStream(await BinaryFileAsync(), cts);
+
+        // Act
+        await Should.ThrowAsync<OperationCanceledException>(() => sut.OpenBinaryAsync(Day, file, cts.Token));
+
+        // Assert
+        _directory.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task OpenBinaryAsync_StreamFails_ThrowsAndLeavesNoFile()
+    {
+        // Arrange
+        var sut = CreateSut();
+
+        // Act
+        await Should.ThrowAsync<IOException>(() => sut.OpenBinaryAsync(Day, new FailingStream(), TestContext.Current.CancellationToken));
+
+        // Assert
+        _directory.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void OpenBinaryAsync_NullFile_ThrowsArgumentNullException()
+    {
+        // Arrange
+        var sut = CreateSut();
+
+        // Act & Assert
+        Should.Throw<ArgumentNullException>(() => { _ = sut.OpenBinaryAsync(Day, null!, TestContext.Current.CancellationToken); }).ParamName.ShouldBe("file");
+    }
+
+    [Fact]
+    public void OpenBinaryAsync_UnreadableFile_ThrowsArgumentException()
+    {
+        // Arrange
+        var sut = CreateSut();
+        using var file = new WriteOnlyStream();
+
+        // Act & Assert
+        Should.Throw<ArgumentException>(() => { _ = sut.OpenBinaryAsync(Day, file, TestContext.Current.CancellationToken); }).ParamName.ShouldBe("file");
+    }
+}

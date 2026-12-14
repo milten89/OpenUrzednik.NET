@@ -14,6 +14,7 @@ using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Diagnostics;
 using OpenUrzednik.Extensions.Logging;
 using OpenUrzednik.MF.WhiteList;
+using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.Nbp;
 using OpenUrzednik.Nbp.Table;
 using OpenUrzednik.Transport.Http;
@@ -206,6 +207,50 @@ using (var httpClient = new HttpClient(new FixtureHandler(HttpStatusCode.OK, "wl
         Describe(notInRegister));
 }
 
+// The White List flat file offline: a 7z archive built from the ministry's test JSON, downloaded and decoded as native code
+// (SharpCompress, ADR-0024), one hash read back, and a 404 of today as "not published yet".
+var flatFileWork = Path.GetTempPath() + "oun-aot-flat-file-" + Guid.NewGuid().ToString("N");
+try
+{
+    using (var httpClient = new HttpClient(new FixtureHandler()))
+    {
+        var flatFile = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = flatFileWork });
+        var downloaded = await flatFile.DownloadAsync(new DateTime(2019, 11, 21));
+        var firstHash = new byte[WhiteListFlatFileHash.Size];
+        var read = 0;
+        if (downloaded.IsSuccess)
+        {
+            using var day = downloaded.Value;
+            using var reader = day.OpenActive();
+            var hashes = new WhiteListFlatFileHash[1];
+            read = await reader.ReadAsync(hashes);
+            hashes[0].CopyTo(firstHash);
+        }
+
+        Check("mf white list flat file: a 7z archive decodes into a day whose first active hash is the test JSON's",
+            downloaded.IsSuccess && downloaded.Value is { ActiveCount: 15, ExemptCount: 2, TransformationCount: 5000 } && read == 1
+                && string.Equals(Convert.ToHexString(firstHash), "3ee8177a981d52827acf78c649a3328bbdb3aaabf705ac5aece11507f8f7b3e32ef5eae38cd9d08cb53cdf6f72707920910cf454ca0b8466245367af880cdf52", StringComparison.OrdinalIgnoreCase),
+            Describe(downloaded));
+    }
+
+    using (var httpClient = new HttpClient(new FixtureHandler(HttpStatusCode.NotFound, body: "")))
+    {
+        // Tomorrow by UTC is always today or tomorrow in Warsaw, whatever the runner's time zone: a day not published yet.
+        var unpublishedDay = DateTime.UtcNow.Date.AddDays(1);
+        var notPublished = await new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = flatFileWork })
+            .DownloadAsync(unpublishedDay);
+        Check("mf white list flat file: a 404 of a day not published yet is WhiteListFlatFileNotPublishedError with the day in Metadata",
+            notPublished.IsFailure && notPublished.Errors[0] is WhiteListFlatFileNotPublishedError { StatusCode: HttpStatusCode.NotFound } error
+                && Equals(error.Metadata[WhiteListFlatFileNotPublishedError.DateMetadataKey], unpublishedDay.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
+            Describe(notPublished));
+    }
+}
+finally
+{
+    if (Directory.Exists(flatFileWork))
+        Directory.Delete(flatFileWork, recursive: true);
+}
+
 // 3. Dependency injection: the default and a keyed registration, with logging.
 var services = new ServiceCollection();
 services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Debug));
@@ -285,7 +330,7 @@ internal sealed class RecordingLoggerProvider : ILoggerProvider, ILogger
     public void Dispose() { }
 }
 
-// Answers by request path with an embedded fixture, or with a fixed status and body.
+// Answers by request path with an embedded fixture (a flat-file archive for any .7z path), or with a fixed status and body.
 internal sealed class FixtureHandler(HttpStatusCode? status = null, string? resource = null, string? body = null) : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -305,6 +350,8 @@ internal sealed class FixtureHandler(HttpStatusCode? status = null, string? reso
             _ when path.Contains("/api/search/nips/") => "wl-search-nips.json",
             _ => null,
         };
+        if (resource is null && body is null && path.EndsWith(".7z", StringComparison.Ordinal))
+            return Task.FromResult(new HttpResponseMessage(status ?? HttpStatusCode.OK) { RequestMessage = request, Content = new ByteArrayContent(ReadBytes("flat-file-valid.7z")) });
         var content = body ?? (name is null ? null : Read(name));
         return Task.FromResult(content is null
             ? Respond(request, HttpStatusCode.NotImplemented, $"No fixture for {path}")
@@ -314,6 +361,15 @@ internal sealed class FixtureHandler(HttpStatusCode? status = null, string? reso
     // HttpClient owns and disposes the response.
     private static HttpResponseMessage Respond(HttpRequestMessage request, HttpStatusCode status, string content) =>
         new(status) { RequestMessage = request, Content = new StringContent(content) };
+
+    private static byte[] ReadBytes(string name)
+    {
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)
+            ?? throw new InvalidOperationException($"Missing embedded fixture {name}");
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        return copy.ToArray();
+    }
 
     private static string Read(string name)
     {

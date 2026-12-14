@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 
 using OpenUrzednik.MF.WhiteList;
+using OpenUrzednik.MF.WhiteList.FlatFile;
 
 using Shouldly;
 
@@ -31,6 +32,7 @@ public class WireMockErrorPathsTest
     // such a client, with the reason.
     private static readonly Dictionary<Type, string> NoEmptyAnswer = new()
     {
+        [typeof(WhiteListFlatFileDownloadClient)] = "one archive per answer (ADR-0027)",
         [typeof(WhiteListStatusClient)] = "one object per answer (ADR-0023)",
     };
 

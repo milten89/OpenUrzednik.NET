@@ -1,0 +1,161 @@
+using System.Net;
+
+using Microsoft.Extensions.Time.Testing;
+
+using NSubstitute;
+
+using OpenUrzednik.Core;
+using OpenUrzednik.Core.Telemetry;
+using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.TestCommon;
+
+using Shouldly;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Download;
+
+// Shared helpers; tests are in one file per method. The archives are the 7z fixtures of the ministry's test day (ArchiveFixtures), and
+// every client works in its own temporary directory, so a test sees exactly the files its call left behind.
+public sealed partial class WhiteListFlatFileDownloadClientTest : IDisposable
+{
+    // 12:00 on 2019-11-21 in Warsaw (CET): "today" is the fixtures' day, and midnight is 12 hours away.
+    private static readonly DateTimeOffset Now = new(2019, 11, 21, 11, 0, 0, TimeSpan.Zero);
+    private static readonly DateTime Day = new(2019, 11, 21);
+
+    private readonly TempDirectory _directory = new();
+    private readonly List<HttpClient> _httpClients = [];
+
+    public void Dispose()
+    {
+        foreach (var httpClient in _httpClients)
+            httpClient.Dispose();
+        _directory.Dispose();
+    }
+
+    private WhiteListFlatFileDownloadClient CreateSut(HttpMessageHandler handler, IOpenUrzednikLogger? logger = null,
+        IOpenUrzednikTraceSource? traceSource = null, IOpenUrzednikMetrics? metrics = null, long maxArchiveLength = FlatFileLimits.MaxArchiveLength, long? maxBinaryLength = null)
+    {
+        var httpClient = new HttpClient(handler);
+        _httpClients.Add(httpClient);
+        return new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _directory.FullPath }, new FakeTimeProvider(Now),
+            new OpenUrzednikTelemetry { Logger = logger, TraceSource = traceSource, Metrics = metrics })
+        {
+            MaxArchiveLength = maxArchiveLength,
+            MaxBinaryLength = maxBinaryLength ?? FlatFileLimits.MaxBinaryLength,
+        };
+    }
+
+    private WhiteListFlatFileDownloadClient CreateSut(HttpResponseMessage response, out StubHttpMessageHandler handler, IOpenUrzednikLogger? logger = null,
+        IOpenUrzednikTraceSource? traceSource = null, IOpenUrzednikMetrics? metrics = null, long maxArchiveLength = FlatFileLimits.MaxArchiveLength, long? maxBinaryLength = null)
+    {
+        handler = new StubHttpMessageHandler(response);
+        return CreateSut(handler, logger, traceSource, metrics, maxArchiveLength, maxBinaryLength);
+    }
+
+    // A client for the methods that send no request.
+    private WhiteListFlatFileDownloadClient CreateSut(IOpenUrzednikLogger? logger = null, IOpenUrzednikTraceSource? traceSource = null,
+        IOpenUrzednikMetrics? metrics = null, long maxArchiveLength = FlatFileLimits.MaxArchiveLength, long? maxBinaryLength = null)
+        => CreateSut(new HttpResponseMessage(HttpStatusCode.NotImplemented), out _, logger, traceSource, metrics, maxArchiveLength, maxBinaryLength);
+
+    private static HttpResponseMessage Archive(string fixture)
+        => new(HttpStatusCode.OK) { Content = new ByteArrayContent(ArchiveFixtures.Bytes(fixture)) };
+
+    // The binary day file of the fixtures' day, as the client keeps it.
+    private static async Task<byte[]> BinaryFileAsync()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.File("day.bin");
+        using (var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z")))
+            (await ArchiveDecoder.DecodeAsync(archive, path, ArchiveFixtures.Day, TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
+        return File.ReadAllBytes(path);
+    }
+
+    // The day is the fixtures' day, and its working file is the only file in the work directory.
+    private void ShouldBeTheTestDay(OpenUrzednikResult<WhiteListFlatFileDay> result)
+    {
+        result.IsSuccess.ShouldBeTrue(string.Join("; ", result.Errors.Select(e => e.Message)));
+        var day = result.Value;
+        day.Date.ShouldBe(Day);
+        day.ActiveCount.ShouldBe(ArchiveFixtures.ActiveCount);
+        day.ExemptCount.ShouldBe(ArchiveFixtures.ExemptCount);
+        day.TransformationCount.ShouldBe(5000);
+        day.Masks.ShouldBe([ArchiveFixtures.Mask]);
+        var file = _directory.Files().ShouldHaveSingleItem();
+        Path.GetFileName(file).ShouldMatch("^20191121-[0-9a-f]{32}\\.bin$");
+        new FileInfo(file).Length.ShouldBe(new BinaryDayLayout(ArchiveFixtures.ActiveCount, ArchiveFixtures.ExemptCount, 1).FileLength);
+    }
+
+    // The call failed with one error of the given type and left nothing in the work directory.
+    private TError ShouldFailWith<TError>(OpenUrzednikResult<WhiteListFlatFileDay> result)
+    {
+        result.IsFailure.ShouldBeTrue();
+        _directory.Files().ShouldBeEmpty();
+        return result.Errors.ShouldHaveSingleItem().ShouldBeOfType<TError>();
+    }
+
+    private static (IOpenUrzednikLogger Logger, IOpenUrzednikSpan Span, IOpenUrzednikSpan HttpSpan, IOpenUrzednikTraceSource Tracer) CreateTelemetrySubstitutes()
+    {
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        logger.IsEnabled(Arg.Any<OpenUrzednikLogLevel>()).Returns(true);
+        var span = Substitute.For<IOpenUrzednikSpan>();
+        span.IsRecording.Returns(true);
+        var httpSpan = Substitute.For<IOpenUrzednikSpan>();
+        httpSpan.IsRecording.Returns(true);
+        var tracer = Substitute.For<IOpenUrzednikTraceSource>();
+        tracer.StartSpan(Arg.Any<string>()).Returns(span);
+        tracer.StartSpan("mf_white_list_flat_file.http.get").Returns(httpSpan);
+        return (logger, span, httpSpan, tracer);
+    }
+
+    /// <summary>A readable stream over bytes that cancels a token when it reaches its end.</summary>
+    private sealed class CancellingStream(byte[] bytes, CancellationTokenSource source) : MemoryStream(bytes)
+    {
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            var read = Read(buffer, offset, count);
+            if (read == 0)
+                source.Cancel();
+            return Task.FromResult(read);
+        }
+
+#if NET
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = Read(buffer.Span);
+            if (read == 0)
+                source.Cancel();
+            return new ValueTask<int>(read);
+        }
+#endif
+    }
+
+    /// <summary>A readable stream whose reads fail, like a broken store.</summary>
+    private sealed class FailingStream : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override void Flush() { }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("The store broke.");
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    /// <summary>A stream that can't be read.</summary>
+    private sealed class WriteOnlyStream : MemoryStream
+    {
+        public override bool CanRead => false;
+    }
+}

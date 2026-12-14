@@ -51,6 +51,11 @@
     <EmbeddedResource Include="..\OpenUrzednik.IntegrationTests\Nbp\Fixtures\error-404.txt" LogicalName="error-404.txt" />
   </ItemGroup>
 
+  <!-- The flat file's 7z archive built from the ministry's test JSON (provenance: Fixtures/PROVENANCE.md of the flat-file unit tests). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\OpenUrzednik.MF.WhiteList.FlatFile.Tests\Fixtures\valid.7z" LogicalName="flat-file-valid.7z" />
+  </ItemGroup>
+
   <!-- Bodies captured from the MF White List API (provenance: WhiteListFixtures in the IntegrationTests). -->
   <ItemGroup>
     <EmbeddedResource Include="..\OpenUrzednik.IntegrationTests\MF\WhiteList\Fixtures\search-nip.json" LogicalName="wl-search-nip.json" />

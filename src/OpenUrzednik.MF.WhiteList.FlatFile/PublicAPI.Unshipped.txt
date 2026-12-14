@@ -91,3 +91,39 @@ static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.operator <=(Open
 static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.operator ==(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash right) -> bool
 static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.operator >(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash right) -> bool
 static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash.operator >=(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash right) -> bool
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDownloadClient
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDownloadClient.DownloadAsync(System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDownloadClient.OpenArchiveAsync(System.DateTime date, System.IO.Stream! archive, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDownloadClient.OpenBinaryAsync(System.DateTime date, System.IO.Stream! file, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDownloadClient.WhiteListFlatFileDownloadClient(System.Net.Http.HttpClient! httpClient) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDownloadClient.WhiteListFlatFileDownloadClient(System.Net.Http.HttpClient! httpClient, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions? options = null, System.TimeProvider? timeProvider = null, OpenUrzednik.Core.Telemetry.OpenUrzednikTelemetry? telemetry = null) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileExpiredError
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileExpiredError.Date.get -> System.DateTime
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileExpiredError.WhiteListFlatFileExpiredError(string! message, System.Net.HttpStatusCode statusCode, System.DateTime date) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNotPublishedError
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNotPublishedError.Date.get -> System.DateTime
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNotPublishedError.WhiteListFlatFileNotPublishedError(string! message, System.Net.HttpStatusCode statusCode, System.DateTime date) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRateLimitExceededError
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRateLimitExceededError.RetryAfterEstimated.get -> bool
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRateLimitExceededError.WhiteListFlatFileRateLimitExceededError(string! message, System.TimeSpan? retryAfter, System.Net.HttpStatusCode statusCode, bool retryAfterEstimated) -> void
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileExpiredError.DateMetadataKey = "date" -> string!
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.BadRequest = 1102 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.ConnectionFailed = 1002 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.DecodingFailed = 1203 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.DeserializationFailed = 1202 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.EmptyResponse = 1201 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.ErrorBodyUnreadable = 1109 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.ErrorResponse = 1108 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.FileRejected = 2002 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.NotFound = 1101 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RateLimited = 1105 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RequestRejected = 1003 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RequestTimedOut = 1001 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RequestTimeoutStatus = 1104 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.ServiceUnavailable = 1106 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.Unauthorized = 1103 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.UnexpectedStatus = 1107 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.ValidationFailed = 2001 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNotPublishedError.DateMetadataKey = "date" -> string!
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRateLimitExceededError.RetryAfterEstimatedMetadataKey = "retryAfterEstimated" -> string!
