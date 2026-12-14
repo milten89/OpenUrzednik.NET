@@ -6,6 +6,127 @@ Work in progress, planned for 1.2.0, not published yet. This package will check 
 
 > Part of [OpenUrzednik.NET](https://github.com/milten89/OpenUrzednik.NET). See the [main README](https://github.com/milten89/OpenUrzednik.NET#readme) for an overview of the project.
 
+## Getting a day
+
+`WhiteListFlatFileDownloadClient` turns one day of the flat file into a verified `WhiteListFlatFileDay`. Its three methods each return an `OpenUrzednikResult<WhiteListFlatFileDay>`:
+
+- `DownloadAsync(DateTime date, …)` downloads `yyyyMMdd.7z` from the ministry (`https://wykazpodatnikowvat.mf.gov.pl/plikplaski/`).
+- `OpenArchiveAsync(DateTime date, Stream archive, …)` opens a 7z archive you kept elsewhere.
+- `OpenBinaryAsync(DateTime date, Stream file, …)` opens a day kept in the library's binary day file.
+
+```csharp
+using OpenUrzednik.MF.WhiteList.FlatFile;
+
+var client = new WhiteListFlatFileDownloadClient(httpClient);
+
+var result = await client.DownloadAsync(new DateTime(2026, 12, 13), cancellationToken);
+if (result.IsSuccess)
+{
+    using var day = result.Value; // disposing the day deletes its working file
+    Console.WriteLine($"{day.Date:yyyy-MM-dd}: {day.ActiveCount} active, {day.ExemptCount} exempt, {day.Masks.Count} masks");
+}
+```
+
+Each method checks the data before it returns a day. For an archive it checks the JSON against the `.sha512sum` entry, the day in the JSON's header, the sort order of both lists and the limits. For a binary day file it checks the header, the SHA-256, the counts against the length, the sort order, both prefix indexes and the masks. The `date` you pass is the day you expect, so a file of another day is a `WhiteListFlatFileDateMismatchError`. On .NET 8 and later, `WhiteListFlatFileDateOnlyExtensions` adds `DateOnly` overloads of the three methods.
+
+The ministry generates a day's archive the evening before, publishes it after midnight (Warsaw time) and keeps the last 30 days. `DownloadAsync` accepts any day up to tomorrow by the Warsaw calendar; a later day is a `ValidationError<DateTime>`, and no request is sent. Downloads may be limited, and a block is lifted about midnight. The archive is about 250 MB today; the client accepts at most 1 GiB.
+
+### Work directory and disk space
+
+The archive and the day's working file are prepared in `WhiteListFlatFileOptions.WorkDirectory`. By default that is `OpenUrzednik/MF.WhiteList.FlatFile/work` under the user's local application data (`Environment.SpecialFolder.LocalApplicationData`), never the temp folder. Preparing a day needs about 0.5 GB of free space: the archive while it is decoded, and the working file. The archive copy is deleted when the call ends, whatever the outcome. The working file stays only on success, until you dispose the day.
+
+The client throws for file-system failures instead of returning them as errors: an `IOException` or `UnauthorizedAccessException` from the work directory (a full disk, missing permissions) propagates from all three methods, and so does a failure to read the stream you pass to `OpenArchiveAsync` or `OpenBinaryAsync`.
+
+### Errors
+
+| Error | When |
+|---|---|
+| `ValidationError<DateTime>` | `DownloadAsync` of a day after tomorrow. No request is sent. |
+| `WhiteListFlatFileNotPublishedError` (an `HttpNotFoundError`) | A 404 for today or tomorrow: the day isn't published yet. Try again later. |
+| `WhiteListFlatFileExpiredError` (an `HttpNotFoundError`) | A 404 for a day more than 30 days back: the ministry deleted it. Retrying won't help. |
+| `HttpNotFoundError` | A 404 for a day in between, which the ministry should still have (a wrong `DownloadUrl`, a proxy). |
+| `WhiteListFlatFileRateLimitExceededError` (an `HttpRateLimitExceededError`) | A 429, the download limit. `RetryAfter` is the server's `Retry-After`, or else the time until midnight in Warsaw, and then `RetryAfterEstimated` is `true`. |
+| `RequestTimeoutError`, `ConnectionFailedError`, other HTTP errors | The download timed out, the host couldn't be reached, or it answered another status. |
+| `SerializationError` | An archive over 1 GiB, one that isn't a readable 7z archive of the day's JSON, or a binary day file longer than any valid one (about 8 GiB). |
+| `WhiteListFlatFileDateMismatchError`, `WhiteListFlatFileChecksumMismatchError`, `WhiteListFlatFileChecksumMissingError`, `WhiteListFlatFileChecksumInvalidError`, `WhiteListFlatFileNotSortedError`, `WhiteListFlatFileHeaderInvalidError`, `WhiteListFlatFileCountMismatchError` | The data arrived but failed a check. All of them are `IntegrityCheckFailedError`s. |
+
+### Timeouts and resilience
+
+`WhiteListFlatFileOptions.Timeout` covers the whole download, the body included. It defaults to 30 minutes and doesn't fall back to `HttpClient.Timeout`, which still limits the wait for the response headers. If you add a resilience handler to the client's `HttpClient`, raise its total and attempt timeouts above the options' timeout: the standard handler's defaults (10 s per attempt, 30 s in all) cancel a download of this size.
+
+```csharp
+services.AddHttpClient("flat-file")
+    .AddStandardResilienceHandler(options =>
+    {
+        options.AttemptTimeout.Timeout = TimeSpan.FromMinutes(35);
+        options.TotalRequestTimeout.Timeout = TimeSpan.FromMinutes(40);
+        options.CircuitBreaker.SamplingDuration = TimeSpan.FromMinutes(70); // at least twice the attempt timeout
+        // The default retries a 429 too; keep it for other transient failures only.
+        options.Retry.ShouldHandle = args => ValueTask.FromResult(
+            args.Outcome.Result?.StatusCode != HttpStatusCode.TooManyRequests && HttpClientResiliencePredicates.IsTransient(args.Outcome));
+    });
+
+// Later, with the IHttpClientFactory:
+var client = new WhiteListFlatFileDownloadClient(httpClientFactory.CreateClient("flat-file"));
+```
+
+Don't retry a 429: the host may block the address until midnight, and a retry may extend the block. The standard handler retries 408, 429 and 5xx by default, so the snippet above takes 429 out of its retry filter. The handler validates its options on start: the attempt timeout may not exceed the total timeout, and the circuit breaker's sampling duration must be at least twice the attempt timeout.
+
+## Logging and tracing
+
+The client's last constructor parameter, `telemetry`, takes an `OpenUrzednikTelemetry` with `Logger`, `TraceSource` and `Metrics`, as the [White List clients](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#logging-and-tracing) do. Without them it logs nothing, and on .NET 8 and later it records spans and metrics on the `OpenUrzednik.MF.WhiteList.FlatFile` source and meter (`WhiteListFlatFileTelemetry.SourceName`); on .NET Framework it records none. Logs go to a category named after the client's full type name. No tag, log entry or error carries a hash from the lists: they hold days, sizes, counts and outcomes (a checksum error carries only the file's checksums).
+
+## Telemetry reference
+
+Within a major version, the names below don't change: the source and meter, span names, the metric's name, unit and tags, `error.type` values, logger categories and event ids. Minor versions may add spans, metrics, tags and events. Log message text and properties may change in any version, so filter logs by event id, not by text.
+
+### Spans
+
+Each method starts one span on the `OpenUrzednik.MF.WhiteList.FlatFile` source; a download has the HTTP request as its child `mf_white_list_flat_file.http.get`. All spans are of kind `Internal`.
+
+| Span | Method | Tags |
+|---|---|---|
+| `mf_white_list_flat_file.download.download` | `DownloadAsync` | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.archive_length`, `mf_white_list_flat_file.active_count`, `mf_white_list_flat_file.exempt_count` |
+| `mf_white_list_flat_file.download.open_archive` | `OpenArchiveAsync` | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.archive_length`, `mf_white_list_flat_file.active_count`, `mf_white_list_flat_file.exempt_count` |
+| `mf_white_list_flat_file.download.open_binary` | `OpenBinaryAsync` | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.file_length`, `mf_white_list_flat_file.active_count`, `mf_white_list_flat_file.exempt_count` |
+| `mf_white_list_flat_file.http.get` | the request of `DownloadAsync` | `http.request.method`, `server.address` (e.g. `wykazpodatnikowvat.mf.gov.pl`), `server.port`, `url.path` (e.g. `/plikplaski/20261213.7z`), `http.response.status_code` |
+
+Tag values: `mf_white_list_flat_file.date` is the requested day as `yyyy-MM-dd`; `archive_length` and `file_length` are the bytes downloaded or copied; `active_count` and `exempt_count` are the numbers of hashes in the two lists, set only on success. A failed span has the `Error` status and an `error.type` tag with the error code. A method that throws, a cancelled call included, gets `error.type` `_OTHER`.
+
+### Metrics
+
+Each method records one measurement on the `OpenUrzednik.MF.WhiteList.FlatFile` meter when it ends, while its span is still current.
+
+| Instrument | Kind, unit | Tags |
+|---|---|---|
+| `openurzednik.client.operation.duration` | histogram, seconds (`s`) | `openurzednik.operation` (the method's span name above), `openurzednik.provider` (`mf_white_list_flat_file`), `error.type` (only on failure), `server.address`, `server.port` |
+
+The duration covers the whole call: the download or copy and the decoding. Most `notFound` failures of `DownloadAsync` are days not published yet or expired; they don't mean the host is down.
+
+### Log events
+
+Every entry has an event id; `WhiteListFlatFileLogEvents` lists them as constants, and the event name is the constant's name. The `{provider}` property is `mf_white_list_flat_file`.
+
+| Id | Name | Level | When |
+|---|---|---|---|
+| 1001 | `RequestTimedOut` | Warning | A download timed out (`WhiteListFlatFileOptions.Timeout`, `HttpClient.Timeout` or a resilience handler's timeout). |
+| 1002 | `ConnectionFailed` | Warning | The host couldn't be reached (DNS, TLS, connection) or the body read broke. |
+| 1003 | `RequestRejected` | Warning | A resilience handler rejected the request. |
+| 1101 | `NotFound` | Debug | A 404 for a day of the last 30 days. A day not published yet or expired writes `ErrorResponse` instead. |
+| 1102 | `BadRequest` | Warning | The host returned 400. |
+| 1103 | `Unauthorized` | Warning | The host returned 401 or 403. |
+| 1104 | `RequestTimeoutStatus` | Warning | The host returned 408. |
+| 1105 | `RateLimited` | Warning | The host returned 429. Not written today: `ErrorResponse` covers every 429. |
+| 1106 | `ServiceUnavailable` | Warning | The host returned a 5xx status. |
+| 1107 | `UnexpectedStatus` | Warning | The host returned another non-success status. |
+| 1108 | `ErrorResponse` | Warning | A 404 of a day not published yet or expired, or a 429, became one of the provider's errors. |
+| 1109 | `ErrorBodyUnreadable` | Debug | The body of an error response couldn't be read. |
+| 1201 | `EmptyResponse` | Error | Not written today: an archive isn't JSON. |
+| 1202 | `DeserializationFailed` | Error | Not written today: an archive isn't JSON. |
+| 1203 | `DecodingFailed` | Error | A download was longer than 1 GiB, or its compressed body couldn't be decompressed. |
+| 2001 | `ValidationFailed` | Debug | `DownloadAsync` of a day after tomorrow; no request was sent. |
+| 2002 | `FileRejected` | Warning | An archive or binary day file failed a check. Only the operation, the day and the error code are logged. |
+
 ## .NET Framework
 
 SharpCompress's assembly version changes with every release. An app on .NET Framework that resolves a newer SharpCompress than the one this package was built against needs a binding redirect. Automatic binding redirects are on by default for desktop apps on .NET Framework 4.5.1 and later (`<AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>` in the project file; web apps need the redirect added to `web.config`). A test or library project that runs on .NET Framework also needs `<GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>`. See [Redirect assembly versions](https://learn.microsoft.com/dotnet/framework/configure-apps/redirect-assembly-versions) on Microsoft Learn.

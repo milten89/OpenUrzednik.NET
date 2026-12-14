@@ -1,0 +1,83 @@
+namespace OpenUrzednik.MF.WhiteList.FlatFile;
+
+/// <summary>
+/// The ids of the log events the MF White List flat-file package writes (ADR-0025). Each event's name is the name of its constant,
+/// e.g. <c>EventId(1001, "RequestTimedOut")</c> in Microsoft.Extensions.Logging.
+/// </summary>
+/// <remarks>
+/// The ids are part of the telemetry contract: within a major version an id is never renumbered or reused. 1xxx are HTTP events (the
+/// download of an archive), 2xxx flat-file-specific ones. Filter by id rather than by message text, which may change. No event carries a
+/// hash or an identifier: the request paths hold only the day (<c>yyyyMMdd.7z</c>).
+/// </remarks>
+public static class WhiteListFlatFileLogEvents
+{
+    /// <summary>A download timed out (the options' <see cref="WhiteListFlatFileOptions.Timeout"/>, <see cref="HttpClient.Timeout"/> or a resilience handler's timeout). Warning.</summary>
+    public const int RequestTimedOut = 1001;
+
+    /// <summary>The flat-file host could not be reached (DNS, TLS or connection failure, or a broken body read). Warning.</summary>
+    public const int ConnectionFailed = 1002;
+
+    /// <summary>A resilience handler rejected the request (open circuit breaker, rate limiter). Warning.</summary>
+    public const int RequestRejected = 1003;
+
+    /// <summary>
+    /// The host returned 404 for a day of the last 30 days, which it should still have. Debug. A 404 of a day not published yet or
+    /// older than 30 days writes <see cref="ErrorResponse"/> instead.
+    /// </summary>
+    public const int NotFound = 1101;
+
+    /// <summary>The host returned 400. Warning.</summary>
+    public const int BadRequest = 1102;
+
+    /// <summary>The host returned 401 or 403. Warning.</summary>
+    public const int Unauthorized = 1103;
+
+    /// <summary>The host returned 408. Warning.</summary>
+    public const int RequestTimeoutStatus = 1104;
+
+    /// <summary>
+    /// The host returned 429. Warning. Mirrored for completeness: the flat-file error mapping handles every 429 and writes
+    /// <see cref="ErrorResponse"/> instead, so the package doesn't write it today.
+    /// </summary>
+    public const int RateLimited = 1105;
+
+    /// <summary>The host returned a 5xx status. Warning.</summary>
+    public const int ServiceUnavailable = 1106;
+
+    /// <summary>The host returned another non-success status. Warning.</summary>
+    public const int UnexpectedStatus = 1107;
+
+    /// <summary>
+    /// The flat-file error mapping turned a response into one of the provider's error types: a 404 of a day not published yet
+    /// (<see cref="WhiteListFlatFileNotPublishedError"/>) or older than 30 days (<see cref="WhiteListFlatFileExpiredError"/>), or a 429
+    /// (<see cref="WhiteListFlatFileRateLimitExceededError"/>). Warning.
+    /// </summary>
+    public const int ErrorResponse = 1108;
+
+    /// <summary>The body of an error response could not be read. Debug.</summary>
+    public const int ErrorBodyUnreadable = 1109;
+
+    /// <summary>
+    /// A success response had no body or a <see langword="null"/> payload. Error. Mirrored for completeness: an archive isn't JSON, so
+    /// the package doesn't write it today (an empty archive is rejected as <see cref="FileRejected"/>).
+    /// </summary>
+    public const int EmptyResponse = 1201;
+
+    /// <summary>
+    /// A success response was not valid JSON for the expected payload. Error. Mirrored for completeness: an archive isn't JSON, so the
+    /// package doesn't write it today (its JSON entry is checked after the download, <see cref="FileRejected"/>).
+    /// </summary>
+    public const int DeserializationFailed = 1202;
+
+    /// <summary>A download was longer than the archive limit (1 GiB), or its compressed body couldn't be decompressed. Error.</summary>
+    public const int DecodingFailed = 1203;
+
+    /// <summary>The arguments failed validation (a day after tomorrow), so no request was sent. Debug.</summary>
+    public const int ValidationFailed = 2001;
+
+    /// <summary>
+    /// A downloaded or opened archive, or an opened binary day file, failed a check: it can't be read, it holds another day, a checksum,
+    /// a count or the sort order doesn't match, or it breaks a limit. Warning. Only the operation, the day and the error code are logged.
+    /// </summary>
+    public const int FileRejected = 2002;
+}

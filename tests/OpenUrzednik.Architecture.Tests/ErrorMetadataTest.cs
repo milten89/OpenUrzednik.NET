@@ -58,8 +58,11 @@ public class ErrorMetadataTest
         [typeof(WhiteListFlatFileChecksumMissingError)] = () => new WhiteListFlatFileChecksumMissingError("No checksum."),
         [typeof(WhiteListFlatFileCountMismatchError)] = () => new WhiteListFlatFileCountMismatchError("Bad length.", 3, 2, 1, 4_096, 4_000),
         [typeof(WhiteListFlatFileDateMismatchError)] = () => new WhiteListFlatFileDateMismatchError("Other day.", Date, Date.AddDays(-1)),
+        [typeof(WhiteListFlatFileExpiredError)] = () => new WhiteListFlatFileExpiredError("Expired.", HttpStatusCode.NotFound, Date),
         [typeof(WhiteListFlatFileHeaderInvalidError)] = () => new WhiteListFlatFileHeaderInvalidError("Bad header.", "magic"),
+        [typeof(WhiteListFlatFileNotPublishedError)] = () => new WhiteListFlatFileNotPublishedError("Not published.", HttpStatusCode.NotFound, Date),
         [typeof(WhiteListFlatFileNotSortedError)] = () => new WhiteListFlatFileNotSortedError("Unsorted.", WhiteListFlatFileList.Active, 7),
+        [typeof(WhiteListFlatFileRateLimitExceededError)] = () => new WhiteListFlatFileRateLimitExceededError("Too many requests.", TimeSpan.FromHours(3), (HttpStatusCode)429, true),
     };
 
     public static TheoryData<string> SampleTypes() => new(Samples.Keys.Select(Name));

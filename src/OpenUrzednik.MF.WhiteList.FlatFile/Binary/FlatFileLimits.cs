@@ -19,6 +19,9 @@ internal static class FlatFileLimits
     /// <summary>The ministry's 7z archive: at most 1 GiB (249 MB on 20.11.2026).</summary>
     internal const long MaxArchiveLength = 1L << 30;
 
+    /// <summary>The longest valid binary day file: the header, two full lists, both indexes and the most masks.</summary>
+    internal static readonly long MaxBinaryLength = new BinaryDayLayout(MaxListCount, MaxListCount, MaxMaskCount).FileLength;
+
     /// <summary>The archive's <c>.sha512sum</c> entry: at most 1 KiB (one line of 128 hex digits and the JSON's name).</summary>
     internal const int MaxChecksumLength = 1024;
 }

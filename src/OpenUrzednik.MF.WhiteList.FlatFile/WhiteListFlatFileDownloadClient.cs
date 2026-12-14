@@ -1,0 +1,349 @@
+using System.Buffers;
+using System.Globalization;
+
+using OpenUrzednik.Core;
+using OpenUrzednik.Core.Errors;
+using OpenUrzednik.Core.Telemetry;
+using OpenUrzednik.Http.Infrastructure;
+using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
+using OpenUrzednik.MF.WhiteList.FlatFile.Validation;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile;
+
+/// <summary>
+/// Gets one day of the MF White List flat file as a verified <see cref="WhiteListFlatFileDay"/> (ADR-0027): downloads the ministry's
+/// daily 7z archive (<see cref="DownloadAsync"/>), or opens an archive (<see cref="OpenArchiveAsync"/>) or a binary day file
+/// (<see cref="OpenBinaryAsync"/>) kept elsewhere. Each method checks the data, decodes it into a working file in the work directory and
+/// returns the day over that file; disposing the day deletes it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The ministry publishes one archive per calendar day (about 250 MB; a day's archive is generated the evening before and published
+/// after midnight, Warsaw time) and keeps the last 30 days. Downloads may be limited: a block is lifted about midnight. Preparing a day
+/// needs about 0.5 GB of free space in the work directory (the archive while it is decoded, and the working file).
+/// </para>
+/// <para>
+/// The client is thread-safe and holds no open files between calls: concurrent calls use separate, uniquely named work files. The
+/// <see cref="HttpClient"/> isn't changed.
+/// </para>
+/// </remarks>
+public sealed class WhiteListFlatFileDownloadClient
+{
+    private const string ArchiveExtension = WhiteListFlatFileErrorMapping.ArchiveExtension;
+    private const string DayFileExtension = ".bin";
+    private const string FileDateFormat = "yyyyMMdd";
+
+    // As the shared HTTP layer's download buffer: large enough for the 7z reader's reads, small enough to stay off the large object heap.
+    private const int BufferSize = 81_920;
+
+    private readonly RestRequestExecutor _connection;
+    private readonly ClientTelemetry _telemetry;
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="WhiteListFlatFileDownloadClient"/> class with the default settings: the ministry's
+    /// directory <see cref="WhiteListFlatFileOptions.DefaultDownloadUrl"/> (or <see cref="HttpClient.BaseAddress"/>, when set), a
+    /// 30-minute deadline for the whole download, and the default work directory (see <see cref="WhiteListFlatFileOptions.WorkDirectory"/>).
+    /// </summary>
+    /// <param name="httpClient">HTTP client used for the downloads. It isn't changed, so it can be shared with other code; its
+    /// <see cref="HttpClient.Timeout"/> still limits the wait for the response headers.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="httpClient"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The <see cref="HttpClient.BaseAddress"/> is invalid (see <see cref="WhiteListFlatFileOptions.DownloadUrl"/>).</exception>
+    public WhiteListFlatFileDownloadClient(HttpClient httpClient)
+        : this(httpClient, options: null) { }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="WhiteListFlatFileDownloadClient"/> class.
+    /// </summary>
+    /// <param name="httpClient">HTTP client used for the downloads. It isn't changed, so it can be shared with other code; its
+    /// <see cref="HttpClient.Timeout"/> still limits the wait for the response headers.</param>
+    /// <param name="options">Download directory, deadline and work directory; <see langword="null"/> uses the defaults (see
+    /// <see cref="WhiteListFlatFileOptions"/>). The options are validated here (<see cref="WhiteListFlatFileOptions.Validate"/>) and read
+    /// once: later changes have no effect.</param>
+    /// <param name="timeProvider">Clock used for "today" (Europe/Warsaw date) in the date check and the 404 mapping, the <c>RetryAfter</c>
+    /// estimate of a 429 and the duration of untraced operations in the metrics; <see langword="null"/> uses <see cref="TimeProvider.System"/>.</param>
+    /// <param name="telemetry">Logger, trace source and metrics; <see langword="null"/>, or a property left <see langword="null"/>, uses the
+    /// default: no logging, and the <see cref="WhiteListFlatFileTelemetry.SourceName"/> <c>ActivitySource</c> and <c>Meter</c> on .NET 8 and
+    /// later (none on .NET Framework, netstandard2.0) (ADR-0025).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="httpClient"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="options"/> or the <see cref="HttpClient.BaseAddress"/> is invalid (see
+    /// <see cref="WhiteListFlatFileOptions.Validate"/>).</exception>
+    public WhiteListFlatFileDownloadClient(HttpClient httpClient, WhiteListFlatFileOptions? options = null, TimeProvider? timeProvider = null,
+        OpenUrzednikTelemetry? telemetry = null)
+    {
+        ArgumentNullException.ThrowIfNull(httpClient);
+        options?.Validate();
+
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _telemetry = new ClientTelemetry(telemetry?.Logger, telemetry?.TraceSource, WhiteListFlatFileTelemetry.SourceName, telemetry?.Metrics);
+        _connection = WhiteListFlatFileConnection.Create(httpClient, options, _telemetry, _timeProvider);
+        WorkDirectory = options?.WorkDirectory ?? DefaultWorkDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+    }
+
+    /// <summary>The directory the work files go to: the options' or the default one.</summary>
+    internal string WorkDirectory { get; }
+
+    /// <summary>The longest archive accepted, downloaded or opened; tests set a smaller one.</summary>
+    internal long MaxArchiveLength { get; init; } = FlatFileLimits.MaxArchiveLength;
+
+    /// <summary>The longest binary day file accepted; tests set a smaller one.</summary>
+    internal long MaxBinaryLength { get; init; } = FlatFileLimits.MaxBinaryLength;
+
+    /// <summary>Wraps each work file the client opens (the identity in production; tests make the I/O asynchronous).</summary>
+    internal Func<Stream, Stream> WrapWorkFile { get; init; } = static stream => stream;
+
+    /// <summary>
+    /// Downloads the archive of <paramref name="date"/> from the ministry (<c>yyyyMMdd.7z</c> under
+    /// <see cref="WhiteListFlatFileOptions.DownloadUrl"/>), checks it and decodes it into a working file.
+    /// </summary>
+    /// <param name="date">The day of the file; only the date part is used (time of day and <see cref="DateTime.Kind"/> are ignored). At most
+    /// tomorrow by the Europe/Warsaw calendar; the ministry keeps the last 30 days.</param>
+    /// <param name="cancellationToken">Cancels the download and the decoding.</param>
+    /// <returns>
+    /// The verified day, or:
+    /// <list type="bullet">
+    /// <item><description>a <see cref="ValidationError{T}"/> of <see cref="DateTime"/> for a day after tomorrow (no request is sent);</description></item>
+    /// <item><description>a <see cref="WhiteListFlatFileNotPublishedError"/> when the host has no archive of today or tomorrow yet, a
+    /// <see cref="WhiteListFlatFileExpiredError"/> when the day is more than 30 days back, and an <c>HttpNotFoundError</c> for a 404 of a
+    /// day in between;</description></item>
+    /// <item><description>a <see cref="WhiteListFlatFileRateLimitExceededError"/> when the download limit is hit;</description></item>
+    /// <item><description>the shared HTTP errors otherwise (<see cref="RequestTimeoutError"/> when the options' timeout ends the download,
+    /// <see cref="ConnectionFailedError"/>, other statuses), and a <see cref="SerializationError"/> for an archive over 1 GiB;</description></item>
+    /// <item><description>the archive's errors: a <see cref="SerializationError"/> for an archive that can't be read, a
+    /// <see cref="WhiteListFlatFileDateMismatchError"/> for another day, and the other <see cref="IntegrityCheckFailedError"/> subclasses of
+    /// this package for a checksum, the sort order or a limit.</description></item>
+    /// </list>
+    /// </returns>
+    /// <exception cref="IOException">The work directory or a work file can't be created or written (e.g. a full disk).</exception>
+    /// <exception cref="UnauthorizedAccessException">The process may not create or write the work directory or a work file.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public Task<OpenUrzednikResult<WhiteListFlatFileDay>> DownloadAsync(DateTime date, CancellationToken cancellationToken = default)
+        => DownloadCoreAsync(date, cancellationToken);
+
+    /// <summary>
+    /// Opens a 7z archive of the ministry's format kept elsewhere (an archive store, a file): copies it into the work directory (a 7z
+    /// archive needs random access), checks it and decodes it into a working file, as <see cref="DownloadAsync"/> does.
+    /// </summary>
+    /// <param name="date">The day the archive should hold; only the date part is used. Any day is accepted.</param>
+    /// <param name="archive">The archive, read from its current position to its end. It isn't disposed.</param>
+    /// <param name="cancellationToken">Cancels the copy and the decoding.</param>
+    /// <returns>The verified day, or a <see cref="SerializationError"/> for an archive over 1 GiB or one that can't be read, a
+    /// <see cref="WhiteListFlatFileDateMismatchError"/> for another day, and the other <see cref="IntegrityCheckFailedError"/> subclasses of
+    /// this package for a checksum, the sort order or a limit.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="archive"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="archive"/> isn't readable.</exception>
+    /// <exception cref="IOException">The work directory or a work file can't be created or written (e.g. a full disk), or
+    /// <paramref name="archive"/> can't be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The process may not create or write the work directory or a work file.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public Task<OpenUrzednikResult<WhiteListFlatFileDay>> OpenArchiveAsync(DateTime date, Stream archive, CancellationToken cancellationToken = default)
+    {
+        ThrowIfNotReadable(archive, nameof(archive));
+
+        return OpenArchiveCoreAsync(date, archive, cancellationToken);
+    }
+
+    /// <summary>
+    /// Opens a day kept in the library's binary day file (the binary archive format): copies it into the work directory and checks it
+    /// before use: the header, the day, the length against the counts, the SHA-256 of the content, the sort order of both lists, both
+    /// prefix indexes and the masks.
+    /// </summary>
+    /// <param name="date">The day the file should hold; only the date part is used. Any day is accepted.</param>
+    /// <param name="file">The binary day file, read from its current position to its end. It isn't disposed.</param>
+    /// <param name="cancellationToken">Cancels the copy and the check.</param>
+    /// <returns>The verified day, or a <see cref="WhiteListFlatFileHeaderInvalidError"/>, <see cref="WhiteListFlatFileDateMismatchError"/>,
+    /// <see cref="WhiteListFlatFileCountMismatchError"/>, <see cref="WhiteListFlatFileChecksumMismatchError"/> or
+    /// <see cref="WhiteListFlatFileNotSortedError"/>, or a <see cref="SerializationError"/> for a file longer than any valid day file.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="file"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="file"/> isn't readable.</exception>
+    /// <exception cref="IOException">The work directory or the working file can't be created or written (e.g. a full disk), or
+    /// <paramref name="file"/> can't be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The process may not create or write the work directory or the working file.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public Task<OpenUrzednikResult<WhiteListFlatFileDay>> OpenBinaryAsync(DateTime date, Stream file, CancellationToken cancellationToken = default)
+    {
+        ThrowIfNotReadable(file, nameof(file));
+
+        return OpenBinaryCoreAsync(date, file, cancellationToken);
+    }
+
+    /// <summary>
+    /// The default work directory, under the user's local application data, never the temp folder (ADR-0027):
+    /// <c>&lt;LocalApplicationData&gt;/OpenUrzednik/MF.WhiteList.FlatFile/work</c>.
+    /// </summary>
+    // Concatenation, not Path.Combine (CodeQL cs/path-combine); the segments are constants.
+    internal static string DefaultWorkDirectory(string localApplicationData)
+        => localApplicationData + Path.DirectorySeparatorChar + "OpenUrzednik" + Path.DirectorySeparatorChar + "MF.WhiteList.FlatFile"
+            + Path.DirectorySeparatorChar + "work";
+
+    /// <summary>
+    /// Copies <paramref name="source"/> to its end into <paramref name="destination"/>, at most <paramref name="maxLength"/> bytes.
+    /// </summary>
+    /// <returns>The number of bytes copied, or -1 when <paramref name="source"/> is longer than <paramref name="maxLength"/> (the copy stops
+    /// after at most one buffer more).</returns>
+    internal static async Task<long> CopyAsync(Stream source, Stream destination, long maxLength, CancellationToken cancellationToken)
+    {
+        // No try/finally: a copy that throws leaves the buffer to the garbage collector instead of the pool, and the loop has no block
+        // that mutation testing can only remove without an observable change (ADR-0020).
+        var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+        long length = 0;
+        while (true)
+        {
+            var read = await source.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+                break;
+
+            length += read;
+            if (length > maxLength)
+            {
+                length = -1;
+                break;
+            }
+
+            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+        }
+
+        // Every read above was awaited to its end, so nothing writes into the buffer any more.
+        // Stryker disable once Statement : equivalent, returning the buffer only lets the pool reuse it (ADR-0020)
+        ArrayPool<byte>.Shared.Return(buffer);
+        return length;
+    }
+
+    private static void ThrowIfNotReadable(Stream stream, string paramName)
+    {
+        ArgumentNullException.ThrowIfNull(stream, paramName);
+        if (!stream.CanRead)
+            throw new ArgumentException("The stream must be readable.", paramName);
+    }
+
+    private async Task<OpenUrzednikResult<WhiteListFlatFileDay>> DownloadCoreAsync(DateTime date, CancellationToken cancellationToken)
+    {
+        var day = DateOnly.FromDateTime(date);
+        using var operation = _connection.StartOperation("mf_white_list_flat_file.download.download");
+        var traceSpan = operation.Span;
+        traceSpan.SetTagIfRecording("mf_white_list_flat_file.date", day, static d => d.ToIso8601String());
+
+        var validation = new WhiteListFlatFileDateValidator(nameof(date), day, WarsawCalendar.Today(_timeProvider)).Validate();
+        if (validation.IsFailure)
+        {
+            if (_telemetry.Logger.IsEnabled(OpenUrzednikLogLevel.Debug))
+                _telemetry.Logger.Log(OpenUrzednikLogLevel.Debug, WhiteListFlatFileEvents.ValidationFailed, null, "Validation failed for {operation}", "operation", nameof(DownloadAsync));
+            traceSpan.RecordErrors(validation.Errors);
+            return operation.Complete(OpenUrzednikResult.Failure<WhiteListFlatFileDay>(validation.Errors));
+        }
+
+        // Deleted when it is disposed, whatever happens: only the working file outlives the call.
+        using var archive = CreateWorkFile(WorkFilePath(day, ArchiveExtension), FileOptions.DeleteOnClose);
+        var download = await _connection.DownloadAsync(day.ToString(FileDateFormat, CultureInfo.InvariantCulture) + ArchiveExtension, archive,
+            MaxArchiveLength, cancellationToken).ConfigureAwait(false);
+        if (download.IsFailure)
+        {
+            traceSpan.RecordErrors(download.Errors);
+            return operation.Complete(OpenUrzednikResult.Failure<WhiteListFlatFileDay>(download.Errors));
+        }
+
+        traceSpan.SetTag("mf_white_list_flat_file.archive_length", download.Value.Length);
+        return operation.Complete(await DecodeArchiveAsync(nameof(DownloadAsync), archive, day, traceSpan, cancellationToken).ConfigureAwait(false));
+    }
+
+    private async Task<OpenUrzednikResult<WhiteListFlatFileDay>> OpenArchiveCoreAsync(DateTime date, Stream source, CancellationToken cancellationToken)
+    {
+        var day = DateOnly.FromDateTime(date);
+        using var operation = _connection.StartOperation("mf_white_list_flat_file.download.open_archive");
+        var traceSpan = operation.Span;
+        traceSpan.SetTagIfRecording("mf_white_list_flat_file.date", day, static d => d.ToIso8601String());
+
+        using var archive = CreateWorkFile(WorkFilePath(day, ArchiveExtension), FileOptions.DeleteOnClose);
+        var length = await CopyAsync(source, archive, MaxArchiveLength, cancellationToken).ConfigureAwait(false);
+        if (length < 0)
+        {
+            return operation.Complete(Rejected(nameof(OpenArchiveAsync), [new SerializationError("The flat file's archive is longer than the limit.")],
+                day, traceSpan));
+        }
+
+        traceSpan.SetTag("mf_white_list_flat_file.archive_length", length);
+        return operation.Complete(await DecodeArchiveAsync(nameof(OpenArchiveAsync), archive, day, traceSpan, cancellationToken).ConfigureAwait(false));
+    }
+
+    private async Task<OpenUrzednikResult<WhiteListFlatFileDay>> OpenBinaryCoreAsync(DateTime date, Stream source, CancellationToken cancellationToken)
+    {
+        var day = DateOnly.FromDateTime(date);
+        using var operation = _connection.StartOperation("mf_white_list_flat_file.download.open_binary");
+        var traceSpan = operation.Span;
+        traceSpan.SetTagIfRecording("mf_white_list_flat_file.date", day, static d => d.ToIso8601String());
+
+        var path = WorkFilePath(day, DayFileExtension);
+        OpenUrzednikResult<BinaryDayInfo> validated;
+        var kept = false;
+        try
+        {
+            using (var file = CreateWorkFile(path, FileOptions.None))
+            {
+                var length = await CopyAsync(source, file, MaxBinaryLength, cancellationToken).ConfigureAwait(false);
+                if (length < 0)
+                {
+                    return operation.Complete(Rejected(nameof(OpenBinaryAsync), [new SerializationError("The flat file's binary day file is longer than the limit.")],
+                        day, traceSpan));
+                }
+
+                traceSpan.SetTag("mf_white_list_flat_file.file_length", length);
+                file.Position = 0;
+                validated = await BinaryDayValidator.ValidateAsync(file, day, cancellationToken).ConfigureAwait(false);
+            }
+
+            kept = validated.IsSuccess;
+        }
+        finally
+        {
+            // The working file becomes the day's only when it passed; a failed check, an I/O failure or the caller's cancellation deletes it.
+            if (!kept)
+                ArchiveDecoder.DeleteOutput(path);
+        }
+
+        return operation.Complete(ToDay(nameof(OpenBinaryAsync), validated, path, day, traceSpan));
+    }
+
+    // The archive's decoder writes the working file and deletes it itself when the archive fails a check (ArchiveDecoder).
+    private async Task<OpenUrzednikResult<WhiteListFlatFileDay>> DecodeArchiveAsync(string operation, Stream archive, DateOnly day,
+        IOpenUrzednikSpan traceSpan, CancellationToken cancellationToken)
+    {
+        var path = WorkFilePath(day, DayFileExtension);
+        var decoded = await ArchiveDecoder.DecodeAsync(archive, path, day, cancellationToken).ConfigureAwait(false);
+        return ToDay(operation, decoded, path, day, traceSpan);
+    }
+
+    private OpenUrzednikResult<WhiteListFlatFileDay> ToDay(string operation, OpenUrzednikResult<BinaryDayInfo> checkedFile, string path, DateOnly day,
+        IOpenUrzednikSpan traceSpan)
+    {
+        if (checkedFile.IsFailure)
+            return Rejected(operation, checkedFile.Errors, day, traceSpan);
+
+        var info = checkedFile.Value;
+        traceSpan.SetTag("mf_white_list_flat_file.active_count", info.ActiveCount);
+        traceSpan.SetTag("mf_white_list_flat_file.exempt_count", info.ExemptCount);
+        return OpenUrzednikResult.Success(new WhiteListFlatFileDay(path, info));
+    }
+
+    // While the operation's span is still current (ADR-0015). The day and the error code only: a file's errors carry no hash (ADR-0027).
+    private OpenUrzednikResult<WhiteListFlatFileDay> Rejected(string operation, IReadOnlyList<OpenUrzednikError> errors, DateOnly day, IOpenUrzednikSpan traceSpan)
+    {
+        _telemetry.Logger.Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.FileRejected, null, "MF White List flat file of {date} rejected by {operation}: {code}",
+            "date", day.ToIso8601String(), "operation", operation, "code", errors[0].Code);
+        traceSpan.RecordErrors(errors);
+        return OpenUrzednikResult.Failure<WhiteListFlatFileDay>(errors);
+    }
+
+    // A new file of this call only: the work directory is created first; another call's files have other names.
+    private Stream CreateWorkFile(string path, FileOptions options)
+        => WrapWorkFile(new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, BufferSize, FileOptions.Asynchronous | options));
+
+    // <work>/<yyyyMMdd>-<32 hex digits><extension>, unique per call; creates the work directory.
+    private string WorkFilePath(DateOnly day, string extension)
+    {
+        var directory = WorkDirectory;
+        Directory.CreateDirectory(directory);
+        return directory + Path.DirectorySeparatorChar + day.ToString(FileDateFormat, CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N") + extension;
+    }
+}

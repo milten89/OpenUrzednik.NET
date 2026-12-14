@@ -201,8 +201,9 @@ internal static class ArchiveDecoder
         }
     }
 
-    // Best effort, so the result or exception that ended the decode stays the one the caller gets.
-    private static void DeleteOutput(string outputPath)
+    // Best effort, so the result or exception that ended the decode stays the one the caller gets. Also deletes the download client's
+    // binary day file that failed its check.
+    internal static void DeleteOutput(string outputPath)
     {
         try
         {
