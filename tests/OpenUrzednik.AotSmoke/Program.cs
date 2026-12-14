@@ -351,7 +351,7 @@ internal sealed class FixtureHandler(HttpStatusCode? status = null, string? reso
             _ => null,
         };
         if (resource is null && body is null && path.EndsWith(".7z", StringComparison.Ordinal))
-            return Task.FromResult(new HttpResponseMessage(status ?? HttpStatusCode.OK) { RequestMessage = request, Content = new ByteArrayContent(ReadBytes("flat-file-valid.7z")) });
+            return Task.FromResult(Respond(request, status ?? HttpStatusCode.OK, new ByteArrayContent(ReadBytes("flat-file-valid.7z"))));
         var content = body ?? (name is null ? null : Read(name));
         return Task.FromResult(content is null
             ? Respond(request, HttpStatusCode.NotImplemented, $"No fixture for {path}")
@@ -360,7 +360,10 @@ internal sealed class FixtureHandler(HttpStatusCode? status = null, string? reso
 
     // HttpClient owns and disposes the response.
     private static HttpResponseMessage Respond(HttpRequestMessage request, HttpStatusCode status, string content) =>
-        new(status) { RequestMessage = request, Content = new StringContent(content) };
+        Respond(request, status, new StringContent(content));
+
+    private static HttpResponseMessage Respond(HttpRequestMessage request, HttpStatusCode status, HttpContent content) =>
+        new(status) { RequestMessage = request, Content = content };
 
     private static byte[] ReadBytes(string name)
     {
