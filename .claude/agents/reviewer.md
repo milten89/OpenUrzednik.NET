@@ -47,7 +47,6 @@ Check every changed line against those rules. A change that contradicts an ADR a
 **MF White List flat file** ([ADR-0027](../../docs/adr/0027-white-list-flat-file-storage-and-lookup.md))
 - A member added to or changed on a released `IWhiteListFlatFileStore`, `IWhiteListFlatFileArchiveStore`, `IWhiteListFlatFileArchiveFormat` or `IWhiteListFlatFileRetentionPolicy` (a new capability is a new interface checked with `is`).
 - Hashing, a NIP, an account number or hex hashes outside the base flat-file package: stores and archive formats see only `WhiteListFlatFileHash` values and the day's info.
-- In the flat-file base package, an `IOException` or `UnauthorizedAccessException` of the app's own file system turned into a result, or escaping a public method without `<exception>`; a catch of them that doesn't rethrow, outside the hosting package and a hash reader's resume from `Position` (ADR-0027, Local file-system failures).
 - A store package's dependency without its own ADR, and a hosting package dependency other than `Microsoft.Extensions.Hosting.Abstractions`.
 
 **Performance** (`.claude/rules/performance.md`)
