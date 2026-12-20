@@ -681,6 +681,9 @@ expect "N4 check: --full on Windows runs net472 per test project, without TestCo
 expect "N4c check: --full on Windows also builds the benchmarks for net472, before the test run" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=win32 python3 -I -B '$chk' --list --full) &&
   grep -q 'benchmarks/OpenUrzednik.Benchmarks/OpenUrzednik.Benchmarks.csproj --framework net472' <<< \"\$out\" &&
   [ \"\$(grep -n 'OpenUrzednik.Benchmarks.csproj --framework net472' <<< \"\$out\" | cut -d: -f1)\" -lt \"\$(grep -n 'test-modules' <<< \"\$out\" | cut -d: -f1)\" ]"
+expect "N4d check: --full on Windows builds every net472 project with TreatWarningsAsErrors, as CI does" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=win32 python3 -I -B '$chk' --list --full) &&
+  [ \"\$(grep -c 'dotnet build .* --framework net472' <<< \"\$out\")\" -gt 1 ] &&
+  ! grep 'dotnet build .* --framework net472' <<< \"\$out\" | grep -qv -- '-p:TreatWarningsAsErrors=true'"
 expect "N4b check: --full on Windows skips the edge tests with a pointer to WSL 2" 0 "^SKIP  edge tests  \(needs Linux or macOS.*WSL 2" nlist win32 --full
 expect "N5 check: --base reaches the mutation selection" 0 "run.py --changed-since upstream/develop --all" nlist linux --full --base upstream/develop
 expect "N5b check: an empty --base is a usage error" 2 "needs a ref" nlist linux --full --base ""
