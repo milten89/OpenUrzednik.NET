@@ -11,17 +11,18 @@ internal sealed class LocalFileServer : IDisposable
 {
     internal const string PayloadName = "payload.bin";
 
-    private readonly HttpListener _listener = new();
+    // HttpListener can't bind port 0, so a free port is probed first; another process can take it before the bind, so the bind is
+    // retried on a new port.
+    private const int BindAttempts = 10;
+
+    private readonly HttpListener _listener;
     private readonly byte[] _payload;
     private readonly Task _loop;
 
     internal LocalFileServer(byte[] payload)
     {
         _payload = payload;
-        var port = FreePort();
-        BaseAddress = new Uri("http://localhost:" + port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/");
-        _listener.Prefixes.Add(BaseAddress.ToString());
-        _listener.Start();
+        (_listener, BaseAddress) = Bind();
         _loop = Task.Run(ServeAsync);
     }
 
@@ -40,6 +41,28 @@ internal sealed class LocalFileServer : IDisposable
         catch (AggregateException)
         {
             // The loop ends with the listener's exception once it stops.
+        }
+    }
+
+    private static (HttpListener Listener, Uri BaseAddress) Bind()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var address = new Uri("http://localhost:" + FreePort().ToString(System.Globalization.CultureInfo.InvariantCulture) + "/");
+            var listener = new HttpListener();
+            listener.Prefixes.Add(address.ToString());
+            try
+            {
+                listener.Start();
+                return (listener, address);
+            }
+            catch (HttpListenerException)
+            {
+                // The probed port was taken in between: try another one, up to BindAttempts.
+                listener.Close();
+                if (attempt == BindAttempts)
+                    throw;
+            }
         }
     }
 
