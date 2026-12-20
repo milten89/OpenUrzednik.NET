@@ -26,7 +26,7 @@ Tiers:
            OpenUrzednik.Packages.slnf (package validation, which builds every target, netstandard2.0 included) and build and
            tests for net8.0.
   --full   everything in the default tier, plus the net472 tests (Windows only, built per test project as CI does, with
-           the benchmarks built for net472 too), the Native AOT publish and run of tests/OpenUrzednik.AotSmoke,
+           the benchmarks built for net472 too; TreatWarningsAsErrors on every build), the Native AOT publish and run of tests/OpenUrzednik.AotSmoke,
            tests/Scripts/edge-tests.sh (Linux or macOS; on Windows run it in WSL 2), zizmor's audit of .github/ as the scripts job runs it (`uvx zizmor==<ZIZMOR_VERSION of
            .github/workflows/scripts.yml> --offline .github/`; SKIP without uvx) and tests/Mutation/run.py --changed-since
            <base> --all (the shards the committed changes affect; with uncommitted changes, the summary says they weren't
@@ -88,9 +88,10 @@ def net472_commands() -> list[list[str]]:
     # libraries too; TestCommon is a library and AotSmoke targets .NET only.
     skip = {"OpenUrzednik.TestCommon.csproj", "OpenUrzednik.AotSmoke.csproj"}
     projects = sorted(p for p in (ROOT / "tests").rglob("*.csproj") if p.name not in skip and "bin" not in p.parts and "obj" not in p.parts)
-    commands = [["dotnet", "build", p.relative_to(ROOT).as_posix(), "--framework", "net472"] for p in projects]
+    # With TreatWarningsAsErrors, as the other build steps and the CI job (ContinuousIntegrationBuild) do (#460).
+    commands = [["dotnet", "build", p.relative_to(ROOT).as_posix(), "--framework", "net472", "-p:TreatWarningsAsErrors=true"] for p in projects]
     # The benchmarks' .NET Framework target (#362) is built, not run, as in the CI job: nothing else compiles it.
-    commands.append(["dotnet", "build", BENCHMARKS_PROJECT, "--framework", "net472"])
+    commands.append(["dotnet", "build", BENCHMARKS_PROJECT, "--framework", "net472", "-p:TreatWarningsAsErrors=true"])
     # dotnet test expands the glob itself, after the builds above have produced the modules.
     commands.append(["dotnet", "test", "--test-modules", "tests/*/bin/Debug/net472/OpenUrzednik.*Tests.exe"])
     return commands
