@@ -126,10 +126,12 @@ public partial class NbpGoldPriceClientWireMockTest : IDisposable
     {
         // Arrange
         _server.GivenSlowResponse(BasePath);
-        var stopwatch = Stopwatch.StartNew();
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
 
         // Act
-        var result = await CreateSut(timeout: TimeSpan.FromSeconds(0.1)).GetLatestAsync(TestContext.Current.CancellationToken);
+        var stopwatch = Stopwatch.StartNew();
+        var result = await sut.GetLatestAsync(TestContext.Current.CancellationToken);
+        stopwatch.Stop();
 
         // Assert
         stopwatch.Elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
@@ -144,10 +146,12 @@ public partial class NbpGoldPriceClientWireMockTest : IDisposable
         _server.GivenSlowResponse(BasePath);
         using var cts = new CancellationTokenSource();
         cts.CancelAfter(TimeSpan.FromMilliseconds(100));
-        var stopwatch = Stopwatch.StartNew();
+        var sut = CreateSut();
 
         // Act
-        await Should.ThrowAsync<OperationCanceledException>(async () => await CreateSut().GetLatestAsync(cts.Token));
+        var stopwatch = Stopwatch.StartNew();
+        await Should.ThrowAsync<OperationCanceledException>(async () => await sut.GetLatestAsync(cts.Token));
+        stopwatch.Stop();
 
         // Assert
         stopwatch.Elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);

@@ -116,10 +116,11 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
             options.TotalRequestTimeout.Timeout = TimeSpan.FromMilliseconds(500);
             options.Retry.Delay = TimeSpan.FromMilliseconds(10);
         }));
-        var stopwatch = Stopwatch.StartNew();
 
         // Act
+        var stopwatch = Stopwatch.StartNew();
         var result = await sut.GetLatestAsync(TestContext.Current.CancellationToken);
+        stopwatch.Stop();
 
         // Assert
         stopwatch.Elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);

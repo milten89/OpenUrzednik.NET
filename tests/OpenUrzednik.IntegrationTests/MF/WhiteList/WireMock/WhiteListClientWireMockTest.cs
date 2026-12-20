@@ -170,10 +170,12 @@ public partial class WhiteListClientWireMockTest : IDisposable
     {
         // Arrange
         _server.GivenSlowResponse(NipPath);
-        var stopwatch = Stopwatch.StartNew();
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
 
         // Act
-        var result = await CreateSut(timeout: TimeSpan.FromSeconds(0.1)).SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+        var stopwatch = Stopwatch.StartNew();
+        var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+        stopwatch.Stop();
 
         // Assert
         stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
@@ -187,10 +189,12 @@ public partial class WhiteListClientWireMockTest : IDisposable
         _server.GivenSlowResponse(NipPath);
         using var cts = new CancellationTokenSource();
         cts.CancelAfter(TimeSpan.FromMilliseconds(100));
-        var stopwatch = Stopwatch.StartNew();
+        var sut = CreateSut();
 
         // Act
-        await Should.ThrowAsync<OperationCanceledException>(async () => await CreateSut().SearchByNipAsync(Nip, Date, cts.Token));
+        var stopwatch = Stopwatch.StartNew();
+        await Should.ThrowAsync<OperationCanceledException>(async () => await sut.SearchByNipAsync(Nip, Date, cts.Token));
+        stopwatch.Stop();
 
         // Assert
         stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);

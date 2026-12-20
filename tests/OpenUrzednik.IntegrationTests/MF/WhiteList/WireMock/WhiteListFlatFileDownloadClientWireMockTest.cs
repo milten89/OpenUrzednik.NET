@@ -301,10 +301,12 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
         // Arrange
         _server.Given(Request.Create().WithPath(PathOf(Day)).UsingGet())
             .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.OK).WithBody(Fixture("valid.7z")).WithDelay(WhiteListWireMockServerExtensions.SlowResponseDelay));
-        var stopwatch = Stopwatch.StartNew();
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
 
         // Act
-        var result = await DownloadAsync(CreateSut(timeout: TimeSpan.FromSeconds(0.1)));
+        var stopwatch = Stopwatch.StartNew();
+        var result = await DownloadAsync(sut);
+        stopwatch.Stop();
 
         // Assert
         stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
@@ -320,11 +322,12 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
             .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.OK).WithBody(Fixture("valid.7z")).WithDelay(WhiteListWireMockServerExtensions.SlowResponseDelay));
         using var cts = new CancellationTokenSource();
         cts.CancelAfter(TimeSpan.FromMilliseconds(100));
-        var stopwatch = Stopwatch.StartNew();
         var sut = CreateSut();
 
         // Act
+        var stopwatch = Stopwatch.StartNew();
         await Should.ThrowAsync<OperationCanceledException>(async () => _ = await sut.DownloadAsync(Day, cts.Token));
+        stopwatch.Stop();
 
         // Assert
         stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);

@@ -251,10 +251,12 @@ public partial class WhiteListClientWireMockTest
     {
         // Arrange
         _server.GivenSlowResponse(CheckPath(kind));
-        var stopwatch = Stopwatch.StartNew();
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
 
         // Act
-        var result = await CheckAsync(CreateSut(timeout: TimeSpan.FromSeconds(0.1)), kind);
+        var stopwatch = Stopwatch.StartNew();
+        var result = await CheckAsync(sut, kind);
+        stopwatch.Stop();
 
         // Assert
         stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
@@ -269,13 +271,14 @@ public partial class WhiteListClientWireMockTest
         _server.GivenSlowResponse(CheckPath(kind));
         using var cts = new CancellationTokenSource();
         cts.CancelAfter(TimeSpan.FromMilliseconds(100));
-        var stopwatch = Stopwatch.StartNew();
         var sut = CreateSut();
 
         // Act
+        var stopwatch = Stopwatch.StartNew();
         await Should.ThrowAsync<OperationCanceledException>(async () => _ = kind == "nip"
             ? await sut.CheckNipBankAccountAsync(Nip, BankAccount, Date, cts.Token)
             : await sut.CheckRegonBankAccountAsync(Regon, BankAccount, Date, cts.Token));
+        stopwatch.Stop();
 
         // Assert
         stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);

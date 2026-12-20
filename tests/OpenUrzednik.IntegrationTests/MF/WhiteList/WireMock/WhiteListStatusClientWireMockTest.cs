@@ -323,10 +323,12 @@ public sealed class WhiteListStatusClientWireMockTest : IDisposable
     {
         // Arrange
         _server.GivenSlowResponse(Path);
-        var stopwatch = Stopwatch.StartNew();
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
 
         // Act
-        var result = await StatusAsync(CreateSut(timeout: TimeSpan.FromSeconds(0.1)));
+        var stopwatch = Stopwatch.StartNew();
+        var result = await StatusAsync(sut);
+        stopwatch.Stop();
 
         // Assert
         stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
@@ -340,11 +342,12 @@ public sealed class WhiteListStatusClientWireMockTest : IDisposable
         _server.GivenSlowResponse(Path);
         using var cts = new CancellationTokenSource();
         cts.CancelAfter(TimeSpan.FromMilliseconds(100));
-        var stopwatch = Stopwatch.StartNew();
         var sut = CreateSut();
 
         // Act
+        var stopwatch = Stopwatch.StartNew();
         await Should.ThrowAsync<OperationCanceledException>(async () => _ = await sut.GetVatStatusByNipAsync(Nip, Date, cts.Token));
+        stopwatch.Stop();
 
         // Assert
         stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);

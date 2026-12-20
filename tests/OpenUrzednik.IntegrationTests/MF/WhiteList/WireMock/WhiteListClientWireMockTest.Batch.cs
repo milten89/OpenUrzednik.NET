@@ -225,10 +225,12 @@ public partial class WhiteListClientWireMockTest
     {
         // Arrange
         _server.GivenSlowResponse(NipsPath);
-        var stopwatch = Stopwatch.StartNew();
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
 
         // Act
-        var result = await CreateSut(timeout: TimeSpan.FromSeconds(0.1)).SearchByNipsAsync(Nips, Date, TestContext.Current.CancellationToken);
+        var stopwatch = Stopwatch.StartNew();
+        var result = await sut.SearchByNipsAsync(Nips, Date, TestContext.Current.CancellationToken);
+        stopwatch.Stop();
 
         // Assert
         stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
