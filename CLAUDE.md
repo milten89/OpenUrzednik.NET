@@ -10,6 +10,7 @@ OpenUrzednik.NET is a set of unofficial .NET client libraries for Polish public 
 
 - `src/OpenUrzednik.Core`: results, errors, telemetry abstractions. The providers are `src/OpenUrzednik.Nbp` (the reference provider) and `src/OpenUrzednik.MF.WhiteList`, each with a `.DependencyInjection` package; `src/OpenUrzednik.MF.WhiteList.FlatFile` (the daily flat file, 7z through SharpCompress, ADR-0027) is not packable yet. `src/Http`, `src/Identifiers`, `src/Privacy` and `src/Dates` are shared internal source, not packages.
 - Tests are in `tests/` (layout in [`testing.md`](.claude/rules/testing.md)). `samples/` holds runnable examples against the real NBP API, built in CI and not packed.
+- `benchmarks/OpenUrzednik.Benchmarks` measures the flat file's storage, lookup and pipeline (BenchmarkDotNet, #362; [`benchmarks/README.md`](benchmarks/README.md)): built in CI, never run there or packed; the only project allowed `BenchmarkDotNet` and `Microsoft.Data.Sqlite`.
 
 Work is tracked in GitHub issues and the project [OpenUrzednik.NET](https://github.com/users/milten89/projects/2). Pick work from there unless told otherwise: `/start-issue`.
 
@@ -30,6 +31,7 @@ uv run .github/scripts/package_guard.py                         # suppressions, 
 uv run .github/scripts/agent_config_check.py --root . --profile project --strict   # CLAUDE.md, rules, skills, agents, settings (CI runs it)
 bash tests/Scripts/edge-tests.sh                                # edge cases of the scripts and workflow steps (Linux or WSL 2; CI runs it)
 uv run .github/scripts/check.py [--fast|--full] [--list]        # the local checks in one command, with a pass/fail summary (tiers below)
+dotnet run -c Release --project benchmarks/OpenUrzednik.Benchmarks -f net10.0 -- verify   # benchmarks: prepare, verify, run, scenario; run needs the .NET 11 SDK (benchmarks/README.md)
 ```
 
 Tests run on Microsoft.Testing.Platform (`global.json`), so filters are xUnit's (`--filter-class`, `--filter-method`, `--filter-trait`), not VSTest's `--filter`. Filter one project: on the whole solution, projects with no matching test make the run exit with code 8 (add `--ignore-exit-code 8`).

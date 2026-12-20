@@ -34,9 +34,9 @@ from pathlib import Path
 FALLBACK_ROOT = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2])
 
 # Build inputs: a change here makes the fast tier worth running at the end of a turn.
-BUILD_INPUTS = ["src", "tests", "samples", "Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props",
+BUILD_INPUTS = ["src", "tests", "samples", "benchmarks", "Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props",
                 "global.json", "nuget.config", ".editorconfig", "OpenUrzednik.slnx", "OpenUrzednik.Packages.slnf", "version.json",
-                ":(exclude)tests/Scripts", ":(exclude)tests/Mutation"]  # the script tests and the mutation runner aren't built
+                ":(exclude)tests/Scripts", ":(exclude)tests/Mutation", ":(exclude)benchmarks/*.md", ":(exclude)benchmarks/*.py"]  # the script tests, the mutation runner and the benchmarks' docs and scripts aren't built
 CONFIG_FILES = re.compile(r"^(CLAUDE\.md|AGENTS\.md|\.claude/(?!worktrees/).+|\.github/agent-config-allowlist\.toml)$")
 LIST_FILES = re.compile(r"^(\.github/workflows/[^/]+\.ya?ml|version\.json|.+\.csproj|OpenUrzednik\.slnx|OpenUrzednik\.Packages\.slnf"
                         r"|tests/Mutation/shards\.json|docs/GITHUB-SETUP\.md)$")

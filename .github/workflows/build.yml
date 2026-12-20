@@ -184,5 +184,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
 
+    # The benchmarks' .NET Framework target (#362, benchmarks/README.md): built so it keeps compiling, never run in CI.
+    - name: Build benchmarks (net472)
+      run: dotnet build benchmarks/OpenUrzednik.Benchmarks/OpenUrzednik.Benchmarks.csproj --configuration Release --no-restore --framework net472
+
     - name: Run Tests (net472)
       run: dotnet test --test-modules "tests/*/bin/Release/net472/OpenUrzednik.*Tests.exe"

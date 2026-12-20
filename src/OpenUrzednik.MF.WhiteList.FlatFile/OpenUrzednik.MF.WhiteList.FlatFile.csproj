@@ -27,9 +27,11 @@
     <PackageReference Include="SharpCompress" />
   </ItemGroup>
 
-  <!-- The unit tests reach the internal binary day file and JSON decoder; the key comes from PublicKey (root Directory.Build.props). -->
+  <!-- The unit tests and the benchmarks (#362, benchmarks/) reach the internal binary day file and JSON decoder; the key comes from
+       PublicKey (root Directory.Build.props). -->
   <ItemGroup>
     <InternalsVisibleTo Include="OpenUrzednik.MF.WhiteList.FlatFile.Tests" />
+    <InternalsVisibleTo Include="OpenUrzednik.Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>

@@ -66,7 +66,7 @@ public class ProjectListsTest
     }
 
     [Fact]
-    public void Project_InSrcTestsOrSamples_IsInTheSolution()
+    public void Project_InSrcTestsSamplesOrBenchmarks_IsInTheSolution()
     {
         // Arrange
         var solution = XDocument.Parse(RepositoryFiles.Read("OpenUrzednik.slnx"));
@@ -75,7 +75,7 @@ public class ProjectListsTest
             .ToHashSet(StringComparer.Ordinal);
 
         // Act
-        var missing = new[] { "src", "tests", "samples" }
+        var missing = new[] { "src", "tests", "samples", "benchmarks" }
             .SelectMany(RepositoryFiles.Projects)
             .Select(RepositoryFiles.Relative)
             .Where(path => !listed.Contains(path))
