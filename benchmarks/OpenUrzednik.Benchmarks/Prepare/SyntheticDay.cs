@@ -71,16 +71,30 @@ internal static class SyntheticDay
     /// </summary>
     internal static byte[] SortedHashes(Random random, long count)
     {
-        const int size = WhiteListFlatFileHash.Size;
-        var raw = new byte[count * size];
+        var raw = new byte[count * WhiteListFlatFileHash.Size];
         random.NextBytes(raw);
+        var starts = BucketStarts(raw, count);
+        var sorted = ScatterByPrefix(raw, count, starts);
+        SortBuckets(sorted, starts);
+        return sorted;
+    }
 
+    // starts[p] is the first hash of the bucket with the 16-bit prefix p; starts[65536] is the count.
+    private static int[] BucketStarts(byte[] raw, long count)
+    {
+        const int size = WhiteListFlatFileHash.Size;
         var starts = new int[65537];
         for (long i = 0; i < count; i++)
             starts[((raw[i * size] << 8) | raw[(i * size) + 1]) + 1]++;
         for (var p = 1; p < starts.Length; p++)
             starts[p] += starts[p - 1];
+        return starts;
+    }
 
+    // Copies each hash into its prefix bucket, keeping the buckets' order unsorted inside.
+    private static byte[] ScatterByPrefix(byte[] raw, long count, int[] starts)
+    {
+        const int size = WhiteListFlatFileHash.Size;
         var sorted = new byte[raw.Length];
         var next = (int[])starts.Clone();
         for (long i = 0; i < count; i++)
@@ -89,6 +103,12 @@ internal static class SyntheticDay
             Buffer.BlockCopy(raw, (int)(i * size), sorted, next[prefix]++ * size, size);
         }
 
+        return sorted;
+    }
+
+    // Sorts every bucket of two or more hashes, reusing one pair of scratch arrays.
+    private static void SortBuckets(byte[] sorted, int[] starts)
+    {
         var bucket = new byte[0];
         var order = new int[0];
         for (var p = 0; p < 65536; p++)
@@ -99,13 +119,11 @@ internal static class SyntheticDay
             if (order.Length < length)
             {
                 order = new int[length * 2];
-                bucket = new byte[length * 2 * size];
+                bucket = new byte[length * 2 * WhiteListFlatFileHash.Size];
             }
 
             SortBucket(sorted, starts[p], length, bucket, order);
         }
-
-        return sorted;
     }
 
     // Sorts one prefix bucket of `sorted` (hashes start .. start + length) in place, through the scratch arrays.
