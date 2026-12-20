@@ -102,20 +102,26 @@ internal static class SyntheticDay
                 bucket = new byte[length * 2 * size];
             }
 
-            Buffer.BlockCopy(sorted, starts[p] * size, bucket, 0, length * size);
-            for (var i = 0; i < length; i++)
-                order[i] = i;
-            var local = bucket;
-            Array.Sort(order, 0, length, Comparer<int>.Create((a, b) => local.AsSpan(a * size, size).SequenceCompareTo(local.AsSpan(b * size, size))));
-            for (var i = 0; i < length; i++)
-            {
-                Buffer.BlockCopy(bucket, order[i] * size, sorted, (starts[p] + i) * size, size);
-                if (i > 0 && bucket.AsSpan(order[i] * size, size).SequenceEqual(bucket.AsSpan(order[i - 1] * size, size)))
-                    throw new InvalidOperationException("Two random hashes are equal (a chance of about 2^-500): run prepare with another --seed.");
-            }
+            SortBucket(sorted, starts[p], length, bucket, order);
         }
 
         return sorted;
+    }
+
+    // Sorts one prefix bucket of `sorted` (hashes start .. start + length) in place, through the scratch arrays.
+    private static void SortBucket(byte[] sorted, int start, int length, byte[] bucket, int[] order)
+    {
+        const int size = WhiteListFlatFileHash.Size;
+        Buffer.BlockCopy(sorted, start * size, bucket, 0, length * size);
+        for (var i = 0; i < length; i++)
+            order[i] = i;
+        Array.Sort(order, 0, length, Comparer<int>.Create((a, b) => bucket.AsSpan(a * size, size).SequenceCompareTo(bucket.AsSpan(b * size, size))));
+        for (var i = 0; i < length; i++)
+        {
+            Buffer.BlockCopy(bucket, order[i] * size, sorted, (start + i) * size, size);
+            if (i > 0 && bucket.AsSpan(order[i] * size, size).SequenceEqual(bucket.AsSpan(order[i - 1] * size, size)))
+                throw new InvalidOperationException("Two random hashes are equal (a chance of about 2^-500): run prepare with another --seed.");
+        }
     }
 
     // 26 characters: "XX", an 8-digit bank number, then Y (copied from the account) and X (left as is), as the ministry's masks.

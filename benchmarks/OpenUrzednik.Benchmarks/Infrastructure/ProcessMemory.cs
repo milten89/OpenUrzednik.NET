@@ -84,11 +84,8 @@ internal sealed class ProcessMemory
             var rollup = "/proc/" + pid.ToString(CultureInfo.InvariantCulture) + "/smaps_rollup";
             if (File.Exists(rollup))
             {
-                foreach (var line in File.ReadAllLines(rollup))
-                {
-                    if (line.StartsWith("Pss:", StringComparison.Ordinal))
-                        Pss = Kilobytes(line);
-                }
+                foreach (var line in File.ReadAllLines(rollup).Where(line => line.StartsWith("Pss:", StringComparison.Ordinal)))
+                    Pss = Kilobytes(line);
             }
         }
         catch (IOException)

@@ -53,14 +53,10 @@ internal static class ReadersScenario
                 children.Add(SelfProcess.Start(arguments));
             }
 
-            foreach (var child in children)
+            if (children.Exists(child => ReadUntil(child, "READY") is null))
             {
-                var line = ReadUntil(child, "READY");
-                if (line is null)
-                {
-                    Console.WriteLine($"| {store} | - | FAILED: a reader exited before it was ready | | | | | | | |");
-                    return 1;
-                }
+                Console.WriteLine($"| {store} | - | FAILED: a reader exited before it was ready | | | | | | | |");
+                return 1;
             }
 
             Thread.Sleep(TimeSpan.FromSeconds(seconds));
@@ -99,12 +95,18 @@ internal static class ReadersScenario
         }
         finally
         {
-            foreach (var child in children)
-            {
-                if (!child.HasExited)
-                    child.Kill();
-                child.Dispose();
-            }
+            KillAll(children);
+        }
+    }
+
+    // Stops every reader still running and releases each process handle.
+    private static void KillAll(List<Process> children)
+    {
+        foreach (var child in children)
+        {
+            if (!child.HasExited)
+                child.Kill();
+            child.Dispose();
         }
     }
 

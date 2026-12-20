@@ -21,10 +21,8 @@ internal static class SevenZip
 
         var windows = Path.DirectorySeparatorChar == '\\';
         var path = Environment.GetEnvironmentVariable("PATH") ?? "";
-        foreach (var directory in path.Split(Path.PathSeparator))
+        foreach (var directory in path.Split(Path.PathSeparator).Where(directory => directory.Length != 0))
         {
-            if (directory.Length == 0)
-                continue;
             foreach (var name in new[] { "7z", "7zz", "7za" })
             {
                 var candidate = PathUtil.Join(directory.Trim('"'), windows ? name + ".exe" : name);

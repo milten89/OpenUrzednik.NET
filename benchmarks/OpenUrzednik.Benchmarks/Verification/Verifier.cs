@@ -259,9 +259,10 @@ internal sealed class Verifier(DataSet data, TextWriter log)
             for (var i = 1; i < read; i++)
             {
                 Expect(hashes[i - 1].CompareTo(hashes[i]) < 0 && hashes[i].CompareTo(hashes[i - 1]) > 0, "CompareTo disagrees with the file's order");
-                Expect(hashes[i].Equals(hashes[i]) && !hashes[i].Equals(hashes[i - 1]), "Equals is wrong");
                 hashes[i].CopyTo(bytes);
-                Expect(WhiteListFlatFileHash.FromBytes(bytes) == hashes[i], "CopyTo and FromBytes don't round-trip");
+                var copy = WhiteListFlatFileHash.FromBytes(bytes);
+                Expect(copy.Equals(hashes[i]) && !copy.Equals(hashes[i - 1]), "Equals is wrong");
+                Expect(copy == hashes[i], "CopyTo and FromBytes don't round-trip");
             }
 
             return read.ToString("N0", CultureInfo.InvariantCulture) + " neighbours";

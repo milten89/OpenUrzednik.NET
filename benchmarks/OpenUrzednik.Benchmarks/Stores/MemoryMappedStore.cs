@@ -26,11 +26,11 @@ internal sealed unsafe class MemoryMappedStore : IHashStore
         _length = new FileInfo(path).Length;
         // Its own read-only stream that lets other processes read and map the file too: .NET Framework's CreateFromFile(path, …)
         // opens it without sharing, so a second process couldn't map the day.
-        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        // The map owns the stream (leaveOpen: false) and disposes it with itself.
 #if NET
-        _map = MemoryMappedFile.CreateFromFile(file, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: false);
+        _map = MemoryMappedFile.CreateFromFile(OpenShared(path), null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: false);
 #else
-        _map = MemoryMappedFile.CreateFromFile(file, null, 0, MemoryMappedFileAccess.Read, null, HandleInheritability.None, leaveOpen: false);
+        _map = MemoryMappedFile.CreateFromFile(OpenShared(path), null, 0, MemoryMappedFileAccess.Read, null, HandleInheritability.None, leaveOpen: false);
 #endif
         _view = _map.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
         byte* pointer = null;
@@ -85,4 +85,6 @@ internal sealed unsafe class MemoryMappedStore : IHashStore
         var bucket = new ReadOnlySpan<byte>(_base + _day.ListOffset(list) + (start * WhiteListFlatFileHash.Size), length);
         return HashStores.BucketContains(bucket, hash);
     }
+
+    private static FileStream OpenShared(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
 }

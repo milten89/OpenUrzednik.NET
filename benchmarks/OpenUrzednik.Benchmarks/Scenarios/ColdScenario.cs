@@ -64,10 +64,8 @@ internal static class ColdScenario
                 Console.WriteLine($"| BinaryDayValidator | {cache} | {ScenarioCommand.Milliseconds(await TimeAsync(() => ValidateAsync(data)).ConfigureAwait(false))} |");
             }
 
-            foreach (var archive in new[] { true, false })
+            foreach (var archive in data.HasArchive ? new[] { true, false } : new[] { false })
             {
-                if (archive && !data.HasArchive)
-                    continue;
                 foreach (var cache in new[] { "cold", "warm" })
                 {
                     if (cache == "cold")
