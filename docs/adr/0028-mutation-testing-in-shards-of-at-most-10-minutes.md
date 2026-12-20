@@ -143,7 +143,7 @@ Chosen options: "Stryker.NET on every release PR as a required check, plus a wee
 
 ### Several shards per project, split along folders, each job at most 10 minutes
 
-* Good, because the wall clock of the slowest job drops to a fraction (the flat-file package from 17 minutes to three jobs expected at about 5 to 8), and it works with today's single-threaded runner.
+* Good, because the wall clock of the slowest job drops to a fraction (the flat-file package from 17 minutes to three jobs of 5 to 7 minutes in their first run, #471), and it works with today's single-threaded runner.
 * Good, because a folder is a visible boundary: which shard mutates a file is clear from its path, and a new file in a folder joins its shard without a config change.
 * Bad, because folders don't weigh the same, so the parts aren't equal; the largest folder sets the floor of the job time.
 * Bad, because every split runner repeats the setup and the initial test run.
