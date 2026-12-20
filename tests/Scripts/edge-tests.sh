@@ -360,6 +360,8 @@ jchange split 'mkdir -p src/OpenUrzednik.MF.WhiteList.FlatFile/Binary && echo x 
 expect "J12 mutation: a file in one folder of a split project selects all of its shards" 0 "^shards=$jflat$" jsel pull_request develop "$jbase" "$jflat"
 jchange splitconfig 'echo " " >> tests/Mutation/stryker-mf-white-list-flat-file-json.json'
 expect "J13 mutation: one split shard's Stryker config selects only that shard" 0 "^shards=mf-white-list-flat-file-json$" jsel pull_request develop "$jbase" "$jflat"
+jchange splittests 'mkdir -p tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests && echo x > tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/NewTest.cs'
+expect "J14 mutation: a change in a split project's test project selects all of its shards" 0 "^shards=$jflat$" jsel pull_request develop "$jbase" "$jflat"
 
 # ---------- K: .github/scripts/package_guard.py, on generated repositories ----------
 pg="$repo/.github/scripts/package_guard.py"
