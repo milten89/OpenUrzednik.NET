@@ -52,7 +52,7 @@ public class ProjectListsTest
             .ToList();
 
         // Act & Assert
-        Missing(mutated).ShouldBeEmpty("add a Stryker shard for it (tests/Mutation, ADR-0020; /stryker)");
+        Missing(mutated).ShouldBeEmpty("add a Stryker shard for it (tests/Mutation, ADR-0028; /stryker)");
     }
 
     [Fact]
@@ -104,6 +104,57 @@ public class ProjectListsTest
         // Assert
         defined.ShouldNotBeEmpty("no shard found in tests/Mutation/shards.json");
         missing.ShouldBeEmpty("add it to a shards: line of the mutation.yml matrix, or it never runs");
+    }
+
+    // ADR-0028: a project split into several shards along its folders gates each file in exactly one of them. A file strict in none
+    // (a new folder no shard's strict globs name) would lose its gate unnoticed; a file strict in two would be gated twice, and the
+    // split would no longer follow folders. Polyfills/ and Dto/ aren't mutated (ADR-0028), so they need no shard.
+    [Fact]
+    public void SplitProject_Always_HasEachFileStrictInOneShard()
+    {
+        // Arrange: the shards of each workdir that has more than one, with their strict globs.
+        using var shards = JsonDocument.Parse(RepositoryFiles.Read("tests/Mutation/shards.json"));
+        var groups = shards.RootElement.GetProperty("shards").EnumerateObject()
+            .Select(shard => (
+                Name: shard.Name,
+                Workdir: shard.Value.GetProperty("workdir").GetString()!,
+                Strict: shard.Value.GetProperty("strict").EnumerateArray().Select(glob => GlobRegex(glob.GetString()!)).ToList()))
+            .GroupBy(shard => shard.Workdir, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .ToList();
+
+        // Act
+        var files = groups
+            .SelectMany(group => SourceFiles(group.Key)
+                .Where(file => !Regex.IsMatch(file, "/(Polyfills|Dto)/"))
+                .Select(file => (
+                    File: file,
+                    Shards: group.Where(shard => shard.Strict.Exists(regex => regex.IsMatch(file))).Select(shard => shard.Name).ToList())))
+            .ToList();
+        var wrong = files
+            .Where(file => file.Shards.Count != 1)
+            .Select(file => file.File + ": " + (file.Shards.Count == 0 ? "no shard" : string.Join(", ", file.Shards)))
+            .ToList();
+
+        // Assert
+        wrong.ShouldBeEmpty("give each file of a split project to exactly one shard's strict globs (ADR-0028; /stryker)");
+    }
+
+    // The repository-relative .cs files of a project folder, without bin/ and obj/.
+    private static IEnumerable<string> SourceFiles(string folder)
+        => new DirectoryInfo(RepositoryFiles.PathOf(folder)).EnumerateFiles("*.cs", SearchOption.AllDirectories)
+            .Select(file => RepositoryFiles.Relative(file))
+            .Where(file => !Regex.IsMatch(file, "/(bin|obj)/"));
+
+    // A glob as tests/Mutation/run.py reads it: `**` crosses folders, `*` and `?` don't.
+    private static Regex GlobRegex(string glob)
+    {
+        var pattern = Regex.Escape(glob)
+            .Replace(@"\*\*/", "(?:.*/)?")
+            .Replace(@"\*\*", ".*")
+            .Replace(@"\*", "[^/]*")
+            .Replace(@"\?", "[^/]");
+        return new Regex("^" + pattern + "$", RegexOptions.CultureInvariant);
     }
 
     // ADR-0008: a pre-release is built when a package input changes, and its version height counts the same inputs. version.json

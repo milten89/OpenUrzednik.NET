@@ -1,6 +1,6 @@
 name: Mutation tests
 
-# Stryker.NET mutation testing (ADR-0020): every shard before every release (PRs into main and support branches), every Monday on
+# Stryker.NET mutation testing (ADR-0028): every shard before every release (PRs into main and support branches), every Monday on
 # develop and on demand; on a PR into develop, only the shards its changes affect (run.py --changed-since). Shards are listed in
 # tests/Mutation/shards.json and run by tests/Mutation/run.py, which fails a shard on an untested run, an undetected mutant in a
 # strict file, or a score below the shard's break value.
@@ -31,10 +31,12 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      # One runner per project under test (core also runs the small transport-http shard); Stryker runs single-threaded (concurrency 1, stryker-net #3832), so parallel
-      # runners are the speed-up. Shared source (src/Identifiers, src/Privacy, src/Dates, src/Http) is mutated in its test-only host's
-      # shard, by its own tests, and its netstandard2.0 branches in the -netstandard shard on the same runner (ADR-0020); a
-      # provider's shards mutate only the provider's code (!**/Http/**).
+      # Each job aims at 5 minutes and never takes more than 10 (ADR-0028): Stryker runs single-threaded (concurrency 1,
+      # stryker-net #3832), so parallel runners are the speed-up. Small shards share a runner (core also runs transport-http); a
+      # project whose job would exceed 10 minutes is split into shards along its folders (the flat-file package: Binary/, Json/, the
+      # rest), each on its own runner. Shared source (src/Identifiers, src/Privacy, src/Dates, src/Http) is mutated in its test-only
+      # host's shard, by its own tests, and its netstandard2.0 branches in the -netstandard shard; a provider's shards mutate only the
+      # provider's code (!**/Http/**).
       matrix:
         include:
           - name: identifiers
@@ -42,9 +44,17 @@ jobs:
           - name: nbp
             shards: nbp
           - name: mf-white-list
-            shards: mf-white-list mf-white-list-di mf-white-list-flat-file
+            shards: mf-white-list mf-white-list-di
+          - name: flat-file
+            shards: mf-white-list-flat-file
+          - name: flat-file-binary
+            shards: mf-white-list-flat-file-binary
+          - name: flat-file-json
+            shards: mf-white-list-flat-file-json
           - name: http
-            shards: http http-netstandard
+            shards: http
+          - name: http-netstandard
+            shards: http-netstandard
           - name: http-di
             shards: http-di
           - name: core
