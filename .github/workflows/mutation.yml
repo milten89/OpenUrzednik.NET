@@ -28,7 +28,8 @@ jobs:
   shard:
     name: shard (${{ matrix.name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # A job aims at 5 minutes and never takes more than 10 (ADR-0028); 20 leaves room for a slow runner and fails a hung shard early.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       # Each job aims at 5 minutes and never takes more than 10 (ADR-0028): Stryker runs single-threaded (concurrency 1,

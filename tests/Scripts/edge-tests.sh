@@ -353,7 +353,13 @@ jchange linked 'mkdir -p tests/OpenUrzednik.Core.Tests/Privacy && echo x > tests
 expect "J10 mutation: a test another test project links selects that shard too" 0 "^shards=identifiers identifiers-netstandard dates$" jsel pull_request develop "$jbase" "identifiers identifiers-netstandard dates"
 
 jchange packages 'echo "<!-- x -->" >> Directory.Packages.props'
-expect "J11 mutation: a package-version change runs every shard of the runner" 0 "^shards=http http-netstandard$" jsel pull_request develop "$jbase" "http http-netstandard"
+expect "J11 mutation: a package-version change runs every listed shard" 0 "^shards=http http-netstandard$" jsel pull_request develop "$jbase" "http http-netstandard"
+# A project split into shards along its folders (ADR-0028): selection follows the project's folder, not the shards' globs.
+jflat="mf-white-list-flat-file mf-white-list-flat-file-binary mf-white-list-flat-file-json"
+jchange split 'mkdir -p src/OpenUrzednik.MF.WhiteList.FlatFile/Binary && echo x > src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/New.cs'
+expect "J12 mutation: a file in one folder of a split project selects all of its shards" 0 "^shards=$jflat$" jsel pull_request develop "$jbase" "$jflat"
+jchange splitconfig 'echo " " >> tests/Mutation/stryker-mf-white-list-flat-file-json.json'
+expect "J13 mutation: one split shard's Stryker config selects only that shard" 0 "^shards=mf-white-list-flat-file-json$" jsel pull_request develop "$jbase" "$jflat"
 
 # ---------- K: .github/scripts/package_guard.py, on generated repositories ----------
 pg="$repo/.github/scripts/package_guard.py"
