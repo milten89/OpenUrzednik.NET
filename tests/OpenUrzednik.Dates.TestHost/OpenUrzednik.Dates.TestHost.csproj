@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Test-only library: compiles the shared date helpers (src/Dates), so Stryker.NET can mutate them; it never mutates files
-       compiled into a test project (ADR-0020). Core.Tests tests them through this copy. src/Dates has no #if outside its polyfills,
+       compiled into a test project (ADR-0028). Core.Tests tests them through this copy. src/Dates has no #if outside its polyfills,
        so it needs no host without the NET symbol. Not packed. -->
   <PropertyGroup>
     <OutputType>Library</OutputType>

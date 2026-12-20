@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""Run the Stryker.NET mutation shards and check them against their gates (ADR-0020).
+"""Run the Stryker.NET mutation shards and check them against their gates (ADR-0028).
 
 Usage (from the repository root):
     uv run tests/Mutation/run.py <shard> [<shard> ...]    # locally

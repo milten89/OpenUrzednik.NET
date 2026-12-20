@@ -34,7 +34,7 @@ internal static class DisplayUriRequestOption
 #if NET
         return request.Options.TryGetValue(OptionKey, out displayUri);
 #else
-        // No pattern variable in the condition: its mutants wouldn't compile and Stryker would discard them (ADR-0020).
+        // No pattern variable in the condition: its mutants wouldn't compile and Stryker would discard them (ADR-0028).
         if (request.Properties.TryGetValue(Key, out var value))
         {
             displayUri = value as string;

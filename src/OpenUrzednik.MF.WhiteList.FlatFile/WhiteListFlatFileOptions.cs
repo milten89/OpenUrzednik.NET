@@ -64,7 +64,7 @@ public sealed class WhiteListFlatFileOptions
     /// <see cref="HotCacheMaxDays"/> is less than 1 or <see cref="ColdCacheMaxFiles"/> is negative.</exception>
     public void Validate()
     {
-        // Locals and `is not null`, not pattern variables, so that mutation testing checks the calls: see RestOptions (ADR-0020).
+        // Locals and `is not null`, not pattern variables, so that mutation testing checks the calls: see RestOptions (ADR-0028).
         var downloadUrl = DownloadUrl;
         if (downloadUrl is not null)
             RestOptions.ParseBaseUrl(downloadUrl, DisplayName, nameof(DownloadUrl));

@@ -48,7 +48,7 @@ internal sealed class HashingReadStream(Stream inner, IncrementalHash hash) : St
     public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        // In its own statement, so mutation testing can change the condition (ADR-0020, /stryker section 5).
+        // In its own statement, so mutation testing can change the condition (ADR-0028, /stryker section 5).
         var isArray = System.Runtime.InteropServices.MemoryMarshal.TryGetArray<byte>(buffer, out var segment);
         if (!isArray)
             throw new ArgumentException("The buffer must be backed by an array.", nameof(buffer));

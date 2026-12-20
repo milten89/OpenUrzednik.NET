@@ -84,7 +84,7 @@ public class RequestTimeoutError : OpenUrzednikError
     /// <remarks>The returned exception keeps <see cref="Exception"/> as its <see cref="System.Exception.InnerException"/>.</remarks>
     protected override OpenUrzednikException CreateException()
     {
-        // A statement, not a conditional expression: mutation testing skips mutants inside exception constructor calls (ADR-0020).
+        // A statement, not a conditional expression: mutation testing skips mutants inside exception constructor calls (ADR-0028).
         if (Exception is null)
             return new RequestTimeoutException(Message);
         return new RequestTimeoutException(Message, Exception);

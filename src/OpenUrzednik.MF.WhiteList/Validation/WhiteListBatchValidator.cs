@@ -50,7 +50,7 @@ internal sealed class WhiteListBatchValidator(string propertyName, IReadOnlyList
     {
         ArgumentNullException.ThrowIfNull(identifiers, parameterName);
 
-        // The count in a local, so that mutation testing can compile the mutants of the comparison (ADR-0020).
+        // The count in a local, so that mutation testing can compile the mutants of the comparison (ADR-0028).
         var count = identifiers.Count;
         for (var i = 0; i < count; i++)
         {

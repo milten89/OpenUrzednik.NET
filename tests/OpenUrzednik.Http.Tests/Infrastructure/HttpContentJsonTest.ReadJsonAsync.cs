@@ -31,7 +31,7 @@ public partial class HttpContentJsonTest
     {
         // Arrange
         // .NET Framework leaves HttpResponseMessage.Content null when there is no body; .NET always sets one. Calling the method
-        // directly reaches the netstandard2.0 branch's null check on any runtime (the http-netstandard shard, ADR-0020).
+        // directly reaches the netstandard2.0 branch's null check on any runtime (the http-netstandard shard, ADR-0028).
         HttpContent content = null!;
         int[]? value = [0];
 

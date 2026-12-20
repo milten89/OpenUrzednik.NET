@@ -85,7 +85,7 @@ public readonly struct WhiteListFlatFileHash : IEquatable<WhiteListFlatFileHash>
             && _h4 == other._h4 && _h5 == other._h5 && _h6 == other._h6 && _h7 == other._h7;
 
     /// <inheritdoc />
-    // A type check and a cast, not a pattern variable, so mutation testing can compile every mutant (ADR-0020, /stryker section 5).
+    // A type check and a cast, not a pattern variable, so mutation testing can compile every mutant (ADR-0028, /stryker section 5).
     public override bool Equals(object? obj) => obj is WhiteListFlatFileHash && Equals((WhiteListFlatFileHash)obj);
 
     /// <inheritdoc />

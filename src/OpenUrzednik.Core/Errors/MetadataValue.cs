@@ -201,7 +201,7 @@ internal static class MetadataValue
             if (item is Array)
                 return false;
 
-            // Statements, not `out var` in the condition, so that mutation testing can compile its mutants (ADR-0020).
+            // Statements, not `out var` in the condition, so that mutation testing can compile its mutants (ADR-0028).
             _ = TryConvert(item, out var element);
             var text = element as string;
             if (text is null)

@@ -345,7 +345,7 @@ internal sealed class JsonDayDecoder
 
     private bool ReadDate(ref Utf8JsonReader reader)
     {
-        // The number is declared before the condition, so mutation testing can change the condition (ADR-0020, /stryker section 5).
+        // The number is declared before the condition, so mutation testing can change the condition (ADR-0028, /stryker section 5).
         var number = 0;
         var digits = First(ref _seenDate) && TryGetDigits(ref reader, out number);
         if (!digits || !DayDate.TryFromNumber(number, out _date))

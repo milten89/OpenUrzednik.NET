@@ -220,7 +220,7 @@ internal static class ArchiveDecoder
     }
 
     // Byte by byte (at most MaxChecksumLength bytes, checked against the entry's size; LZMA decodes into its own window). A read of
-    // the rest of the buffer would leave an equivalent mutant of its count (ADR-0020).
+    // the rest of the buffer would leave an equivalent mutant of its count (ADR-0028).
     private static byte[]? ReadChecksum(Stream entry)
     {
         var buffer = new byte[FlatFileLimits.MaxChecksumLength];

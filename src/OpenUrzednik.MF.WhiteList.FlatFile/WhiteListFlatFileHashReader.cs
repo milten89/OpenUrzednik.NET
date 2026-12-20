@@ -110,7 +110,7 @@ public sealed class WhiteListFlatFileHashReader : IDisposable
         var done = 0;
         while (done != destination.Length)
         {
-            // Whole hashes buffered, not a byte comparison: a boundary mutant of `< Size` would only read ahead earlier (ADR-0020).
+            // Whole hashes buffered, not a byte comparison: a boundary mutant of `< Size` would only read ahead earlier (ADR-0028).
             if ((_end - _start) / WhiteListFlatFileHash.Size == 0)
                 await FillAsync(cancellationToken).ConfigureAwait(false);
             done += Decode(destination.Span.Slice(done));
