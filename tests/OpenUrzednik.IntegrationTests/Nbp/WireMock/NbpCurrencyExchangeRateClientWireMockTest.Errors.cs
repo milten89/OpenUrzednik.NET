@@ -136,11 +136,12 @@ public partial class NbpCurrencyExchangeRateClientWireMockTest
     {
         // Arrange
         _server.GivenSlowResponse($"{BasePath}/a/{CurrencyCode}");
-        var stopwatch = Stopwatch.StartNew();
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
 
         // Act
-        var result = await CreateSut(timeout: TimeSpan.FromSeconds(0.1))
-            .GetLatestAsync(CurrencyCode, cancellationToken: TestContext.Current.CancellationToken);
+        var stopwatch = Stopwatch.StartNew();
+        var result = await sut.GetLatestAsync(CurrencyCode, cancellationToken: TestContext.Current.CancellationToken);
+        stopwatch.Stop();
 
         // Assert
         stopwatch.Elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);

@@ -20,10 +20,12 @@ internal static class NbpWireMockServerExtensions
     public static readonly TimeSpan SlowResponseDelay = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// Upper bound for a call that should give up instead of waiting for a slow response. Well below <see cref="SlowResponseDelay"/>,
-    /// so a client that waits for the response fails the check, and generous enough for a cold CI runner (net472 needed 2.9 s for a 0.1 s timeout).
+    /// Upper bound for the client call alone (the tests start their stopwatch right before it) that should give up instead of waiting for a slow response.
+    /// It is <see cref="SlowResponseDelay"/> minus a 2 s margin, not a tight absolute limit: a client that waits for the response takes at least
+    /// <see cref="SlowResponseDelay"/> and fails the check, while a slow runner (JIT, connection set-up) would need to be 80 times slower than a 0.1 s timeout to fail it.
+    /// A client that gives up costs the tests only its timeout, so the long delay adds no test time.
     /// </summary>
-    public static readonly TimeSpan GaveUpWithin = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan GaveUpWithin = SlowResponseDelay - TimeSpan.FromSeconds(2);
 
     public static void GivenJson(this WireMockServer server, string path, string body)
         => server.Given(Request.Create().WithPath(path).UsingGet())

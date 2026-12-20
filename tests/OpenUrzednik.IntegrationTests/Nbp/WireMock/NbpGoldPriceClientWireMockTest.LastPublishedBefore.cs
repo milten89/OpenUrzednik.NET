@@ -149,10 +149,12 @@ public partial class NbpGoldPriceClientWireMockTest
     {
         // Arrange
         _server.GivenSlowResponse(LastBeforePath);
-        var stopwatch = Stopwatch.StartNew();
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
 
         // Act
-        var result = await CreateSut(timeout: TimeSpan.FromSeconds(0.1)).GetLastPublishedBeforeAsync(LastBeforeDate, TestContext.Current.CancellationToken);
+        var stopwatch = Stopwatch.StartNew();
+        var result = await sut.GetLastPublishedBeforeAsync(LastBeforeDate, TestContext.Current.CancellationToken);
+        stopwatch.Stop();
 
         // Assert
         stopwatch.Elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);

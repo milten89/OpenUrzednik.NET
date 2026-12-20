@@ -16,8 +16,11 @@ internal static class WhiteListWireMockServerExtensions
     /// <summary>How long <see cref="GivenSlowResponse"/> delays the response: far longer than any timeout the tests set.</summary>
     public static readonly TimeSpan SlowResponseDelay = TimeSpan.FromSeconds(10);
 
-    /// <summary>Upper bound for a call that should give up instead of waiting for a slow response (see the NBP tests' value).</summary>
-    public static readonly TimeSpan GaveUpWithin = TimeSpan.FromSeconds(5);
+    /// <summary>
+    /// Upper bound for the client call alone (the tests start their stopwatch right before it) that should give up instead of waiting for a slow response:
+    /// <see cref="SlowResponseDelay"/> minus a 2 s margin, so a client that waits for the response fails and a slow runner doesn't (the same as `NbpWireMockServerExtensions.GaveUpWithin`).
+    /// </summary>
+    public static readonly TimeSpan GaveUpWithin = SlowResponseDelay - TimeSpan.FromSeconds(2);
 
     /// <summary>Answers a GET of <paramref name="path"/> with <paramref name="date"/> in the query, with a fixture as JSON.</summary>
     public static void GivenFixture(this WireMockServer server, string path, string date, string fixture, HttpStatusCode statusCode = HttpStatusCode.OK)

@@ -209,10 +209,12 @@ public partial class NbpExchangeRateTableClientWireMockTest
     {
         // Arrange
         _server.GivenSlowResponse(LastBeforePath(table));
-        var stopwatch = Stopwatch.StartNew();
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
 
         // Act
-        var errors = await GetLastPublishedBeforeErrorsAsync(CreateSut(timeout: TimeSpan.FromSeconds(0.1)), table);
+        var stopwatch = Stopwatch.StartNew();
+        var errors = await GetLastPublishedBeforeErrorsAsync(sut, table);
+        stopwatch.Stop();
 
         // Assert
         stopwatch.Elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
