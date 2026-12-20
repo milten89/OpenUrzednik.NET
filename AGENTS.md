@@ -8,14 +8,14 @@ The rest of each area's rules are in [`.claude/rules/`](.claude/rules/). Claude 
 |---|---|
 | [`adr.md`](.claude/rules/adr.md) | `docs/adr/**` |
 | [`client-api.md`](.claude/rules/client-api.md) | `src/**/*.cs`, `tests/**/*.cs`, `samples/**/*.cs` |
-| [`code-conventions.md`](.claude/rules/code-conventions.md) | `src/**/*.cs`, `samples/**/*.cs` |
+| [`code-conventions.md`](.claude/rules/code-conventions.md) | `src/**/*.cs`, `samples/**/*.cs`, `benchmarks/**/*.cs` |
 | [`compatibility.md`](.claude/rules/compatibility.md) | `src/**`, `version.json`, `**/CompatibilitySuppressions.xml` |
 | [`dependencies.md`](.claude/rules/dependencies.md) | `**/*.csproj`, `**/*.props`, `**/*.targets`, `.github/dependabot.yml`, `nuget.config`, `src/*.DependencyInjection/**` |
 | [`docs.md`](.claude/rules/docs.md) | `**/*.md`, `.github/ISSUE_TEMPLATE/**` |
 | [`errors.md`](.claude/rules/errors.md) | `src/**/*.cs`, `tests/**/*.cs` |
 | [`http.md`](.claude/rules/http.md) | `src/**/*.cs`, `tests/**/*.cs` |
 | [`packaging-and-ci.md`](.claude/rules/packaging-and-ci.md) | `.github/**`, `.claude/hooks/**`, `tests/Scripts/**`, `tests/Mutation/**`, `.claude/skills/prepare-release/scripts/**`, `version.json`, `OpenUrzednik.Packages.slnf`, `OpenUrzednik.slnx`, `src/**/*.csproj`, `assets/branding/**` |
-| [`performance.md`](.claude/rules/performance.md) | `src/**/*.cs` |
+| [`performance.md`](.claude/rules/performance.md) | `src/**/*.cs`, `benchmarks/**/*.cs` |
 | [`target-frameworks.md`](.claude/rules/target-frameworks.md) | `src/**`, `tests/**`, `**/*.props`, `**/*.targets`, `version.json`, `global.json` |
 | [`telemetry.md`](.claude/rules/telemetry.md) | `src/**/*.cs`, `tests/**/*.cs` |
 | [`testing.md`](.claude/rules/testing.md) | `tests/**`, `src/**/*.cs` |

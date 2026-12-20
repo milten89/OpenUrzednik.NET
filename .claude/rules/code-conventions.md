@@ -2,6 +2,7 @@
 paths:
   - "src/**/*.cs"
   - "samples/**/*.cs"
+  - "benchmarks/**/*.cs"
 ---
 
 # Code conventions

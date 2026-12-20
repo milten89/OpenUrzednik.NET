@@ -10,6 +10,9 @@
     <Project Path="src/OpenUrzednik.Nbp.DependencyInjection/OpenUrzednik.Nbp.DependencyInjection.csproj" />
     <Project Path="src/OpenUrzednik.Transport.Http/OpenUrzednik.Transport.Http.csproj" />
   </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/OpenUrzednik.Benchmarks/OpenUrzednik.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/OpenUrzednik.Samples.Console/OpenUrzednik.Samples.Console.csproj" />
     <Project Path="samples/OpenUrzednik.Samples.WebApi/OpenUrzednik.Samples.WebApi.csproj" />

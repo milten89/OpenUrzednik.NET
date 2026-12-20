@@ -1,0 +1,8 @@
+{
+  "sdk": {
+    "version": "11.0.100",
+    "rollForward": "latestFeature",
+    "allowPrerelease": false,
+    "errorMessage": "Run from benchmarks/, this project builds with the .NET 11 SDK (11.0.100 or a later 11.0 feature band), which adds the net11.0 target: https://dotnet.microsoft.com/download/dotnet/11.0. From the repository root, the .NET 10 SDK builds it without net11.0."
+  }
+}
