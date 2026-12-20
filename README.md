@@ -126,7 +126,7 @@ You'll find the tests in `tests/`: unit tests, HTTP tests with WireMock, and tes
 
 ## 🤝 Contributing
 
-Found a bug, or want another data source? Open an issue with one of the [issue forms](https://github.com/milten89/OpenUrzednik.NET/issues/new/choose); a new data source goes through the provider proposal form. See [CONTRIBUTING.md](CONTRIBUTING.md) for how we work on the repository, the API conventions and the pull request steps.
+Found a bug, or want another data source? Open an issue with one of the [issue forms](https://github.com/milten89/OpenUrzednik.NET/issues/new/choose); a new data source goes through the provider proposal form. The [provider roadmap](docs/ROADMAP.md) shows which APIs we plan to cover and in what order. See [CONTRIBUTING.md](CONTRIBUTING.md) for how we work on the repository, the API conventions and the pull request steps.
 
 ## 📄 License
 

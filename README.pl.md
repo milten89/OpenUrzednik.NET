@@ -106,7 +106,7 @@ Gotowe programy z klientami NBP, z kontenerem DI i bez niego, znajdziesz w [`sam
 
 ## 🤝 Współpraca (Contributing)
 
-Chcesz zgłosić błąd albo zaproponować kolejne źródło danych? Użyj [formularzy issue](https://github.com/milten89/OpenUrzednik.NET/issues/new/choose); nowe źródło danych zgłoś formularzem dla providera. Zobacz też [CONTRIBUTING.md](CONTRIBUTING.md) (po angielsku) — zawiera zasady pracy nad repozytorium, konwencje API oraz instrukcje dla pull requestów.
+Chcesz zgłosić błąd albo zaproponować kolejne źródło danych? Użyj [formularzy issue](https://github.com/milten89/OpenUrzednik.NET/issues/new/choose); nowe źródło danych zgłoś formularzem dla providera. Jakie API planujemy obsłużyć i w jakiej kolejności, znajdziesz w [planie providerów](docs/ROADMAP.md) (po angielsku). Zobacz też [CONTRIBUTING.md](CONTRIBUTING.md) (po angielsku) — zawiera zasady pracy nad repozytorium, konwencje API oraz instrukcje dla pull requestów.
 
 ## 📄 Licencja
 
