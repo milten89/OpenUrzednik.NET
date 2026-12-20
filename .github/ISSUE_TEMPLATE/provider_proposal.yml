@@ -10,8 +10,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Następni providerzy to Biała Lista VAT, KRS i GUS BIR ([ADR-0016](https://github.com/milten89/OpenUrzednik.NET/blob/develop/docs/adr/0016-next-providers-and-package-naming.md)). W tym formularzu możesz zaproponować inne źródło danych.
-        The next providers are the VAT White List, KRS and GUS BIR ([ADR-0016](https://github.com/milten89/OpenUrzednik.NET/blob/develop/docs/adr/0016-next-providers-and-package-naming.md)). Use this form to propose another data source.
+        Kolejność providerów znajdziesz w [planie providerów](https://github.com/milten89/OpenUrzednik.NET/blob/develop/docs/ROADMAP.md), a fakty o każdym API w [katalogu API](https://github.com/milten89/OpenUrzednik.NET/blob/develop/docs/providers/catalogue/README.md) (oba po angielsku). Najpierw sprawdź, czy Twoje API już tam jest. Jeśli nie, zaproponuj je w tym formularzu.
+        The order of the providers is in the [provider roadmap](https://github.com/milten89/OpenUrzednik.NET/blob/develop/docs/ROADMAP.md), and the facts on each API are in the [public API catalogue](https://github.com/milten89/OpenUrzednik.NET/blob/develop/docs/providers/catalogue/README.md). Check whether your API is already there; if it isn't, propose it with this form.
   - type: input
     id: name
     attributes:
