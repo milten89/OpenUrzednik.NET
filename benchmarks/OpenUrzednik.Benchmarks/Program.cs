@@ -1,0 +1,92 @@
+using OpenUrzednik.Benchmarks.Data;
+using OpenUrzednik.Benchmarks.Infrastructure;
+using OpenUrzednik.Benchmarks.Prepare;
+using OpenUrzednik.Benchmarks.Scenarios;
+using OpenUrzednik.Benchmarks.Verification;
+
+namespace OpenUrzednik.Benchmarks;
+
+/// <summary>
+/// The benchmarks of the flat file's storage and lookup (#362). One executable, four commands (benchmarks/README.md):
+/// <c>prepare</c>, <c>verify</c>, <c>run</c> (the default: BenchmarkDotNet) and <c>scenario</c>.
+/// </summary>
+internal static class Program
+{
+    private const string Usage = """
+        Usage (from benchmarks/: dotnet run -c Release --project OpenUrzednik.Benchmarks -f <tfm> -- <command>):
+          prepare --synthetic [--seed N] [--scale 1.0]       build the synthetic day in the cache folder
+          prepare --real [--date yyyy-MM-dd] [--refresh]     download the ministry's day and build it (default: today in Warsaw)
+          verify                                             check every store and component against the known answers
+          run [BenchmarkDotNet arguments]                    run benchmarks: --filter *Lookup* --job short --runtimes net10.0 net472
+          scenario end-to-end|readers|cold|all [options]     what BenchmarkDotNet can't measure (see benchmarks/README.md)
+        Every command takes --cache <dir> (or OUN_BENCH_CACHE) and --data synthetic|real (or OUN_BENCH_DATA).
+        """;
+
+    private static readonly string[] Flags = ["--synthetic", "--real", "--refresh", "--drop-caches", "--prefault", "--uncached"];
+
+    private static async Task<int> Main(string[] args)
+    {
+        try
+        {
+            var command = args.Length == 0 ? "help" : args[0];
+            switch (command)
+            {
+                case "prepare":
+                    return await PrepareCommand.RunAsync(Options(args)).ConfigureAwait(false);
+                case "verify":
+                    return await Verifier.RunAsync(Options(args)).ConfigureAwait(false);
+                case "scenario":
+                    return await ScenarioCommand.RunAsync(Options(args)).ConfigureAwait(false);
+                case ScenarioCommand.ReaderCommand:
+                    return ReaderProcess.Run(Options(args));
+                case "help":
+                case "--help":
+                case "-h":
+                    Console.WriteLine(Usage);
+                    return 0;
+                case "run":
+                    return BenchmarkRunner.Run(BenchmarkArguments(args.Skip(1).ToArray()));
+                default:
+                    // BenchmarkDotNet's own arguments without the command, and its child processes' (--anonymousPipes ...).
+                    return BenchmarkRunner.Run(BenchmarkArguments(args));
+            }
+        }
+        catch (UsageException exception)
+        {
+            Console.Error.WriteLine(exception.Message);
+            Console.Error.WriteLine(Usage);
+            return 2;
+        }
+        catch (InvalidOperationException exception)
+        {
+            Console.Error.WriteLine(exception.Message);
+            return 1;
+        }
+    }
+
+    private static CommandOptions Options(string[] args)
+    {
+        var options = CommandOptions.Parse(args.Skip(1).ToArray(), Flags);
+        DataSet.ApplyOptions(options);
+        return options;
+    }
+
+    // --cache and --data apply to the environment, so BenchmarkDotNet's child processes inherit them; the rest goes to BenchmarkDotNet.
+    private static string[] BenchmarkArguments(string[] args)
+    {
+        var rest = new List<string>();
+        for (var i = 0; i < args.Length; i++)
+        {
+            if ((args[i] == "--cache" || args[i] == "--data") && i + 1 < args.Length)
+            {
+                DataSet.ApplyOptions(CommandOptions.Parse([args[i], args[i + 1]]));
+                i++;
+                continue;
+            }
+
+            rest.Add(args[i]);
+        }
+
+        return rest.ToArray();
+    }
+}

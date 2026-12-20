@@ -1,0 +1,70 @@
+using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Running;
+
+using OpenUrzednik.Benchmarks.Columns;
+using OpenUrzednik.Benchmarks.Components;
+using OpenUrzednik.Benchmarks.Data;
+using OpenUrzednik.Benchmarks.Verification;
+using OpenUrzednik.Http.Infrastructure;
+
+namespace OpenUrzednik.Benchmarks.Benchmarks;
+
+/// <summary>
+/// The download (#450) from a local server (never the ministry's host): the package's <c>RestRequestExecutor.DownloadAsync</c> against
+/// a plain <see cref="HttpClient"/> copy with 16, 80 and 256 KiB buffers, each into a new work file. The payload is the data set's
+/// <c>.7z</c> (the binary day file when there is none), served from memory.
+/// </summary>
+[MemoryDiagnoser]
+[Config(typeof(FlatFileConfig))]
+public class DownloadBenchmarks : DataBenchmark
+{
+    private LocalFileServer? _server;
+    private HttpClient? _http;
+    private RestRequestExecutor? _executor;
+    private long _expectedLength;
+
+    [Params(DownloadMethod.Executor, DownloadMethod.HttpClient16KiB, DownloadMethod.HttpClient80KiB, DownloadMethod.HttpClient256KiB)]
+    public DownloadMethod Method { get; set; }
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        OpenData();
+        var payloadPath = Verifier.DownloadPayloadPath(Data);
+        var payload = File.ReadAllBytes(payloadPath);
+        _expectedLength = payload.Length;
+        _server = new LocalFileServer(payload);
+        _http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+        _executor = Downloads.CreateExecutor(_http, _server.BaseAddress);
+
+        // Once with a kept file: the bytes must be the payload's.
+        var check = NextWorkFile(".download");
+        using (var file = new FileStream(check, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81_920, FileOptions.Asynchronous))
+            Downloads.DownloadAsync(Method, _http, _executor, _server.PayloadAddress, file).GetAwaiter().GetResult();
+        Verifier.Expect(Verifier.Sha256Of(check).AsSpan().SequenceEqual(Verifier.Sha256Of(payloadPath)), Method + " downloaded other bytes");
+        Infrastructure.PathUtil.DeleteQuietly(check);
+    }
+
+    [GlobalCleanup]
+    public void Cleanup()
+    {
+        _http?.Dispose();
+        _server?.Dispose();
+        CloseData();
+    }
+
+    [Benchmark]
+    public async Task<long> Download()
+    {
+        using var file = Downloads.CreateWorkFile(NextWorkFile(".download"));
+        var length = await Downloads.DownloadAsync(Method, _http!, _executor!, _server!.PayloadAddress, file).ConfigureAwait(false);
+        Verifier.Expect(length == _expectedLength, "the download has another length");
+        return length;
+    }
+
+    internal static BenchmarkVolume Volume(DataSet data, BenchmarkCase benchmarkCase)
+    {
+        var size = DataSet.SizeOf(Verifier.DownloadPayloadPath(data));
+        return new BenchmarkVolume(size, 0, size);
+    }
+}

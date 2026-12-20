@@ -63,6 +63,9 @@ nunit-*.xml
 .idea/
 *.DotSettings.user
 
+# BenchmarkDotNet's default output, when a run isn't started through benchmarks/OpenUrzednik.Benchmarks (it writes to artifacts/benchmarks)
+BenchmarkDotNet.Artifacts/
+
 # Stryker.NET default output when run without --output (tests/Mutation/run.py writes to artifacts/mutation)
 StrykerOutput/
 

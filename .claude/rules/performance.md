@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/**/*.cs"
+  - "benchmarks/**/*.cs"
 ---
 
 # Performance

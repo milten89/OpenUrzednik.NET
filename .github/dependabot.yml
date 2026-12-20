@@ -52,6 +52,9 @@ updates:
       # only (the build fails on its "doesn't support net8.0" warning, #433).
       - dependency-name: "Microsoft.Bcl.Cryptography"
         update-types: [ "version-update:semver-major" ]
+      # benchmarks/ only (#362): 10.0.x supports net8.0 and .NET Framework, which the benchmarks run on; 11.x targets net10.0 only.
+      - dependency-name: "Microsoft.Data.Sqlite"
+        update-types: [ "version-update:semver-major" ]
     # Security updates (enabled and grouped in the repository settings) can't be told how to pin a transitive package: they add
     # direct references to each project, some with VersionOverride (rejected: CentralPackageVersionOverrideEnabled=false) and
     # some without a central version (NU1010, #419, #420). Close such a PR and make all of its changes by hand: raise the rows
@@ -65,7 +68,7 @@ updates:
         exclude-patterns: [ "Microsoft.Bcl.Cryptography" ]
       test-dependencies:
         patterns: [ "Microsoft.AspNetCore.WebUtilities", "Microsoft.Bcl.Cryptography", "xunit*", "Microsoft.NET.Test.Sdk", "Microsoft.Testing.*", "NSubstitute*", "Shouldly", "Bogus", "WireMock.Net*", "TngTech.ArchUnitNET", "Microsoft.CodeAnalysis.CSharp",
-                    "Microsoft.Extensions.TimeProvider.Testing", "Microsoft.Extensions.Http.Resilience" ]
+                    "Microsoft.Extensions.TimeProvider.Testing", "Microsoft.Extensions.Http.Resilience", "BenchmarkDotNet", "Microsoft.Data.Sqlite" ]
       build-tooling:
         patterns: [ "Nerdbank.GitVersioning", "Microsoft.CodeAnalysis.BannedApiAnalyzers", "Microsoft.CodeAnalysis.PublicApiAnalyzers" ]
 

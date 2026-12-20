@@ -25,9 +25,9 @@ Tiers:
   default  everything in --fast, plus package_guard.py, the agent-config checker (agent_config_check.py), the pack of
            OpenUrzednik.Packages.slnf (package validation, which builds every target, netstandard2.0 included) and build and
            tests for net8.0.
-  --full   everything in the default tier, plus the net472 tests (Windows only, built per test project as CI does), the
-           Native AOT publish and run of tests/OpenUrzednik.AotSmoke, tests/Scripts/edge-tests.sh (Linux or macOS; on Windows
-           run it in WSL 2), zizmor's audit of .github/ as the scripts job runs it (`uvx zizmor==<ZIZMOR_VERSION of
+  --full   everything in the default tier, plus the net472 tests (Windows only, built per test project as CI does, with
+           the benchmarks built for net472 too), the Native AOT publish and run of tests/OpenUrzednik.AotSmoke,
+           tests/Scripts/edge-tests.sh (Linux or macOS; on Windows run it in WSL 2), zizmor's audit of .github/ as the scripts job runs it (`uvx zizmor==<ZIZMOR_VERSION of
            .github/workflows/scripts.yml> --offline .github/`; SKIP without uvx) and tests/Mutation/run.py --changed-since
            <base> --all (the shards the committed changes affect; with uncommitted changes, the summary says they weren't
            selected).
@@ -57,6 +57,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TIERS = ("fast", "default", "full")
 # The one pin of zizmor's version: the scripts job's env (a second copy here would drift).
 SCRIPTS_WORKFLOW = ".github/workflows/scripts.yml"
+BENCHMARKS_PROJECT = "benchmarks/OpenUrzednik.Benchmarks/OpenUrzednik.Benchmarks.csproj"
 
 
 @dataclass
@@ -88,6 +89,8 @@ def net472_commands() -> list[list[str]]:
     skip = {"OpenUrzednik.TestCommon.csproj", "OpenUrzednik.AotSmoke.csproj"}
     projects = sorted(p for p in (ROOT / "tests").rglob("*.csproj") if p.name not in skip and "bin" not in p.parts and "obj" not in p.parts)
     commands = [["dotnet", "build", p.relative_to(ROOT).as_posix(), "--framework", "net472"] for p in projects]
+    # The benchmarks' .NET Framework target (#362) is built, not run, as in the CI job: nothing else compiles it.
+    commands.append(["dotnet", "build", BENCHMARKS_PROJECT, "--framework", "net472"])
     # dotnet test expands the glob itself, after the builds above have produced the modules.
     commands.append(["dotnet", "test", "--test-modules", "tests/*/bin/Debug/net472/OpenUrzednik.*Tests.exe"])
     return commands
