@@ -83,7 +83,7 @@ Quote the filter in bash, so the shell doesn't expand `*`. Without `--filter`, B
 | `SevenZipBenchmarks` | 3 | The `.7z` streamed into the decoder (the package's path), extracted to disk first and then decoded, and the LZMA decode alone. |
 | `SevenZipTuningBenchmarks` | 3 | The LZMA decode alone by the archive file's read buffer (4, 80, 1,024 KiB) and SharpCompress's `ReaderOptions.BufferSize` (its default, 256, 1,024 KiB). |
 | `ChecksumBenchmarks` | | SHA-512 of the JSON (checked against `.sha512sum`) and of the `.7z`. |
-| `DownloadBenchmarks` | | The `.7z` from a local `HttpListener` into a work file: `RestRequestExecutor.DownloadAsync` against an `HttpClient` copy with 16, 80 and 256 KiB buffers. Never the ministry's host. |
+| `DownloadBenchmarks` | | The `.7z` from a minimal local HTTP/1.1 server (a `TcpListener` on port 0, serving from memory, so it holds its port from the start and costs the client side little) into a work file: `RestRequestExecutor.DownloadAsync` against an `HttpClient` copy with 16, 80 and 256 KiB buffers. Never the ministry's host. |
 
 Every class has `[MemoryDiagnoser]` (allocated bytes and GC counts per operation) and the 95th percentile; the I/O classes add `MB/s`, `Mhash/s` and `Size MB` from the data set's sizes. The import, restore, decoder, writer and 7z classes take seconds per operation: `--job short` gives quick numbers, `--job medium` the ones to publish.
 

@@ -12,7 +12,7 @@ The run behind [#362](https://github.com/milten89/OpenUrzednik.NET/issues/362) a
 
 ## Files
 
-- BenchmarkDotNet's exports, as written: `OpenUrzednik.Benchmarks.Benchmarks.<Class>-report-github.md` and `-report-full-compressed.json` for 13 classes. `HexBenchmarks` and `JsonDecoderBenchmarks` come from a later rerun with `--job medium` (the hex benchmark now calls the package's own polyfill), which replaces their first runs. `LookupBenchmarks` comes from a rerun of 20.12.2026 with 65,536 hashes per case instead of 2,048 hits (Lookup per store, below); `prepare` drew the new known answers from the same real day.
+- BenchmarkDotNet's exports, as written: `OpenUrzednik.Benchmarks.Benchmarks.<Class>-report-github.md` and `-report-full-compressed.json` for 13 classes. `HexBenchmarks` and `JsonDecoderBenchmarks` come from a later rerun with `--job medium` (the hex benchmark now calls the package's own polyfill), which replaces their first runs. `LookupBenchmarks` comes from a rerun of 20.12.2026 with 65,536 hashes per case instead of 2,048 hits (Lookup per store, below); `prepare` drew the new known answers from the same real day. `DownloadBenchmarks` also comes from a rerun of 20.12.2026: the first run's local server, an `HttpListener`, was itself the bottleneck (64.78 MB/s for every client path), and the benchmark now serves from a minimal `TcpListener`-based server.
 - The scenarios' output: `scenario-linux-net10.0.md`, `scenario-linux-net8.0.md` (WSL 2, with `--drop-caches`), `scenario-windows-net10.0.md` and `scenario-windows-net472.md`. The `net472` readers scenario first hung on a bug in its stop signal; the file is the rerun after the fix.
 
 ## Commands
@@ -154,7 +154,7 @@ A restore from the `.7z` needs about 487 MB of work space (the archive copy and 
 | Hash reader, active list, batch 64 / 4,096 | 64 KiB buffer (the default, 1,024 hashes): 69.67 / 70.55 ms; 256 KiB: 44.68 / 44.97 ms; batch 1 with 64 KiB: 111.54 ms. .NET Framework 4.7.2, 64 KiB: 160.22 / 153.11 ms; 256 KiB: 126.11 / 118.43 ms | [#466](https://github.com/milten89/OpenUrzednik.NET/issues/466): 256 KiB default |
 | `WhiteListFlatFileHash` | `Equals` 1.561 ns, `CompareTo` equal 1.735 ns, neighbours 1.065 ns, prefix 4.043 ns, `FromBytes` 1.153 ns, `CopyTo` 3.010 ns; .NET Framework 4.7.2: 2.832 / 2.973 / 1.639 / 17.892 / 21.538 / 15.182 ns. No allocations | none |
 | SHA-512 checksum | The JSON 1,157.5 ms (435 MB/s), the `.7z` 568.6 ms (439 MB/s); .NET Framework 4.7.2: 1,156.5 and 547.0 ms | none |
-| Download from a local server | `RestRequestExecutor.DownloadAsync` 3.855 s (64.78 MB/s); `HttpClient` copy with 16 / 80 / 256 KiB buffers: 5.793 / 4.017 / 3.486 s | none |
+| Download from a local server (rerun of 20.12.2026) | `RestRequestExecutor.DownloadAsync` 205.1 ms (1,218 MB/s); `HttpClient` copy with 16 / 80 / 256 KiB buffers: 214.4 / 183.9 / 250.3 ms, within each other's error (`--job short`). .NET Framework 4.7.2: the executor 304.7 ms and 4.5 MB allocated, the `HttpClient` copies 837.6 / 401.1 / 287.6 ms and 226.7 / 134.1 / 1.8 MB. The client side costs a fraction of a second; the real host's network decides the download's time | none |
 
 ## .NET 11 against .NET 10
 
