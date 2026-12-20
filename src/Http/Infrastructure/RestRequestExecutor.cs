@@ -390,7 +390,7 @@ internal sealed class RestRequestExecutor
 
         // Only after a complete copy: on a failure, a read the deadline abandoned may still write into the buffer (netstandard2.0's
         // WaitAsync, HttpPolyfills), so the buffer is left to the garbage collector instead of going back to the pool.
-        // Stryker disable once Statement : equivalent, returning the buffer only lets the pool reuse it (ADR-0020)
+        // Stryker disable once Statement : equivalent, returning the buffer only lets the pool reuse it (ADR-0028)
         ArrayPool<byte>.Shared.Return(buffer);
 
         var headers = response.Headers;
@@ -509,7 +509,7 @@ internal sealed class RestRequestExecutor
     private static CancellationTokenSource CreateTimeoutSource(TimeSpan? timeout, CancellationToken cancellationToken)
     {
         var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        // HasValue, not `timeout is { } deadline`, so that mutation testing checks CancelAfter: see the constructor (ADR-0020).
+        // HasValue, not `timeout is { } deadline`, so that mutation testing checks CancelAfter: see the constructor (ADR-0028).
         if (timeout.HasValue)
             timeoutSource.CancelAfter(timeout.GetValueOrDefault());
         return timeoutSource;
@@ -561,7 +561,7 @@ internal sealed class RestRequestExecutor
         if (requestToken.IsCancellationRequested)
             return deadline;
 
-        // HasValue, not `is { } clientTimeout`, so that mutation testing checks which limit is named: see the constructor (ADR-0020).
+        // HasValue, not `is { } clientTimeout`, so that mutation testing checks which limit is named: see the constructor (ADR-0028).
         var clientTimeout = Finite(_httpClient.Timeout);
         return clientTimeout.HasValue && LimitElapsed(Stopwatch.GetElapsedTime(started), clientTimeout.GetValueOrDefault()) ? clientTimeout : null;
     }
@@ -621,7 +621,7 @@ internal sealed class RestRequestExecutor
         Task<string?>? messageTask = null;
         Task<string?> ReadMessageOnceAsync() => messageTask ??= ReadServerMessageAsync(response, requestToken, cancellationToken);
 
-        // Locals and `is not null`, not pattern variables, so that mutation testing checks this code: see the constructor (ADR-0020).
+        // Locals and `is not null`, not pattern variables, so that mutation testing checks this code: see the constructor (ADR-0028).
         var mapErrorAsync = _profile.MapErrorAsync;
         if (mapErrorAsync is not null)
         {
@@ -735,7 +735,7 @@ internal sealed class RestRequestExecutor
 
             using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             // The same loop as `while (length < buffer.Length && (read = await …) > 0)`, written so that mutation testing can check it
-            // (ADR-0020): with the assignment inside the condition, one mutant leaves `read` unassigned and Stryker skips the whole
+            // (ADR-0028): with the assignment inside the condition, one mutant leaves `read` unassigned and Stryker skips the whole
             // method, and `<` would leave an equivalent `<=` mutant. A read never fills past the buffer, so `!=` stops at the same point.
             while (length != buffer.Length)
             {

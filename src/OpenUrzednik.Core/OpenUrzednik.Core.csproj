@@ -25,7 +25,7 @@
     <InternalsVisibleTo Include="OpenUrzednik.MF.WhiteList" />
     <InternalsVisibleTo Include="OpenUrzednik.MF.WhiteList.FlatFile" />
     <InternalsVisibleTo Include="OpenUrzednik.Diagnostics.Tests" />
-    <!-- Test-only: the library that compiles the shared HTTP layer for its tests and mutation testing (ADR-0020). -->
+    <!-- Test-only: the library that compiles the shared HTTP layer for its tests and mutation testing (ADR-0028). -->
     <InternalsVisibleTo Include="OpenUrzednik.Http.TestHost" />
   </ItemGroup>
 

@@ -106,7 +106,7 @@ internal static class WhiteListErrorMapping
         // A digit extends the run and its current group; a separator of the run's style (or the first one) followed by a digit starts
         // a new group; one of another style followed by a digit closes the run and starts the next one at the last group; anything
         // else closes the run [start, index), and the end of the text closes the last one. Runs may overlap: masking only ever hides
-        // digits. One loop with no inner skip, so that mutation testing has no equivalent mutant here (ADR-0020).
+        // digits. One loop with no inner skip, so that mutation testing has no equivalent mutant here (ADR-0028).
         for (var index = 0; index < text.Length; index++)
         {
             if (IsDigit(text[index]))
@@ -329,7 +329,7 @@ internal static class WhiteListErrorMapping
         if (body is null)
             return null;
 
-        // One return after the try, so that mutation testing has no equivalent mutant in the catch block (ADR-0020).
+        // One return after the try, so that mutation testing has no equivalent mutant in the catch block (ADR-0028).
         ErrorDto? dto = null;
         try
         {

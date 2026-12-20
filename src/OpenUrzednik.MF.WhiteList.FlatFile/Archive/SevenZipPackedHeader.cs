@@ -114,7 +114,7 @@ internal static class SevenZipPackedHeader
         internal ulong Number()
         {
             // + and / rather than |= and >>=: the bytes never overlap and the mask stays positive, so ^= and >>>= would be equivalent
-            // mutants (ADR-0020).
+            // mutants (ADR-0028).
             var first = Byte();
             ulong value = 0;
             var mask = 0x80;

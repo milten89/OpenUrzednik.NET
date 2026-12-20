@@ -23,7 +23,7 @@ Decisions are recorded in [MADR](https://adr.github.io/madr/) format, see [ADR-0
 | [0017](0017-http-client-logging-for-identifier-paths.md) | HttpClient logging in DI packages of identifier-carrying providers | released (v1.1.0) |
 | [0018](0018-mutation-testing-before-release.md) | Mutation testing as a required check before every release | superseded by [ADR-0020](0020-mutation-testing-of-every-target-branch.md) |
 | [0019](0019-shared-http-layer-tested-through-test-host.md) | Shared HTTP layer for REST providers, tested through a test-only host | released (v1.1.0) |
-| [0020](0020-mutation-testing-of-every-target-branch.md) | Mutation testing as a required check before every release, on every target branch | released (v1.1.0) |
+| [0020](0020-mutation-testing-of-every-target-branch.md) | Mutation testing as a required check before every release, on every target branch | superseded by [ADR-0028](0028-mutation-testing-in-shards-of-at-most-10-minutes.md) |
 | [0021](0021-transport-subclasses-of-condition-errors.md) | Error details: transport packages, provider and typed subclasses, and a JSON-shaped metadata view | released (v1.1.0) |
 | [0022](0022-record-architecture-decisions-frozen-at-release.md) | Record architecture decisions, frozen at release | released (v1.1.0) |
 | [0023](0023-mf-white-list-provider.md) | MF White List provider (`OpenUrzednik.MF.WhiteList`) | released (v1.1.0) |
@@ -31,3 +31,4 @@ Decisions are recorded in [MADR](https://adr.github.io/madr/) format, see [ADR-0
 | [0025](0025-telemetry-abstractions-with-metrics.md) | Telemetry abstractions and adapter packages, with per-operation metrics | released (v1.1.0) |
 | [0026](0026-client-api-with-one-public-namespace-per-provider.md) | Client API: simple defaults, internal request shaping, one public namespace per provider | released (v1.1.0) |
 | [0027](0027-white-list-flat-file-storage-and-lookup.md) | MF White List flat file: packages, caches, store contracts and lookup | accepted |
+| [0028](0028-mutation-testing-in-shards-of-at-most-10-minutes.md) | Mutation testing as a required check before every release, on every target branch, in shards of at most 10 minutes | accepted |

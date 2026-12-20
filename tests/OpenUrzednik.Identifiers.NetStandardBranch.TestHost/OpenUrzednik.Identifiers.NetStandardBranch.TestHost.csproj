@@ -2,7 +2,7 @@
 
   <!-- Test-only library: compiles the shared identifier validators and masking helper (src/Identifiers, src/Privacy) without the NET
        symbol, so their netstandard2.0 branches (#if NET ... #else) compile on net10.0 and Stryker.NET can mutate them in the
-       identifiers-netstandard shard; it can't run the net472 tests (ADR-0020). Not packed. -->
+       identifiers-netstandard shard; it can't run the net472 tests (ADR-0028). Not packed. -->
   <PropertyGroup>
     <DisableImplicitFrameworkDefines>true</DisableImplicitFrameworkDefines>
     <OutputType>Library</OutputType>

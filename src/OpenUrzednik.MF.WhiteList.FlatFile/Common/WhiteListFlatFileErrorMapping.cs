@@ -60,7 +60,7 @@ internal static class WhiteListFlatFileErrorMapping
     private static OpenUrzednikError? MapNotFound(ErrorResponseContext context, TimeProvider timeProvider)
     {
         var path = context.RequestPath;
-        // In its own statement, not in the condition, so that mutation testing checks the condition (ADR-0020).
+        // In its own statement, not in the condition, so that mutation testing checks the condition (ADR-0028).
         var requested = TryGetRequestedDay(path, out var day);
         if (!requested)
             return null;

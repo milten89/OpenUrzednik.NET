@@ -1,5 +1,5 @@
 ---
-status: released
+status: superseded by ADR-0028
 released-in: v1.1.0
 date: 2026-11-08
 confidence: medium
@@ -124,6 +124,7 @@ Chosen options: "Stryker.NET on every release PR as a required check, plus a wee
 
 ## More Information
 
+* Superseded by [ADR-0028](0028-mutation-testing-in-shards-of-at-most-10-minutes.md).
 * Issues [#227](https://github.com/milten89/OpenUrzednik.NET/issues/227) (ADR-0018) and [#251](https://github.com/milten89/OpenUrzednik.NET/issues/251). Revisit `concurrency` when stryker-net #3897 ships, running every shard on PRs into `develop` when the MTP runner leaves preview, and a real net472 shard (polyfills included) when a release ships stryker-net PR #3854; `/stryker` tracks these.
 
 ### Corrections before release

@@ -50,7 +50,7 @@ internal static class RestOptions
     internal static bool IsValidTimeout(TimeSpan? timeout)
     {
         // HasValue, not a pattern variable (`timeout is not { } value || …`), so that mutation testing checks the comparisons
-        // (ADR-0020): negating the pattern leaves `value` unassigned where it's used (CS0165), so the mutant doesn't compile, and
+        // (ADR-0028): negating the pattern leaves `value` unassigned where it's used (CS0165), so the mutant doesn't compile, and
         // Stryker discards the other mutants of that code with it.
         var value = timeout.GetValueOrDefault();
         return !timeout.HasValue || value == Timeout.InfiniteTimeSpan || (value > TimeSpan.Zero && value.TotalMilliseconds <= int.MaxValue);
@@ -83,7 +83,7 @@ internal static class RestOptions
     internal static Uri ResolveBaseAddress(string? optionsUrl, HttpClient httpClient, string defaultUrl, Func<string, string, Uri> parse)
     {
         // Locals and `is not null`, not pattern variables, so that mutation testing checks this method: a pattern variable's `is` mutant
-        // leaves it unassigned where it's used (CS0165), and Stryker discards the other mutants of that code with it (ADR-0020).
+        // leaves it unassigned where it's used (CS0165), and Stryker discards the other mutants of that code with it (ADR-0028).
         var clientBaseAddress = httpClient.BaseAddress;
         if (optionsUrl is not null)
             return parse(optionsUrl, "options");

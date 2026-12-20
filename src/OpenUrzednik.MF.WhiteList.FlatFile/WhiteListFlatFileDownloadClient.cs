@@ -186,7 +186,7 @@ public sealed class WhiteListFlatFileDownloadClient
     internal static async Task<long> CopyAsync(Stream source, Stream destination, long maxLength, CancellationToken cancellationToken)
     {
         // No try/finally: a copy that throws leaves the buffer to the garbage collector instead of the pool, and the loop has no block
-        // that mutation testing can only remove without an observable change (ADR-0020).
+        // that mutation testing can only remove without an observable change (ADR-0028).
         var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
         long length = 0;
         while (true)
@@ -206,7 +206,7 @@ public sealed class WhiteListFlatFileDownloadClient
         }
 
         // Every read above was awaited to its end, so nothing writes into the buffer any more.
-        // Stryker disable once Statement : equivalent, returning the buffer only lets the pool reuse it (ADR-0020)
+        // Stryker disable once Statement : equivalent, returning the buffer only lets the pool reuse it (ADR-0028)
         ArrayPool<byte>.Shared.Return(buffer);
         return length;
     }

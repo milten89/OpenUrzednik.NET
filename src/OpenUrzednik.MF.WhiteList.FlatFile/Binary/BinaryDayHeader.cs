@@ -54,7 +54,7 @@ internal readonly struct BinaryDayHeader(DateOnly date, int transformationCount,
             return "version";
         if (BinaryPrimitives.ReadUInt32LittleEndian(header.Slice(BinaryDayFormat.HeaderLengthOffset)) != BinaryDayFormat.HeaderLength)
             return "headerLength";
-        // Parsed before the condition, not inside it, so mutation testing can compile every mutant of it (ADR-0020, /stryker section 5).
+        // Parsed before the condition, not inside it, so mutation testing can compile every mutant of it (ADR-0028, /stryker section 5).
         var dateValid = DayDate.TryFromNumber(BinaryPrimitives.ReadInt32LittleEndian(header.Slice(BinaryDayFormat.DateOffset)), out var date);
         if (!dateValid)
             return "date";

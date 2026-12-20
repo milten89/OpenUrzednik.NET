@@ -1,0 +1,169 @@
+---
+status: accepted
+date: 2026-12-20
+confidence: medium
+decision-makers: milten89
+---
+
+# 0028. Mutation testing as a required check before every release, on every target branch, in shards of at most 10 minutes
+
+## Context and Problem Statement
+
+This record supersedes [ADR-0020](0020-mutation-testing-of-every-target-branch.md). It keeps its decision (Stryker.NET as a required check before every release and on the PRs into `develop` its change affects, a weekly run, strict and ratchet shards, every target branch mutated) and changes one rule: a project under test may have several shards, split along its folders, so that no CI shard job takes longer than 10 minutes.
+
+Stryker.NET mutates one target framework per run, `net10.0`, and it can't run our net472 tests: its Microsoft Testing Platform runner fails on .NET Framework test projects (stryker-net #3421, fix in PR #3854, not released), and its VSTest runner never activates mutants with xUnit v3 tests (stryker-net #3920, #3117; checked in #251). So ADR-0020 mutates the netstandard2.0 branches (`#if NET` … `#else`) through test-only hosts built without the `NET` symbol; three of those branches are separate copies of strict, privacy-relevant logic (the masking loop of `SensitiveValue.Mask`, the normalising loop of `IdentifierNormalizer` and the digit check of `IdentifierValidator`). That part stands.
+
+ADR-0020 gave each project under test one shard and put several shards on one runner. The flat-file package outgrew that: its shard took 17 minutes, the `mf-white-list` runner that also ran the provider and its DI package took 21 to 22 minutes, and the `http` runner (the shared HTTP layer twice, once per target branch) 11 minutes. Stryker.NET runs single-threaded here (`concurrency: 1`, stryker-net #3832), so a slow shard can only be made faster by running parts of it on other runners. Every PR that touches the flat file waited for the longest job, and the package is still growing. How do we keep every shard job short without mutating less?
+
+## Decision Drivers
+
+* Every release (and hotfix, and backport to a support branch) is checked, without relying on someone remembering to run it.
+* An occasional check on `develop` catches erosion between releases.
+* The scope follows risk to users, not today's test strength: all production code, on every branch a target compiles, minus mutants that can't harm anyone.
+* Fast enough for a release PR and for a PR into `develop`: each CI shard job aims at 5 minutes and never takes more than 10.
+* A gap shows up in the PR that causes it, not weeks later in the weekly run or on the release PR.
+* A shard's scope stays easy to read: a reader can tell from a folder which shard mutates a file.
+* No change to the published packages.
+
+## Considered Options
+
+For the gate (unchanged from ADR-0020):
+
+* Stryker.NET on every release PR as a required check, plus a weekly run
+* Stryker.NET as a report only (weekly or on demand), no gate
+* Stryker.NET on every PR into `develop`, only the shards its change affects
+* Stryker.NET on every PR into `develop`, every shard
+* No mutation testing; keep hand-made mutation checks in PRs
+
+For the branches only netstandard2.0 compiles (unchanged from ADR-0020):
+
+* Test-only hosts that compile the code on net10.0 without the `NET` symbol
+* A net472 shard on Stryker's VSTest runner
+* Wait for a .NET Framework-capable MTP runner (stryker-net PR #3854)
+* Don't mutate them
+
+For how the work is cut into CI jobs:
+
+* Several shards per project, split along folders, each job at most 10 minutes
+* One shard per project, several shards per runner (ADR-0020)
+* Several shards per project, split by balanced file lists
+* Raise Stryker's `concurrency`
+
+## Decision Outcome
+
+Chosen options: "Stryker.NET on every release PR as a required check, plus a weekly run", because it checks every release automatically; "Stryker.NET on every PR into `develop`, only the shards its change affects", because a gap then shows up in the PR that causes it while a PR that touches no shard's code doesn't wait; "Test-only hosts that compile the code on net10.0 without the `NET` symbol", because it is the only way that works with Stryker.NET 5 and xUnit v3 today; and "Several shards per project, split along folders, each job at most 10 minutes", because it keeps every job short with the runner that works today, and a folder is a boundary a reader can see.
+
+* **Tool:** [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) as a local tool (`.config/dotnet-tools.json`), with the Microsoft Testing Platform runner (`test-runner: mtp`): its VSTest runner can't run xUnit v3 tests. One target framework per run, `net10.0`. `concurrency: 1` while the MTP runner under-reports kills in parallel sessions (stryker-net #3832).
+* **Shards:** `tests/Mutation/shards.json` lists the shards, each with its Stryker config (`tests/Mutation/stryker-<shard>.json`). The workflow runs them on parallel runners. Shared source that only a test project compiles (`src/Identifiers`, `src/Privacy`, `src/Dates`, `src/Http`) is compiled into test-only host libraries in `tests/`, because Stryker never mutates a test project's own files. A new provider adds its shards (`/new-provider`).
+* **Time budget:** each CI shard job (one runner, `mutation.yml`) aims at 5 minutes, setup included, and never takes more than 10. A project starts with one shard. When its job would take longer than 10 minutes, the project is split into several shards along its folders, never along a hand-picked file list:
+  * the shards' `mutate` globs don't overlap, so no mutant runs twice;
+  * their strict globs together cover what the single shard's covered, so no file loses its gate;
+  * each shard of a split project gets its own runner, or shares one with small shards while the job stays within the budget.
+
+  A runner runs several small shards when together they stay within the budget. The shard list and the runners are in `shards.json` and `mutation.yml`, and the `/stryker` skill describes them; today the flat-file package has three shards (`Binary/`, `Json/`, the rest), and the HTTP layer's two target-branch shards run on separate runners.
+* **Every target branch:** code that only some targets compile (`#if NET` … `#else`) is mutated on each branch where a test-only host can compile and run it. For the netstandard2.0 branches, a host sets `DisableImplicitFrameworkDefines` (no `NET` symbol) and compiles the source on `net10.0`; a test project links the existing tests and sets the same property, so the tests' own `#if NET` expectations match. Its shard is strict like the default one and mutates the whole source again (built this way, not only the `#else` branches), on the same runner as the default shard or on its own, as the time budget allows. Providers still never mutate shared source ([ADR-0019](0019-shared-http-layer-tested-through-test-host.md) stands): the `-netstandard` host is a second build of it, not a provider's copy. Today: `identifiers-netstandard` (`tests/OpenUrzednik.Identifiers.NetStandardBranch.TestHost`) and `http-netstandard` (`tests/OpenUrzednik.Http.NetStandardBranch.TestHost`). Limits:
+  * The branch is compiled against the net10.0 class library, so the shard checks its logic, not .NET Framework's runtime behaviour; the net472 test jobs still run the real thing. A branch that the net10.0 runtime never reaches gets a test that reaches it directly (`HttpContentJson`'s `null` content, which only .NET Framework produces), not a disable comment.
+  * Code in a netstandard2.0 branch avoids the shapes whose mutants can't compile (pattern variables, declarations inside a condition), as the default branch does.
+  * Polyfills that give netstandard2.0 a member .NET has are not reached: on net10.0 the real member wins. They stay excluded (`Polyfills/`) until a .NET Framework runner works.
+  * A provider's own netstandard2.0 branches get a host when they produce mutants. NBP's don't today: a spike in #251 compiled the whole provider this way (with `DateOnly` as the `DateTime` alias) and found one mutant on a netstandard2.0-only line, in `DateOnlyPolyfills.DayNumber`, killed; not worth a shard.
+* **Scope:** all production code, on every branch as above, except low-value mutants: log calls (message text and properties aren't contract, ADR-0025 and ADR-0011), mutants inside exception constructor calls (`*Exception.ctor`; a rule that matters, such as which constructor gets the inner exception, goes in a statement outside the call), `Polyfills/` and `Dto/`, and mutants marked `// Stryker disable once <Mutator> : <reason>` because they're equivalent (performance-only paths, caches), or because Stryker can't activate them (static field initializers, verified by hand). The comment covers every mutant of the listed kinds in the statement that follows, so it goes on the narrowest statement, and it never stands for missing tests.
+* **Gate:** `tests/Mutation/run.py` fails a shard when no mutant was tested, when a mutant in one of its **strict** files is undetected (Survived or NoCoverage), or when its score is below its `break` value. Strict files are the code whose broken behaviour would harm users: the error contract and the HTTP executor, validators and options validation, results, errors and exceptions, identifiers and masking, mappers, models, payload selection and URL building, display paths and their logging, resilience translation. The rest is **ratchet** code: its `break` is the floor of its last score, raised whenever tests improve, until it can turn strict.
+* **When it runs:** every shard on every PR into `main` and `release/*.x` (release, hotfix and backport PRs), where the `mutation` job is a required status check (ruleset `release-mutation`, [GITHUB-SETUP](../GITHUB-SETUP.md)); every Monday on `develop`; and on demand. On every PR into `develop`, only the shards its change affects (`run.py --changed-since <base>`): a change to a shard's project, strict files, Stryker config, test projects, or what those projects compile or import from outside their folders; a change to what every shard runs with (`run.py`, `shards.json`, `mutation.yml`, `.config/dotnet-tools.json`, `global.json`, `Directory.Packages.props`, `tests/Directory.Build.props`) runs every shard. A dependency a shard neither mutates nor tests (Core under a provider, `TestCommon`, the other `Directory.*` files) doesn't count; the weekly and release runs cover it. The `mutation` job always reports, passing when no shard is affected, and is a required status check on `develop` too (ruleset `develop-mutation`).
+* Locally: `dotnet tool restore`, then `uv run tests/Mutation/run.py <shard>` (or `--all`).
+
+### Consequences
+
+* Good, because no release goes out with strict code whose tests don't catch a change in it, on either branch of the shared source.
+* Good, because the weekly run shows erosion between releases, and the reports name the exact mutant.
+* Good, because a PR into `develop` that leaves strict code without tests that kill its mutants fails there, so the gap never reaches a release PR.
+* Good, because a PR waits at most about 10 minutes for its mutation shards, however large a project grows: a project that outgrows the budget is split, not tolerated.
+* Bad, because each extra runner repeats the setup (checkout, SDKs, restore) and Stryker's build and initial test run, so a split shard costs more runner minutes in total than the single one, while the wall clock drops.
+* Bad, because a PR that changes any file of a split project runs all of its shards: the selection (`run.py --changed-since`) follows the project's folder, not the shards' globs.
+* Bad, because a PR into `develop` that touches a shard's code waits for that shard, and a flaky result of the preview runner can hit any contributor; rerun the shard.
+* Bad, because a change only to a dependency of a shard (Core, `TestCommon`, the build's `Directory.*` files) isn't mutation-tested until the weekly or release run, and a PR that bumps the SDK or a package version (Dependabot) runs every shard.
+* Good, because the shared source is compiled into real libraries for the tests, which also runs it on net472 like production.
+* Good, because a separate copy of a rule for netstandard2.0 can no longer drift from its tests unnoticed.
+* Bad, because the MTP runner is a preview: a Stryker bug can fail a release PR; rerun the shard, and if it persists, fix or pin the tool before releasing.
+* Bad, because new code in strict files needs tests that kill its mutants before the next release, which takes more work than coverage alone.
+* Bad, because each host and its test project are two more projects, and the linked tests run again in the normal test jobs (seconds).
+* Bad, because the `identifiers` and `http` source is mutated twice, once per target branch. Limiting the `-netstandard` configs to the files with an `#if` would be faster, but a file that gains one would need a config change.
+* Bad, because the netstandard2.0 branches are mutated on .NET's runtime, not .NET Framework's: a bug that only .NET Framework's behaviour shows is left to the net472 tests.
+
+### Confirmation
+
+* The required `mutation` check on release, hotfix and backport PRs and on PRs into `develop`; the weekly run's result.
+* `/prepare-release` waits for `mutation` on the release PR and stops when it fails.
+* `ProjectListsTest` checks that every `src/` project is mutated by a shard, that every shard runs in the workflow, and that each file of a split project (outside `Polyfills/` and `Dto/`) is strict in exactly one of its shards.
+* The shard jobs' times in each run. A job over 10 minutes is split in the PR that makes it slow, or in an issue opened for it at once; the `reviewer` agent flags a shard change that adds a job over the budget.
+* The `reviewer` agent flags a `// Stryker disable` comment without a reason, or one that hides missing tests; new strict code without tests that kill its mutants; and a new `#if` branch in strict code that no shard mutates.
+
+## Pros and Cons of the Options
+
+### Stryker.NET on every release PR as a required check, plus a weekly run
+
+* Good, because every release is checked automatically, and `develop` PRs stay fast.
+* Bad, because a problem found on the release PR delays that release.
+
+### Stryker.NET as a report only
+
+* Good, because nothing can block.
+* Bad, because nothing makes anyone read it before a release.
+
+### Stryker.NET on every PR into `develop`, only the shards its change affects
+
+* Good, because problems show up in the PR that causes them, and a PR that touches no shard's code (docs, CI, other tests) doesn't wait.
+* Bad, because the preview runner's flaky results can hit contributors, and a change only to a dependency is caught later.
+
+### Stryker.NET on every PR into `develop`, every shard
+
+* Good, because a dependency's change is checked at once too.
+* Bad, because every PR waits for the longest shard, and the preview runner's flaky results would hit every contributor.
+
+### No mutation testing
+
+* Bad, because hand-made checks cover only what the author thought of.
+
+### Test-only hosts without the `NET` symbol
+
+* Good, because it works today with the MTP runner, and the existing tests killed every mutant in the three copied rules.
+* Bad, because the branch runs on .NET's runtime, and polyfills stay out of reach.
+
+### A net472 shard on the VSTest runner
+
+* Bad, because with xUnit v3 no mutant is activated: every mutant survives (stryker-net #3920; reproduced on net472 in #251).
+
+### Wait for a .NET Framework-capable MTP runner
+
+* Good, because it would mutate the real netstandard2.0 build, polyfills included.
+* Bad, because PR #3854 is open with no release date; the gap would stay open until then.
+
+### Don't mutate the netstandard2.0 branches
+
+* Bad, because separate copies of masking and validation logic stay unchecked.
+
+### Several shards per project, split along folders, each job at most 10 minutes
+
+* Good, because the wall clock of the slowest job drops to a fraction (the flat-file package from 17 minutes to three jobs of 5 to 7 minutes in their first run, #471), and it works with today's single-threaded runner.
+* Good, because a folder is a visible boundary: which shard mutates a file is clear from its path, and a new file in a folder joins its shard without a config change.
+* Bad, because folders don't weigh the same, so the parts aren't equal; the largest folder sets the floor of the job time.
+* Bad, because every split runner repeats the setup and the initial test run.
+
+### One shard per project, several shards per runner (ADR-0020)
+
+* Good, because one config per project is the simplest to read.
+* Bad, because a large project's job grows with it: 17 minutes for the flat file, 21 to 22 for its runner.
+
+### Several shards per project, split by balanced file lists
+
+* Good, because the parts can be made almost equal.
+* Bad, because the lists drift as files are added or grow, and a reader can't tell a file's shard from its path.
+
+### Raise Stryker's `concurrency`
+
+* Good, because one shard would use every core of its runner, with no extra setup.
+* Bad, because the MTP runner under-reports kills in parallel sessions (stryker-net #3832), so a mutant could pass the gate untested.
+
+## More Information
+
+* Supersedes [ADR-0020](0020-mutation-testing-of-every-target-branch.md), which superseded [ADR-0018](0018-mutation-testing-before-release.md).
+* Issues [#227](https://github.com/milten89/OpenUrzednik.NET/issues/227) (ADR-0018), [#251](https://github.com/milten89/OpenUrzednik.NET/issues/251) (every target branch), [#280](https://github.com/milten89/OpenUrzednik.NET/issues/280) (PRs into `develop`) and [#469](https://github.com/milten89/OpenUrzednik.NET/issues/469) (the time budget and the first split). Revisit `concurrency` when stryker-net #3897 ships (the fix of #3832; the budget might then be met without splits), running every shard on PRs into `develop` when the MTP runner leaves preview, and a real net472 shard (polyfills included) when a release ships stryker-net PR #3854; `/stryker` tracks these.

@@ -51,7 +51,7 @@ Not used:
 
 ## Ruleset `release-mutation`
 
-Targets `refs/heads/main` and `refs/heads/release/*.x`: the branches releases are published from. It requires one status check, `mutation` (the last job of `.github/workflows/mutation.yml`, which fails unless every mutation shard passed), on every release, hotfix and backport PR ([ADR-0020](adr/0020-mutation-testing-of-every-target-branch.md)). It is a separate ruleset because `protected-branches` also targets `main`, where the check must wait for 1.1.0 (below).
+Targets `refs/heads/main` and `refs/heads/release/*.x`: the branches releases are published from. It requires one status check, `mutation` (the last job of `.github/workflows/mutation.yml`, which fails unless every mutation shard passed), on every release, hotfix and backport PR ([ADR-0028](adr/0028-mutation-testing-in-shards-of-at-most-10-minutes.md)). It is a separate ruleset because `protected-branches` also targets `main`, where the check must wait for 1.1.0 (below).
 
 | Setting | Value |
 |---|---|
@@ -63,7 +63,7 @@ Created on 2026-12-06 (id 28893790), while the 1.1.0 release PR was open, so tha
 
 ## Ruleset `develop-mutation`
 
-Targets `refs/heads/develop`. It requires `mutation` on every PR into `develop` ([ADR-0020](adr/0020-mutation-testing-of-every-target-branch.md)). There the workflow runs only the shards the PR's changes affect (`tests/Mutation/run.py --changed-since`); a shard runner with none skips its setup and passes, so the check always reports and a PR that touches no shard's code waits only seconds. It is separate from `protected-branches`, which also targets `main`, and from `release-mutation`, which can't exist before 1.1.0.
+Targets `refs/heads/develop`. It requires `mutation` on every PR into `develop` ([ADR-0028](adr/0028-mutation-testing-in-shards-of-at-most-10-minutes.md)). There the workflow runs only the shards the PR's changes affect (`tests/Mutation/run.py --changed-since`); a shard runner with none skips its setup and passes, so the check always reports and a PR that touches no shard's code waits only seconds. It is separate from `protected-branches`, which also targets `main`, and from `release-mutation`, which can't exist before 1.1.0.
 
 | Setting | Value |
 |---|---|
