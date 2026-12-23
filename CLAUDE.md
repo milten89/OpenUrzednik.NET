@@ -8,7 +8,7 @@ The rest of each area's rules are in [`.claude/rules/`](.claude/rules/). Claude 
 
 OpenUrzednik.NET is a set of unofficial .NET client libraries for Polish public APIs, published to NuGet as separate packages.
 
-- `src/OpenUrzednik.Core`: results, errors, telemetry abstractions. The providers are `src/OpenUrzednik.Nbp` (the reference provider) and `src/OpenUrzednik.MF.WhiteList`, each with a `.DependencyInjection` package; `src/OpenUrzednik.MF.WhiteList.FlatFile` (the daily flat file, 7z through SharpCompress, ADR-0027) is not packable yet. `src/Http`, `src/Identifiers`, `src/Privacy` and `src/Dates` are shared internal source, not packages.
+- `src/OpenUrzednik.Core`: results, errors, telemetry abstractions. The providers are `src/OpenUrzednik.Nbp` (the reference provider) and `src/OpenUrzednik.MF.WhiteList`, each with a `.DependencyInjection` package; `src/OpenUrzednik.MF.WhiteList.FlatFile` (the daily flat file, 7z through SharpCompress, ADR-0027) is not packable yet. `src/Http`, `src/Identifiers`, `src/Privacy`, `src/Dates` and `src/Compatibility` are shared internal source, not packages.
 - Tests are in `tests/` (layout in [`testing.md`](.claude/rules/testing.md)). `samples/` holds runnable examples against the real NBP API, built in CI and not packed.
 - `benchmarks/OpenUrzednik.Benchmarks` measures the flat file's storage, lookup and pipeline (BenchmarkDotNet, #362; [`benchmarks/README.md`](benchmarks/README.md)): built in CI, never run there or packed; the only project allowed `BenchmarkDotNet` and `Microsoft.Data.Sqlite`, and besides the flat-file package the only one allowed `System.IO.Hashing`.
 

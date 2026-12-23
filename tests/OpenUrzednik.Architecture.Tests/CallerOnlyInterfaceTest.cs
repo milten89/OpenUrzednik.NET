@@ -42,7 +42,7 @@ public class CallerOnlyInterfaceTest
     {
         // Act
         var unmarked = PublicSurface.Types()
-            .Where(type => type.IsInterface && type.Name.StartsWith('I') && type.Name.EndsWith("Client", StringComparison.Ordinal))
+            .Where(type => type.IsInterface && type.Name.StartsWith("I", StringComparison.Ordinal) && type.Name.EndsWith("Client", StringComparison.Ordinal))
             .Where(type => !IsMarked(type))
             .Select(type => type.FullName)
             .ToList();

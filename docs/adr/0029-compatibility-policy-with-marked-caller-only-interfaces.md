@@ -9,7 +9,7 @@ decision-makers: milten89
 
 ## Context and Problem Statement
 
-This record supersedes [ADR-0011](0011-compatibility-policy.md). It keeps its policy (what a minor version may add, what only a major may change, client interfaces that may grow, sealed classes) and changes one rule: an interface that may gain members in a minor version is no longer recognised by its name (`I…Client`) but by an attribute on it, `[CallerOnlyInterface]`.
+This record supersedes [ADR-0011](0011-compatibility-policy.md). It keeps its policy (what a minor version may add, what only a major may change, client interfaces that may grow, sealed classes) and changes one rule: an interface that may gain members in a minor version is no longer recognised by its name (`I…Client`) but by an attribute on it, `[CallerOnlyInterface]`. It also states two things ADR-0011 left narrower than practice: a caller-only interface may gain any member (a method, property or event; package validation reports each as CP0006, and the guard has accepted all three), not only methods; and any options class may gain optional options, not only `NbpOptions` (`WhiteListOptions` and the flat file's options say so in their docs).
 
 `package_guard.py` let a CP0006 suppression through only for a member of an `I…Client` interface, and [ADR-0027](0027-white-list-flat-file-storage-and-lookup.md)'s `IWhiteListFlatFileVerifier`, which isn't named like a client, had to be hard-coded in the script ([#492](https://github.com/milten89/OpenUrzednik.NET/issues/492)). How does the guard tell an interface that may grow from one that is frozen, without a script change for each new interface?
 
@@ -27,6 +27,7 @@ This record supersedes [ADR-0011](0011-compatibility-policy.md). It keeps its po
 * The same scope, with caller-only interfaces listed in a data file the guard reads
 * The same scope, with caller-only interfaces recognised by name (ADR-0011's rule)
 * Frozen interfaces, with new methods as default interface members or as new interfaces
+* No written policy: SemVer as commonly understood
 
 ## Decision Outcome
 
@@ -44,12 +45,12 @@ Chosen option: "An explicit scope, with caller-only interfaces marked by an inte
 
 * A caller-only interface is one that apps call or mock but are not meant to implement: every client interface (`INbpGoldPriceClient`, `IWhiteListClient`, and those of future providers) and the flat file's `IWhiteListFlatFileVerifier` ([ADR-0027](0027-white-list-flat-file-storage-and-lookup.md)). It carries `[CallerOnlyInterface]` and may gain members in minor versions; its XML docs say so. Only the user calls these members, so a user's own implementation stays correct with a `throw new NotImplementedException();` stub for a member it doesn't use. It has to be rebuilt against the new version, though:
 
-  | The user's code | After a minor version adds a method |
+  | The user's code | After a minor version adds a member |
   |---|---|
-  | calls the interface | nothing changes; the new method is available |
+  | calls the interface | nothing changes; the new member is available |
   | mocks it (`Substitute.For<INbpGoldPriceClient>()`) | nothing changes |
-  | implements it (`class MyGoldClient : INbpGoldPriceClient`) | build error CS0535 until the method is added (a stub is enough) |
-  | uses an implementation compiled against the old version (e.g. a decorator from another package) | `TypeLoadException` when that type loads, until it is rebuilt with the method |
+  | implements it (`class MyGoldClient : INbpGoldPriceClient`) | build error CS0535 until the member is added (a stub is enough) |
+  | uses an implementation compiled against the old version (e.g. a decorator from another package) | `TypeLoadException` when that type loads, until it is rebuilt with the member |
 
 * Every other public interface is frozen: one the library calls and apps implement, such as the telemetry interfaces ([ADR-0025](0025-telemetry-abstractions-with-metrics.md)) and the flat-file store `IWhiteListFlatFileStore` ([ADR-0027](0027-white-list-flat-file-storage-and-lookup.md)), and one the library's own types implement for apps to test with `is`, such as the error-code interfaces. A new capability comes as a separate interface checked with `is`.
 * `CallerOnlyInterfaceAttribute` is internal and shared source (`src/Compatibility`, imported through `Compatibility.props` by each package that has a caller-only interface, [ADR-0021](0021-transport-subclasses-of-condition-errors.md)), so it is public API of no package. Each package compiles its own copy; as with the other shared source, a project that sees a package's internals doesn't import the file too (CS0436). It holds no logic, so no test host compiles it and no shard mutates it.
@@ -77,7 +78,7 @@ Chosen option: "An explicit scope, with caller-only interfaces marked by an inte
 
 ### Confirmation
 
-* Package validation runs on every pack. From the first stable release on, it also compares the public API with a baseline, the latest release, and fails on breaking changes. Against that baseline it also reports a member added to an interface (CP0006); a minor version that adds one to a caller-only interface suppresses exactly that diagnostic. `package_guard.py` accepts a CP0006 baseline suppression only when the member's interface carries `[CallerOnlyInterface]` in its source under `src/`, and none in a patch version that its release tag doesn't have. Any other suppression outside a major version is a policy violation.
+* Package validation runs on every pack. From the first stable release on, it also compares the public API with a baseline, the latest release, and fails on breaking changes. Against that baseline it also reports a member added to an interface (CP0006); a minor version that adds one to a caller-only interface suppresses exactly that diagnostic, naming this ADR in the PR. `package_guard.py` accepts a CP0006 baseline suppression only when the member's interface carries `[CallerOnlyInterface]` in its source under `src/`, and none in a patch version that its release tag doesn't have. Any other suppression outside a major version is a policy violation.
 * `CallerOnlyInterfaceTest` in `tests/OpenUrzednik.Architecture.Tests` fails when a public `I…Client` interface lacks the mark, and when an interface apps are meant to implement (its list names them, e.g. `IWhiteListFlatFileStore` and the telemetry interfaces) carries it.
 * The `reviewer` agent flags: an in-scope break in a PR that isn't for a major version; `[CallerOnlyInterface]` on an interface apps implement; a new public class that isn't `sealed` and isn't designed for inheritance; new public API in a `hotfix/*` PR; a positional or `required` property added to a model; an abstract member added to an extension point; a removal without a prior `[Obsolete]`.
 
@@ -104,6 +105,11 @@ Chosen option: "An explicit scope, with caller-only interfaces marked by an inte
 * Good, because a user's implementation never breaks.
 * Bad, because default interface members don't exist on netstandard2.0 and .NET Framework ([ADR-0005](0005-target-frameworks.md)).
 * Bad, because a new interface per addition (`INbpGoldPriceClient2`) fragments the API that most users only call or mock.
+
+### No written policy: SemVer as commonly understood
+
+* Good, because there is nothing to maintain.
+* Bad, because behaviour, error codes, telemetry names and targets would be judged case by case, and users couldn't rely on them.
 
 ## More Information
 

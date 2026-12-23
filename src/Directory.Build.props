@@ -12,8 +12,8 @@
     <!-- Every pack checks that the builds in a package are compatible: what netstandard2.0 has, net8.0 and net10.0 have with the
          same signatures (ADR-0005), and that the package doesn't break the latest release (ADR-0029). The back-merge after each
          release or hotfix raises the baseline to the released version (docs/RELEASE-PROCESS.md); a package not released yet
-         sets an empty PackageValidationBaselineVersion in its csproj. Suppressions: only CP0006 for a new client-interface
-         method, and baseline suppressions while version.json carries a new major not released yet. CI packs in the build (net10.0) job. -->
+         sets an empty PackageValidationBaselineVersion in its csproj. Suppressions: only CP0006 for a new member of an
+         interface marked [CallerOnlyInterface], and baseline suppressions while version.json carries a new major not released yet. CI packs in the build (net10.0) job. -->
     <EnablePackageValidation>true</EnablePackageValidation>
     <PackageValidationBaselineVersion>1.1.1</PackageValidationBaselineVersion>
   </PropertyGroup>
