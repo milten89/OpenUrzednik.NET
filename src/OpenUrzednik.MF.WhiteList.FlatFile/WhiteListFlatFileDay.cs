@@ -10,11 +10,15 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <remarks>
 /// A store's import gets the day and copies what it needs through the readers; the hashes come in the file's sorted order. The day
 /// holds no NIP, account or hex text, and its masks aren't personal data.
+/// <see cref="WhiteListFlatFileDiskStore"/> takes the working file over instead of copying it (a rename): the day then reads the stored
+/// file, disposing it leaves that file alone, and a later import of the same day into another store copies the stored file.
 /// </remarks>
 public sealed class WhiteListFlatFileDay : IDisposable
 {
-    private readonly string _path;
     private readonly BinaryDayLayout _layout;
+    private readonly object _sync = new();
+    private volatile string _path;
+    private bool _owned = true;
     private bool _disposed;
 
     internal WhiteListFlatFileDay(string path, BinaryDayInfo info)
@@ -72,12 +76,21 @@ public sealed class WhiteListFlatFileDay : IDisposable
     /// </summary>
     public void Dispose()
     {
-        _disposed = true;
+        string path;
+        lock (_sync)
+        {
+            _disposed = true;
+
+            // A file a store took over is the store's.
+            if (!_owned)
+                return;
+            path = _path;
+        }
 
         // Dispose doesn't throw (CA1065): a file in use or a lost permission leaves the file for a later clean-up of the work directory.
         try
         {
-            File.Delete(_path);
+            File.Delete(path);
         }
         catch (IOException)
         {
@@ -89,10 +102,53 @@ public sealed class WhiteListFlatFileDay : IDisposable
         }
     }
 
-    private WhiteListFlatFileHashReader Open(long listOffset, long count, long startIndex)
+    /// <summary>Gets the path of the day's file now: the working file, or the file a store moved it to.</summary>
+    internal string CurrentPath => _path;
+
+    /// <summary>
+    /// Moves the day's own file to <paramref name="destination"/> with <paramref name="move"/>, which fails when the destination exists (a rename on one volume; the operating system copies across volumes)
+    /// and reads from there; the day still owns it. Readers already open keep reading the file they opened.
+    /// </summary>
+    /// <returns><see langword="false"/> when a store already took the file over: copy it from <see cref="CurrentPath"/> instead.</returns>
+    /// <exception cref="ObjectDisposedException">The day was disposed.</exception>
+    /// <exception cref="IOException">The file can't be moved; it stays where it was.</exception>
+    /// <exception cref="UnauthorizedAccessException">The process may not move the file.</exception>
+    internal bool TryMoveTo(string destination, Action<string, string> move)
+    {
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+            if (!_owned)
+                return false;
+
+            move(_path, destination);
+            _path = destination;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Hands the day's file, now at <paramref name="storedPath"/>, over to a store: the day reads it from there, and disposing the day
+    /// no longer deletes it.
+    /// </summary>
+    internal void Release(string storedPath)
+    {
+        lock (_sync)
+        {
+            _path = storedPath;
+            _owned = false;
+        }
+    }
+
+    private void ThrowIfDisposed()
     {
         if (_disposed)
             throw new ObjectDisposedException(nameof(WhiteListFlatFileDay));
+    }
+
+    private WhiteListFlatFileHashReader Open(long listOffset, long count, long startIndex)
+    {
+        ThrowIfDisposed();
         if (startIndex < 0 || startIndex > count)
             throw new ArgumentOutOfRangeException(nameof(startIndex), startIndex, "The start index must be between 0 and the list's count.");
 

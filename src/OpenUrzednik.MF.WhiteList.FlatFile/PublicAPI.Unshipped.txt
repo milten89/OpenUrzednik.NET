@@ -127,3 +127,93 @@ const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.UnexpectedSt
 const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.ValidationFailed = 2001 -> int
 const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNotPublishedError.DateMetadataKey = "date" -> string!
 const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRateLimitExceededError.RetryAfterEstimatedMetadataKey = "retryAfterEstimated" -> string!
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileStore
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileStore.DeleteDayAsync(System.DateTime day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileStore.FindAsync(System.DateTime day, System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash>! hashes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch>>!
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileStore.GetDayAsync(System.DateTime day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileStore.ImportAsync(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay! day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileStore.ListDaysAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<System.Collections.Generic.IReadOnlyList<System.DateTime>!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileVerifier
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileVerifier.CheckNipAsync(string! nip, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileVerifier.CheckNipBankAccountAsync(string! nip, string! bankAccount, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult.<Clone>$() -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult.Deconstruct(out OpenUrzednik.MF.WhiteList.VatStatus? VatStatus, out bool VirtualAccount, out System.DateTime FileDate) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult.Equals(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult? other) -> bool
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult.FileDate.get -> System.DateTime
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult.FileDate.init -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult.VatStatus.get -> OpenUrzednik.MF.WhiteList.VatStatus?
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult.VatStatus.init -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult.VirtualAccount.get -> bool
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult.VirtualAccount.init -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult.WhiteListFlatFileCheckResult(OpenUrzednik.MF.WhiteList.VatStatus? VatStatus, bool VirtualAccount, System.DateTime FileDate) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.<Clone>$() -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.ActiveCount.get -> long
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.ActiveCount.init -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.Date.get -> System.DateTime
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.Date.init -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.Deconstruct(out System.DateTime Date, out int TransformationCount, out System.Collections.Generic.IReadOnlyList<string!>! Masks, out long ActiveCount, out long ExemptCount) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.Equals(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo? other) -> bool
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.ExemptCount.get -> long
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.ExemptCount.init -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.Masks.get -> System.Collections.Generic.IReadOnlyList<string!>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.Masks.init -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.TransformationCount.get -> int
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.TransformationCount.init -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.WhiteListFlatFileDayInfo(System.DateTime Date, int TransformationCount, System.Collections.Generic.IReadOnlyList<string!>! Masks, long ActiveCount, long ExemptCount) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayNotFoundError
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayNotFoundError.Date.get -> System.DateTime
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayNotFoundError.WhiteListFlatFileDayNotFoundError(string! message, System.DateTime date) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.DeleteDayAsync(System.DateTime day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.Dispose() -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.FindAsync(System.DateTime day, System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash>! hashes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch>>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.GetDayAsync(System.DateTime day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.ImportAsync(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay! day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.ListDaysAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<System.Collections.Generic.IReadOnlyList<System.DateTime>!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.WhiteListFlatFileDiskStore() -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.WhiteListFlatFileDiskStore(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions? options = null) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.Directory.get -> string?
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.Directory.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.Validate() -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.WhiteListFlatFileDiskStoreOptions() -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.CandidateIndex.get -> int
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.Equals(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch other) -> bool
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.List.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileList
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.WhiteListFlatFileMatch() -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMemoryStore
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMemoryStore.DeleteDayAsync(System.DateTime day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMemoryStore.FindAsync(System.DateTime day, System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHash>! hashes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch>>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMemoryStore.GetDayAsync(System.DateTime day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMemoryStore.ImportAsync(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay! day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMemoryStore.ListDaysAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<System.Collections.Generic.IReadOnlyList<System.DateTime>!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMemoryStore.WhiteListFlatFileMemoryStore() -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileVerifier
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileVerifier.CheckNipAsync(string! nip, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileVerifier.CheckNipBankAccountAsync(string! nip, string! bankAccount, System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileVerifier.WhiteListFlatFileVerifier(OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileStore! store) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileVerifier.WhiteListFlatFileVerifier(OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileStore! store, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions? options = null, System.TimeProvider? timeProvider = null, OpenUrzednik.Core.Telemetry.OpenUrzednikTelemetry? telemetry = null) -> void
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayNotFoundError.DateMetadataKey = "date" -> string!
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.DayNotFound = 2003 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.StoreFailed = 2004 -> int
+override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult.Equals(object? obj) -> bool
+override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult.GetHashCode() -> int
+override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult.ToString() -> string!
+override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.Equals(object? obj) -> bool
+override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.GetHashCode() -> int
+override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.ToString() -> string!
+override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.Equals(object? obj) -> bool
+override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.GetHashCode() -> int
+override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.ToString() -> string!
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult.operator !=(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult? left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult? right) -> bool
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult.operator ==(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult? left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCheckResult? right) -> bool
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.operator !=(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo? left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo? right) -> bool
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo.operator ==(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo? left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo? right) -> bool
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.Active(int candidateIndex) -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.Exempt(int candidateIndex) -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.None.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.operator !=(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch right) -> bool
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.operator ==(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch right) -> bool
