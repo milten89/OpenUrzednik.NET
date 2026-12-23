@@ -8,8 +8,9 @@ using Shouldly;
 namespace OpenUrzednik.Architecture.Tests;
 
 // ADR-0025 and .claude/rules/testing.md: a client method that takes a personal identifier has a test that proves it doesn't leak. A
-// client is a public class of the packages named *Client (static extension classes aren't: they only forward to one); a method takes
-// an identifier when a parameter is named nip, regon, krs, pesel or bankAccount (with s, Number or Numbers). Each such method name
+// client is a public class of the packages named *Client or *Verifier (the flat file's local checks, ADR-0027; static extension classes
+// aren't: they only forward to one); a method takes an identifier when a parameter is named nip, regon, krs, pesel or bankAccount
+// (with s, Number or Numbers). Each such method name
 // needs a test in the unit-test class <Client>Test whose name starts with <Method>_ and whose body calls ShouldNotLeak (TestCommon).
 // Overloads share their name's tests: without a compilation a call can't be matched to an overload reliably (GetVatStatusByNipAsync(nip,
 // token) and (nip, date) take two arguments each), and test names don't carry an <Overload> part for every overload.
@@ -23,7 +24,7 @@ public class LeakTestsTest
     {
         // Arrange
         var methods = SrcAssemblies.All.SelectMany(assembly => assembly.GetTypes())
-            .Where(type => type.IsPublic && type.IsClass && !(type.IsAbstract && type.IsSealed) && type.Name.EndsWith("Client", StringComparison.Ordinal))
+            .Where(type => type.IsPublic && type.IsClass && !(type.IsAbstract && type.IsSealed) && (type.Name.EndsWith("Client", StringComparison.Ordinal) || type.Name.EndsWith("Verifier", StringComparison.Ordinal)))
             .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .Where(method => method.GetParameters().Any(parameter => parameter.Name is { } name && IdentifierParameter.IsMatch(name)))
                 .Select(method => (client: type.Name, method: method.Name)))
