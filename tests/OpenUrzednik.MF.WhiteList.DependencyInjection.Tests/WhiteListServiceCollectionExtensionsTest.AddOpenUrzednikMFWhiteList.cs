@@ -41,6 +41,7 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     {
         // Arrange
         using var provider = BuildProvider(out var handler);
+        using var disposeHandler = handler;
 
         // Act
         var result = await provider.GetRequiredService<IWhiteListClient>().SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
@@ -56,6 +57,7 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
         // Arrange
         using var provider = BuildProvider(out var handler,
             services => services.AddOpenUrzednikMFWhiteList(options => options.ApiUrl = "https://proxy.example.com/"));
+        using var disposeHandler = handler;
 
         // Act
         await provider.GetRequiredService<IWhiteListClient>().SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
@@ -112,7 +114,7 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     public async Task AddOpenUrzednikMFWhiteList_LoggingRegistered_ClientLogsUnderItsTypeName()
     {
         // Arrange
-        var loggerProvider = new RecordingLoggerProvider();
+        using var loggerProvider = new RecordingLoggerProvider();
         using var provider = BuildProvider(out _, services => services.AddLogging(logging => logging
             .AddProvider(loggerProvider)
             .SetMinimumLevel(LogLevel.Debug)));

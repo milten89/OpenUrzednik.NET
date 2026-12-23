@@ -7,6 +7,7 @@ using OpenUrzednik.Core;
 using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 using OpenUrzednik.MF.WhiteList.FlatFile.Json;
 
 using SharpCompress.Archives.SevenZip;
@@ -98,7 +99,9 @@ internal static class ArchiveRefresh
         OpenUrzednikResult<BinaryDayInfo> result = default;
         for (var i = 0; i < layout.Entries.Count; i++)
         {
+#pragma warning disable CA2000 // The using declaration disposes it at the end of each iteration; the analyzer loses it across the switch's using blocks and the early returns.
             using var entry = new LimitedReadStream(solid, layout.Entries[i].Length);
+#pragma warning restore CA2000
             if (i != json)
             {
                 expected = ReadChecksum(entry);
@@ -248,8 +251,15 @@ internal static class ArchiveRefresh
             case ArchiveSource.SharpCompressArchive:
                 return SolidSource.FromArchive(archivePath, options.ArchiveBuffer);
             case ArchiveSource.SharpCompressRaw:
-                var file = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, options.ArchiveBuffer, FileOptions.SequentialScan);
-                return new SolidSource(layout.OpenDecoder(file), file, null);
+                {
+                    using var fileGuard = new DisposeGuard<FileStream>(
+                        new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, options.ArchiveBuffer, FileOptions.SequentialScan));
+                    using var decoderGuard = new DisposeGuard<Stream>(layout.OpenDecoder(fileGuard.Value));
+                    var raw = new SolidSource(decoderGuard.Value, fileGuard.Value, null);
+                    decoderGuard.Release();
+                    fileGuard.Release();
+                    return raw;
+                }
             default:
                 var sevenZip = SevenZip.Find() ?? throw new NotSupportedException("7-Zip wasn't found (set OUN_BENCH_7Z or put 7z on PATH).");
                 var start = new ProcessStartInfo(sevenZip, "e -so -bd -- \"" + archivePath + "\"")
@@ -273,10 +283,22 @@ internal static class ArchiveRefresh
 
         internal static SolidSource FromArchive(string archivePath, int archiveBuffer)
         {
+            // Each guard disposes its object if a later step throws; Release hands them all to the SolidSource once it exists.
             var file = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, archiveBuffer);
+            using var fileGuard = new DisposeGuard<FileStream>(file);
             var archive = SevenZipArchive.OpenArchive(file, new ReaderOptions { LeaveStreamOpen = true });
+            using var archiveGuard = new DisposeGuard<IDisposable>(archive);
             var reader = archive.ExtractAllEntries();
-            return new SolidSource(new EntriesStream(reader), new Owners(reader, archive, file), null);
+            using var readerGuard = new DisposeGuard<IDisposable>(reader);
+            using var entriesGuard = new DisposeGuard<EntriesStream>(new EntriesStream(reader));
+            using var ownersGuard = new DisposeGuard<Owners>(new Owners(reader, archive, file));
+            var source = new SolidSource(entriesGuard.Value, ownersGuard.Value, null);
+            ownersGuard.Release();
+            entriesGuard.Release();
+            readerGuard.Release();
+            archiveGuard.Release();
+            fileGuard.Release();
+            return source;
         }
 
         // Waits for 7-Zip's exit and checks its code.

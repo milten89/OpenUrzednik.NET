@@ -14,7 +14,7 @@ namespace OpenUrzednik.IntegrationTests.MF.WhiteList.WireMock;
 
 // The three searches against captured answers (ADR-0023). The identifiers in requests are fake, with valid check digits; WireMock
 // answers by path, so the captured answer needn't be about them.
-public partial class WhiteListClientWireMockTest : IDisposable
+public sealed partial class WhiteListClientWireMockTest : IDisposable
 {
     private const string Nip = "7368125416";
     private const string Regon = "593728162";
@@ -205,5 +205,6 @@ public partial class WhiteListClientWireMockTest : IDisposable
         foreach (var httpClient in _httpClients)
             httpClient.Dispose();
         _server.Dispose();
+        GC.SuppressFinalize(this);
     }
 }

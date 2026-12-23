@@ -10,7 +10,7 @@ using WireMock.Server;
 
 namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
-public partial class NbpGoldPriceClientWireMockTest : IDisposable
+public sealed partial class NbpGoldPriceClientWireMockTest : IDisposable
 {
     private const string BasePath = "/cenyzlota";
 
@@ -162,5 +162,6 @@ public partial class NbpGoldPriceClientWireMockTest : IDisposable
         foreach (var httpClient in _httpClients)
             httpClient.Dispose();
         _server.Dispose();
+        GC.SuppressFinalize(this);
     }
 }

@@ -58,6 +58,7 @@ public class ErrorMetadataTest
         [typeof(WhiteListFlatFileChecksumMissingError)] = () => new WhiteListFlatFileChecksumMissingError("No checksum."),
         [typeof(WhiteListFlatFileCountMismatchError)] = () => new WhiteListFlatFileCountMismatchError("Bad length.", 3, 2, 1, 4_096, 4_000),
         [typeof(WhiteListFlatFileDateMismatchError)] = () => new WhiteListFlatFileDateMismatchError("Other day.", Date, Date.AddDays(-1)),
+        [typeof(WhiteListFlatFileDayNotFoundError)] = () => new WhiteListFlatFileDayNotFoundError("Not in the hot store.", Date),
         [typeof(WhiteListFlatFileExpiredError)] = () => new WhiteListFlatFileExpiredError("Expired.", HttpStatusCode.NotFound, Date),
         [typeof(WhiteListFlatFileHeaderInvalidError)] = () => new WhiteListFlatFileHeaderInvalidError("Bad header.", "magic"),
         [typeof(WhiteListFlatFileNotPublishedError)] = () => new WhiteListFlatFileNotPublishedError("Not published.", HttpStatusCode.NotFound, Date),

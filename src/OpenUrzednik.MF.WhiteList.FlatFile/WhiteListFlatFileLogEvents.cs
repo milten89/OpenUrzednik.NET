@@ -72,7 +72,10 @@ public static class WhiteListFlatFileLogEvents
     /// <summary>A download was longer than the archive limit (1 GiB), or its compressed body couldn't be decompressed. Error.</summary>
     public const int DecodingFailed = 1203;
 
-    /// <summary>The arguments failed validation (a day after tomorrow), so no request was sent. Debug.</summary>
+    /// <summary>
+    /// The arguments failed validation: a day after tomorrow for a download (no request was sent), or an invalid NIP or account for a
+    /// check (the hot store wasn't asked). Debug.
+    /// </summary>
     public const int ValidationFailed = 2001;
 
     /// <summary>
@@ -80,4 +83,16 @@ public static class WhiteListFlatFileLogEvents
     /// a count or the sort order doesn't match, or it breaks a limit. Warning. Only the operation, the day and the error code are logged.
     /// </summary>
     public const int FileRejected = 2002;
+
+    /// <summary>
+    /// A check asked for a day the hot store doesn't have (<see cref="WhiteListFlatFileDayNotFoundError"/>): import or restore it first.
+    /// Warning. Only the operation and the day are logged.
+    /// </summary>
+    public const int DayNotFound = 2003;
+
+    /// <summary>
+    /// The hot store returned an error to a check, or gave back a day's info that doesn't fit it (another day, a number of rounds or a
+    /// mask out of the file's limits). Warning. Only the operation, the day and the error code are logged.
+    /// </summary>
+    public const int StoreFailed = 2004;
 }

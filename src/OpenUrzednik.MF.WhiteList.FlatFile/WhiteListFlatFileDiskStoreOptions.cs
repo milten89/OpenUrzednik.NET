@@ -1,0 +1,27 @@
+namespace OpenUrzednik.MF.WhiteList.FlatFile;
+
+/// <summary>
+/// Settings of <see cref="WhiteListFlatFileDiskStore"/>. Every property is optional; with none set, the defaults below apply.
+/// </summary>
+/// <remarks>Minor versions may add options; each new one is optional and keeps today's behaviour when unset (ADR-0011).</remarks>
+public sealed class WhiteListFlatFileDiskStoreOptions
+{
+    /// <summary>
+    /// The directory of the stored days (about 240 MB per day in December 2026), created on the first import. When set, it must be a
+    /// rooted path (not empty or white space) on a local disk: the store maps its files into memory. When <see langword="null"/>, a
+    /// fixed folder under <see cref="Environment.SpecialFolder.LocalApplicationData"/> is used. Processes that share the directory share
+    /// the days.
+    /// </summary>
+    public string? Directory { get; set; }
+
+    /// <summary>
+    /// Checks the values the store would reject, e.g. to fail at startup.
+    /// </summary>
+    /// <exception cref="ArgumentException"><see cref="Directory"/> is empty or not a rooted path.</exception>
+    public void Validate()
+    {
+        var directory = Directory;
+        if (directory is not null && (string.IsNullOrWhiteSpace(directory) || !Path.IsPathRooted(directory)))
+            throw new ArgumentException("Invalid MF White List flat file disk store directory: it must be a rooted path.", nameof(Directory));
+    }
+}

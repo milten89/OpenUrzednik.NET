@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 
 using OpenUrzednik.Benchmarks.Data;
 using OpenUrzednik.MF.WhiteList.FlatFile;
@@ -28,6 +29,7 @@ internal sealed class ManagedArrayStore : IHashStore
 
     public long SizeInBytes => ((long)(_active.Length + _exempt.Length) * WhiteListFlatFileHash.Size) + (2L * BinaryDayFormat.IndexLength);
 
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The loaded store is returned to the caller, who owns it; the flagged object is the load's Task, which needs no disposal.")]
     internal static ManagedArrayStore Load(string path) => LoadAsync(path).GetAwaiter().GetResult();
 
     /// <summary>The import of this store: both lists through the package's reader, and the indexes from the file.</summary>

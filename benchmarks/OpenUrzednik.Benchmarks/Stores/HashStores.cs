@@ -18,6 +18,7 @@ internal static class HashStores
         StoreKind.MemoryMapped => new MemoryMappedStore(data.BinaryPath),
         StoreKind.ManagedArray => ManagedArrayStore.Load(data.BinaryPath),
         StoreKind.Sqlite => new SqliteStore(data.SqlitePath),
+        StoreKind.LibraryDisk or StoreKind.LibraryMemory => LibraryStore.Load(kind, data),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown store."),
     };
 

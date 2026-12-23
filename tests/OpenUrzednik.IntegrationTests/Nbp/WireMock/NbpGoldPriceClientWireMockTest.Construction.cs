@@ -5,7 +5,7 @@ using Shouldly;
 namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
 // ADR-0026: the one-line constructor, and one HttpClient shared by clients with different base URLs.
-public partial class NbpGoldPriceClientWireMockTest
+public sealed partial class NbpGoldPriceClientWireMockTest
 {
     private HttpClient CreatePlainHttpClient()
     {

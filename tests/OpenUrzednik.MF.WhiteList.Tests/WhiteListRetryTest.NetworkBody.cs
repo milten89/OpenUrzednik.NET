@@ -54,6 +54,8 @@ public sealed partial class WhiteListRetryTest
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "The content owns the stream and the response owns the content; both go to the caller, who disposes the response.")]
     private static HttpResponseMessage NetworkResponse(int statusCode, string body, out NetworkContent content)
     {
         content = new NetworkContent(new OneShotStream(Encoding.UTF8.GetBytes(body)));
@@ -65,6 +67,8 @@ public sealed partial class WhiteListRetryTest
     private static string LargeHtml() => "<html>" + new string('x', 10_000) + "</html>";
 
     // The handler of an app that applies the filter, as an AddStandardResilienceHandler on its last attempt would, and returns the response.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "The DelegatingHandler base takes the inner handler and disposes it with this handler.")]
     private sealed class FilterHandler(Func<Task<HttpResponseMessage>> respond) : DelegatingHandler(new DelegatingStubHttpMessageHandler((_, _) => respond()))
     {
         public bool? Retry { get; private set; }
@@ -214,7 +218,8 @@ public sealed partial class WhiteListRetryTest
     public async Task ShouldRetryAsync_BodyArrivingLater_NeverResumesOnTheCallersSynchronizationContext(int statusCode)
     {
         // Arrange
-        using var response = new HttpResponseMessage((HttpStatusCode)statusCode) { Content = new NetworkContent(new DelayedStream(Encoding.UTF8.GetBytes(Body("WL-195")))) };
+        using var stream = new DelayedStream(Encoding.UTF8.GetBytes(Body("WL-195")));
+        using var response = new HttpResponseMessage((HttpStatusCode)statusCode) { Content = new NetworkContent(stream) };
         Task<bool>? answer = null;
 
         // Act
@@ -236,7 +241,8 @@ public sealed partial class WhiteListRetryTest
     public async Task ShouldRetryAsync_BodyThatFailsWhileRead_IsLeftForTheErrorMapping(int statusCode, Type exceptionType)
     {
         // Arrange: a broken connection, or a compressed body that can't be decompressed (InvalidDataException)
-        using var original = new NetworkContent(new FailingStream((Exception)Activator.CreateInstance(exceptionType, "Connection reset.")!));
+        using var stream = new FailingStream((Exception)Activator.CreateInstance(exceptionType, "Connection reset.")!);
+        using var original = new NetworkContent(stream);
         using var response = new HttpResponseMessage((HttpStatusCode)statusCode) { Content = original };
 
         // Act
@@ -270,7 +276,8 @@ public sealed partial class WhiteListRetryTest
     public async Task ShouldRetryAsync_StreamThatNeverReturns_StopsWhenTheTokenIsCancelled(int statusCode)
     {
         // Arrange
-        using var response = new HttpResponseMessage((HttpStatusCode)statusCode) { Content = new NetworkContent(new PendingStream()) };
+        using var stream = new PendingStream();
+        using var response = new HttpResponseMessage((HttpStatusCode)statusCode) { Content = new NetworkContent(stream) };
         using var cts = new CancellationTokenSource();
         var retry = WhiteListRetry.ShouldRetryAsync(response, cts.Token).AsTask();
 

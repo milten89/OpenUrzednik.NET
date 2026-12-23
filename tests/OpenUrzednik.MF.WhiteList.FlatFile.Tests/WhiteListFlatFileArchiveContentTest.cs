@@ -50,7 +50,7 @@ public class WhiteListFlatFileArchiveContentTest
     public void Dispose_Always_DisposesTheStream()
     {
         // Arrange
-        var stream = new TrickleStream([], 1);
+        using var stream = new TrickleStream([], 1);
         var content = WhiteListFlatFileArchiveContent.Binary(stream);
 
         // Act

@@ -10,4 +10,6 @@ internal static class WhiteListFlatFileEvents
 {
     internal static readonly OpenUrzednikEventId ValidationFailed = new(WhiteListFlatFileLogEvents.ValidationFailed, nameof(WhiteListFlatFileLogEvents.ValidationFailed));
     internal static readonly OpenUrzednikEventId FileRejected = new(WhiteListFlatFileLogEvents.FileRejected, nameof(WhiteListFlatFileLogEvents.FileRejected));
+    internal static readonly OpenUrzednikEventId DayNotFound = new(WhiteListFlatFileLogEvents.DayNotFound, nameof(WhiteListFlatFileLogEvents.DayNotFound));
+    internal static readonly OpenUrzednikEventId StoreFailed = new(WhiteListFlatFileLogEvents.StoreFailed, nameof(WhiteListFlatFileLogEvents.StoreFailed));
 }

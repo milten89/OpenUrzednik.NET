@@ -37,4 +37,10 @@ public enum StoreKind
 
     /// <summary>A SQLite database, one <c>WITHOUT ROWID</c> table with a <c>BLOB</c> primary key per list.</summary>
     Sqlite,
+
+    /// <summary>The library's <c>WhiteListFlatFileDiskStore</c> (#322), through its public <c>FindAsync</c>.</summary>
+    LibraryDisk,
+
+    /// <summary>The library's <c>WhiteListFlatFileMemoryStore</c> (#322), through its public <c>FindAsync</c>.</summary>
+    LibraryMemory,
 }

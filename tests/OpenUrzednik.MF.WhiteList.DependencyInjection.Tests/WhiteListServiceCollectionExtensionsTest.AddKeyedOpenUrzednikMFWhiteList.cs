@@ -47,9 +47,9 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     public async Task AddKeyedOpenUrzednikMFWhiteList_TwoKeysAndDefault_EachCallsItsOwnApiUrl()
     {
         // Arrange
-        var first = new StubHttpMessageHandler(Json(SearchNipJson));
-        var second = new StubHttpMessageHandler(Json(SearchNipJson));
-        var unkeyed = new StubHttpMessageHandler(Json(SearchNipJson));
+        using var first = new StubHttpMessageHandler(Json(SearchNipJson));
+        using var second = new StubHttpMessageHandler(Json(SearchNipJson));
+        using var unkeyed = new StubHttpMessageHandler(Json(SearchNipJson));
         var services = new ServiceCollection();
         services.AddKeyedOpenUrzednikMFWhiteList("first", options => options.ApiUrl = "https://first.example.com/")
             .ConfigurePrimaryHttpMessageHandler(() => first);
@@ -161,7 +161,7 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     public async Task AddKeyedOpenUrzednikMFWhiteList_LoggingRegistered_ClientLogsUnderItsTypeName()
     {
         // Arrange
-        var loggerProvider = new RecordingLoggerProvider();
+        using var loggerProvider = new RecordingLoggerProvider();
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.AddProvider(loggerProvider).SetMinimumLevel(LogLevel.Debug));
         services.AddKeyedOpenUrzednikMFWhiteList("gateway");

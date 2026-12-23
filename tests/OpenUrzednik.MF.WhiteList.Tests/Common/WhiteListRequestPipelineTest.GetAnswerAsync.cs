@@ -27,7 +27,7 @@ public sealed partial class WhiteListRequestPipelineTest
         // Arrange
         var logger = CreateLogger();
         var sut = CreateSut(Json(HttpStatusCode.OK, """{"message":"m","code":"c"}"""), out _, new ClientTelemetry(logger));
-        var span = CreateRecordingSpan();
+        using var span = CreateRecordingSpan();
 
         // Act
         var result = await sut.GetAnswerAsync(span, "SearchByNipAsync", OpenUrzednikResult.Success(), () => RelativePath, DisplayPath,
@@ -45,7 +45,7 @@ public sealed partial class WhiteListRequestPipelineTest
         // Arrange
         var logger = CreateLogger();
         var sut = CreateSut(Json(HttpStatusCode.OK, "{}"), out _, new ClientTelemetry(logger));
-        var span = CreateRecordingSpan();
+        using var span = CreateRecordingSpan();
 
         // Act
         var result = await sut.GetAnswerAsync(span, "SearchByNipAsync", OpenUrzednikResult.Success(), () => RelativePath, DisplayPath,
@@ -70,7 +70,7 @@ public sealed partial class WhiteListRequestPipelineTest
         // Arrange
         var logger = CreateLogger();
         var sut = CreateSut(Json(HttpStatusCode.OK, "{}"), out _, new ClientTelemetry(logger));
-        var span = CreateRecordingSpan();
+        using var span = CreateRecordingSpan();
 
         // Act
         var result = await sut.GetAnswerAsync(span, "GetVatStatusByNipAsync", OpenUrzednikResult.Success(), () => RelativePath, DisplayPath,
@@ -90,9 +90,10 @@ public sealed partial class WhiteListRequestPipelineTest
         // Arrange
         var logger = CreateLogger();
         var sut = CreateSut(Json(HttpStatusCode.OK, "{}"), out _, new ClientTelemetry(logger));
+        using var span = CreateRecordingSpan();
 
         // Act
-        await sut.GetAnswerAsync(CreateRecordingSpan(), "GetVatStatusByNipAsync", OpenUrzednikResult.Success(), () => RelativePath, DisplayPath,
+        await sut.GetAnswerAsync(span, "GetVatStatusByNipAsync", OpenUrzednikResult.Success(), () => RelativePath, DisplayPath,
             WhiteListJsonContext.Default.ErrorDto, _ => OpenUrzednikResult.Failure<string?>(new WhiteListServiceInactiveError("Inactive.", "X")),
             TestContext.Current.CancellationToken);
 
@@ -107,9 +108,10 @@ public sealed partial class WhiteListRequestPipelineTest
         // Arrange
         var logger = CreateLogger();
         var sut = CreateSut(Json(HttpStatusCode.OK, "{}"), out _, new ClientTelemetry(logger));
+        using var span = CreateRecordingSpan();
 
         // Act
-        await sut.GetAnswerAsync(CreateRecordingSpan(), "GetVatStatusByNipAsync", OpenUrzednikResult.Success(), () => RelativePath, DisplayPath,
+        await sut.GetAnswerAsync(span, "GetVatStatusByNipAsync", OpenUrzednikResult.Success(), () => RelativePath, DisplayPath,
             WhiteListJsonContext.Default.ErrorDto, _ => OpenUrzednikResult.Failure<string?>(new ValidationError("Invalid.", "rule", "nip", null)),
             TestContext.Current.CancellationToken);
 
@@ -124,7 +126,7 @@ public sealed partial class WhiteListRequestPipelineTest
         // Arrange
         var logger = Substitute.For<IOpenUrzednikLogger>();
         var sut = CreateSut(Json(HttpStatusCode.OK, "{}"), out _, new ClientTelemetry(logger));
-        var span = CreateRecordingSpan();
+        using var span = CreateRecordingSpan();
 
         // Act
         await sut.GetAnswerAsync(span, "SearchByNipAsync", OpenUrzednikResult.Success(), () => RelativePath, DisplayPath,
@@ -143,9 +145,10 @@ public sealed partial class WhiteListRequestPipelineTest
         var sut = CreateSut(Json(HttpStatusCode.OK, "{}"), out var handler);
         var mapped = false;
         var error = new ValidationError("Invalid.", "rule", "nip", null);
+        using var span = CreateRecordingSpan();
 
         // Act
-        var result = await sut.GetAnswerAsync(CreateRecordingSpan(), "SearchByNipAsync", OpenUrzednikResult.Failure(error), () => RelativePath,
+        var result = await sut.GetAnswerAsync(span, "SearchByNipAsync", OpenUrzednikResult.Failure(error), () => RelativePath,
             DisplayPath, WhiteListJsonContext.Default.ErrorDto, dto =>
             {
                 mapped = true;
@@ -164,9 +167,10 @@ public sealed partial class WhiteListRequestPipelineTest
         // Arrange
         var logger = CreateLogger();
         var sut = CreateSut(new HttpResponseMessage(HttpStatusCode.NotFound), out _, new ClientTelemetry(logger));
+        using var span = CreateRecordingSpan();
 
         // Act
-        var result = await sut.GetAnswerAsync(CreateRecordingSpan(), "SearchByNipAsync", OpenUrzednikResult.Success(), () => RelativePath,
+        var result = await sut.GetAnswerAsync(span, "SearchByNipAsync", OpenUrzednikResult.Success(), () => RelativePath,
             DisplayPath, WhiteListJsonContext.Default.ErrorDto, NotOnTheList, TestContext.Current.CancellationToken);
 
         // Assert
@@ -179,7 +183,7 @@ public sealed partial class WhiteListRequestPipelineTest
     {
         // Arrange
         var sut = CreateSut(Json(HttpStatusCode.OK, "{}"), out _);
-        var span = CreateRecordingSpan();
+        using var span = CreateRecordingSpan();
 
         // Act
         var result = await sut.GetAnswerAsync<Dto.ErrorDto, string?>(span, "SearchByNipAsync", OpenUrzednikResult.Success(), () => RelativePath,

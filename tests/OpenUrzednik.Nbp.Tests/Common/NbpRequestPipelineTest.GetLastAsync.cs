@@ -23,9 +23,10 @@ public sealed partial class NbpRequestPipelineTest
         var sut = CreateSut(Json("[]"), out var handler);
         var error = new ValidationError("Invalid.", "rule", "name", null);
         var pathBuilt = false;
+        using var span = CreateRecordingSpan();
 
         // Act
-        var result = await sut.GetLastAsync<GoldPriceDto[], string>(CreateRecordingSpan(), "Operation", OpenUrzednikResult.Failure(error), () =>
+        var result = await sut.GetLastAsync<GoldPriceDto[], string>(span, "Operation", OpenUrzednikResult.Failure(error), () =>
         {
             pathBuilt = true;
             return "cenyzlota";
@@ -56,7 +57,7 @@ public sealed partial class NbpRequestPipelineTest
     {
         // Arrange
         var sut = CreateSut(Json("[]"), out _);
-        var span = CreateRecordingSpan();
+        using var span = CreateRecordingSpan();
 
         // Act
         var result = await sut.GetLastAsync<GoldPriceDto[], string>(span, "Operation", OpenUrzednikResult.Success(),
@@ -73,9 +74,10 @@ public sealed partial class NbpRequestPipelineTest
     {
         // Arrange
         var sut = CreateSut(Json("[null]"), out _);
+        using var span = CreateRecordingSpan();
 
         // Act
-        var result = await sut.GetLastAsync<GoldPriceDto[], string>(CreateRecordingSpan(), "Operation", OpenUrzednikResult.Success(),
+        var result = await sut.GetLastAsync<GoldPriceDto[], string>(span, "Operation", OpenUrzednikResult.Success(),
             () => "cenyzlota", JsonContext.GoldPriceDtoArray, dtos => NbpPayload.Latest(dtos, static x => x.Date) is null ? null : "found", TestContext.Current.CancellationToken);
 
         // Assert
@@ -87,7 +89,7 @@ public sealed partial class NbpRequestPipelineTest
     {
         // Arrange
         var sut = CreateSut(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable), out _);
-        var span = CreateRecordingSpan();
+        using var span = CreateRecordingSpan();
         var mapped = false;
 
         // Act

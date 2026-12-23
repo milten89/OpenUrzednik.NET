@@ -179,3 +179,13 @@ dotnet_naming_rule.types_and_members_should_be_pascal_case.severity = warning
 dotnet_naming_rule.locals_and_parameters_should_be_camel_case.symbols = locals_and_parameters
 dotnet_naming_rule.locals_and_parameters_should_be_camel_case.style = camel_case
 dotnet_naming_rule.locals_and_parameters_should_be_camel_case.severity = warning
+
+# Disposal: every IDisposable the code creates (libraries, tests, samples, benchmarks) is disposed on every path, ideally through `using`.
+dotnet_diagnostic.CA2000.severity = warning   # dispose objects before losing scope
+dotnet_diagnostic.CA2213.severity = warning   # disposable fields are disposed
+dotnet_diagnostic.CA1001.severity = warning   # a type that owns disposable fields is disposable
+dotnet_diagnostic.CA2215.severity = warning   # Dispose calls base.Dispose
+dotnet_diagnostic.CA1063.severity = warning   # implement IDisposable correctly
+dotnet_diagnostic.CA1816.severity = warning   # Dispose calls GC.SuppressFinalize
+# An object passed to a constructor belongs to the new object (a wrapper, or a DisposeGuard in a `using` that hands it on).
+dotnet_code_quality.CA2000.dispose_ownership_transfer_at_constructor = true

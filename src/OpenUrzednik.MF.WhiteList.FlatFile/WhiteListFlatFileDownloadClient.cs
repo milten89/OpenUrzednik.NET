@@ -323,7 +323,11 @@ public sealed class WhiteListFlatFileDownloadClient
         var info = checkedFile.Value;
         traceSpan.SetTag("mf_white_list_flat_file.active_count", info.ActiveCount);
         traceSpan.SetTag("mf_white_list_flat_file.exempt_count", info.ExemptCount);
-        return OpenUrzednikResult.Success(new WhiteListFlatFileDay(path, info));
+        // The result hands the day to the caller, who disposes it.
+        using var guard = new DisposeGuard<WhiteListFlatFileDay>(new WhiteListFlatFileDay(path, info));
+        var opened = OpenUrzednikResult.Success(guard.Value);
+        guard.Release();
+        return opened;
     }
 
     // While the operation's span is still current (ADR-0015). The day and the error code only: a file's errors carry no hash (ADR-0027).
@@ -337,7 +341,13 @@ public sealed class WhiteListFlatFileDownloadClient
 
     // A new file of this call only: the work directory is created first; another call's files have other names.
     private Stream CreateWorkFile(string path, FileOptions options)
-        => WrapWorkFile(new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, BufferSize, FileOptions.Asynchronous | options));
+    {
+        using var guard = new DisposeGuard<FileStream>(
+            new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, BufferSize, FileOptions.Asynchronous | options));
+        var wrapped = WrapWorkFile(guard.Value);
+        guard.Release();
+        return wrapped;
+    }
 
     // <work>/<yyyyMMdd>-<32 hex digits><extension>, unique per call; creates the work directory.
     private string WorkFilePath(DateOnly day, string extension)

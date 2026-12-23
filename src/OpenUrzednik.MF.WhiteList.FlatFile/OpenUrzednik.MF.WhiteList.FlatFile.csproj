@@ -10,6 +10,9 @@
     <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
     <!-- The one third-party package ADR-0024 approves for a provider variant: SharpCompress, the 7z reader (src/Directory.Build.targets checks the list). -->
     <OpenUrzednikAllowedPackageReferences>SharpCompress</OpenUrzednikAllowedPackageReferences>
+    <!-- The disk store reads a mapped day file through a pointer (approved by the maintainer on 23.12.2026, ADR-0027): all pointer
+         code is in Stores/MappedView.cs, which bounds-checks every offset against the file's length before it makes a span. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -22,6 +25,10 @@
 
   <!-- The shared date helpers and the DateOnly alias for netstandard2.0 (ADR-0005), compiled in as internal source. -->
   <Import Project="..\Dates\Dates.props" />
+
+  <!-- The validators of Polish identifiers and, with them, the masking of src/Privacy (ADR-0023, ADR-0025): the verifier validates
+       the NIP and the account and hashes their normalized digits. -->
+  <Import Project="..\Identifiers\Identifiers.props" />
 
   <ItemGroup>
     <PackageReference Include="SharpCompress" />

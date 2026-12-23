@@ -4,6 +4,7 @@ using System.IO.MemoryMappedFiles;
 using OpenUrzednik.Benchmarks.Data;
 using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 
 namespace OpenUrzednik.Benchmarks.Stores;
 
@@ -27,11 +28,13 @@ internal sealed unsafe class MemoryMappedStore : IHashStore
         // Its own read-only stream that lets other processes read and map the file too: .NET Framework's CreateFromFile(path, …)
         // opens it without sharing, so a second process couldn't map the day.
         // The map owns the stream (leaveOpen: false) and disposes it with itself.
+        using var guard = new DisposeGuard<FileStream>(OpenShared(path));
 #if NET
-        _map = MemoryMappedFile.CreateFromFile(OpenShared(path), null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: false);
+        _map = MemoryMappedFile.CreateFromFile(guard.Value, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: false);
 #else
-        _map = MemoryMappedFile.CreateFromFile(OpenShared(path), null, 0, MemoryMappedFileAccess.Read, null, HandleInheritability.None, leaveOpen: false);
+        _map = MemoryMappedFile.CreateFromFile(guard.Value, null, 0, MemoryMappedFileAccess.Read, null, HandleInheritability.None, leaveOpen: false);
 #endif
+        guard.Release();
         _view = _map.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
         byte* pointer = null;
         _view.SafeMemoryMappedViewHandle.AcquirePointer(ref pointer);

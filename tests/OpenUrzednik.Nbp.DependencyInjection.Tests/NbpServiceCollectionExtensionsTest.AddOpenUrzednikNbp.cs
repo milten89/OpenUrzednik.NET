@@ -42,6 +42,7 @@ public sealed partial class NbpServiceCollectionExtensionsTest
     {
         // Arrange
         using var provider = BuildProvider(out var handler);
+        using var disposeHandler = handler;
 
         // Act
         var result = await provider.GetRequiredService<INbpGoldPriceClient>().GetLatestAsync(TestContext.Current.CancellationToken);
@@ -57,6 +58,7 @@ public sealed partial class NbpServiceCollectionExtensionsTest
         // Arrange
         using var provider = BuildProvider(out var handler,
             services => services.AddOpenUrzednikNbp(options => options.ApiUrl = "https://proxy.example.com/nbp"));
+        using var disposeHandler = handler;
 
         // Act
         await provider.GetRequiredService<INbpGoldPriceClient>().GetLatestAsync(TestContext.Current.CancellationToken);
@@ -113,7 +115,7 @@ public sealed partial class NbpServiceCollectionExtensionsTest
     public async Task AddOpenUrzednikNbp_LoggingRegistered_ClientLogsUnderItsTypeName()
     {
         // Arrange
-        var loggerProvider = new RecordingLoggerProvider();
+        using var loggerProvider = new RecordingLoggerProvider();
         using var provider = BuildProvider(out _, services => services.AddLogging(logging => logging
             .AddProvider(loggerProvider)
             .SetMinimumLevel(LogLevel.Debug)));

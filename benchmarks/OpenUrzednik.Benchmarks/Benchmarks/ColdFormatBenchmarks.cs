@@ -32,7 +32,7 @@ public enum ColdFormat
 /// </summary>
 [MemoryDiagnoser]
 [Config(typeof(FlatFileConfig))]
-public class ColdFormatBenchmarks : DataBenchmark
+public class ColdFormatBenchmarks : DataBenchmark, IDisposable
 {
     private HttpClient? _http;
     private WhiteListFlatFileDownloadClient? _client;
@@ -61,8 +61,26 @@ public class ColdFormatBenchmarks : DataBenchmark
     [GlobalCleanup]
     public void Cleanup()
     {
-        _http?.Dispose();
+        Dispose();
         CloseData();
+    }
+
+    /// <summary>Disposes the <see cref="HttpClient"/> (idempotent); the global cleanup calls it.</summary>
+    public void Dispose()
+    {
+        Dispose(disposing: true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Disposes what the class owns.</summary>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing)
+            return;
+        _http?.Dispose();
+        _http = null;
+        _restored?.Dispose();
+        _restored = null;
     }
 
     [Benchmark]

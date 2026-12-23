@@ -16,7 +16,7 @@ namespace OpenUrzednik.Benchmarks.Benchmarks;
 /// </summary>
 [MemoryDiagnoser]
 [Config(typeof(FlatFileConfig))]
-public class DownloadBenchmarks : DataBenchmark
+public class DownloadBenchmarks : DataBenchmark, IDisposable
 {
     private LocalFileServer? _server;
     private HttpClient? _http;
@@ -48,9 +48,26 @@ public class DownloadBenchmarks : DataBenchmark
     [GlobalCleanup]
     public void Cleanup()
     {
-        _http?.Dispose();
-        _server?.Dispose();
+        Dispose();
         CloseData();
+    }
+
+    /// <summary>Disposes the <see cref="HttpClient"/> and the local server (idempotent); the global cleanup calls it.</summary>
+    public void Dispose()
+    {
+        Dispose(disposing: true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Disposes what the class owns.</summary>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing)
+            return;
+        _http?.Dispose();
+        _http = null;
+        _server?.Dispose();
+        _server = null;
     }
 
     [Benchmark]

@@ -16,7 +16,22 @@
       "!**/Http/**",
       "!**/Dates/**",
       "!**/Binary/**",
-      "!**/Json/**"
+      "!**/Json/**",
+      "!**/Checks/**",
+      "!**/Stores/ArrayDayLookup.cs",
+      "!**/Stores/DayDirectory.cs",
+      "!**/Stores/DayLease.cs",
+      "!**/Stores/DayLookup.cs",
+      "!**/Stores/MappedDayLookup.cs",
+      "!**/Stores/MappedView.cs",
+      "!**/WhiteListFlatFileVerifier.cs",
+      "!**/WhiteListFlatFileCheckResult.cs",
+      "!**/WhiteListFlatFileDiskStore*.cs",
+      "!**/WhiteListFlatFileMemoryStore.cs",
+      "!**/WhiteListFlatFileDayInfo.cs",
+      "!**/WhiteListFlatFileMatch.cs",
+      "!**/Identifiers/**",
+      "!**/Privacy/**"
     ],
     "ignore-methods": [
       "*Log",

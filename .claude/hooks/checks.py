@@ -46,6 +46,11 @@ SEGMENT = r"(?:^|[;&|(`])\s*"
 DOTNET_FORMAT = re.compile(SEGMENT + r"dotnet\s+format\b", re.MULTILINE)
 GH_PR_CREATE = re.compile(SEGMENT + r"gh\s+pr\s+create\b", re.MULTILINE)
 TAIL = 40
+# A compiler or analyzer diagnostic line of MSBuild: "<path>(<line>,<col>): error|warning <ID>: <text> [<project>]".
+DIAGNOSTIC = re.compile(r"^\s*(?P<path>.+?)\((?P<pos>\d+,\d+)\): (?P<kind>error|warning) (?P<id>[A-Z]+\d*): (?P<text>.*?)(?: \[[^\]]*\])?$")
+REPO_PATH = re.compile(r"^.*?[\\/](?=(?:src|tests|samples|benchmarks)[\\/])")
+MAX_DIAGNOSTICS = 15
+DIAGNOSTIC_TEXT = 140
 
 
 def repo_root(start: str | None) -> Path:
@@ -138,7 +143,27 @@ def check_py(root: Path, *args: str) -> list[str]:
 
 
 def tail(text: str) -> str:
-    return "\n".join(text.strip().splitlines()[-TAIL:])
+    """The failure in short: each build diagnostic once (repository path, text cut), then check.py's summary table. MSBuild
+    prints every diagnostic twice, with a long text and the project path; output with neither keeps its last TAIL lines."""
+    lines = text.strip().splitlines()
+    diagnostics: list[str] = []
+    for line in lines:
+        match = DIAGNOSTIC.match(line)
+        if not match:
+            continue
+        message = match["text"]
+        if len(message) > DIAGNOSTIC_TEXT:
+            message = message[:DIAGNOSTIC_TEXT] + "…"
+        short = f"{REPO_PATH.sub('', match['path'])}({match['pos']}): {match['kind']} {match['id']}: {message}"
+        if short not in diagnostics:
+            diagnostics.append(short)
+    summary = next((i for i in range(len(lines) - 1, -1, -1) if lines[i].startswith("=== Summary")), None)
+    if not diagnostics and summary is None:
+        return "\n".join(lines[-TAIL:])
+    shown = diagnostics[:MAX_DIAGNOSTICS]
+    if len(diagnostics) > MAX_DIAGNOSTICS:
+        shown.append(f"… and {len(diagnostics) - MAX_DIAGNOSTICS} more")
+    return "\n".join(shown + ([""] + lines[summary:] if summary is not None else []))
 
 
 def block(reason: str) -> int:

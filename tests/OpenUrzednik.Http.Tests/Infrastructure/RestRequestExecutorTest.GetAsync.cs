@@ -102,9 +102,10 @@ public partial class RestRequestExecutorTest
         // Only the given step waits, for a gate opened after GetAsync has returned, so each await on the way to it suspends
         // while the caller's context is current.
         var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var sendResponse = CreateJsonResponse(HttpStatusCode.OK, new TestDto("n", 1));
         HttpMessageHandler handler = asynchronousStep switch
         {
-            "send" => new GatedHttpMessageHandler(gate.Task, CreateJsonResponse(HttpStatusCode.OK, new TestDto("n", 1))),
+            "send" => new GatedHttpMessageHandler(gate.Task, sendResponse),
             "body" => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StreamContent(new GatedStream(gate.Task, Encoding.UTF8.GetBytes("""{"name":"n","value":1}""")))

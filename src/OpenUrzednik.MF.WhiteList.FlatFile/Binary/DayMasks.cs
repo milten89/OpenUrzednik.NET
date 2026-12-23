@@ -19,4 +19,19 @@ internal static class DayMasks
 
         return true;
     }
+
+    /// <summary>The same check of a mask a hot store gave back as text (<see cref="WhiteListFlatFileDayInfo.Masks"/>).</summary>
+    internal static bool IsValid(ReadOnlySpan<char> mask)
+    {
+        if (mask.Length != BinaryDayFormat.MaskLength)
+            return false;
+
+        foreach (var c in mask)
+        {
+            if (c != 'X' && c != 'Y' && (c < '0' || c > '9'))
+                return false;
+        }
+
+        return true;
+    }
 }

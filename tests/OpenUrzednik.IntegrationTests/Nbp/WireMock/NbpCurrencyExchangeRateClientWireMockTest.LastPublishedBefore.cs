@@ -13,7 +13,7 @@ namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
 // GetLastPublishedBeforeAsync and GetBuySellLastPublishedBeforeAsync: the success paths and the ADR-0002 error paths.
 // The error tests run for both methods ("a" for the mid rates, "c" for buy and sell); they share the request pipeline.
-public partial class NbpCurrencyExchangeRateClientWireMockTest
+public sealed partial class NbpCurrencyExchangeRateClientWireMockTest
 {
     // The 14 days before 2026-10-01 for tables A and C.
     private static readonly DateTime LastBeforeDate = new(2026, 10, 1);

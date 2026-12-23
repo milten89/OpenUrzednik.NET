@@ -73,7 +73,8 @@ Quote the filter in bash, so the shell doesn't expand `*`. Without `--filter`, B
 
 | Class | Question | What one operation is |
 |---|---|---|
-| `LookupBenchmarks` | 1, 2 | One lookup in each store (`Store`), warm: an exact hit of each list, a miss, and 24 candidates (all misses) one by one and in one batch (SQLite's batch is one `IN (…)` query per list). |
+| `LookupBenchmarks` | 1, 2 | One lookup in each store (`Store`), warm: an exact hit of each list, a miss, and 24 candidates (all misses) one by one and in one batch (SQLite's batch is one `IN (…)` query per list). `LibraryDisk` and `LibraryMemory` are the package's own `WhiteListFlatFileDiskStore` and `WhiteListFlatFileMemoryStore` (#322), through their public `FindAsync`. |
+| `VerifierBenchmarks` | #322 | One check by the package's `WhiteListFlatFileVerifier` on each built-in store (`Store`): a NIP and an account at a bank without masks (one chain), at the bank with the most masks (one chain, then one per mask), and a NIP alone. |
 | `ImportBenchmarks` | 1, 2 | A verified binary day file into each store (`Target`): a rename, a copy, loading the managed arrays through the reader, a SQLite bulk insert in one transaction (journal and `synchronous` off, as the prototype store builds its image, so the insert time excludes durability). |
 | `ColdFormatBenchmarks` | 3 | A restore through the public API (`Format`): `OpenArchiveAsync` from the `.7z`, `OpenBinaryAsync` from the binary day file, and from its GZip and Brotli images (ideas; Brotli on .NET only). |
 | `JsonDecoderBenchmarks` | | `JsonDayDecoder`, JSON file to binary day file, by read buffer (16, 64, 256 KiB). |

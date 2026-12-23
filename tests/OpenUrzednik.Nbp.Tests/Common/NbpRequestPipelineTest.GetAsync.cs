@@ -20,7 +20,7 @@ public sealed partial class NbpRequestPipelineTest
     {
         // Arrange
         var sut = CreateSut(Json("[]"), out var handler);
-        var span = CreateRecordingSpan();
+        using var span = CreateRecordingSpan();
         var error = new ValidationError("Invalid.", "rule", "name", null);
         var pathBuilt = false;
 
@@ -59,7 +59,7 @@ public sealed partial class NbpRequestPipelineTest
     {
         // Arrange
         var sut = CreateSut(Json("[]"), out _);
-        var span = CreateRecordingSpan();
+        using var span = CreateRecordingSpan();
 
         // Act
         var result = await sut.GetAsync<Dto.GoldPriceDto[], int>(span, "Operation", OpenUrzednikResult.Success(),
@@ -76,7 +76,7 @@ public sealed partial class NbpRequestPipelineTest
     {
         // Arrange
         var sut = CreateSut(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable), out _);
-        var span = CreateRecordingSpan();
+        using var span = CreateRecordingSpan();
 
         // Act
         var result = await sut.GetAsync(span, "Operation", OpenUrzednikResult.Success(),

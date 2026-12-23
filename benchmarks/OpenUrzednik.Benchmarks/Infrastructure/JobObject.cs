@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
+
 namespace OpenUrzednik.Benchmarks.Infrastructure;
 
 /// <summary>
@@ -41,38 +43,31 @@ internal sealed class JobObject : IDisposable
         var handle = CreateJobObjectW(IntPtr.Zero, null);
         if (handle == IntPtr.Zero)
             throw new InvalidOperationException("CreateJobObject failed: error " + Describe(Marshal.GetLastWin32Error()));
-        var job = new JobObject(handle, bytes);
-        var done = false;
-        try
+        // The guard closes the job unless it is returned.
+        using var guard = new DisposeGuard<JobObject>(new JobObject(handle, bytes));
+        var job = guard.Value;
+        var megabytes = (bytes / (1024 * 1024)).ToString(CultureInfo.InvariantCulture) + " MiB";
+        var info = Limits(bytes, LimitProcessMemory | LimitKillOnJobClose | LimitWorkingSet);
+        if (SetInformationJobObject(handle, JobObjectExtendedLimitInformation, ref info, (uint)Marshal.SizeOf<ExtendedLimitInformation>()))
         {
-            var megabytes = (bytes / (1024 * 1024)).ToString(CultureInfo.InvariantCulture) + " MiB";
-            var info = Limits(bytes, LimitProcessMemory | LimitKillOnJobClose | LimitWorkingSet);
-            if (SetInformationJobObject(handle, JobObjectExtendedLimitInformation, ref info, (uint)Marshal.SizeOf<ExtendedLimitInformation>()))
-            {
-                job._workingSetInJob = true;
-                mechanism = "Job Object: commit ≤ " + megabytes + " (JOB_OBJECT_LIMIT_PROCESS_MEMORY), working set ≤ " + megabytes + " (JOB_OBJECT_LIMIT_WORKINGSET)";
-                done = true;
-                return job;
-            }
-
-            var refused = Marshal.GetLastWin32Error();
-            info = Limits(bytes, LimitProcessMemory | LimitKillOnJobClose);
-            if (!SetInformationJobObject(handle, JobObjectExtendedLimitInformation, ref info, (uint)Marshal.SizeOf<ExtendedLimitInformation>()))
-            {
-                var error = Marshal.GetLastWin32Error();
-                throw new InvalidOperationException("SetInformationJobObject failed: error " + Describe(error));
-            }
-
-            mechanism = "Job Object: commit ≤ " + megabytes + " (JOB_OBJECT_LIMIT_PROCESS_MEMORY); the job refused JOB_OBJECT_LIMIT_WORKINGSET (error "
-                + Describe(refused) + ")";
-            done = true;
+            job._workingSetInJob = true;
+            mechanism = "Job Object: commit ≤ " + megabytes + " (JOB_OBJECT_LIMIT_PROCESS_MEMORY), working set ≤ " + megabytes + " (JOB_OBJECT_LIMIT_WORKINGSET)";
+            guard.Release();
             return job;
         }
-        finally
+
+        var refused = Marshal.GetLastWin32Error();
+        info = Limits(bytes, LimitProcessMemory | LimitKillOnJobClose);
+        if (!SetInformationJobObject(handle, JobObjectExtendedLimitInformation, ref info, (uint)Marshal.SizeOf<ExtendedLimitInformation>()))
         {
-            if (!done)
-                job.Dispose();
+            var error = Marshal.GetLastWin32Error();
+            throw new InvalidOperationException("SetInformationJobObject failed: error " + Describe(error));
         }
+
+        mechanism = "Job Object: commit ≤ " + megabytes + " (JOB_OBJECT_LIMIT_PROCESS_MEMORY); the job refused JOB_OBJECT_LIMIT_WORKINGSET (error "
+            + Describe(refused) + ")";
+        guard.Release();
+        return job;
     }
 
     /// <summary>

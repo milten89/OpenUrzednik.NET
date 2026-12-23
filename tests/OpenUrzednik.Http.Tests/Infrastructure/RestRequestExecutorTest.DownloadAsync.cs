@@ -635,7 +635,7 @@ public partial class RestRequestExecutorTest
             _ => new ByteArrayContent(body),
         };
         // "error-body": a 400 whose message arrives only once the gate opens, so the error mapping suspends.
-        var response = new HttpResponseMessage(asynchronousStep == "error-body" ? HttpStatusCode.BadRequest : HttpStatusCode.OK) { Content = content };
+        using var response = new HttpResponseMessage(asynchronousStep == "error-body" ? HttpStatusCode.BadRequest : HttpStatusCode.OK) { Content = content };
         HttpMessageHandler handler = asynchronousStep == "send" ? new GatedHttpMessageHandler(gate.Task, response) : new StubHttpMessageHandler(response);
         using var httpClient = new HttpClient(handler);
         using var destination = new GatedWriteStream(asynchronousStep == "write" ? gate.Task : Task.CompletedTask);

@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
+
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 
 /// <summary>
@@ -32,19 +34,24 @@ internal sealed class BinaryDayWriter : IDisposable
     {
         _path = path;
         _wrap = wrap;
-        var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.Asynchronous);
-        var opened = false;
+        // A writer that fails to start is never disposed: it closes and deletes its new file itself, and the exception goes on.
+        var delete = false;
         try
         {
-            _file = wrap(stream);
+            using var guard = new DisposeGuard<FileStream>(
+                new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.Asynchronous));
+
+            // The new file is this writer's (one that already existed isn't): a failure from here deletes it, once the guard closed it.
+            delete = true;
+            _file = wrap(guard.Value);
             _file.Position = BinaryDayFormat.HeaderLength;
-            opened = true;
+            guard.Release();
+            delete = false;
         }
         finally
         {
-            // A writer that fails to start is never disposed: it closes and deletes its new file itself, and the exception goes on.
-            if (!opened)
-                Abandon(stream, path);
+            if (delete)
+                DeleteQuietly(path);
         }
     }
 
@@ -67,8 +74,10 @@ internal sealed class BinaryDayWriter : IDisposable
     {
         if (_scanner is null)
         {
-            _side = _wrap(new FileStream(_path + ".exempt", FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1,
-                FileOptions.Asynchronous | FileOptions.DeleteOnClose));
+            using var guard = new DisposeGuard<FileStream>(new FileStream(_path + ".exempt", FileMode.CreateNew, FileAccess.ReadWrite,
+                FileShare.None, 1, FileOptions.Asynchronous | FileOptions.DeleteOnClose));
+            _side = _wrap(guard.Value);
+            guard.Release();
             _target = _side;
         }
 
@@ -138,12 +147,6 @@ internal sealed class BinaryDayWriter : IDisposable
     // Doesn't throw (CA1065 for Dispose; the constructor's own exception goes on): a file the operating system won't delete yet is
     // left for a later clean-up of the work directory.
     // Closes and deletes a file the writer opened but never took over.
-    private static void Abandon(Stream stream, string path)
-    {
-        stream.Dispose();
-        DeleteQuietly(path);
-    }
-
     private static void DeleteQuietly(string path)
     {
         try

@@ -1,0 +1,36 @@
+using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
+
+using Shouldly;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
+
+public sealed partial class WhiteListFlatFileDiskStoreTest
+{
+    [Fact]
+    public void Ctor_NoOptions_UsesTheDefaultDirectoryWithoutCreatingIt()
+    {
+        // Arrange
+        var expected = DayDirectory.DefaultDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        var existed = Directory.Exists(expected);
+
+        // Act
+        using var store = new WhiteListFlatFileDiskStore();
+        using var withNull = new WhiteListFlatFileDiskStore(options: null);
+
+        // Assert
+        store.Days.Directory.ShouldBe(expected);
+        withNull.Days.Directory.ShouldBe(expected);
+        Directory.Exists(expected).ShouldBe(existed);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("relative")]
+    public void Ctor_DirectoryNotRooted_ThrowsArgumentException(string directory)
+    {
+        // Act & Assert
+        Should.Throw<ArgumentException>(() => new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = directory }))
+            .ParamName.ShouldBe(nameof(WhiteListFlatFileDiskStoreOptions.Directory));
+    }
+}

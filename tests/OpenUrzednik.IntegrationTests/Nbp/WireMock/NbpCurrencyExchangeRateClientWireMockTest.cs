@@ -4,7 +4,7 @@ using WireMock.Server;
 
 namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
-public partial class NbpCurrencyExchangeRateClientWireMockTest : IDisposable
+public sealed partial class NbpCurrencyExchangeRateClientWireMockTest : IDisposable
 {
     private const string BasePath = "/exchangerates/rates";
 
@@ -28,5 +28,6 @@ public partial class NbpCurrencyExchangeRateClientWireMockTest : IDisposable
         foreach (var httpClient in _httpClients)
             httpClient.Dispose();
         _server.Dispose();
+        GC.SuppressFinalize(this);
     }
 }

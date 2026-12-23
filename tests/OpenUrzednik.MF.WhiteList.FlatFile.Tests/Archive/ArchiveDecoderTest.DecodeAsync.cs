@@ -295,9 +295,10 @@ public sealed partial class ArchiveDecoderTest
     {
         // Arrange
         using var directory = new TempDirectory();
+        using var archive = new ZeroStream(FlatFileLimits.MaxArchiveLength + 1);
 
         // Act
-        var result = await DecodeAsync(new ZeroStream(FlatFileLimits.MaxArchiveLength + 1), directory);
+        var result = await DecodeAsync(archive, directory);
 
         // Assert
         ShouldFailToRead(result, directory, "The flat file's archive is longer than the limit.");
@@ -308,9 +309,10 @@ public sealed partial class ArchiveDecoderTest
     {
         // Arrange: 1 GiB of zeros.
         using var directory = new TempDirectory();
+        using var archive = new ZeroStream(FlatFileLimits.MaxArchiveLength);
 
         // Act
-        var result = await DecodeAsync(new ZeroStream(FlatFileLimits.MaxArchiveLength), directory);
+        var result = await DecodeAsync(archive, directory);
 
         // Assert
         ShouldFailToRead(result, directory, NoStartHeaderMessage);

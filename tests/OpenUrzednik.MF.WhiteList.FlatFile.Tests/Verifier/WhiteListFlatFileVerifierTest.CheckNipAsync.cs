@@ -1,0 +1,171 @@
+using System.Text;
+
+using NSubstitute;
+
+using OpenUrzednik.Core.Errors;
+using OpenUrzednik.MF.WhiteList.FlatFile.Checks;
+using OpenUrzednik.TestCommon;
+
+using Shouldly;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Verifier;
+
+public sealed partial class WhiteListFlatFileVerifierTest
+{
+    [Theory]
+    [MemberData(nameof(StoreKinds))]
+    public async Task CheckNipAsync_NipInTheFile_ReturnsItsStatus(string kind)
+    {
+        // Arrange: a day whose exempt list holds the NIP alone (the ministry's test day holds no NIP alone).
+        var day = FlatFileSamples.SampleDay.ToPublicDate();
+        var nipHash = StoreDays.ReferenceChain("20261212" + "1120000411", 7);
+        IWhiteListFlatFileStore store = kind == "disk" ? DiskStore() : new WhiteListFlatFileMemoryStore();
+        using (var synthetic = await StoreDays.SyntheticAsync(_work, [FlatFileSamples.HashOf((0, 1))], [nipHash], rounds: 7))
+            (await store.ImportAsync(synthetic, Token)).IsSuccess.ShouldBeTrue();
+        var sut = new WhiteListFlatFileVerifier(store);
+
+        // Act
+        var found = await sut.CheckNipAsync("PL 112-000-04-11", day, Token);
+        var missing = await sut.CheckNipAsync("9810000054", day, Token);
+
+        // Assert
+        found.Value.ShouldBe(new WhiteListFlatFileCheckResult(VatStatus.Exempt, false, day));
+        missing.Value.ShouldBe(new WhiteListFlatFileCheckResult(null, false, day));
+    }
+
+    [Fact]
+    public async Task CheckNipAsync_Hit_LooksUpTheNipsChainOnce()
+    {
+        // Arrange
+        var store = SubstituteStore(matches: WhiteListFlatFileMatch.Active(0));
+        var sut = CreateSut(store);
+
+        // Act
+        var result = await sut.CheckNipAsync("1810004094", Day, Token);
+
+        // Assert
+        result.Value.ShouldBe(new WhiteListFlatFileCheckResult(VatStatus.Active, false, Day));
+        Lookups(store).ShouldHaveSingleItem().ShouldHaveSingleItem()
+            .ShouldBe(HashChain.Compute(Encoding.ASCII.GetBytes("20191121" + "1810004094"), 5000));
+    }
+
+    [Fact]
+    public async Task CheckNipAsync_InvalidNip_ReturnsAValidationErrorWithoutAskingTheStore()
+    {
+        // Arrange
+        var store = SubstituteStore();
+        var sut = CreateSut(store);
+
+        // Act
+        var result = await sut.CheckNipAsync("1234567890", Day, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<ValidationError>();
+        store.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task CheckNipAsync_DayNotInTheStore_ReturnsDayNotFound()
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileVerifier(new WhiteListFlatFileMemoryStore());
+
+        // Act
+        var result = await sut.CheckNipAsync("1810004094", Day, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileDayNotFoundError>().Date.ShouldBe(Day);
+    }
+
+    [Fact]
+    public async Task CheckNipAsync_StoreFailsALookup_ReturnsItsError()
+    {
+        // Arrange
+        var error = new TestError("The store failed.");
+        var store = SubstituteStore();
+        store.FindAsync(Arg.Any<DateTime>(), Arg.Any<IReadOnlyList<WhiteListFlatFileHash>>(), Arg.Any<CancellationToken>())
+            .Returns(Core.OpenUrzednikResult.Failure<WhiteListFlatFileMatch>(error));
+        var sut = CreateSut(store);
+
+        // Act
+        var result = await sut.CheckNipAsync("1810004094", Day, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeSameAs(error);
+    }
+
+    [Fact]
+    public async Task CheckNipAsync_DayDeletedBeforeTheLookup_ReturnsDayNotFoundAndRecordsIt()
+    {
+        // Arrange: the store had the day's info, then lost the day before the lookup.
+        var (logger, span, tracer) = TelemetrySubstitutes();
+        var store = SubstituteStore();
+        store.FindAsync(Arg.Any<DateTime>(), Arg.Any<IReadOnlyList<WhiteListFlatFileHash>>(), Arg.Any<CancellationToken>())
+            .Returns(Core.OpenUrzednikResult.Failure<WhiteListFlatFileMatch>(new NotFoundError("Gone.")));
+        var sut = CreateSut(store, logger, tracer);
+
+        // Act
+        var result = await sut.CheckNipAsync("1810004094", Day, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileDayNotFoundError>().Date.ShouldBe(Day);
+        logger.Received(1).Log(Core.Telemetry.OpenUrzednikLogLevel.Warning,
+            Arg.Is<Core.Telemetry.OpenUrzednikEventId>(id => id.Id == WhiteListFlatFileLogEvents.DayNotFound), null, Arg.Any<string>(),
+            "date", "2019-11-21", "operation", nameof(WhiteListFlatFileVerifier.CheckNipAsync));
+        span.Received(1).SetTag("error.type", NotFoundError.ErrorCode);
+    }
+
+    [Fact]
+    public async Task CheckNipAsync_InfoWithInvalidRounds_ReturnsHeaderInvalid()
+    {
+        // Arrange
+        var store = SubstituteStore(DayInfo with { TransformationCount = 0 });
+        var sut = CreateSut(store);
+
+        // Act
+        var result = await sut.CheckNipAsync("1810004094", Day, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe("transformationCount");
+        Lookups(store).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void CheckNipAsync_NullNip_ThrowsSynchronously()
+    {
+        // Arrange
+        var sut = CreateSut(SubstituteStore());
+
+        // Act & Assert
+        Should.Throw<ArgumentNullException>(() => { _ = sut.CheckNipAsync(null!, Day, Token); }).ParamName.ShouldBe("nip");
+    }
+
+    [Theory]
+    [InlineData("found")]
+    [InlineData("invalid")]
+    [InlineData("notFound")]
+    public async Task CheckNipAsync_AnyOutcome_DoesNotLeakTheNip(string outcome)
+    {
+        // Arrange
+        var telemetry = new RecordingTelemetry();
+        IWhiteListFlatFileStore store = outcome == "notFound" ? new WhiteListFlatFileMemoryStore() : SubstituteStore(matches: WhiteListFlatFileMatch.Exempt(0));
+        var sut = CreateSut(store, telemetry, telemetry);
+        var nip = outcome == "invalid" ? "7368125417" : LeakNip;
+
+        // Act
+        var result = await sut.CheckNipAsync(nip, Day, Token);
+
+        // Assert
+        result.IsSuccess.ShouldBe(outcome == "found");
+        result.ShouldNotLeak(telemetry, nip);
+    }
+
+    private WhiteListFlatFileDiskStore DiskStore()
+    {
+        var directory = new TempDirectory();
+        _disposables.Add(directory);
+        var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = directory.FullPath });
+        _disposables.Add(store);
+        return store;
+    }
+}

@@ -1,0 +1,115 @@
+using System.Collections.Concurrent;
+
+using OpenUrzednik.Core;
+using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile;
+
+/// <summary>
+/// A hot store that keeps each day's hashes in managed memory (ADR-0027): both sorted lists as arrays of
+/// <see cref="WhiteListFlatFileHash"/>, searched by binary search. For tests, short-lived processes and machines without a writable
+/// disk; a day of December 2026 takes about 237 MB of the process's own memory, and a restart loses the days.
+/// </summary>
+/// <remarks>
+/// An import reads both lists before it adds the day, so a lookup sees the whole day or none; importing a day the store has keeps the
+/// stored one and reads nothing, and a cancelled or failed import leaves the stored days as they were. The store is thread-safe. On .NET Framework an array is limited to 2 GB unless
+/// the app sets <c>gcAllowVeryLargeObjects</c>: a list of more than 33,554,431 hashes (ten times today's active list) needs it.
+/// </remarks>
+public sealed class WhiteListFlatFileMemoryStore : IWhiteListFlatFileStore
+{
+    private readonly ConcurrentDictionary<int, ArrayDayLookup> _days = new();
+
+    /// <summary>Reads a day into memory; tests replace it to make the read complete later.</summary>
+    internal Func<WhiteListFlatFileDay, CancellationToken, Task<ArrayDayLookup>> Read { get; set; } = ArrayDayLookup.ReadAsync;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="WhiteListFlatFileMemoryStore"/> class, empty.
+    /// </summary>
+    public WhiteListFlatFileMemoryStore() { }
+
+    /// <inheritdoc/>
+    /// <exception cref="ObjectDisposedException"><paramref name="day"/> was disposed.</exception>
+    /// <exception cref="IOException">The day's working file can't be read; the stored days are unchanged.</exception>
+    /// <exception cref="UnauthorizedAccessException">The day's working file can't be opened; the stored days are unchanged.</exception>
+    /// <exception cref="OutOfMemoryException">The lists don't fit in memory (see the remarks of the class).</exception>
+    public Task<OpenUrzednikResult> ImportAsync(WhiteListFlatFileDay day, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(day);
+
+        return ImportCoreAsync(day, cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> GetDayAsync(DateTime day, CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled<OpenUrzednikResult<WhiteListFlatFileDayInfo>>(cancellationToken);
+
+        var date = DateOnly.FromDateTime(day);
+        ArrayDayLookup? lookup;
+        return Task.FromResult(_days.TryGetValue(date.DayNumber, out lookup)
+            ? OpenUrzednikResult.Success(lookup.Info)
+            : OpenUrzednikResult.Failure<WhiteListFlatFileDayInfo>(NotFound(date)));
+    }
+
+    /// <inheritdoc/>
+    public Task<OpenUrzednikResult<WhiteListFlatFileMatch>> FindAsync(DateTime day, IReadOnlyList<WhiteListFlatFileHash> hashes,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(hashes);
+        if (hashes.Count == 0)
+            throw new ArgumentException("The list of hashes to look up is empty.", nameof(hashes));
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled<OpenUrzednikResult<WhiteListFlatFileMatch>>(cancellationToken);
+
+        var date = DateOnly.FromDateTime(day);
+        ArrayDayLookup? lookup;
+        return Task.FromResult(_days.TryGetValue(date.DayNumber, out lookup)
+            ? lookup.Find(hashes)
+            : OpenUrzednikResult.Failure<WhiteListFlatFileMatch>(NotFound(date)));
+    }
+
+    /// <inheritdoc/>
+    public Task<OpenUrzednikResult<IReadOnlyList<DateTime>>> ListDaysAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled<OpenUrzednikResult<IReadOnlyList<DateTime>>>(cancellationToken);
+
+        var days = new SortedSet<DateTime>();
+        foreach (var day in _days)
+            days.Add(day.Value.Info.Date);
+        return Task.FromResult(OpenUrzednikResult.Success<IReadOnlyList<DateTime>>(new List<DateTime>(days)));
+    }
+
+    /// <inheritdoc/>
+    public Task<OpenUrzednikResult> DeleteDayAsync(DateTime day, CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled<OpenUrzednikResult>(cancellationToken);
+
+        var date = DateOnly.FromDateTime(day);
+        if (!_days.TryRemove(date.DayNumber, out var removed))
+            return Task.FromResult(OpenUrzednikResult.Failure(NotFound(date)));
+
+        // Stryker disable once Statement : equivalent, an ArrayDayLookup holds managed arrays only and its Dispose does nothing
+        removed.Dispose();
+        return Task.FromResult(OpenUrzednikResult.Success());
+    }
+
+    private async Task<OpenUrzednikResult> ImportCoreAsync(WhiteListFlatFileDay day, CancellationToken cancellationToken)
+    {
+        // A day the store has stays (the ministry publishes one file per day); one imported meanwhile wins over this read.
+        cancellationToken.ThrowIfCancellationRequested();
+        day.ThrowIfDisposed();
+        var number = DateOnly.FromDateTime(day.Date).DayNumber;
+        if (_days.ContainsKey(number))
+            return OpenUrzednikResult.Success();
+
+        var lookup = await Read(day, cancellationToken).ConfigureAwait(false);
+        _days.TryAdd(number, lookup);
+        return OpenUrzednikResult.Success();
+    }
+
+    private static WhiteListFlatFileDayNotFoundError NotFound(DateOnly day)
+        => new("The hot store doesn't have the flat file of the requested day.", day.ToPublicDate());
+}

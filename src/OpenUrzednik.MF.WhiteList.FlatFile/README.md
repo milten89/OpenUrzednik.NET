@@ -72,6 +72,31 @@ var client = new WhiteListFlatFileDownloadClient(httpClientFactory.CreateClient(
 
 Don't retry a 429: the host may block the address until midnight, and a retry may extend the block. The standard handler retries 408, 429 and 5xx by default, so the snippet above takes 429 out of its retry filter. The handler validates its options on start: the attempt timeout may not exceed the total timeout, and the circuit breaker's sampling duration must be at least twice the attempt timeout.
 
+## Checking a NIP and account
+
+Import a day into a hot store, then check pairs against it with `WhiteListFlatFileVerifier`. The verifier never calls the API and never downloads a day itself: a day the store doesn't have is a `WhiteListFlatFileDayNotFoundError` (a `NotFoundError`), and you import it first.
+
+```csharp
+using var store = new WhiteListFlatFileDiskStore();   // days in OpenUrzednik/MF.WhiteList.FlatFile/hot under local application data
+using (var day = (await client.DownloadAsync(new DateTime(2026, 12, 13), cancellationToken)).EnsureSuccess())
+    (await store.ImportAsync(day, cancellationToken)).EnsureSuccess();
+
+var verifier = new WhiteListFlatFileVerifier(store);
+var result = await verifier.CheckNipBankAccountAsync("1234563218", "61 1090 1014 0000 0712 1981 2874", new DateTime(2026, 12, 13), cancellationToken);
+if (result.IsSuccess)
+    Console.WriteLine($"{result.Value.FileDate:yyyy-MM-dd}: {result.Value.VatStatus?.ToString() ?? "not on the list"}, virtual account: {result.Value.VirtualAccount}");
+```
+
+- `CheckNipBankAccountAsync` looks up the pair's own hash first; only when that isn't found and the account's bank has masks of virtual accounts in the file does it look up the account through each mask (`VirtualAccount` is then `true`). `CheckNipAsync` checks a NIP alone.
+- `VatStatus` is `Active` or `Exempt` for the list that holds the pair, and `null` when the file doesn't hold it. The result carries the file's day, never a hash.
+- An invalid NIP (format or check digit) or an account that isn't 26 digits is a `ValidationError<string>` with the value masked, both at once, and the store isn't asked. The account's NRB check digits aren't checked, as in the ministry's specification: its own test accounts fail them but are on the list. A mistyped account isn't an error; it just isn't found (`VatStatus` is `null`).
+- `WhiteListFlatFileDiskStore` keeps each day as its binary day file in one directory (`WhiteListFlatFileDiskStoreOptions.Directory`) and maps it into memory for lookups, so processes on one machine share the pages. The import takes the day's working file over by a rename, so disposing the day afterwards leaves the stored file alone. Dispose the store to unmap its days.
+- `WhiteListFlatFileMemoryStore` keeps the hashes on the managed heap (about 237 MB per day in December 2026). On .NET Framework a list longer than about 33 million hashes needs `gcAllowVeryLargeObjects`.
+- Importing a day a store already has keeps the stored day and returns success: the ministry publishes one file per day, so it's the same day again. To store a day anew, delete it first.
+- Both stores return a day they don't have as a `NotFoundError`, also from `DeleteDayAsync`: two processes sharing a directory can both delete a day, and the second one gets the error. The disk store lets an `IOException` or `UnauthorizedAccessException` of its directory propagate, after it cleans up: a failed import leaves the stored days as they were.
+
+On .NET 8 and later, `WhiteListFlatFileDateOnlyExtensions` adds `DateOnly` overloads of both checks.
+
 ## Logging and tracing
 
 The client's last constructor parameter, `telemetry`, takes an `OpenUrzednikTelemetry` with `Logger`, `TraceSource` and `Metrics`, as the [White List clients](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#logging-and-tracing) do. Without them it logs nothing, and on .NET 8 and later it records spans and metrics on the `OpenUrzednik.MF.WhiteList.FlatFile` source and meter (`WhiteListFlatFileTelemetry.SourceName`); on .NET Framework it records none. Logs go to a category named after the client's full type name. No tag, log entry or error carries a hash from the lists: they hold days, sizes, counts and outcomes (a checksum error carries only the file's checksums).
@@ -89,9 +114,11 @@ Each method starts one span on the `OpenUrzednik.MF.WhiteList.FlatFile` source; 
 | `mf_white_list_flat_file.download.download` | `DownloadAsync` | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.archive_length`, `mf_white_list_flat_file.active_count`, `mf_white_list_flat_file.exempt_count` |
 | `mf_white_list_flat_file.download.open_archive` | `OpenArchiveAsync` | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.archive_length`, `mf_white_list_flat_file.active_count`, `mf_white_list_flat_file.exempt_count` |
 | `mf_white_list_flat_file.download.open_binary` | `OpenBinaryAsync` | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.file_length`, `mf_white_list_flat_file.active_count`, `mf_white_list_flat_file.exempt_count` |
+| `mf_white_list_flat_file.check.nip_bank_account` | `CheckNipBankAccountAsync` | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.transformation_count`, `mf_white_list_flat_file.candidate_count`, `mf_white_list_flat_file.list`, `mf_white_list_flat_file.virtual_account` |
+| `mf_white_list_flat_file.check.nip` | `CheckNipAsync` | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.transformation_count`, `mf_white_list_flat_file.list`, `mf_white_list_flat_file.virtual_account` |
 | `mf_white_list_flat_file.http.get` | the request of `DownloadAsync` | `http.request.method`, `server.address` (e.g. `wykazpodatnikowvat.mf.gov.pl`), `server.port`, `url.path` (e.g. `/plikplaski/20261213.7z`), `http.response.status_code` |
 
-Tag values: `mf_white_list_flat_file.date` is the requested day as `yyyy-MM-dd`; `archive_length` and `file_length` are the bytes downloaded or copied; `active_count` and `exempt_count` are the numbers of hashes in the two lists, set only on success. A failed span has the `Error` status and an `error.type` tag with the error code. A method that throws, a cancelled call included, gets `error.type` `_OTHER`.
+Tag values: `mf_white_list_flat_file.date` is the requested day as `yyyy-MM-dd`; `archive_length` and `file_length` are the bytes downloaded or copied; `active_count` and `exempt_count` are the numbers of hashes in the two lists, set only on success. Of a check: `transformation_count` is the day's number of rounds; `candidate_count` the number of mask candidates, set only after the pair's own hash wasn't found; `list` is `active`, `exempt` or `none`; `virtual_account` whether a mask matched. A failed span has the `Error` status and an `error.type` tag with the error code. A method that throws, a cancelled call included, gets `error.type` `_OTHER`.
 
 ### Metrics
 
@@ -99,7 +126,7 @@ Each method records one measurement on the `OpenUrzednik.MF.WhiteList.FlatFile` 
 
 | Instrument | Kind, unit | Tags |
 |---|---|---|
-| `openurzednik.client.operation.duration` | histogram, seconds (`s`) | `openurzednik.operation` (the method's span name above), `openurzednik.provider` (`mf_white_list_flat_file`), `error.type` (only on failure), `server.address`, `server.port` |
+| `openurzednik.client.operation.duration` | histogram, seconds (`s`) | `openurzednik.operation` (the method's span name above), `openurzednik.provider` (`mf_white_list_flat_file`), `error.type` (only on failure), `server.address`, `server.port` (only for a download) |
 
 The duration covers the whole call: the download or copy and the decoding. Most `notFound` failures of `DownloadAsync` are days not published yet or expired; they don't mean the host is down.
 
@@ -124,8 +151,10 @@ Every entry has an event id; `WhiteListFlatFileLogEvents` lists them as constant
 | 1201 | `EmptyResponse` | Error | Not written today: an archive isn't JSON. |
 | 1202 | `DeserializationFailed` | Error | Not written today: an archive isn't JSON. |
 | 1203 | `DecodingFailed` | Error | A download was longer than 1 GiB, or its compressed body couldn't be decompressed. |
-| 2001 | `ValidationFailed` | Debug | `DownloadAsync` of a day after tomorrow; no request was sent. |
+| 2001 | `ValidationFailed` | Debug | `DownloadAsync` of a day after tomorrow (no request was sent), or a check of an invalid NIP or account (the store wasn't asked). |
 | 2002 | `FileRejected` | Warning | An archive or binary day file failed a check. Only the operation, the day and the error code are logged. |
+| 2003 | `DayNotFound` | Warning | A check asked for a day the hot store doesn't have. Only the operation and the day are logged. |
+| 2004 | `StoreFailed` | Warning | The hot store returned an error to a check, or a day's info that doesn't fit it. Only the operation, the day and the error code are logged. |
 
 ## .NET Framework
 

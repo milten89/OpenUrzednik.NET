@@ -11,7 +11,7 @@ namespace OpenUrzednik.IntegrationTests.MF.WhiteList.WireMock;
 
 // ADR-0002 error paths and the API's codes of ADR-0023's error table. The client validates every input the API would reject, so a valid
 // request gets the captured rejection.
-public partial class WhiteListClientWireMockTest
+public sealed partial class WhiteListClientWireMockTest
 {
     [Theory]
     [InlineData("error-400-wl-115.json", "WL-115", "Nieprawidłowy NIP.")]

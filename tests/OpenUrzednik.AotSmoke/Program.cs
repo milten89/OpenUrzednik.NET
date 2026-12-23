@@ -54,7 +54,7 @@ nbpMeterListener.SetMeasurementEventCallback<double>((instrument, _, tags, _) =>
 nbpMeterListener.Start();
 
 // Logs: a provider that formats every entry and reads its structured state, so the logging path runs as native code too.
-var logs = new RecordingLoggerProvider();
+using var logs = new RecordingLoggerProvider();
 using var loggerFactory = LoggerFactory.Create(logging => logging.AddProvider(logs).SetMinimumLevel(LogLevel.Debug));
 
 // 1. The clients without DI, with the logging and tracing adapters.
@@ -243,6 +243,30 @@ try
             notPublished.IsFailure && notPublished.Errors[0] is WhiteListFlatFileNotPublishedError { StatusCode: HttpStatusCode.NotFound } error
                 && Equals(error.Metadata[WhiteListFlatFileNotPublishedError.DateMetadataKey], unpublishedDay.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
             Describe(notPublished));
+    }
+
+    // Both hot stores import the test day and answer a check of one of the ministry's test pairs through the verifier: the mapped
+    // lookup's pointer code and the SHA-512 chain as native code.
+    using (var httpClient = new HttpClient(new FixtureHandler()))
+    {
+        var flatFile = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = flatFileWork });
+        using var diskStore = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = flatFileWork + Path.DirectorySeparatorChar + "hot" });
+        IWhiteListFlatFileStore[] stores = [diskStore, new WhiteListFlatFileMemoryStore()];
+        foreach (var store in stores)
+        {
+            var downloaded = await flatFile.DownloadAsync(new DateTime(2019, 11, 21));
+            OpenUrzednikResult? imported = null;
+            if (downloaded.IsSuccess)
+            {
+                using var day = downloaded.Value;
+                imported = await store.ImportAsync(day);
+            }
+
+            var checkedPair = await new WhiteListFlatFileVerifier(store).CheckNipBankAccountAsync("1120000411", "33144010558221640315760086", new DateTime(2019, 11, 21));
+            Check($"mf white list flat file: {store.GetType().Name} imports the test day and the verifier finds a test pair exempt",
+                imported is { IsSuccess: true } && checkedPair.IsSuccess && checkedPair.Value is { VatStatus: VatStatus.Exempt, VirtualAccount: false },
+                Describe(checkedPair));
+        }
     }
 }
 finally

@@ -135,7 +135,7 @@ public class BinaryDayWriterTest
         // violation); elsewhere it succeeds.
         using var directory = new TempDirectory();
         Stream? held = null;
-        var writer = new BinaryDayWriter(directory.File("day.bin"), stream => new KeptOpenStream(held = stream));
+        using var writer = new BinaryDayWriter(directory.File("day.bin"), stream => new KeptOpenStream(held = stream));
 
         try
         {

@@ -75,7 +75,8 @@ public sealed partial class JsonDayDecoderTest
         string json, YieldSchedule schedule)
     {
         var directory = new TempDirectory();
-        using var stream = new YieldingStream(new TrickleStream(System.Text.Encoding.UTF8.GetBytes(json), 300), schedule);
+        using var source = new TrickleStream(System.Text.Encoding.UTF8.GetBytes(json), 300);
+        using var stream = new YieldingStream(source, schedule);
         var settings = new DecoderSettings { BufferLength = 400, WrapFile = file => new YieldingStream(file, schedule) };
         Task<OpenUrzednikResult<BinaryDayInfo>>? decode = null;
         var posts = await CountingSynchronizationContext.CountPostsAsync(

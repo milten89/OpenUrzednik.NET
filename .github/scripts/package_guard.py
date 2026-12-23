@@ -10,8 +10,8 @@ Usage (from anywhere in the repository):
 
 It reads only the working tree, the git tags and version.json, never pull-request data, so it gives the same answer on a PR,
 in the release workflow and locally. It fails when:
-  * a CompatibilitySuppressions.xml entry isn't allowed: only CP0006 on a client-interface member (`I...Client`) as a baseline
-    suppression, or any baseline suppression while version.json carries a major above the latest release's; a patch version
+  * a CompatibilitySuppressions.xml entry isn't allowed: only CP0006 on a client-interface member (`I...Client`, or the flat file's
+    `IWhiteListFlatFileVerifier`, ADR-0027) as a baseline suppression, or any baseline suppression while version.json carries a major above the latest release's; a patch version
     (a hotfix) may not add a CP0006 entry that its release tag doesn't have, because a patch adds no public API;
   * package validation is off or weakened: src/Directory.Build.props must set EnablePackageValidation to true and the baseline
     version; no file may list a CPxxxx code in NoWarn/WarningsNotAsErrors or set an ApiCompat* property, a PackageValidation*
@@ -82,7 +82,7 @@ PACKAGE_README = re.compile(r"^src/[^/]+/README(\.pl)?\.md$")
 SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:|^//")
 DEPENDENCIES = "(.claude/rules/dependencies.md, ADR-0024)"
 ADVISORY = re.compile(r"\bGHSA(-[0-9a-z]{4}){3}\b|\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
-CLIENT_MEMBER = re.compile(r"^[MPE]:OpenUrzednik(\.\w+)*\.I\w*Client\.")
+CLIENT_MEMBER = re.compile(r"^[MPE]:OpenUrzednik(\.\w+)*\.I\w*Client\.|^[MPE]:OpenUrzednik\.MF\.WhiteList\.FlatFile\.IWhiteListFlatFileVerifier\.")
 STABLE_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 CP_CODE = re.compile(r"\bCP\d{4}\b")
 

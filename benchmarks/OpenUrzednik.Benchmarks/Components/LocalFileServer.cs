@@ -46,6 +46,8 @@ internal sealed class LocalFileServer : IDisposable
     public void Dispose()
     {
         _listener.Stop();
+        // TcpListener is IDisposable on .NET only; Stop() already closed the socket, so this just releases the rest where there is more.
+        (_listener as IDisposable)?.Dispose();
         foreach (var client in _clients.Keys)
             client.Close();
         try

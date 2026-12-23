@@ -12,7 +12,8 @@ namespace OpenUrzednik.Benchmarks.Benchmarks;
 /// <summary>
 /// Question 1 (and SQLite's lookup, question 2): one lookup in each prototype store, warm cache. The exact hash of an active taxpayer
 /// (one list searched), of an exempt one (both lists), a miss (both lists), and the worst case of a virtual account: 24 candidates,
-/// all misses, asked one by one and in one batch. Each invocation cycles through the data set's known hashes, so the time is per
+/// all misses, asked one by one and in one batch. The library's own stores (#322) run the same cases through their public
+/// <c>FindAsync</c>. Each invocation cycles through the data set's known hashes, so the time is per
 /// lookup (or per group of 24) over many buckets. The cold cache is the <c>cold</c> scenario's.
 /// </summary>
 [MemoryDiagnoser]
@@ -26,7 +27,7 @@ public class LookupBenchmarks : DataBenchmark
     private QuerySet? _queries;
     private int _next;
 
-    [Params(StoreKind.RandomAccess, StoreKind.MemoryMapped, StoreKind.ManagedArray, StoreKind.Sqlite)]
+    [Params(StoreKind.RandomAccess, StoreKind.MemoryMapped, StoreKind.ManagedArray, StoreKind.Sqlite, StoreKind.LibraryDisk, StoreKind.LibraryMemory)]
     public StoreKind Store { get; set; }
 
     [GlobalSetup]
@@ -94,6 +95,7 @@ public class LookupBenchmarks : DataBenchmark
         {
             StoreKind.Sqlite => DataSet.SizeOf(data.SqlitePath),
             StoreKind.ManagedArray => data.ListBytes + (2L * 256 * 1024),
+            StoreKind.LibraryMemory => data.ListBytes,
             _ => DataSet.SizeOf(data.BinaryPath),
         };
         return new BenchmarkVolume(0, 0, size);

@@ -6,7 +6,7 @@ namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
 // Tables A and C published before 2004-05-04 have "country" and "symbol" instead of "currency": CurrencyName is empty.
 // The fixtures keep the first 3 rates of each table.
-public partial class NbpExchangeRateTableClientWireMockTest
+public sealed partial class NbpExchangeRateTableClientWireMockTest
 {
     [Fact]
     public async Task GetAsync_DateBefore20040504_MapsWithEmptyCurrencyNames()
