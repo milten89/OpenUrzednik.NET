@@ -40,8 +40,8 @@ uv run tests/Mutation/run.py --changed-since origin/develop --all   # only the s
 | `http-di` | `tests/OpenUrzednik.Http.DependencyInjection.TestHost` | `src/Http/DependencyInjection/**` |
 | `core` | `src/OpenUrzednik.Core` | results, `Errors/`, `Exceptions/`, `Validation/` |
 | `transport-http` | `src/OpenUrzednik.Transport.Http` | the whole package (CI runs it on the `core` runner) |
-| `mf-white-list-flat-file` | `src/OpenUrzednik.MF.WhiteList.FlatFile` | the root files, `Archive/**`, `Common/**`, `Validation/**` (the config excludes `Binary/` and `Json/`) |
-| `mf-white-list-flat-file-binary`, `-json` | the same | `Binary/**`, `Json/**`: one folder each (ADR-0028's time budget) |
+| `mf-white-list-flat-file` | `src/OpenUrzednik.MF.WhiteList.FlatFile` | the root files except the verifier and the stores, `Archive/**`, `Common/**`, `Validation/**` (the config excludes `Binary/`, `Json/`, `Checks/`, `Stores/`, those root files and the shared source) |
+| `mf-white-list-flat-file-binary`, `-json`, `-checks`, `-stores` | the same | `Binary/**`, `Json/**`, `Checks/**` with the verifier and its result, `Stores/**` with the public stores, `WhiteListFlatFileDayInfo` and `WhiteListFlatFileMatch`: one area each (ADR-0028's time budget) |
 | `di`, `mf-white-list-di`, `logging` | the package's `src/` folder | the whole package |
 | `diagnostics` | `src/OpenUrzednik.Diagnostics` | none (ratchet only) |
 

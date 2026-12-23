@@ -71,7 +71,17 @@
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file.json",
       "strict": [
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/*.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/I*.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFile*Error.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileArchive*.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDateOnlyExtensions.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDay.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDownloadClient.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileHash*.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileList.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileLogEvents.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileOptions.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileTelemetry.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/**",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Common/**",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Validation/**"
@@ -91,6 +101,27 @@
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-json.json",
       "strict": [
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Json/**"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-checks": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-checks.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/**",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileVerifier.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileCheckResult.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-stores": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-stores.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/**",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFile*Store*.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDayInfo.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileMatch.cs"
       ],
       "break": 100
     },

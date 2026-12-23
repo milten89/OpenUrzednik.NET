@@ -16,7 +16,16 @@
       "!**/Http/**",
       "!**/Dates/**",
       "!**/Binary/**",
-      "!**/Json/**"
+      "!**/Json/**",
+      "!**/Checks/**",
+      "!**/Stores/**",
+      "!**/WhiteListFlatFileVerifier.cs",
+      "!**/WhiteListFlatFileCheckResult.cs",
+      "!**/WhiteListFlatFile*Store*.cs",
+      "!**/WhiteListFlatFileDayInfo.cs",
+      "!**/WhiteListFlatFileMatch.cs",
+      "!**/Identifiers/**",
+      "!**/Privacy/**"
     ],
     "ignore-methods": [
       "*Log",

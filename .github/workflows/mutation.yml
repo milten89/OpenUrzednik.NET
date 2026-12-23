@@ -34,10 +34,10 @@ jobs:
       fail-fast: false
       # Each job aims at 5 minutes and never takes more than 10 (ADR-0028): Stryker runs single-threaded (concurrency 1,
       # stryker-net #3832), so parallel runners are the speed-up. Small shards share a runner (core also runs transport-http); a
-      # project whose job would exceed 10 minutes is split into shards along its folders (the flat-file package: Binary/, Json/, the
-      # rest), each on its own runner. Shared source (src/Identifiers, src/Privacy, src/Dates, src/Http) is mutated in its test-only
-      # host's shard, by its own tests, and its netstandard2.0 branches in the -netstandard shard; a provider's shards mutate only the
-      # provider's code (!**/Http/**).
+      # project whose job would exceed 10 minutes is split into shards along its folders (the flat-file package: Binary/, Json/,
+      # Checks/, Stores/, the rest), each on its own runner. Shared source (src/Identifiers, src/Privacy, src/Dates, src/Http) is
+      # mutated in its test-only host's shard, by its own tests, and its netstandard2.0 branches in the -netstandard shard; a
+      # provider's shards mutate only the provider's code (!**/Http/**).
       matrix:
         include:
           - name: identifiers
@@ -52,6 +52,10 @@ jobs:
             shards: mf-white-list-flat-file-binary
           - name: flat-file-json
             shards: mf-white-list-flat-file-json
+          - name: flat-file-checks
+            shards: mf-white-list-flat-file-checks
+          - name: flat-file-stores
+            shards: mf-white-list-flat-file-stores
           - name: http
             shards: http
           - name: http-netstandard
