@@ -14,8 +14,10 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// the last 30 days; a past day can be checked as long as the app keeps it (ADR-0027).
 /// </para>
 /// <para>
-/// An invalid NIP or account (length, characters, check digit) is a <see cref="OpenUrzednik.Core.Errors.ValidationError{T}"/> of
-/// <see cref="string"/> with the value masked, and the store isn't asked. The NIP and the account never appear unmasked in the library's
+/// An invalid NIP (length, characters, check digit) or an account that isn't 26 digits is a
+/// <see cref="OpenUrzednik.Core.Errors.ValidationError{T}"/> of <see cref="string"/> with the value masked, and the store isn't asked. The
+/// account's NRB check digits aren't checked: the ministry's own test accounts fail them but are on the list, so a mistyped account
+/// isn't an error, it just isn't found (<see cref="WhiteListFlatFileCheckResult.VatStatus"/> is <see langword="null"/>). The NIP and the account never appear unmasked in the library's
 /// logs, spans, metrics or errors, and neither does a hash.
 /// </para>
 /// <para>

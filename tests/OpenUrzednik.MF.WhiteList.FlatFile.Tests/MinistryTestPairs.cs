@@ -4,8 +4,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests;
 /// The ministry's 17 test pairs (<c>dane_testowe.txt</c>, provenance in <c>Fixtures/PROVENANCE.md</c>) against its test day
 /// <c>20191121.json</c>: 14 match a hash of the file directly (12 active, 2 exempt), the other 3 through the file's one mask
 /// (<c>XX10205561YYYYXXXXXXXXXXXX</c>), all active. Checked with a plain Python chain on 23.12.2026. No NIP of them is in the file alone.
-/// The three virtual accounts have invalid check digits (the mask hides them as <c>X</c>), so the verifier rejects them as input; the
-/// tests check them through the mask candidates and a store instead.
+/// The three virtual accounts have invalid NRB check digits (the mask hides them as <c>X</c>); the verifier checks only an account's
+/// format, so they are found through the mask like any other.
 /// </summary>
 internal static class MinistryTestPairs
 {
@@ -30,7 +30,7 @@ internal static class MinistryTestPairs
         ("9889982762", "63102011560000710200483933", VatStatus.Active, false),
     ];
 
-    /// <summary>The pairs that match through the mask: their accounts' check digits are invalid.</summary>
+    /// <summary>The pairs that match through the mask: their accounts' NRB check digits are invalid.</summary>
     public static TheoryData<string, string> Virtual()
     {
         var data = new TheoryData<string, string>();

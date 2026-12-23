@@ -93,7 +93,7 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
         span.SetTagIfRecording("mf_white_list_flat_file.date", day, static d => d.ToIso8601String());
 
         var nipValidator = new NipValidator(nameof(nip), nip);
-        var accountValidator = new BankAccountNumberValidator(nameof(bankAccount), bankAccount);
+        var accountValidator = new AccountFormatValidator(nameof(bankAccount), bankAccount);
         var validation = nipValidator.Validate().And(accountValidator.Validate());
         if (validation.IsFailure)
             return operation.Complete(Invalid(nameof(CheckNipBankAccountAsync), validation.Errors, span));

@@ -19,23 +19,23 @@ public sealed partial class WhiteListFlatFileVerifierTest
     {
         // Arrange
         var sut = new WhiteListFlatFileVerifier(await MinistryStoreAsync(kind));
-        var pairs = MinistryTestPairs.All.Where(pair => !pair.VirtualAccount).ToList();
+        var pairs = MinistryTestPairs.All;
 
         // Act
         var results = new List<WhiteListFlatFileCheckResult>();
         foreach (var pair in pairs)
             results.Add((await sut.CheckNipBankAccountAsync(pair.Nip, pair.Account, Day, Token)).Value);
 
-        // Assert
-        pairs.Count.ShouldBe(14);
-        results.ShouldBe(pairs.Select(pair => new WhiteListFlatFileCheckResult(pair.Status, false, Day)).ToList());
+        // Assert: all 17, the three virtual accounts at bank 10205561 through the mask although their NRB check digits are invalid.
+        pairs.Length.ShouldBe(17);
+        results.ShouldBe(pairs.Select(pair => new WhiteListFlatFileCheckResult(pair.Status, pair.VirtualAccount, Day)).ToList());
     }
 
     [Theory]
     [MemberData(nameof(MinistryTestPairs.Virtual), MemberType = typeof(MinistryTestPairs))]
-    public async Task CheckNipBankAccountAsync_MinistryVirtualAccountPair_IsRejectedForItsCheckDigits(string nip, string account)
+    public async Task CheckNipBankAccountAsync_AccountWithInvalidCheckDigits_IsLookedUp(string nip, string account)
     {
-        // Arrange: the ministry's three virtual accounts have invalid check digits; the store isn't asked.
+        // Arrange: the ministry's three virtual accounts have invalid NRB check digits; only the format is checked.
         var store = SubstituteStore();
         var sut = CreateSut(store);
 
@@ -43,8 +43,8 @@ public sealed partial class WhiteListFlatFileVerifierTest
         var result = await sut.CheckNipBankAccountAsync(nip, account, Day, Token);
 
         // Assert
-        result.Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<ValidationError>();
-        store.ReceivedCalls().ShouldBeEmpty();
+        result.Value.VatStatus.ShouldBeNull();
+        Lookups(store).ShouldNotBeEmpty();
     }
 
     [Theory]
@@ -296,7 +296,7 @@ public sealed partial class WhiteListFlatFileVerifierTest
             _ => SubstituteStore(),
         };
         var sut = CreateSut(store, telemetry, telemetry);
-        var account = outcome == "invalid" ? LeakAccount.Substring(0, 25) + "5" : LeakAccount;
+        var account = outcome == "invalid" ? LeakAccount.Substring(0, 25) + "X" : LeakAccount;
 
         // Act
         var result = await sut.CheckNipBankAccountAsync(LeakNip, account, Day, Token);
