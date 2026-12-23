@@ -46,6 +46,20 @@ public abstract partial class WhiteListFlatFileStoreContractTest
     }
 
     [Fact]
+    public async Task ImportAsync_DisposedDayAlreadyStored_ThrowsObjectDisposedException()
+    {
+        // Arrange: the store has the day, so it wouldn't read the new one; a disposed day still throws, as for a day it doesn't have.
+        var faker = NewFaker();
+        var store = await StoreWithAsync(await SyntheticAsync(Hashes(faker, 1), []));
+        var day = await SyntheticAsync(Hashes(faker, 1), []);
+        day.Dispose();
+
+        // Act & Assert
+        await Should.ThrowAsync<ObjectDisposedException>(() => store.ImportAsync(day, Token));
+        (await store.ListDaysAsync(Token)).Value.ShouldBe([SyntheticDay]);
+    }
+
+    [Fact]
     public async Task ImportAsync_DeletedDayAgain_StoresTheNewDay()
     {
         // Arrange: to store a day anew, an app deletes it first.

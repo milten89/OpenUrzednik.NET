@@ -124,6 +124,7 @@ internal sealed class DayDirectory(string directory) : IDisposable
         await _writes.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            day.ThrowIfDisposed();
             var date = DateOnly.FromDateTime(day.Date);
             System.IO.Directory.CreateDirectory(Directory);
             var target = DayPath(date);
@@ -302,13 +303,14 @@ internal sealed class DayDirectory(string directory) : IDisposable
         lease.Retire();
     }
 
-    // A failed import leaves no file of its own: the day's file goes back where it was (or the copy is deleted).
+    // A failed import leaves no file of its own: the day's file goes back where it was, or the store's copy is deleted. The day's own
+    // file is never deleted: if it can't go back, it stays under the hidden name, still the day's, and disposing the day deletes it.
     private void UndoImport(WhiteListFlatFileDay day, string temporary, string original)
     {
-        if (Moved(day, temporary) && TryMoveBack(day, original))
-            return;
-
-        TryDelete(temporary);
+        if (Moved(day, temporary))
+            TryMoveBack(day, original);
+        else
+            TryDelete(temporary);
     }
 
     // Whether the day's own file was moved to `temporary` (not copied).
@@ -316,19 +318,17 @@ internal sealed class DayDirectory(string directory) : IDisposable
 
     private static bool IsNotFound(IOException exception) => exception is FileNotFoundException or DirectoryNotFoundException;
 
-    private bool TryMoveBack(WhiteListFlatFileDay day, string original)
+    private void TryMoveBack(WhiteListFlatFileDay day, string original)
     {
         try
         {
-            return day.TryMoveTo(original, Rename);
+            day.TryMoveTo(original, Rename);
         }
         catch (IOException)
         {
-            return false;
         }
         catch (UnauthorizedAccessException)
         {
-            return false;
         }
     }
 

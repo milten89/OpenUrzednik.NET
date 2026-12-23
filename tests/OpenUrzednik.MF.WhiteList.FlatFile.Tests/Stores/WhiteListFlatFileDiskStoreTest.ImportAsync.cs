@@ -225,7 +225,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ImportAsync_WorkingFileCantGoBack_DeletesIt(bool unauthorized)
+    public async Task ImportAsync_WorkingFileCantGoBack_LeavesItToTheDay(bool unauthorized)
     {
         // Arrange: the import fails, and so does moving the working file back where it was.
         var store = CreateDiskStore(out var directory);
@@ -239,10 +239,46 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         // Act
         var exception = await Should.ThrowAsync<Exception>(() => store.ImportAsync(day, Token));
 
-        // Assert: no file of the import stays in the store's directory.
+        // Assert: the store deletes nothing of the day's; the file stays under the hidden name, the day's, and disposing the day deletes it.
         exception.ShouldBeAssignableTo<IOException>();
+        deleted.ShouldBeEmpty();
+        var hidden = Names(directory).ShouldHaveSingleItem();
+        hidden.ShouldStartWith(".import-");
+        day.CurrentPath.ShouldBe(directory.File(hidden));
+        using (var reader = day.OpenActive())
+            (await FlatFileSamples.ReadAllAsync(reader, 32)).Count.ShouldBe(ArchiveFixtures.ActiveCount);
+        day.Dispose();
         Names(directory).ShouldBeEmpty();
-        deleted.ShouldHaveSingleItem().ShouldStartWith(".import-");
+    }
+
+    [Fact]
+    public async Task ImportAsync_AnotherProcessStoresTheDayAndTheWorkingFileCantGoBack_LeavesItToTheDay()
+    {
+        // Arrange: another process stores the day just before the rename, and the working file can't go back where it was.
+        var store = CreateDiskStore(out var directory);
+        var day = await MinistryAsync();
+        var workingFile = day.CurrentPath;
+        byte[] theirs = [1, 2, 3];
+        var move = store.Days.MoveFile;
+        store.Days.MoveFile = (source, destination, overwrite) =>
+        {
+            if (destination == workingFile)
+                throw new IOException("In use.");
+            if (ImportToDay(source, destination))
+                File.WriteAllBytes(destination, theirs);
+            move(source, destination, overwrite);
+        };
+        var deleted = RecordDeletes(store);
+
+        // Act
+        var result = await store.ImportAsync(day, Token);
+
+        // Assert: their day stays, and the day's own file is never deleted by the store.
+        result.IsSuccess.ShouldBeTrue();
+        deleted.ShouldBeEmpty();
+        File.ReadAllBytes(directory.File("20191121.bin")).ShouldBe(theirs);
+        File.Exists(day.CurrentPath).ShouldBeTrue();
+        Path.GetFileName(day.CurrentPath).ShouldStartWith(".import-");
     }
 
     [Fact]

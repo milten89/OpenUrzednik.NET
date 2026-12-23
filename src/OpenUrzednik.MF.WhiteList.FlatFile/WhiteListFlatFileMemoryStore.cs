@@ -98,6 +98,7 @@ public sealed class WhiteListFlatFileMemoryStore : IWhiteListFlatFileStore
     {
         // A day the store has stays (the ministry publishes one file per day); one imported meanwhile wins over this read.
         cancellationToken.ThrowIfCancellationRequested();
+        day.ThrowIfDisposed();
         var number = DateOnly.FromDateTime(day.Date).DayNumber;
         if (_days.ContainsKey(number))
             return OpenUrzednikResult.Success();

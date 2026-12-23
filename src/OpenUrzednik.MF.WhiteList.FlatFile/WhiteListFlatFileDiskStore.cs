@@ -25,6 +25,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// The store trusts its directory: it checks a file's header, masks and length when it maps it, not its checksum (checked on import).
 /// Only the app should write there. An <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> of the directory (a full
 /// disk, a missing permission) propagates after clean-up: no partial file stays, and a failed import leaves the stored days as they were.
+/// The day's own working file is never deleted: one that can't be moved back stays under its hidden import name, still the day's, and
+/// disposing the day deletes it.
 /// Writes in one process are serialized; the store is thread-safe. Dispose it to unmap its days.
 /// </para>
 /// </remarks>
