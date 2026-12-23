@@ -54,8 +54,10 @@ jobs:
             shards: mf-white-list-flat-file-json
           - name: flat-file-checks
             shards: mf-white-list-flat-file-checks
-          - name: flat-file-stores
-            shards: mf-white-list-flat-file-stores
+          - name: flat-file-disk-store
+            shards: mf-white-list-flat-file-disk-store
+          - name: flat-file-lookups
+            shards: mf-white-list-flat-file-lookups
           - name: http
             shards: http
           - name: http-netstandard
