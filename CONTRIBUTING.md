@@ -29,7 +29,7 @@ Binding architecture decisions are in [`docs/adr/`](docs/adr/README.md), and cur
 - **Provider packages** follow the patterns in `OpenUrzednik.Core`: type names, error naming and the way results are returned stay consistent.
 - **Document the public API** with `///` comments. `GenerateDocumentationFile` is on, so they show up in the consumer's IntelliSense.
 - **Tests** must not depend on real government servers in the default CI run. Test HTTP scenarios with stubs (`StubHttpMessageHandler`) and WireMock, using responses captured from the real API (if they can contain personal data, capture them from a test environment or from legal-person records and replace remaining personal fields with fake values of the same format; never commit API keys, session ids or tokens). Mark tests that call the real API with `[ManualFact]` / `[ManualTheory]`. They run only on request: `dotnet test tests/OpenUrzednik.IntegrationTests --explicit on`, or with the `OPEN_URZEDNIK_INTEGRATION_TEST_ENABLED` variable set.
-- **Benchmarks** live in `benchmarks/` (BenchmarkDotNet, never packed; see [`benchmarks/README.md`](benchmarks/README.md)). Only that project may reference `BenchmarkDotNet` and `Microsoft.Data.Sqlite`. CI builds it and never runs it; a change that claims a speed-up compares its run with an earlier one (`benchmarks/compare.py`).
+- **Benchmarks** live in `benchmarks/` (BenchmarkDotNet, never packed; see [`benchmarks/README.md`](benchmarks/README.md)). Only that project may reference `BenchmarkDotNet` and `Microsoft.Data.Sqlite`, and only it and the flat-file package `System.IO.Hashing`. CI builds it and never runs it; a change that claims a speed-up compares its run with an earlier one (`benchmarks/compare.py`).
 
 ## Reporting security vulnerabilities
 
