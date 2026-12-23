@@ -48,6 +48,7 @@ Check every changed line against those rules. A change that contradicts an ADR a
 - A member added to or changed on a released `IWhiteListFlatFileStore`, `IWhiteListFlatFileArchiveStore`, `IWhiteListFlatFileArchiveFormat` or `IWhiteListFlatFileRetentionPolicy` (a new capability is a new interface checked with `is`).
 - Hashing, a NIP, an account number or hex hashes outside the base flat-file package: stores and archive formats see only `WhiteListFlatFileHash` values and the day's info.
 - A store package's dependency without its own ADR, and a hosting package dependency other than `Microsoft.Extensions.Hosting.Abstractions`.
+- `System.IO.Hashing` anywhere in `src/` outside the flat-file package (ADR-0027 allows it there only, for the binary day file's checksum).
 
 **Performance** (`.claude/rules/performance.md`)
 - Compare the changed code with what it replaces and look for anything slower on the .NET targets: new allocations per call (`Substring`, string concatenation or interpolation, arrays built from constants, closures, boxing, LINQ, `params` arrays), reflection instead of generics, extra `Task`s or `async` state machines, extra awaits or copies, work done before an `IsEnabled` check.
