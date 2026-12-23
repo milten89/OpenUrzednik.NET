@@ -138,7 +138,7 @@ internal static class ProfilesScenario
                         }
                     }
 
-                    lookupsPerSecond = rounds * all.Length / stopwatch.Elapsed.TotalSeconds;
+                    lookupsPerSecond = (double)rounds * all.Length / stopwatch.Elapsed.TotalSeconds;
                     Verifier.Expect(found == rounds * (queries.ActiveHits.Length + queries.ExemptHits.Length), "the store found another number of hits");
                     break;
                 }

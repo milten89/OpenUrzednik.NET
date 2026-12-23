@@ -87,12 +87,21 @@ internal sealed unsafe class MappedFile : IDisposable
     internal MappedFile(string path)
     {
         Length = new FileInfo(path).Length;
-        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        FileStream? stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        try
+        {
 #if NET
-        _map = MemoryMappedFile.CreateFromFile(stream, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: false);
+            _map = MemoryMappedFile.CreateFromFile(stream, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: false);
 #else
-        _map = MemoryMappedFile.CreateFromFile(stream, null, 0, MemoryMappedFileAccess.Read, null, HandleInheritability.None, leaveOpen: false);
+            _map = MemoryMappedFile.CreateFromFile(stream, null, 0, MemoryMappedFileAccess.Read, null, HandleInheritability.None, leaveOpen: false);
 #endif
+            stream = null; // the mapping owns it now
+        }
+        finally
+        {
+            stream?.Dispose();
+        }
+
         _view = _map.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
         byte* pointer = null;
         _view.SafeMemoryMappedViewHandle.AcquirePointer(ref pointer);
@@ -210,11 +219,7 @@ internal sealed unsafe class MappedLookup : IHashStore
             var middle = low + ((high - low) >> 1);
             var stored = hashes + (middle * WhiteListFlatFileHash.Size);
             var storedKey = LookupStores.Key(stored);
-            int order;
-            if (storedKey != key)
-                order = storedKey < key ? -1 : 1;
-            else
-                order = LookupStores.CompareRest(stored, hash);
+            var order = storedKey != key ? (storedKey < key ? -1 : 1) : LookupStores.CompareRest(stored, hash);
             if (order == 0)
                 return true;
             if (order < 0)
@@ -448,9 +453,8 @@ internal sealed unsafe class EytzingerLookup : IHashStore
         var temporary = path + ".tmp";
         using (var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
         {
-            foreach (var list in new[] { WhiteListFlatFileList.Active, WhiteListFlatFileList.Exempt })
+            foreach (var sorted in new[] { WhiteListFlatFileList.Active, WhiteListFlatFileList.Exempt }.Select(list => day.ReadListBytes(list)))
             {
-                var sorted = day.ReadListBytes(list);
                 var count = sorted.Length / WhiteListFlatFileHash.Size;
                 var ordered = new byte[sorted.Length];
                 long next = 0;

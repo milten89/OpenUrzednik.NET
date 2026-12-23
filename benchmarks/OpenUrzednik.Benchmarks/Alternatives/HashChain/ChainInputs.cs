@@ -45,11 +45,8 @@ internal static class ChainInputs
     internal static List<string> MaskCandidates(string account, IEnumerable<string> masks)
     {
         var candidates = new List<string>();
-        foreach (var mask in masks)
+        foreach (var mask in masks.Where(mask => string.CompareOrdinal(mask, 2, account, 2, 8) == 0))
         {
-            if (string.CompareOrdinal(mask, 2, account, 2, 8) != 0)
-                continue;
-
             var candidate = new char[mask.Length];
             for (var i = 0; i < mask.Length; i++)
                 candidate[i] = mask[i] == 'Y' ? account[i] : mask[i];

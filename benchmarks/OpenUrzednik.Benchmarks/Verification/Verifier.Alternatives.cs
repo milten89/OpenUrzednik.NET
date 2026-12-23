@@ -195,10 +195,8 @@ internal sealed partial class Verifier
             HashChains.Baseline(messages.AsSpan(i * ChainInputs.MessageLength, ChainInputs.MessageLength), fewRounds, reference.AsSpan(i * 64, 64));
         }
 
-        foreach (var width in new[] { LaneWidth.Scalar, LaneWidth.V128, LaneWidth.V256, LaneWidth.V512 })
+        foreach (var width in new[] { LaneWidth.Scalar, LaneWidth.V128, LaneWidth.V256, LaneWidth.V512 }.Where(Sha512Fused.IsSupported))
         {
-            if (!Sha512Fused.IsSupported(width))
-                continue;
             for (var count = 1; count <= maxCount; count++)
             {
                 var digests = new byte[count * 64];
@@ -263,10 +261,8 @@ internal sealed partial class Verifier
             }
         }
 
-        foreach (var width in new[] { LaneWidth.V128, LaneWidth.V256, LaneWidth.V512 })
+        foreach (var width in new[] { LaneWidth.V128, LaneWidth.V256, LaneWidth.V512 }.Where(Sha512Fused.IsSupported))
         {
-            if (!Sha512Fused.IsSupported(width))
-                continue;
             var digests = new byte[reference.Length];
             Sha512Fused.Chains(width, messages, ChainInputs.MessageLength, pairs.Count, ChainInputs.Rounds, digests);
             Expect(digests.AsSpan().SequenceEqual(reference), "the fused SHA-512 " + width + " differs on the test pairs");

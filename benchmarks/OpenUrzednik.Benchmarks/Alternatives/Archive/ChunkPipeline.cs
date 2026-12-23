@@ -57,6 +57,9 @@ internal sealed class ChunkPipeline : IDisposable
         }
 
         _cancel.Dispose();
+        _free.Dispose();
+        foreach (var queue in _queues)
+            queue.Dispose();
     }
 
     private void Produce()

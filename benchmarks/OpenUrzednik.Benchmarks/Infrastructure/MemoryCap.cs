@@ -25,9 +25,8 @@ internal static class MemoryCap
             return caps;
         }
 
-        foreach (var part in text!.Split([','], StringSplitOptions.RemoveEmptyEntries))
+        foreach (var value in text!.Split([','], StringSplitOptions.RemoveEmptyEntries).Select(static part => part.Trim()))
         {
-            var value = part.Trim();
             if (string.Equals(value, "none", StringComparison.OrdinalIgnoreCase))
                 caps.Add(null);
             else if (long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var megabytes) && megabytes >= 16)
@@ -172,16 +171,26 @@ internal static class MemoryCap
                 throw;
             }
 
-            (code, output) = RunQuiet("sudo", "-n sh -c \"echo " + child.Id.ToString(CultureInfo.InvariantCulture) + " > " + group + "/cgroup.procs\"");
-            if (code != 0)
+            var handedOver = false;
+            try
             {
-                Kill(child);
-                child.Dispose();
-                RunQuiet("sudo", "-n rmdir " + group);
-                throw new InvalidOperationException("Moving the child into " + group + " failed: " + output);
-            }
+                (code, output) = RunQuiet("sudo", "-n sh -c \"echo " + child.Id.ToString(CultureInfo.InvariantCulture) + " > " + group + "/cgroup.procs\"");
+                if (code != 0)
+                    throw new InvalidOperationException("Moving the child into " + group + " failed: " + output);
 
-            return CappedChild.Started(child, null, "cgroup v2 made with sudo -n: memory.max=" + limit + swap, group);
+                var started = CappedChild.Started(child, null, "cgroup v2 made with sudo -n: memory.max=" + limit + swap, group);
+                handedOver = true;
+                return started;
+            }
+            finally
+            {
+                if (!handedOver)
+                {
+                    Kill(child);
+                    child.Dispose();
+                    RunQuiet("sudo", "-n rmdir " + group);
+                }
+            }
         }
 
         // systemd-run when a user manager runs (WSL 2 with systemd=true), else a cgroup made through sudo -n; checked once.
