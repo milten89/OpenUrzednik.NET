@@ -19,6 +19,7 @@ internal sealed class DayDirectory(string directory) : IDisposable
     // "yyyyMMdd.bin"
     private const int DayNameLength = 12;
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "SemaphoreSlim.Dispose isn't thread-safe and must run only after every other call on it has ended: a write still running when the directory is disposed releases it later. Without AvailableWaitHandle it holds no unmanaged resource, so the garbage collector frees it.")]
     private readonly SemaphoreSlim _writes = new(1, 1);
     private readonly ConcurrentDictionary<int, DayLease> _leases = new();
     private readonly object _opening = new();
@@ -358,7 +359,7 @@ internal sealed class DayDirectory(string directory) : IDisposable
         => Directory + Path.DirectorySeparatorChar + day.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture) + DayExtension;
 
     private string HiddenPath(string prefix)
-        => Directory + Path.DirectorySeparatorChar + prefix + Guid.NewGuid().ToString("N") + DayExtension;
+        => Directory + Path.DirectorySeparatorChar + prefix + Guid.NewGuid().ToString() + DayExtension;
 
     private static OpenUrzednikResult<DayLease> NotFound(DateOnly day) => new(NotFoundError(day));
 

@@ -4,6 +4,7 @@ using System.Text;
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
@@ -39,24 +40,23 @@ internal sealed class MappedDayLookup : DayLookup
     /// <exception cref="IOException">The file can't be opened or mapped (<see cref="FileNotFoundException"/> when it is gone).</exception>
     /// <exception cref="UnauthorizedAccessException">The process may not read the file.</exception>
     internal static OpenUrzednikResult<MappedDayLookup> Open(string path, DateOnly day)
+        => Open(MappedView.Open(path, BinaryDayFormat.HeaderLength), day);
+
+    /// <summary>
+    /// Reads the info of a mapped day file. The lookup takes <paramref name="view"/> on success; a failure or an exception unmaps it.
+    /// </summary>
+    /// <param name="view">The mapped day file, or <see langword="null"/> for a file shorter than its header.</param>
+    /// <param name="day">The day its name says it holds.</param>
+    internal static OpenUrzednikResult<MappedDayLookup> Open(MappedView? view, DateOnly day)
     {
-        var view = MappedView.Open(path, BinaryDayFormat.HeaderLength);
-        if (view is null)
+        using var guard = new DisposeGuard<MappedView>(view);
+        if (!guard.HasValue)
             return Fail(new WhiteListFlatFileHeaderInvalidError("The hot store's day file is shorter than its header.", "headerLength"));
 
-        // The lookup keeps the view only on success; a failure or an exception unmaps it here.
-        var kept = false;
-        try
-        {
-            var opened = Read(view, day);
-            kept = opened.IsSuccess;
-            return opened;
-        }
-        finally
-        {
-            if (!kept)
-                view.Dispose();
-        }
+        var opened = Read(guard.Value, day);
+        if (opened.IsSuccess)
+            guard.Release();
+        return opened;
     }
 
     /// <summary>The mapped file's length in bytes.</summary>

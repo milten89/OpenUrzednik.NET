@@ -88,10 +88,12 @@ public sealed class WhiteListFlatFileMemoryStore : IWhiteListFlatFileStore
             return Task.FromCanceled<OpenUrzednikResult>(cancellationToken);
 
         var date = DateOnly.FromDateTime(day);
-        ArrayDayLookup? removed;
-        return Task.FromResult(_days.TryRemove(date.DayNumber, out removed)
-            ? OpenUrzednikResult.Success()
-            : OpenUrzednikResult.Failure(NotFound(date)));
+        if (!_days.TryRemove(date.DayNumber, out var removed))
+            return Task.FromResult(OpenUrzednikResult.Failure(NotFound(date)));
+
+        // Stryker disable once Statement : equivalent, an ArrayDayLookup holds managed arrays only and its Dispose does nothing
+        removed.Dispose();
+        return Task.FromResult(OpenUrzednikResult.Success());
     }
 
     private async Task<OpenUrzednikResult> ImportCoreAsync(WhiteListFlatFileDay day, CancellationToken cancellationToken)

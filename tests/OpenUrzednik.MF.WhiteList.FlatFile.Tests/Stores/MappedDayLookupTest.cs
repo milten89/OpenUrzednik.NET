@@ -4,10 +4,14 @@ using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 
-public sealed class MappedDayLookupTest
+public sealed partial class MappedDayLookupTest : IDisposable
 {
+    private readonly TempDirectory _directory = new();
+
     // The most hashes one span holds: int.MaxValue / 64 bytes, 2^25 - 1.
     private const long MaxBucket = 33_554_431;
+
+    public void Dispose() => _directory.Dispose();
 
     [Theory]
     [InlineData(0, 0, 0)]

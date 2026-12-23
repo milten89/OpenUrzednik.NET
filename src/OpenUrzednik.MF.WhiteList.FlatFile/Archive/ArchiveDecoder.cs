@@ -163,8 +163,7 @@ internal static class ArchiveDecoder
                     }
                     else
                     {
-                        using var json = new HashingReadStream(entry, sha);
-                        var decoded = await JsonDayDecoder.DecodeAsync(json, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
+                        var decoded = await DecodeJsonAsync(entry, sha, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
                         if (decoded.IsFailure)
                             return decoded;
                         info = decoded.Value;
@@ -199,6 +198,14 @@ internal static class ArchiveDecoder
             if (info is not null && !succeeded)
                 DeleteOutput(outputPath);
         }
+    }
+
+    // The JSON entry, hashed as the decoder reads it.
+    private static async Task<OpenUrzednikResult<BinaryDayInfo>> DecodeJsonAsync(Stream entry, IncrementalHash sha, string outputPath, DateOnly expectedDate,
+        DecoderSettings settings, CancellationToken cancellationToken)
+    {
+        using var json = new HashingReadStream(entry, sha);
+        return await JsonDayDecoder.DecodeAsync(json, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
     }
 
     // Best effort, so the result or exception that ended the decode stays the one the caller gets. Also deletes the download client's

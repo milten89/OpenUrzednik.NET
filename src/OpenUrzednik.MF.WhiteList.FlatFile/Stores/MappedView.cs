@@ -1,5 +1,7 @@
 using System.IO.MemoryMappedFiles;
 
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
+
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
 /// <summary>
@@ -53,30 +55,23 @@ internal sealed unsafe class MappedView : IDisposable
 #if !NET
         var lastWriteTimeUtc = File.GetLastWriteTimeUtc(path);
 #endif
-        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.RandomAccess);
-        var mapped = false;
-        try
-        {
-            var length = file.Length;
-            if (length < minLength)
-                return null;
+        // Unless the view takes the file, the guard closes it and any exception goes on (ADR-0027: clean up and rethrow). A failure
+        // after the map exists (the process out of address space) leaves the map's handle to its finalizer.
+        using var guard = new DisposeGuard<FileStream>(
+            new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.RandomAccess));
+        var file = guard.Value;
+        var length = file.Length;
+        if (length < minLength)
+            return null;
 
 #if NET
-            var lastWriteTimeUtc = File.GetLastWriteTimeUtc(file.SafeFileHandle);
+        var lastWriteTimeUtc = File.GetLastWriteTimeUtc(file.SafeFileHandle);
 #endif
-            var view = new MappedView(file, length, lastWriteTimeUtc);
+        var view = new MappedView(file, length, lastWriteTimeUtc);
 
-            // Stryker disable once Boolean : equivalent on Linux, where CI mutates: Unix's MemoryMappedFile keeps its own reference to the file handle, so closing the stream here changes nothing until the map is disposed; on Windows MappedViewTest.Open_File_HoldsItUntilDisposed kills it
-            mapped = true;
-            return view;
-        }
-        finally
-        {
-            // Unless the view took the file, it is closed here and any exception goes on (ADR-0027: clean up and rethrow). A failure
-            // after the map exists (the process out of address space) leaves the map's handle to its finalizer.
-            if (!mapped)
-                file.Dispose();
-        }
+        // Stryker disable once Statement : equivalent on Linux, where CI mutates: Unix's MemoryMappedFile keeps its own reference to the file handle, so closing the stream here changes nothing until the map is disposed; on Windows MappedViewTest.Open_File_HoldsItUntilDisposed kills it
+        guard.Release();
+        return view;
     }
 
     /// <summary>
@@ -91,6 +86,9 @@ internal sealed unsafe class MappedView : IDisposable
 
         return new ReadOnlySpan<byte>(_start + offset, length);
     }
+
+    /// <summary>Whether <see cref="Dispose"/> unmapped the file.</summary>
+    internal bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
     /// <summary>Unmaps the file and closes it. Calling it again does nothing.</summary>
     public void Dispose()
