@@ -800,6 +800,8 @@ open(os.path.join(os.path.dirname(__file__), "calls"), "a").write(" ".join(sys.a
 if "--tree-hash" in sys.argv:
     print(os.environ.get("TREE", "t1"))
     sys.exit(0)
+if os.environ.get("CHECK_OUT"):
+    print(os.environ["CHECK_OUT"].replace("\\n", "\n"))
 print("STUB SUMMARY", *sys.argv[1:])
 sys.exit(int(os.environ.get("CHECK_EXIT", "0")))
 STUB
@@ -825,6 +827,9 @@ expect "P3 hooks stop: a failing check blocks the stop with its summary" 0 "\"de
 expect "P4 hooks stop: the same failing tree at the next stop doesn't block again" 0 "systemMessage.*still fails" env CHECK_EXIT=1 bash -c "$(declare -f phook); phook '$d' stop '{\"stop_hook_active\":true}'"
 expect "P5 hooks stop: a changed failing tree blocks again" 0 "\"decision\": \"block\".*fails on the changed files" env CHECK_EXIT=1 TREE=t2 bash -c "$(declare -f phook); phook '$d' stop '{\"stop_hook_active\":true}'"
 expect "P5b hooks stop: a tree that can't be hashed at the next stop doesn't block again" 0 "systemMessage.*still fails" env CHECK_EXIT=1 TREE= bash -c "$(declare -f phook); phook '$d' stop '{\"stop_hook_active\":true}'"
+diag='/w/repo/tests/X.Tests/Y.cs(7,9): error CA2000: '"$(printf 'long text %.0s' {1..30})"' [/w/repo/tests/X.Tests/X.Tests.csproj::TargetFramework=net10.0]'
+d3=$(p short); echo "class D {}" >> "$d3/src/A.cs"
+expect "P5g hooks stop: a build diagnostic shows once, with its repository path and a cut text, without the project path" 0 "" env CHECK_EXIT=1 CHECK_OUT="  P -> p.dll\\n$diag\\nBuild FAILED.\\n$diag\\n=== Summary\\nFAIL  build net10.0" bash -c "$(declare -f phook); out=\$(phook '$d3' stop '{}'); [ \$(grep -o 'Y.cs(7,9)' <<< \"\$out\" | wc -l) -eq 1 ] && grep -q 'tests/X.Tests/Y.cs(7,9): error CA2000: long text' <<< \"\$out\" && grep -q '=== Summary' <<< \"\$out\" && ! grep -q 'csproj\\|p.dll\\|/w/repo' <<< \"\$out\""
 d2=$(p other); echo "class C {}" >> "$d2/src/A.cs"
 expect "P5c hooks stop: the event's cwd picks the repository to check, not CLAUDE_PROJECT_DIR" 0 "" bash -c "$(declare -f phook pcalls); rm -f '$d/.github/scripts/calls'; CHECK_EXIT=0 phook '$d' stop '{\"cwd\":\"$d2/src\"}' && pcalls '$d2' | grep -qx -- '--fast --skip-if-passed' && [ -z \"\$(pcalls '$d')\" ]"
 # A work tree of a ref older than check.py (#428): checking CLAUDE_PROJECT_DIR instead would say nothing about it.

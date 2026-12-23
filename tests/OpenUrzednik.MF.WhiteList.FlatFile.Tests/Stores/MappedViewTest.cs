@@ -49,7 +49,7 @@ public sealed class MappedViewTest : IDisposable
         var path = File([1, 2, 3, 4]);
 
         // Act
-        var view = MappedView.Open(path, 5);
+        using var view = MappedView.Open(path, 5);
 
         // Assert
         view.ShouldBeNull();

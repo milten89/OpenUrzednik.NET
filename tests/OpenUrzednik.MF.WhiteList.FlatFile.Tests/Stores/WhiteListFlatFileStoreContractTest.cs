@@ -30,9 +30,17 @@ public abstract partial class WhiteListFlatFileStoreContractTest : IDisposable
 
     public void Dispose()
     {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing)
+            return;
+
         for (var i = Disposables.Count - 1; i >= 0; i--)
             Disposables[i].Dispose();
-        GC.SuppressFinalize(this);
     }
 
     /// <summary>A new, empty store; each call makes another one.</summary>

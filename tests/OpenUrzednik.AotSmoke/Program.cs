@@ -54,7 +54,7 @@ nbpMeterListener.SetMeasurementEventCallback<double>((instrument, _, tags, _) =>
 nbpMeterListener.Start();
 
 // Logs: a provider that formats every entry and reads its structured state, so the logging path runs as native code too.
-var logs = new RecordingLoggerProvider();
+using var logs = new RecordingLoggerProvider();
 using var loggerFactory = LoggerFactory.Create(logging => logging.AddProvider(logs).SetMinimumLevel(LogLevel.Debug));
 
 // 1. The clients without DI, with the logging and tracing adapters.

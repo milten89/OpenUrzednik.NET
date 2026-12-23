@@ -17,7 +17,7 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     public async Task AddOpenUrzednikMFWhiteList_RequestWithNipInThePath_LogsNoIdentifier()
     {
         // Arrange
-        var loggerProvider = new LeakRecordingLoggerProvider();
+        using var loggerProvider = new LeakRecordingLoggerProvider();
         using var provider = BuildProvider(out _, services => services.AddLogging(logging => logging
             .AddProvider(loggerProvider)
             .SetMinimumLevel(LogLevel.Trace)));
@@ -34,7 +34,7 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     public async Task AddKeyedOpenUrzednikMFWhiteList_RequestWithNipInThePath_LogsNoIdentifier()
     {
         // Arrange
-        var loggerProvider = new LeakRecordingLoggerProvider();
+        using var loggerProvider = new LeakRecordingLoggerProvider();
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.AddProvider(loggerProvider).SetMinimumLevel(LogLevel.Trace));
         services.AddKeyedOpenUrzednikMFWhiteList("gateway")
@@ -56,7 +56,7 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     public async Task AddOpenUrzednikMFWhiteList_ErrorEchoingTheNip_LogsNoIdentifier(HttpStatusCode statusCode, string body)
     {
         // Arrange
-        var loggerProvider = new LeakRecordingLoggerProvider();
+        using var loggerProvider = new LeakRecordingLoggerProvider();
         using var provider = BuildProvider(out _, services => services.AddLogging(logging => logging
             .AddProvider(loggerProvider)
             .SetMinimumLevel(LogLevel.Trace)),

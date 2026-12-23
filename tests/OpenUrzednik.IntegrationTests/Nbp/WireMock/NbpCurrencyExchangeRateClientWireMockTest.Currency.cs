@@ -5,7 +5,7 @@ using Shouldly;
 
 namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
-public partial class NbpCurrencyExchangeRateClientWireMockTest
+public sealed partial class NbpCurrencyExchangeRateClientWireMockTest
 {
     private const string CurrencyCode = "USD";
     private const string CurrencyName = "dolar amerykański";

@@ -6,7 +6,7 @@ using Shouldly;
 namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
 // The table fixtures keep the first 3 rates (of 32 in table A and 116 in table B).
-public partial class NbpExchangeRateTableClientWireMockTest
+public sealed partial class NbpExchangeRateTableClientWireMockTest
 {
     private static readonly ExchangeRateTable Table189A = new("189/A/NBP/2026", new DateTime(2026, 9, 29), [
         new TableRate("bat (Tajlandia)", "THB", 0.1147m),

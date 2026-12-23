@@ -10,7 +10,7 @@ using Shouldly;
 namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
 // GetLastPublishedBeforeAsync: the success path and the ADR-0002 error paths. The request is the 14 days before the date.
-public partial class NbpGoldPriceClientWireMockTest
+public sealed partial class NbpGoldPriceClientWireMockTest
 {
     private static readonly DateTime LastBeforeDate = new(2026, 10, 1);
     private const string LastBeforePath = $"{BasePath}/2026-09-17/2026-09-30";

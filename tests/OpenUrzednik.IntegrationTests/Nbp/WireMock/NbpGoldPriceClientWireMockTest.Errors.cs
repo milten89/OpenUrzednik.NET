@@ -8,7 +8,7 @@ using Shouldly;
 namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
 // ADR-0002 error paths. The currency and table clients have the same set.
-public partial class NbpGoldPriceClientWireMockTest
+public sealed partial class NbpGoldPriceClientWireMockTest
 {
     [Fact]
     public async Task GetTopCountAsync_Returns400_ReturnsBadRequestErrorWithServerMessage()

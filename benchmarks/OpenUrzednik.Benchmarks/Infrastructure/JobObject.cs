@@ -41,8 +41,7 @@ internal sealed class JobObject : IDisposable
         var handle = CreateJobObjectW(IntPtr.Zero, null);
         if (handle == IntPtr.Zero)
             throw new InvalidOperationException("CreateJobObject failed: error " + Describe(Marshal.GetLastWin32Error()));
-        var job = new JobObject(handle, bytes);
-        var done = false;
+        JobObject? job = new JobObject(handle, bytes);
         try
         {
             var megabytes = (bytes / (1024 * 1024)).ToString(CultureInfo.InvariantCulture) + " MiB";
@@ -51,8 +50,9 @@ internal sealed class JobObject : IDisposable
             {
                 job._workingSetInJob = true;
                 mechanism = "Job Object: commit ≤ " + megabytes + " (JOB_OBJECT_LIMIT_PROCESS_MEMORY), working set ≤ " + megabytes + " (JOB_OBJECT_LIMIT_WORKINGSET)";
-                done = true;
-                return job;
+                var created = job;
+                job = null;
+                return created;
             }
 
             var refused = Marshal.GetLastWin32Error();
@@ -65,13 +65,13 @@ internal sealed class JobObject : IDisposable
 
             mechanism = "Job Object: commit ≤ " + megabytes + " (JOB_OBJECT_LIMIT_PROCESS_MEMORY); the job refused JOB_OBJECT_LIMIT_WORKINGSET (error "
                 + Describe(refused) + ")";
-            done = true;
-            return job;
+            var result = job;
+            job = null;
+            return result;
         }
         finally
         {
-            if (!done)
-                job.Dispose();
+            job?.Dispose();
         }
     }
 

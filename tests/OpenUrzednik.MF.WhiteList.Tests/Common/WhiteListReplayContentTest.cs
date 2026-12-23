@@ -348,7 +348,7 @@ public sealed class WhiteListReplayContentTest
     {
         // Arrange
         var original = new OriginalContent();
-        var content = new WhiteListReplayContent(Encoding.UTF8.GetBytes(Prefix), Prefix.Length, new DelayedStream(Encoding.UTF8.GetBytes(Rest)), original);
+        using var content = new WhiteListReplayContent(Encoding.UTF8.GetBytes(Prefix), Prefix.Length, new DelayedStream(Encoding.UTF8.GetBytes(Rest)), original);
         using var stream = await OpenAsync(content);
         var buffer = new byte[64];
         (await stream.ReadAsync(buffer, 0, buffer.Length, TestContext.Current.CancellationToken)).ShouldBe(Prefix.Length);
@@ -365,7 +365,7 @@ public sealed class WhiteListReplayContentTest
     {
         // Arrange
         var original = new OriginalContent();
-        var content = new WhiteListReplayContent(Encoding.UTF8.GetBytes(Prefix), Prefix.Length, new DelayedStream(Encoding.UTF8.GetBytes(Rest)), original);
+        using var content = new WhiteListReplayContent(Encoding.UTF8.GetBytes(Prefix), Prefix.Length, new DelayedStream(Encoding.UTF8.GetBytes(Rest)), original);
         using var target = new MemoryStream();
 
         // Act

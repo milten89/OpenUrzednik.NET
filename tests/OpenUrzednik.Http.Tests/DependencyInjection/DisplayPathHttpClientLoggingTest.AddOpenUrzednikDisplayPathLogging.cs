@@ -22,8 +22,9 @@ public partial class DisplayPathHttpClientLoggingTest
     public async Task AddOpenUrzednikDisplayPathLogging_DisplayPath_LogsMicrosoftEntriesWithDisplayUri()
     {
         // Arrange
-        var recorder = new RecordingLoggerProvider();
-        using var provider = BuildProvider(CreateOkHandler(), recorder);
+        using var recorder = new RecordingLoggerProvider();
+        using var handler = CreateOkHandler();
+        using var provider = BuildProvider(handler, recorder);
 
         // Act
         var result = await CreateExecutor(provider).GetAsync(IdentifierPath, DisplayPath, TypeInfo, TestContext.Current.CancellationToken);
@@ -59,10 +60,12 @@ public partial class DisplayPathHttpClientLoggingTest
     {
         // Arrange
         // Parity with the Microsoft.Extensions.Http version this target references; only the elapsed time differs.
-        var ours = new RecordingLoggerProvider();
-        var microsofts = new RecordingLoggerProvider();
-        using var oursProvider = BuildProvider(CreateOkHandler(), ours);
-        using var microsoftsProvider = BuildProvider(CreateOkHandler(), microsofts, (_, builder) => builder.RemoveAllLoggers().AddDefaultLogger());
+        using var ours = new RecordingLoggerProvider();
+        using var microsofts = new RecordingLoggerProvider();
+        using var oursHandler = CreateOkHandler();
+        using var microsoftsHandler = CreateOkHandler();
+        using var oursProvider = BuildProvider(oursHandler, ours);
+        using var microsoftsProvider = BuildProvider(microsoftsHandler, microsofts, (_, builder) => builder.RemoveAllLoggers().AddDefaultLogger());
 
         // Act
         await CreateExecutor(oursProvider).GetAsync("rates", TypeInfo, TestContext.Current.CancellationToken);
@@ -79,8 +82,9 @@ public partial class DisplayPathHttpClientLoggingTest
     public async Task AddOpenUrzednikDisplayPathLogging_NoDisplayPath_LogsUriWithRedactedQuery()
     {
         // Arrange
-        var recorder = new RecordingLoggerProvider();
-        using var provider = BuildProvider(CreateOkHandler(), recorder);
+        using var recorder = new RecordingLoggerProvider();
+        using var handler = CreateOkHandler();
+        using var provider = BuildProvider(handler, recorder);
 
         // Act
         await CreateExecutor(provider).GetAsync("rates?date=2026-11-06", TypeInfo, TestContext.Current.CancellationToken);
@@ -93,8 +97,9 @@ public partial class DisplayPathHttpClientLoggingTest
     public async Task AddOpenUrzednikDisplayPathLogging_HttpRequestException_LogsRequestFailedOnBothCategories()
     {
         // Arrange
-        var recorder = new RecordingLoggerProvider();
-        using var provider = BuildProvider(new StubHttpMessageHandler(new HttpRequestException("Connection refused")), recorder);
+        using var recorder = new RecordingLoggerProvider();
+        using var handler = new StubHttpMessageHandler(new HttpRequestException("Connection refused"));
+        using var provider = BuildProvider(handler, recorder);
 
         // Act
         await CreateExecutor(provider).GetAsync(IdentifierPath, DisplayPath, TypeInfo, TestContext.Current.CancellationToken);
@@ -110,8 +115,9 @@ public partial class DisplayPathHttpClientLoggingTest
     public async Task AddOpenUrzednikDisplayPathLogging_Timeout_LogsNoEndOrFailure()
     {
         // Arrange
-        var recorder = new RecordingLoggerProvider();
-        using var provider = BuildProvider(new StubHttpMessageHandler(new TaskCanceledException("The operation was canceled.")), recorder);
+        using var recorder = new RecordingLoggerProvider();
+        using var handler = new StubHttpMessageHandler(new TaskCanceledException("The operation was canceled."));
+        using var provider = BuildProvider(handler, recorder);
 
         // Act
         await CreateExecutor(provider).GetAsync(IdentifierPath, DisplayPath, TypeInfo, TestContext.Current.CancellationToken);
@@ -125,9 +131,10 @@ public partial class DisplayPathHttpClientLoggingTest
     {
         // Arrange
         // App-wide defaults registered after the provider's client still run before its named configuration.
-        var recorder = new RecordingLoggerProvider();
+        using var recorder = new RecordingLoggerProvider();
         var appLogger = new CountingHttpClientLogger();
-        using var provider = BuildProvider(CreateOkHandler(), recorder,
+        using var handler = CreateOkHandler();
+        using var provider = BuildProvider(handler, recorder,
             (services, _) => services.ConfigureHttpClientDefaults(defaults => defaults.AddDefaultLogger().AddLogger(_ => appLogger)));
 
         // Act
@@ -143,8 +150,9 @@ public partial class DisplayPathHttpClientLoggingTest
     public async Task AddOpenUrzednikDisplayPathLogging_AppRestoresDefaultLogger_LogsMicrosoftEntriesWithRequestPath()
     {
         // Arrange
-        var recorder = new RecordingLoggerProvider();
-        using var provider = BuildProvider(CreateOkHandler(), recorder, (_, builder) => builder.RemoveAllLoggers().AddDefaultLogger());
+        using var recorder = new RecordingLoggerProvider();
+        using var handler = CreateOkHandler();
+        using var provider = BuildProvider(handler, recorder, (_, builder) => builder.RemoveAllLoggers().AddDefaultLogger());
 
         // Act
         await CreateExecutor(provider).GetAsync(IdentifierPath, DisplayPath, TypeInfo, TestContext.Current.CancellationToken);
@@ -157,8 +165,9 @@ public partial class DisplayPathHttpClientLoggingTest
     public async Task AddOpenUrzednikDisplayPathLogging_InformationDisabled_LogsNothing()
     {
         // Arrange
-        var recorder = new RecordingLoggerProvider();
-        using var provider = BuildProvider(CreateOkHandler(), recorder,
+        using var recorder = new RecordingLoggerProvider();
+        using var handler = CreateOkHandler();
+        using var provider = BuildProvider(handler, recorder,
             (services, _) => services.AddLogging(logging => logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning)));
 
         // Act
@@ -173,12 +182,13 @@ public partial class DisplayPathHttpClientLoggingTest
     {
         // Arrange
         // As with Microsoft's default loggers: LogicalHandler wraps the app's handlers, ClientHandler sits next to the primary handler.
-        var recorder = new RecordingLoggerProvider();
+        using var recorder = new RecordingLoggerProvider();
         using var answer = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
             Content = new StringContent("{\"name\":\"n\"}", System.Text.Encoding.UTF8, "application/json"),
         };
-        using var provider = BuildProvider(CreateOkHandler(), recorder, (_, builder) => builder.AddHttpMessageHandler(() => new AnsweringHandler(answer)));
+        using var handler = CreateOkHandler();
+        using var provider = BuildProvider(handler, recorder, (_, builder) => builder.AddHttpMessageHandler(() => new AnsweringHandler(answer)));
 
         // Act
         await CreateExecutor(provider).GetAsync(IdentifierPath, DisplayPath, TypeInfo, TestContext.Current.CancellationToken);
@@ -192,10 +202,12 @@ public partial class DisplayPathHttpClientLoggingTest
     public async Task AddOpenUrzednikDisplayPathLogging_UnnamedClient_UsesMicrosoftsDefaultCategories()
     {
         // Arrange
-        var ours = new RecordingLoggerProvider();
-        var microsofts = new RecordingLoggerProvider();
-        using var oursProvider = BuildProvider(CreateOkHandler(), ours, clientName: string.Empty);
-        using var microsoftsProvider = BuildProvider(CreateOkHandler(), microsofts, (_, builder) => builder.RemoveAllLoggers().AddDefaultLogger(), string.Empty);
+        using var ours = new RecordingLoggerProvider();
+        using var microsofts = new RecordingLoggerProvider();
+        using var oursHandler = CreateOkHandler();
+        using var microsoftsHandler = CreateOkHandler();
+        using var oursProvider = BuildProvider(oursHandler, ours, clientName: string.Empty);
+        using var microsoftsProvider = BuildProvider(microsoftsHandler, microsofts, (_, builder) => builder.RemoveAllLoggers().AddDefaultLogger(), string.Empty);
 
         // Act
         await CreateExecutor(oursProvider, string.Empty).GetAsync("rates", TypeInfo, TestContext.Current.CancellationToken);

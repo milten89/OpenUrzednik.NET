@@ -11,7 +11,7 @@ public sealed partial class MappedDayLookupTest
     {
         // Arrange
         using var day = await StoreDays.MinistryAsync(_directory);
-        var view = MappedView.Open(day.CurrentPath, 1)!;
+        using var view = MappedView.Open(day.CurrentPath, 1)!;
 
         // Act
         var result = MappedDayLookup.Open(view, ArchiveFixtures.Day);
@@ -27,7 +27,7 @@ public sealed partial class MappedDayLookupTest
     {
         // Arrange
         using var day = await StoreDays.MinistryAsync(_directory);
-        var view = MappedView.Open(day.CurrentPath, 1)!;
+        using var view = MappedView.Open(day.CurrentPath, 1)!;
 
         // Act
         var result = MappedDayLookup.Open(view, ArchiveFixtures.Day.AddDays(1));

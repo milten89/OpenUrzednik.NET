@@ -13,7 +13,7 @@ namespace OpenUrzednik.IntegrationTests.MF.WhiteList.WireMock;
 
 // The two checks of an account number against captured answers and every ADR-0002 error path (ADR-0023). Each test runs for the NIP and
 // the REGON check: the answers have the same shape, so one fixture serves both, as WireMock answers by path.
-public partial class WhiteListClientWireMockTest
+public sealed partial class WhiteListClientWireMockTest
 {
     private const string CheckNipPath = "/api/check/nip/" + Nip + "/bank-account/" + BankAccount;
     private const string CheckRegonPath = "/api/check/regon/" + Regon + "/bank-account/" + BankAccount;

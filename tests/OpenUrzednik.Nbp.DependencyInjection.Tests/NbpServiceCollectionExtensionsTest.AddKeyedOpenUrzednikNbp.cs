@@ -48,9 +48,9 @@ public sealed partial class NbpServiceCollectionExtensionsTest
     public async Task AddKeyedOpenUrzednikNbp_TwoKeysAndDefault_EachCallsItsOwnApiUrl()
     {
         // Arrange
-        var first = new StubHttpMessageHandler(Json(GoldPriceJson));
-        var second = new StubHttpMessageHandler(Json(GoldPriceJson));
-        var unkeyed = new StubHttpMessageHandler(Json(GoldPriceJson));
+        using var first = new StubHttpMessageHandler(Json(GoldPriceJson));
+        using var second = new StubHttpMessageHandler(Json(GoldPriceJson));
+        using var unkeyed = new StubHttpMessageHandler(Json(GoldPriceJson));
         var services = new ServiceCollection();
         services.AddKeyedOpenUrzednikNbp("first", options => options.ApiUrl = "https://first.example.com/nbp/")
             .ConfigurePrimaryHttpMessageHandler(() => first);
@@ -162,7 +162,7 @@ public sealed partial class NbpServiceCollectionExtensionsTest
     public async Task AddKeyedOpenUrzednikNbp_LoggingRegistered_ClientLogsUnderItsTypeName()
     {
         // Arrange
-        var loggerProvider = new RecordingLoggerProvider();
+        using var loggerProvider = new RecordingLoggerProvider();
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.AddProvider(loggerProvider).SetMinimumLevel(LogLevel.Debug));
         services.AddKeyedOpenUrzednikNbp("gateway");

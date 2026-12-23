@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 
 namespace OpenUrzednik.Benchmarks.Alternatives.Archive;
 
@@ -9,6 +10,8 @@ namespace OpenUrzednik.Benchmarks.Alternatives.Archive;
 /// </summary>
 internal sealed class ChunkPipeline : IDisposable
 {
+    // Borrowed: the caller opened the stream and disposes it; the pipeline only reads it, on its producer thread.
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The source stream belongs to the caller, who disposes it after the pipeline.")]
     private readonly Stream _source;
     private readonly BlockingCollection<byte[]> _free;
     private readonly BlockingCollection<Chunk>[] _queues;

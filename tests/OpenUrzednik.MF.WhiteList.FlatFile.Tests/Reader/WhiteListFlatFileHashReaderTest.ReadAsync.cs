@@ -20,7 +20,7 @@ public sealed partial class WhiteListFlatFileHashReaderTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var (hashes, file) = List(faker, 10);
-        var stream = new TrickleStream(file, chunk);
+        using var stream = new TrickleStream(file, chunk);
         using var reader = Reader(stream, 10);
 
         // Act
@@ -38,7 +38,7 @@ public sealed partial class WhiteListFlatFileHashReaderTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var (hashes, file) = List(faker, 5);
-        var stream = new TrickleStream(file, 1000);
+        using var stream = new TrickleStream(file, 1000);
         using var reader = Reader(stream, 5, startIndex: 2);
         var buffer = new WhiteListFlatFileHash[8];
 
@@ -62,7 +62,8 @@ public sealed partial class WhiteListFlatFileHashReaderTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var (hashes, file) = List(faker, 7);
-        using var reader = Reader(new TrickleStream(file, 5), 7, startIndex: 1, bufferLength: 192);
+        using var stream = new TrickleStream(file, 5);
+        using var reader = Reader(stream, 7, startIndex: 1, bufferLength: 192);
         var buffer = new WhiteListFlatFileHash[2];
 
         // Act
@@ -119,7 +120,8 @@ public sealed partial class WhiteListFlatFileHashReaderTest
         // Arrange: the list declares 6 hashes, the stream ends after 4.5 of them.
         var faker = new Faker().WithConstantSeed();
         var (_, file) = List(faker, 6);
-        using var reader = Reader(new TrickleStream(file, 1000, endAt: Offset + (4 * 64) + 32), 6);
+        using var stream = new TrickleStream(file, 1000, endAt: Offset + (4 * 64) + 32);
+        using var reader = Reader(stream, 6);
         var buffer = new WhiteListFlatFileHash[3];
         await reader.ReadAsync(buffer, TestContext.Current.CancellationToken);
 
@@ -135,12 +137,14 @@ public sealed partial class WhiteListFlatFileHashReaderTest
         var faker = new Faker().WithConstantSeed();
         var (hashes, file) = List(faker, 6);
         var failure = new IOException("Disk failed.");
-        using var reader = Reader(new TrickleStream(file, 1000, failure: failure, failAt: Offset + (4 * 64)), 6);
+        using var stream = new TrickleStream(file, 1000, failure: failure, failAt: Offset + (4 * 64));
+        using var reader = Reader(stream, 6);
         await reader.ReadAsync(new WhiteListFlatFileHash[2], TestContext.Current.CancellationToken);
 
         // Act
         await Should.ThrowAsync<IOException>(async () => await reader.ReadAsync(new WhiteListFlatFileHash[3], TestContext.Current.CancellationToken));
-        using var resumed = Reader(new TrickleStream(file, 1000), 6, startIndex: reader.Position);
+        using var resumedStream = new TrickleStream(file, 1000);
+        using var resumed = Reader(resumedStream, 6, startIndex: reader.Position);
 
         // Assert
         reader.Position.ShouldBe(2);
@@ -199,7 +203,8 @@ public sealed partial class WhiteListFlatFileHashReaderTest
     {
         // Arrange
         var failure = new IOException("Disk failed.");
-        using var reader = Reader(new TrickleStream(new byte[1000], 1000, failure: failure), 3);
+        using var stream = new TrickleStream(new byte[1000], 1000, failure: failure);
+        using var reader = Reader(stream, 3);
 
         // Act & Assert
         (await Should.ThrowAsync<IOException>(async () => await reader.ReadAsync(new WhiteListFlatFileHash[1], TestContext.Current.CancellationToken)))
@@ -213,7 +218,8 @@ public sealed partial class WhiteListFlatFileHashReaderTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var (_, file) = List(faker, 2);
-        using var reader = Reader(new TrickleStream(file, 1000), 2);
+        using var stream = new TrickleStream(file, 1000);
+        using var reader = Reader(stream, 2);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
@@ -244,7 +250,8 @@ public sealed partial class WhiteListFlatFileHashReaderTest
     public void ReadAsync_DisposedBeforeAnyRead_ThrowsObjectDisposedException()
     {
         // Arrange
-        using var reader = Reader(new TrickleStream([], 1), 2);
+        using var stream = new TrickleStream([], 1);
+        using var reader = Reader(stream, 2);
         reader.Dispose();
         reader.Dispose();
 

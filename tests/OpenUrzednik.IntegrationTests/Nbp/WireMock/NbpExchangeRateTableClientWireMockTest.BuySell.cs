@@ -5,7 +5,7 @@ using Shouldly;
 namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
 // The table fixtures keep the first 3 of the 13 table C rates.
-public partial class NbpExchangeRateTableClientWireMockTest
+public sealed partial class NbpExchangeRateTableClientWireMockTest
 {
     private static readonly BuySellExchangeRateTable Table189C = new("189/C/NBP/2026", new DateTime(2026, 9, 28), new DateTime(2026, 9, 29), [
         new TableBuySellRate("dolar amerykański", "USD", Ask: 3.8814m, Bid: 3.8046m),

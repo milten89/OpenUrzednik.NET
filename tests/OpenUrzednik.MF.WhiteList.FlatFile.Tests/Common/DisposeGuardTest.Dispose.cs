@@ -52,7 +52,7 @@ public sealed partial class DisposeGuardTest
     public void Dispose_Null_DoesNothing()
     {
         // Arrange
-        var guard = new DisposeGuard<CountingDisposable>(null);
+        using var guard = new DisposeGuard<CountingDisposable>(null);
 
         // Act & Assert
         Should.NotThrow(guard.Dispose);

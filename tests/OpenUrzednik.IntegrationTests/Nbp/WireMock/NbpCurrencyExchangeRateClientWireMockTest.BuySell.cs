@@ -4,7 +4,7 @@ using Shouldly;
 
 namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
-public partial class NbpCurrencyExchangeRateClientWireMockTest
+public sealed partial class NbpCurrencyExchangeRateClientWireMockTest
 {
     [Fact]
     public async Task GetBuySellLatestAsync_Returns200WithData_MapsToCurrencyData()

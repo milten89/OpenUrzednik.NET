@@ -12,7 +12,7 @@ namespace OpenUrzednik.IntegrationTests.MF.WhiteList.WireMock;
 
 // The batch searches against captured answers, and the ADR-0002 error paths of a batch (ADR-0023). The identifiers in requests are fake,
 // with valid check digits, as many as the captured answer has entries.
-public partial class WhiteListClientWireMockTest
+public sealed partial class WhiteListClientWireMockTest
 {
     private const string Nip2 = "3169973097";
     private const string Regon2 = "489998560";

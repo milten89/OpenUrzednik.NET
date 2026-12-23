@@ -6,7 +6,7 @@ namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
 // NBP answers whose earliest rate was published before 2004-05-04 have "country" and "symbol" instead of "currency":
 // CurrencyName is empty for the whole answer, also for the later rates of a range.
-public partial class NbpCurrencyExchangeRateClientWireMockTest
+public sealed partial class NbpCurrencyExchangeRateClientWireMockTest
 {
     [Fact]
     public async Task GetAsync_DateBefore20040504_MapsWithEmptyCurrencyName()

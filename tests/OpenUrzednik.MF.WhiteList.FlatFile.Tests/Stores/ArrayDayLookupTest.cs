@@ -44,8 +44,11 @@ public sealed class ArrayDayLookupTest
         var faker = new Faker().WithConstantSeed();
         var active = SortedHashes(faker, 70_000);
 
+        using var activeReader = Reader(active);
+        using var exemptReader = Reader([]);
+
         // Act
-        using var lookup = await ArrayDayLookup.ReadAsync(Info(active.Length, 0), Reader(active), Reader([]), TestContext.Current.CancellationToken);
+        using var lookup = await ArrayDayLookup.ReadAsync(Info(active.Length, 0), activeReader, exemptReader, TestContext.Current.CancellationToken);
 
         // Assert
         foreach (var index in new[] { 0, 65_535, 65_536, 69_999 })
@@ -68,7 +71,7 @@ public sealed class ArrayDayLookupTest
     public async Task ReadAsync_ExemptReaderCantBeOpened_ClosesTheActiveReader()
     {
         // Arrange
-        var active = Reader([]);
+        using var active = Reader([]);
 
         // Act & Assert
         await Should.ThrowAsync<IOException>(() => ArrayDayLookup.ReadAsync(Info(0, 0), () => active, () => throw new IOException("Disk."),

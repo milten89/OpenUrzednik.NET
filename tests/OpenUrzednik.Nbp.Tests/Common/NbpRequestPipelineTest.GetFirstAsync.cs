@@ -22,9 +22,10 @@ public sealed partial class NbpRequestPipelineTest
         var sut = CreateSut(Json("[]"), out var handler);
         var error = new ValidationError("Invalid.", "rule", "name", null);
         var pathBuilt = false;
+        using var span = CreateRecordingSpan();
 
         // Act
-        var result = await sut.GetFirstAsync<GoldPriceDto, decimal>(CreateRecordingSpan(), "Operation", OpenUrzednikResult.Failure(error), () =>
+        var result = await sut.GetFirstAsync<GoldPriceDto, decimal>(span, "Operation", OpenUrzednikResult.Failure(error), () =>
         {
             pathBuilt = true;
             return "cenyzlota";
@@ -55,7 +56,7 @@ public sealed partial class NbpRequestPipelineTest
     {
         // Arrange
         var sut = CreateSut(Json("[]"), out _);
-        var span = CreateRecordingSpan();
+        using var span = CreateRecordingSpan();
 
         // Act
         var result = await sut.GetFirstAsync<GoldPriceDto, decimal>(span, "Operation", OpenUrzednikResult.Success(),
@@ -73,7 +74,7 @@ public sealed partial class NbpRequestPipelineTest
     {
         // Arrange
         var sut = CreateSut(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable), out _);
-        var span = CreateRecordingSpan();
+        using var span = CreateRecordingSpan();
         var mapped = false;
 
         // Act

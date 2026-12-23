@@ -23,7 +23,7 @@ public sealed partial class DisposeGuardTest
     public void HasValue_Null_IsFalse()
     {
         // Arrange
-        var guard = new DisposeGuard<CountingDisposable>(null);
+        using var guard = new DisposeGuard<CountingDisposable>(null);
 
         // Act
         var hasValue = guard.HasValue;
