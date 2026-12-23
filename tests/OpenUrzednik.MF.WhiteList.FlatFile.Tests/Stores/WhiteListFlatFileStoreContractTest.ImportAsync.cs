@@ -1,0 +1,88 @@
+using Shouldly;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
+
+public abstract partial class WhiteListFlatFileStoreContractTest
+{
+    [Fact]
+    public async Task ImportAsync_MinistryDay_FindsEveryHashOfBothLists()
+    {
+        // Arrange
+        var (active, exempt) = await MinistryHashesAsync();
+        var store = CreateStore();
+
+        // Act
+        var result = await store.ImportAsync(await MinistryAsync(), Token);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        foreach (var hash in active)
+            (await store.FindAsync(MinistryDay, [hash], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        foreach (var hash in exempt)
+            (await store.FindAsync(MinistryDay, [hash], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Exempt(0));
+    }
+
+    [Fact]
+    public async Task ImportAsync_SameDayAgain_ReplacesTheStoredDay()
+    {
+        // Arrange
+        var faker = NewFaker();
+        var first = Hashes(faker, 2);
+        var second = Hashes(faker, 3);
+        var store = await StoreWithAsync(await SyntheticAsync([first[0]], [first[1]]));
+        (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
+
+        // Act
+        var result = await store.ImportAsync(await SyntheticAsync([second[0], second[1]], [second[2]]), Token);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.None);
+        (await FindAsync(store, SyntheticDay, first[1])).ShouldBe(WhiteListFlatFileMatch.None);
+        (await FindAsync(store, SyntheticDay, second[1])).ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (await FindAsync(store, SyntheticDay, second[2])).ShouldBe(WhiteListFlatFileMatch.Exempt(0));
+        (await store.GetDayAsync(SyntheticDay, Token)).Value.ActiveCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task ImportAsync_DayImportedIntoAnotherStore_ImportsItToo()
+    {
+        // Arrange
+        var (active, _) = await MinistryHashesAsync();
+        var day = await MinistryAsync();
+        var first = await StoreWithAsync(day);
+        var second = CreateStore();
+
+        // Act
+        var result = await second.ImportAsync(day, Token);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        (await first.FindAsync(MinistryDay, [active[0]], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (await second.FindAsync(MinistryDay, [active[0]], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+    }
+
+    [Fact]
+    public async Task ImportAsync_Cancelled_ThrowsAndKeepsTheStoredDays()
+    {
+        // Arrange
+        var faker = NewFaker();
+        var first = Hashes(faker, 1);
+        var store = await StoreWithAsync(await SyntheticAsync(first, []));
+        var replacement = await SyntheticAsync(Hashes(faker, 2), []);
+
+        // Act & Assert
+        await Should.ThrowAsync<OperationCanceledException>(() => store.ImportAsync(replacement, Cancelled()));
+        (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
+    }
+
+    [Fact]
+    public void ImportAsync_NullDay_ThrowsSynchronously()
+    {
+        // Arrange
+        var store = CreateStore();
+
+        // Act & Assert
+        Should.Throw<ArgumentNullException>(() => { _ = store.ImportAsync(null!, Token); }).ParamName.ShouldBe("day");
+    }
+}

@@ -1,0 +1,122 @@
+using Shouldly;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
+
+public sealed partial class WhiteListFlatFileDiskStoreTest
+{
+    [Fact]
+    public async Task GetDayAsync_FileRemovedByAnotherProcess_ReturnsDayNotFound()
+    {
+        // Arrange: the day is mapped, then another process takes its file away.
+        var (active, _) = await MinistryHashesAsync();
+        var (store, directory) = await DiskStoreWithAsync(await MinistryAsync());
+        (await store.FindAsync(MinistryDay, [active[0]], Token)).IsSuccess.ShouldBeTrue();
+        File.Move(directory.File("20191121.bin"), Work.File("moved-away.bin"));
+
+        // Act
+        var result = await store.GetDayAsync(MinistryDay, Token);
+
+        // Assert
+        ShouldBeDayNotFound(result, MinistryDay);
+        ShouldBeDayNotFound(await store.FindAsync(MinistryDay, [active[0]], Token), MinistryDay);
+    }
+
+    [Fact]
+    public async Task GetDayAsync_FileReplacedByAnotherProcess_ReadsTheNewFile()
+    {
+        // Arrange: the day is mapped, then another process replaces its file with one of other counts.
+        var faker = NewFaker();
+        var first = Hashes(faker, 1);
+        var second = Hashes(faker, 3);
+        var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(first, []));
+        (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
+        var replacement = await SyntheticAsync(second, []);
+        File.Move(directory.File("20261212.bin"), Work.File("moved-away.bin"));
+        File.Copy(replacement.CurrentPath, directory.File("20261212.bin"));
+
+        // Act
+        var result = await store.GetDayAsync(SyntheticDay, Token);
+
+        // Assert
+        result.Value.ActiveCount.ShouldBe(3);
+        (await FindAsync(store, SyntheticDay, second[2])).ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.None);
+    }
+
+    [Fact]
+    public async Task GetDayAsync_FileShorterThanItsHeader_ReturnsHeaderInvalid()
+    {
+        // Arrange
+        var store = CreateDiskStore(out var directory);
+        File.WriteAllBytes(directory.File("20191121.bin"), new byte[4095]);
+
+        // Act
+        var result = await store.GetDayAsync(MinistryDay, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe("headerLength");
+    }
+
+    [Fact]
+    public async Task GetDayAsync_DamagedHeader_ReturnsHeaderInvalid()
+    {
+        // Arrange
+        var store = CreateDiskStore(out var directory);
+        File.WriteAllBytes(directory.File("20191121.bin"), new byte[8192]);
+
+        // Act
+        var result = await store.GetDayAsync(MinistryDay, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>();
+    }
+
+    [Fact]
+    public async Task GetDayAsync_FileOfAnotherDay_ReturnsDateMismatch()
+    {
+        // Arrange
+        var (store, directory) = await DiskStoreWithAsync(await MinistryAsync());
+        File.Copy(directory.File("20191121.bin"), directory.File("20191122.bin"));
+
+        // Act
+        var result = await store.GetDayAsync(MinistryDay.AddDays(1), Token);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileDateMismatchError>();
+        (error.ExpectedDate, error.ActualDate).ShouldBe((MinistryDay.AddDays(1), MinistryDay));
+        MappedFiles.ShouldBeReleased(directory.File("20191122.bin"));
+    }
+
+    [Fact]
+    public async Task GetDayAsync_FileOfAnotherLength_ReturnsCountMismatch()
+    {
+        // Arrange
+        var bytes = await StoredMinistryBytesAsync();
+        var store = CreateDiskStore(out var directory);
+        File.WriteAllBytes(directory.File("20191121.bin"), bytes.AsSpan(0, bytes.Length - 1).ToArray());
+
+        // Act
+        var result = await store.GetDayAsync(MinistryDay, Token);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileCountMismatchError>();
+        (error.ExpectedLength, error.ActualLength).ShouldBe((bytes.LongLength, bytes.LongLength - 1));
+    }
+
+    [Fact]
+    public async Task GetDayAsync_InvalidMask_ReturnsHeaderInvalid()
+    {
+        // Arrange
+        var bytes = await StoredMinistryBytesAsync();
+        var store = CreateDiskStore(out var directory);
+        var path = directory.File("20191121.bin");
+        File.WriteAllBytes(path, bytes);
+        Overwrite(path, Layout(path).MasksOffset + 25, [(byte)'Z']);
+
+        // Act
+        var result = await store.GetDayAsync(MinistryDay, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe("masks");
+    }
+}

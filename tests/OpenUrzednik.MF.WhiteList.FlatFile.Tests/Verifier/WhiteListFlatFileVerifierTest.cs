@@ -1,0 +1,75 @@
+using NSubstitute;
+
+using OpenUrzednik.Core;
+using OpenUrzednik.Core.Telemetry;
+
+using Shouldly;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Verifier;
+
+// The verifier on both built-in stores with the ministry's test data, and on a substitute store for the calls it makes.
+public sealed partial class WhiteListFlatFileVerifierTest : IDisposable
+{
+    // A NIP and an account with valid check digits whose digit runs can't appear in the output by chance.
+    private const string LeakNip = "7368125416";
+    private const string LeakAccount = "61109010140000071219812874";
+
+    private static readonly DateTime Day = ArchiveFixtures.Day.ToPublicDate();
+    private static readonly WhiteListFlatFileDayInfo DayInfo = new(Day, 5000, [ArchiveFixtures.Mask], 15, 2);
+
+    private readonly TempDirectory _work = new();
+    private readonly List<IDisposable> _disposables = [];
+
+    public static TheoryData<string> StoreKinds => new() { "disk", "memory" };
+
+    public void Dispose()
+    {
+        for (var i = _disposables.Count - 1; i >= 0; i--)
+            _disposables[i].Dispose();
+        _work.Dispose();
+    }
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    // A built-in store holding the ministry's test day.
+    private async Task<IWhiteListFlatFileStore> MinistryStoreAsync(string kind)
+    {
+        IWhiteListFlatFileStore store;
+        if (kind == "disk")
+        {
+            var directory = new TempDirectory();
+            _disposables.Add(directory);
+            var disk = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = directory.FullPath });
+            _disposables.Add(disk);
+            store = disk;
+        }
+        else
+        {
+            store = new WhiteListFlatFileMemoryStore();
+        }
+
+        using var day = await StoreDays.MinistryAsync(_work, "ministry-" + Guid.NewGuid().ToString("N") + ".bin");
+        (await store.ImportAsync(day, Token)).IsSuccess.ShouldBeTrue();
+        return store;
+    }
+
+    // A substitute store with the given info and lookup answers, in order.
+    private static IWhiteListFlatFileStore SubstituteStore(WhiteListFlatFileDayInfo? info = null, params WhiteListFlatFileMatch[] matches)
+    {
+        var store = Substitute.For<IWhiteListFlatFileStore>();
+        store.GetDayAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(OpenUrzednikResult.Success(info ?? DayInfo));
+        var results = matches.Length == 0 ? [OpenUrzednikResult.Success(WhiteListFlatFileMatch.None)] : matches.Select(OpenUrzednikResult.Success).ToArray();
+        store.FindAsync(Arg.Any<DateTime>(), Arg.Any<IReadOnlyList<WhiteListFlatFileHash>>(), Arg.Any<CancellationToken>())
+            .Returns(results[0], results.Skip(1).ToArray());
+        return store;
+    }
+
+    private static WhiteListFlatFileVerifier CreateSut(IWhiteListFlatFileStore store, IOpenUrzednikLogger? logger = null,
+        IOpenUrzednikTraceSource? traceSource = null, IOpenUrzednikMetrics? metrics = null)
+        => new(store, options: null, timeProvider: null, new OpenUrzednikTelemetry { Logger = logger, TraceSource = traceSource, Metrics = metrics });
+
+    // The lists the store was asked for, in order of the calls.
+    private static List<IReadOnlyList<WhiteListFlatFileHash>> Lookups(IWhiteListFlatFileStore store)
+        => store.ReceivedCalls().Where(call => call.GetMethodInfo().Name == nameof(IWhiteListFlatFileStore.FindAsync))
+            .Select(call => (IReadOnlyList<WhiteListFlatFileHash>)call.GetArguments()[1]!).ToList();
+}
