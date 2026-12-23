@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # ///
 """Check the package-validation, signing, baseline, dependency-version and package-README rules that the build can't enforce
-itself (ADR-0011, ADR-0005, ADR-0024, ADR-0009).
+itself (ADR-0029, ADR-0005, ADR-0024, ADR-0009).
 
 Usage (from anywhere in the repository):
     uv run .github/scripts/package_guard.py    # locally
@@ -10,8 +10,9 @@ Usage (from anywhere in the repository):
 
 It reads only the working tree, the git tags and version.json, never pull-request data, so it gives the same answer on a PR,
 in the release workflow and locally. It fails when:
-  * a CompatibilitySuppressions.xml entry isn't allowed: only CP0006 on a client-interface member (`I...Client`, or the flat file's
-    `IWhiteListFlatFileVerifier`, ADR-0027) as a baseline suppression, or any baseline suppression while version.json carries a major above the latest release's; a patch version
+  * a CompatibilitySuppressions.xml entry isn't allowed: only CP0006 on a member of an interface that carries
+    `[CallerOnlyInterface]` in its source under src/ (a caller-only interface, ADR-0029) as a baseline suppression, or any
+    baseline suppression while version.json carries a major above the latest release's; a patch version
     (a hotfix) may not add a CP0006 entry that its release tag doesn't have, because a patch adds no public API;
   * package validation is off or weakened: src/Directory.Build.props must set EnablePackageValidation to true and the baseline
     version; no file may list a CPxxxx code in NoWarn/WarningsNotAsErrors or set an ApiCompat* property, a PackageValidation*
@@ -23,7 +24,7 @@ in the release workflow and locally. It fails when:
     although that tag shipped it, or version.json is a prerelease that wasn't raised above that tag.
     A tag of the stable version being built (a re-run of a release) is skipped;
   * version.json is a stable version (a release, hotfix or backport branch) and a packable package's PublicAPI.Unshipped.txt
-    still lists entries: a release moves them to PublicAPI.Shipped.txt (/prepare-release), and a patch adds no public API (ADR-0011);
+    still lists entries: a release moves them to PublicAPI.Shipped.txt (/prepare-release), and a patch adds no public API (ADR-0029);
   * a dependency version breaks .claude/rules/dependencies.md (ADR-0024): a `*.Abstractions` package a src/ project references
     isn't at X.0.0 for the oldest .NET target netX.0 of the root Directory.Build.props (every PackageVersion row of it in
     Directory.Packages.props), or at a later X.0.N patch whose row has an XML comment right above it naming the advisory it
@@ -82,7 +83,15 @@ PACKAGE_README = re.compile(r"^src/[^/]+/README(\.pl)?\.md$")
 SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:|^//")
 DEPENDENCIES = "(.claude/rules/dependencies.md, ADR-0024)"
 ADVISORY = re.compile(r"\bGHSA(-[0-9a-z]{4}){3}\b|\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
-CLIENT_MEMBER = re.compile(r"^[MPE]:OpenUrzednik(\.\w+)*\.I\w*Client\.|^[MPE]:OpenUrzednik\.MF\.WhiteList\.FlatFile\.IWhiteListFlatFileVerifier\.")
+# A CP0006 target: a member (M:, P: or E:) of a type, with the member's parameter list cut off where it has one.
+INTERFACE_MEMBER = re.compile(r"^[MPE]:(?P<type>[\w.`]+)\.[^.(]+(\(.*\))?$")
+# CallerOnlyInterfaceAttribute (src/Compatibility, ADR-0029) on an interface declaration, with other attribute lists and
+# modifiers allowed between them. Line comments are removed first, so a commented-out mark doesn't count.
+CALLER_ONLY_INTERFACE = re.compile(
+    r"\[\s*(?:global::)?(?:OpenUrzednik\.)?CallerOnlyInterface(?:Attribute)?\s*(?:\(\s*\))?\s*\]\s*(?:\[[^\]]*\]\s*)*"
+    r"(?:(?:public|internal|partial|unsafe)\s+)*interface\s+(?P<name>\w+)")
+NAMESPACE = re.compile(r"^\s*namespace\s+(?P<name>[\w.]+)\s*[;{]", re.MULTILINE)
+LINE_COMMENT = re.compile(r"//[^\n]*")
 STABLE_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 CP_CODE = re.compile(r"\bCP\d{4}\b")
 
@@ -165,8 +174,27 @@ def suppression_key(element: ET.Element) -> tuple[str, ...]:
     return tuple((element.findtext(name) or "").strip() for name in ("DiagnosticId", "Target", "Left", "Right"))
 
 
+def caller_only_interfaces(repo: Repo, files: list[str]) -> set[str]:
+    """The full names of the interfaces marked [CallerOnlyInterface] in the tracked C# files under src/ (ADR-0029)."""
+    marked: set[str] = set()
+    for path in files:
+        if not path.startswith("src/") or not path.endswith(".cs"):
+            continue
+        text = LINE_COMMENT.sub("", repo.read(path))
+        namespace = NAMESPACE.search(text)
+        prefix = namespace.group("name") + "." if namespace else ""
+        marked.update(prefix + match.group("name") for match in CALLER_ONLY_INTERFACE.finditer(text))
+    return marked
+
+
+def caller_only_member(target: str, marked: set[str]) -> bool:
+    match = INTERFACE_MEMBER.match(target)
+    return match is not None and re.sub(r"`\d+$", "", match.group("type")) in marked
+
+
 def check_suppressions(repo: Repo, files: list[str], building: Version, release: Version | None, errors: list[str]) -> None:
     new_major = release is None or building[0] > release[0]
+    marked: set[str] | None = None
     for path in files:
         if not path.startswith("src/") or not path.endswith("CompatibilitySuppressions.xml"):
             continue
@@ -182,15 +210,18 @@ def check_suppressions(repo: Repo, files: list[str], building: Version, release:
             diagnostic, target, *_ = suppression_key(suppression)
             baseline = (suppression.findtext("IsBaselineSuppression") or "").strip().lower() == "true"
             where = f"{path}: {diagnostic} {target}"
-            if diagnostic == "CP0006" and baseline and CLIENT_MEMBER.match(target):
+            if diagnostic == "CP0006" and baseline:
+                marked = caller_only_interfaces(repo, files) if marked is None else marked
+            if diagnostic == "CP0006" and baseline and caller_only_member(target, marked or set()):
                 if building[2] > 0 and release is not None and suppression_key(suppression) not in at_tag:
                     errors.append(f"{where}: a patch version adds no public API, so no new CP0006 since "
-                                  f"{tag_name(release)} (ADR-0011).")
+                                  f"{tag_name(release)} (ADR-0029).")
                 continue
             if baseline and new_major:
                 continue
-            errors.append(f"{where}: only CP0006 for a new client-interface member, or baseline suppressions while "
-                          "version.json carries an unreleased major, may be suppressed (ADR-0011).")
+            errors.append(f"{where}: only CP0006 for a new member of an interface marked [CallerOnlyInterface] in its source "
+                          "under src/, or baseline suppressions while version.json carries an unreleased major, may be "
+                          "suppressed (ADR-0029).")
 
 
 def conditioned(element: ET.Element, parents: dict[ET.Element, ET.Element]) -> bool:
@@ -222,15 +253,15 @@ def check_msbuild(repo: Repo, files: list[str], release: Version | None, errors:
                 if conditioned(element, parents):
                     errors.append(f"{path}: {name} has a Condition; it's set for every project and target.")
             if name in ("NoWarn", "WarningsNotAsErrors") and CP_CODE.search(text):
-                errors.append(f"{path}: {name} lists a package-validation code ({text}); never suppress it (ADR-0011).")
+                errors.append(f"{path}: {name} lists a package-validation code ({text}); never suppress it (ADR-0029).")
             elif name.startswith("ApiCompat"):
-                errors.append(f"{path}: {name} changes how package validation reports or suppresses (ADR-0011).")
+                errors.append(f"{path}: {name} changes how package validation reports or suppresses (ADR-0029).")
             elif name.startswith("PackageValidation") and name != "PackageValidationBaselineVersion":
-                errors.append(f"{path}: {name} changes package validation (ADR-0011).")
+                errors.append(f"{path}: {name} changes package validation (ADR-0029).")
             elif name == "DisablePackageBaselineValidation":
-                errors.append(f"{path}: {name} turns off the comparison with the latest release (ADR-0011).")
+                errors.append(f"{path}: {name} turns off the comparison with the latest release (ADR-0029).")
             elif name == "EnablePackageValidation" and path != SRC_PROPS:
-                errors.append(f"{path}: EnablePackageValidation is set only in {SRC_PROPS} (ADR-0011).")
+                errors.append(f"{path}: EnablePackageValidation is set only in {SRC_PROPS} (ADR-0029).")
             elif name in SIGNING_PROPERTIES and (path != ROOT_PROPS or name not in ROOT_SIGNING):
                 errors.append(f"{path}: {name}: only the root {ROOT_PROPS} sets SignAssembly, AssemblyOriginatorKeyFile "
                               "and PublicKey, and nothing sets DelaySign or PublicSign; never change the key (ADR-0005).")
@@ -243,10 +274,10 @@ def check_msbuild(repo: Repo, files: list[str], release: Version | None, errors:
             found = ", ".join(v or "empty" for v in values) or "missing"
             errors.append(f"{path}: {name} must be set once, to {value or 'empty'} ({found}); {why}")
 
-    require(SRC_PROPS, "EnablePackageValidation", "true", "package validation stays on (ADR-0011).")
+    require(SRC_PROPS, "EnablePackageValidation", "true", "package validation stays on (ADR-0029).")
     require(SRC_PROPS, "PackageValidationBaselineVersion", expected,
             f"it names the latest release merged into HEAD ({tag_name(release) if release else 'none'}); the back-merge "
-            "after a release, or a hotfix or backport branch, raises it (ADR-0011).")
+            "after a release, or a hotfix or backport branch, raises it (ADR-0029).")
     for name, value in ROOT_SIGNING.items():
         require(ROOT_PROPS, name, value, "never change the strong-name key or turn signing off (ADR-0005).")
 
@@ -294,7 +325,7 @@ def check_public_api(repo: Repo, files: list[str], stable: bool, errors: list[st
             if listed:
                 errors.append(f"{path}: {len(listed)} unshipped API entr{'y' if len(listed) == 1 else 'ies'} on a stable version; "
                               "a release moves them to PublicAPI.Shipped.txt (ship_public_api.py, /prepare-release), and a "
-                              "patch adds no public API (ADR-0011).")
+                              "patch adds no public API (ADR-0029).")
 
 
 def oldest_net_major(repo: Repo) -> int | None:

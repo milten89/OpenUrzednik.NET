@@ -63,7 +63,7 @@ Each line is a summary; the rule file it links holds the details.
 - Use Core's `IOpenUrzednikLogger`, `IOpenUrzednikTraceSource`, `IOpenUrzednikSpan` and `IOpenUrzednikMetrics`; no `ILogger`, `ActivitySource` or `Meter` in Core or provider packages. The telemetry interfaces are frozen ([`telemetry.md`](.claude/rules/telemetry.md), ADR-0025).
 - Libraries target `netstandard2.0;net8.0;net10.0`; tests add `net472` ([`target-frameworks.md`](.claude/rules/target-frameworks.md), ADR-0005).
 - REST/JSON provider HTTP goes through `RestRequestExecutor`, with source-generated `JsonTypeInfo<T>` ([`http.md`](.claude/rules/http.md), ADR-0019).
-- Public classes not designed for inheritance are `sealed`; no breaking change within a major; never add a compatibility suppression beyond what ADR-0011 allows ([`compatibility.md`](.claude/rules/compatibility.md)).
+- Public classes not designed for inheritance are `sealed`; no breaking change within a major; never add a compatibility suppression beyond what ADR-0029 allows ([`compatibility.md`](.claude/rules/compatibility.md)).
 - `CancellationToken cancellationToken = default` is the last parameter of every async method; one public method per operation ([`client-api.md`](.claude/rules/client-api.md), ADR-0026).
 - Banned APIs (RS0030, `src/BannedSymbols.txt`) fail the build; never add a symbol exemption to make a build pass ([`code-conventions.md`](.claude/rules/code-conventions.md)).
 - Tests against the real API use `[ManualFact]`/`[ManualTheory]` and never run in default CI (checked by `TestConventionsTest`; [`testing.md`](.claude/rules/testing.md)).

@@ -100,11 +100,11 @@ git push -u origin merge/v1.1.0
 
 Check `version.json` with that `git diff` even when git reports no conflict: after a release, git takes `main`'s stable version silently.
 
-The package-validation baseline moves with each release: from then on, every pack on `develop` compares the packages with the version just published ([ADR-0011](adr/0011-compatibility-policy.md)). The release must be on nuget.org first: the pack downloads the baseline packages. Raising it makes some suppressions unnecessary (the CP0006 of a client-interface method that is now in the baseline, the baseline suppressions of a major just released), and an unnecessary suppression fails the pack. Regenerating the files with `ApiCompatGenerateSuppressionFile` removes exactly those and keeps the ones `develop` still needs (a method added after the release branch was cut, a major in progress). Delete a `CompatibilitySuppressions.xml` that ends up empty.
+The package-validation baseline moves with each release: from then on, every pack on `develop` compares the packages with the version just published ([ADR-0029](adr/0029-compatibility-policy-with-marked-caller-only-interfaces.md)). The release must be on nuget.org first: the pack downloads the baseline packages. Raising it makes some suppressions unnecessary (the CP0006 of a client-interface method that is now in the baseline, the baseline suppressions of a major just released), and an unnecessary suppression fails the pack. Regenerating the files with `ApiCompatGenerateSuppressionFile` removes exactly those and keeps the ones `develop` still needs (a method added after the release branch was cut, a major in progress). Delete a `CompatibilitySuppressions.xml` that ends up empty.
 
 The `build (net10.0)` job checks this with `.github/scripts/package_guard.py`, on every PR and in the release workflow:
 - the baseline is the latest stable `vX.Y.Z` tag merged into the branch (a tag of the version being built is skipped, so a re-run of a release passes), and an empty baseline is only for a package that tag didn't ship;
-- only ADR-0011's suppressions are allowed, and a patch adds no CP0006 entry its tag doesn't have;
+- only ADR-0029's suppressions are allowed, and a patch adds no CP0006 entry its tag doesn't have;
 - no file weakens package validation or changes the strong-name key.
 
 Open a PR from `merge/v1.1.0` into `develop`, label it `skip-changelog`, and merge it with a merge commit.

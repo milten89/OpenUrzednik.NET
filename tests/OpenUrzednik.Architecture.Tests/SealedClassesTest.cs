@@ -9,7 +9,7 @@ using static ArchUnitNET.Fluent.ArchRuleDefinition;
 
 namespace OpenUrzednik.Architecture.Tests;
 
-// ADR-0011: public classes not designed for inheritance are sealed (sealing one later is a breaking change).
+// ADR-0029: public classes not designed for inheritance are sealed (sealing one later is a breaking change).
 public class SealedClassesTest
 {
     // The designed extension points that aren't abstract: Core's condition types, which the transport and providers derive
@@ -32,7 +32,7 @@ public class SealedClassesTest
         // classes of internal types.
         IArchRule rule = Classes().That().Are(PublicSurface.Types()).And().AreNotAbstract().And().AreNot(DesignedForInheritance)
             .Should().BeSealed()
-            .Because("ADR-0011: a public class not designed for inheritance is sealed");
+            .Because("ADR-0029: a public class not designed for inheritance is sealed");
 
         // Act & Assert
         rule.ShouldHold();

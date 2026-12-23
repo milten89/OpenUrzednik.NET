@@ -10,7 +10,7 @@
     <!-- In CI, analyzer warnings fail the build (ContinuousIntegrationBuild is set on GitHub Actions in the root props). -->
     <CodeAnalysisTreatWarningsAsErrors Condition="'$(ContinuousIntegrationBuild)' == 'true'">true</CodeAnalysisTreatWarningsAsErrors>
     <!-- Every pack checks that the builds in a package are compatible: what netstandard2.0 has, net8.0 and net10.0 have with the
-         same signatures (ADR-0005), and that the package doesn't break the latest release (ADR-0011). The back-merge after each
+         same signatures (ADR-0005), and that the package doesn't break the latest release (ADR-0029). The back-merge after each
          release or hotfix raises the baseline to the released version (docs/RELEASE-PROCESS.md); a package not released yet
          sets an empty PackageValidationBaselineVersion in its csproj. Suppressions: only CP0006 for a new client-interface
          method, and baseline suppressions while version.json carries a new major not released yet. CI packs in the build (net10.0) job. -->
@@ -40,7 +40,7 @@
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
   </ItemGroup>
 
-  <!-- The public API of each package, tracked in text files next to its project (RS0016/RS0017, ADR-0011): PublicAPI.Shipped.txt
+  <!-- The public API of each package, tracked in text files next to its project (RS0016/RS0017, ADR-0029): PublicAPI.Shipped.txt
        holds what a release shipped, PublicAPI.Unshipped.txt what was added since. The API every target has goes there; members
        only the .NET builds have (#if NET) go in PublicAPI/net/, read by those builds only. /prepare-release moves Unshipped to
        Shipped (docs/RELEASE-PROCESS.md). -->

@@ -16,7 +16,7 @@ namespace OpenUrzednik.MF.WhiteList;
 /// caller is responsible for it under the GDPR. The register's PESEL fields aren't exposed: the list has carried no PESEL since 2021-01-01.
 /// </para>
 /// <para>
-/// Dates are <see cref="DateTime"/> at 00:00 with <see cref="DateTimeKind.Unspecified"/>. Minor versions may add properties (ADR-0011).
+/// Dates are <see cref="DateTime"/> at 00:00 with <see cref="DateTimeKind.Unspecified"/>. Minor versions may add properties (ADR-0029).
 /// </para>
 /// </remarks>
 /// <param name="Name">The company name, or the first and last name of a natural person.</param>

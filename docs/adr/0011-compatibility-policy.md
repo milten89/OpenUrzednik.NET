@@ -1,5 +1,5 @@
 ---
-status: released
+status: superseded by ADR-0029
 released-in: v1.0.0
 date: 2026-11-05
 confidence: high
@@ -95,6 +95,7 @@ Chosen option: "An explicit scope, with client interfaces that may grow and seal
 
 ## More Information
 
+* Superseded by [ADR-0029](0029-compatibility-policy-with-marked-caller-only-interfaces.md).
 * The support policy (which versions get fixes) is [ADR-0013](0013-version-support-policy.md); SECURITY.md and the README's "Versioning and support" section publish it, with how to report a vulnerability ([#102](https://github.com/milten89/OpenUrzednik.NET/issues/102)).
 * The .NET breaking-change rules: [Breaking changes in .NET libraries](https://learn.microsoft.com/dotnet/standard/library-guidance/breaking-changes).
 

@@ -24,4 +24,10 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>
 
+  <!-- CallerOnlyInterfaceTest's own fixture interfaces carry the real attribute (ADR-0029). This project doesn't see the
+       packages' internals, so its copy can't clash with theirs (CS0436). -->
+  <ItemGroup>
+    <Compile Include="..\..\src\Compatibility\*.cs" Link="Compatibility\%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

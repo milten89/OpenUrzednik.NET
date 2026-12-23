@@ -23,7 +23,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// Days are compared by their date only: the time of day and <see cref="DateTime.Kind"/> of a <see cref="DateTime"/> are ignored.
 /// </para>
 /// <para>
-/// This contract is frozen once released (ADR-0011): a new capability comes as a new interface that the library checks with
+/// This contract is frozen once released (ADR-0029): a new capability comes as a new interface that the library checks with
 /// <c>is</c>.
 /// </para>
 /// </remarks>

@@ -3,7 +3,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <summary>
 /// Settings of <see cref="WhiteListFlatFileDiskStore"/>. Every property is optional; with none set, the defaults below apply.
 /// </summary>
-/// <remarks>Minor versions may add options; each new one is optional and keeps today's behaviour when unset (ADR-0011).</remarks>
+/// <remarks>Minor versions may add options; each new one is optional and keeps today's behaviour when unset (ADR-0029).</remarks>
 public sealed class WhiteListFlatFileDiskStoreOptions
 {
     /// <summary>

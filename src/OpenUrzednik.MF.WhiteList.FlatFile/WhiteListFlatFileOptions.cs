@@ -9,7 +9,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// and how many days and archives the caches keep. Every property is optional; with none set, the defaults below apply.
 /// Stores have typed options of their own and are not properties of this class (ADR-0027).
 /// </summary>
-/// <remarks>Minor versions may add options; each new one is optional and keeps today's behaviour when unset (ADR-0011).</remarks>
+/// <remarks>Minor versions may add options; each new one is optional and keeps today's behaviour when unset (ADR-0029).</remarks>
 public sealed class WhiteListFlatFileOptions
 {
     private const string DisplayName = "MF White List flat file";

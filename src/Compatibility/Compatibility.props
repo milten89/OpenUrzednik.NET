@@ -1,0 +1,11 @@
+<Project>
+
+  <!-- CallerOnlyInterfaceAttribute (ADR-0029), compiled into each package with a caller-only interface as internal source, like
+       src/Privacy. It holds no logic, so no test host compiles it and no shard mutates it. Opt-in: a package imports this file.
+       Like src/Privacy, it must not reach an assembly twice through InternalsVisibleTo (CS0436): a project that sees a package's
+       internals doesn't import it too. -->
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)**\*.cs" Link="Compatibility\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>
