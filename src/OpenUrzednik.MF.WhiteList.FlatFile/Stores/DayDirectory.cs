@@ -36,6 +36,9 @@ internal sealed class DayDirectory(string directory) : IDisposable
     /// </summary>
     internal Action<string, string, bool> MoveFile { get; set; } = static (source, destination, overwrite) => File.Move(source, destination, overwrite);
 
+    /// <summary>Runs after a lookup mapped a day, before it stores the day's lease; tests make it wait there.</summary>
+    internal Action? AfterMapping { get; set; }
+
     /// <summary>The lock of the writes (imports, lists and deletes); tests hold it to make a write wait.</summary>
     internal SemaphoreSlim Writes => _writes;
 
@@ -211,11 +214,10 @@ internal sealed class DayDirectory(string directory) : IDisposable
     private OpenUrzednikResult<DayLease> Acquire(DateOnly day, bool verify)
     {
         var number = day.DayNumber;
-        var path = DayPath(day);
         DayLease? lease;
         if (verify)
         {
-            var file = new FileInfo(path);
+            var file = new FileInfo(DayPath(day));
             if (!file.Exists)
             {
                 RetireLease(number);
@@ -236,11 +238,9 @@ internal sealed class DayDirectory(string directory) : IDisposable
                 return new OpenUrzednikResult<DayLease>(lease);
 
             OpenUrzednikResult<MappedDayLookup> opened;
-            DateTime lastWriteTimeUtc;
             try
             {
-                opened = MappedDayLookup.Open(path, day);
-                lastWriteTimeUtc = File.GetLastWriteTimeUtc(path);
+                opened = MappedDayLookup.Open(DayPath(day), day);
             }
             catch (IOException exception) when (IsNotFound(exception))
             {
@@ -251,18 +251,24 @@ internal sealed class DayDirectory(string directory) : IDisposable
                 return OpenUrzednikResult.Failure<DayLease>(opened.Errors);
 
             var lookup = opened.Value;
-            lease = new DayLease(lookup, lookup.FileLength, lastWriteTimeUtc);
+            AfterMapping?.Invoke();
+            lease = new DayLease(lookup, lookup.FileLength, lookup.LastWriteTimeUtc);
             lease.TryAcquire();
             _leases[number] = lease;
             return new OpenUrzednikResult<DayLease>(lease);
         }
     }
 
+    // Retires the day's lease under the lock of the mappings: a lookup that mapped the old file before a delete or import renamed it
+    // stores its lease before this runs, so it is retired too, never left to answer from a day that is gone.
     private void RetireLease(int number)
     {
-        DayLease? lease;
-        if (_leases.TryGetValue(number, out lease))
-            Retire(number, lease);
+        lock (_opening)
+        {
+            DayLease? lease;
+            if (_leases.TryGetValue(number, out lease))
+                Retire(number, lease);
+        }
     }
 
     // Removes this lease (not a newer one of the same day) and gives the store's reference back.

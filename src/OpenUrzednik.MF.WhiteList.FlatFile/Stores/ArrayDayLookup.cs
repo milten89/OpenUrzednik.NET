@@ -17,7 +17,29 @@ internal sealed class ArrayDayLookup(WhiteListFlatFileDayInfo info, WhiteListFla
     internal static Task<ArrayDayLookup> ReadAsync(WhiteListFlatFileDay day, CancellationToken cancellationToken)
     {
         var info = new WhiteListFlatFileDayInfo(day.Date, day.TransformationCount, day.Masks, day.ActiveCount, day.ExemptCount);
-        return ReadAsync(info, day.OpenActive(), day.OpenExempt(), cancellationToken);
+        return ReadAsync(info, () => day.OpenActive(), () => day.OpenExempt(), cancellationToken);
+    }
+
+    /// <summary>
+    /// Opens both readers, the active one first, and reads <paramref name="info"/>'s counts of hashes from them. When the exempt reader
+    /// can't be opened, the active one is closed before the exception goes on.
+    /// </summary>
+    internal static Task<ArrayDayLookup> ReadAsync(WhiteListFlatFileDayInfo info, Func<WhiteListFlatFileHashReader> openActive,
+        Func<WhiteListFlatFileHashReader> openExempt, CancellationToken cancellationToken)
+    {
+        var activeReader = openActive();
+        WhiteListFlatFileHashReader? exemptReader = null;
+        try
+        {
+            exemptReader = openExempt();
+        }
+        finally
+        {
+            if (exemptReader is null)
+                activeReader.Dispose();
+        }
+
+        return ReadAsync(info, activeReader, exemptReader, cancellationToken);
     }
 
     /// <summary>Reads <paramref name="info"/>'s counts of hashes from the two readers, which it disposes.</summary>

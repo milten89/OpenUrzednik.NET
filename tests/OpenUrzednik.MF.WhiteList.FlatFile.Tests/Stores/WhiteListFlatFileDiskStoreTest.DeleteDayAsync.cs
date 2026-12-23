@@ -5,6 +5,46 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 public sealed partial class WhiteListFlatFileDiskStoreTest
 {
     [Fact]
+    public async Task DeleteDayAsync_WhileALookupMapsTheDay_RetiresTheLeaseItStores()
+    {
+        // Arrange: a lookup maps the day and waits before it stores the lease; the delete renames the file meanwhile, then must wait
+        // for the lease, so it doesn't stay to answer from a deleted day.
+        var (store, directory) = await DiskStoreWithAsync(await MinistryAsync());
+        var (active, _) = await MinistryHashesAsync();
+        using var mapped = new ManualResetEventSlim();
+        using var gate = new ManualResetEventSlim();
+        store.Days.AfterMapping = () =>
+        {
+            mapped.Set();
+            gate.Wait(Token);
+        };
+        var find = Task.Run(() => store.FindAsync(MinistryDay, [active[0]], Token), Token);
+        try
+        {
+            // Each wait also ends when the other task ends early, so a broken store fails the test at once instead of waiting.
+            SpinWait.SpinUntil(() => mapped.IsSet || find.IsCompleted, TimeSpan.FromSeconds(30));
+            mapped.IsSet.ShouldBeTrue();
+            store.Days.AfterMapping = null;
+            var delete = Task.Run(() => store.DeleteDayAsync(MinistryDay, Token), Token);
+            SpinWait.SpinUntil(() => !File.Exists(directory.File("20191121.bin")) || delete.IsCompleted, TimeSpan.FromSeconds(30));
+            delete.IsCompleted.ShouldBeFalse();
+            gate.Set();
+            (await find).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+            (await delete).IsSuccess.ShouldBeTrue();
+        }
+        finally
+        {
+            gate.Set();
+        }
+
+        // Act
+        var result = await store.FindAsync(MinistryDay, [active[0]], Token);
+
+        // Assert
+        ShouldBeDayNotFound(result, MinistryDay);
+    }
+
+    [Fact]
     public async Task DeleteDayAsync_DayMapped_DeletesItsFile()
     {
         // Arrange

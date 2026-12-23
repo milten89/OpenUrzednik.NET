@@ -21,9 +21,10 @@ internal sealed unsafe class MappedView : IDisposable
 
     // Maps the whole of `file`, which the map owns from here (leaveOpen: false) and closes with itself. The view starts at offset 0,
     // which is aligned to the allocation granularity, so the pointer is the file's first byte (PointerOffset is 0).
-    private MappedView(FileStream file, long length)
+    private MappedView(FileStream file, long length, DateTime lastWriteTimeUtc)
     {
         Length = length;
+        LastWriteTimeUtc = lastWriteTimeUtc;
         _map = MemoryMappedFile.CreateFromFile(file, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: false);
         _accessor = _map.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
         byte* pointer = null;
@@ -35,6 +36,12 @@ internal sealed unsafe class MappedView : IDisposable
     internal long Length { get; }
 
     /// <summary>
+    /// The file's last write time (UTC) when it was mapped, read from the open handle on .NET. netstandard2.0 has no handle overload, so
+    /// it reads the path's time before opening: a file replaced in between then shows an older time than its own, never a newer one.
+    /// </summary>
+    internal DateTime LastWriteTimeUtc { get; }
+
+    /// <summary>
     /// Maps the file at <paramref name="path"/>, if it holds at least <paramref name="minLength"/> bytes (at least 1).
     /// </summary>
     /// <returns>The view, or <see langword="null"/> when the file is shorter.</returns>
@@ -43,6 +50,9 @@ internal sealed unsafe class MappedView : IDisposable
     /// <exception cref="UnauthorizedAccessException">The process may not read the file.</exception>
     internal static MappedView? Open(string path, long minLength)
     {
+#if !NET
+        var lastWriteTimeUtc = File.GetLastWriteTimeUtc(path);
+#endif
         var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.RandomAccess);
         var mapped = false;
         try
@@ -51,7 +61,10 @@ internal sealed unsafe class MappedView : IDisposable
             if (length < minLength)
                 return null;
 
-            var view = new MappedView(file, length);
+#if NET
+            var lastWriteTimeUtc = File.GetLastWriteTimeUtc(file.SafeFileHandle);
+#endif
+            var view = new MappedView(file, length, lastWriteTimeUtc);
 
             // Stryker disable once Boolean : equivalent on Linux, where CI mutates: Unix's MemoryMappedFile keeps its own reference to the file handle, so closing the stream here changes nothing until the map is disposed; on Windows MappedViewTest.Open_File_HoldsItUntilDisposed kills it
             mapped = true;

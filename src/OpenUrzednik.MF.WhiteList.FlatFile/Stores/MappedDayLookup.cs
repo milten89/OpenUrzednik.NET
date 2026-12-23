@@ -53,6 +53,9 @@ internal sealed class MappedDayLookup : DayLookup
     /// <summary>The mapped file's length in bytes.</summary>
     internal long FileLength => _view.Length;
 
+    /// <summary>The mapped file's last write time (UTC), read when it was mapped (<see cref="MappedView.LastWriteTimeUtc"/>).</summary>
+    internal DateTime LastWriteTimeUtc => _view.LastWriteTimeUtc;
+
     /// <inheritdoc />
     public override void Dispose() => _view.Dispose();
 
@@ -83,12 +86,20 @@ internal sealed class MappedDayLookup : DayLookup
         var slot = _view.Read(indexOffset + ((long)prefix * sizeof(uint)), (last ? 1 : 2) * sizeof(uint));
         long start = BinaryPrimitives.ReadUInt32LittleEndian(slot);
         long end = last ? count : BinaryPrimitives.ReadUInt32LittleEndian(slot.Slice(sizeof(uint)));
-        if (start > end || end > count)
+        if (!IsBucket(start, end, count))
             return Damaged;
 
         var bucket = _view.Read(listOffset + (start * WhiteListFlatFileHash.Size), (int)(end - start) * WhiteListFlatFileHash.Size);
         return BinarySearch(bucket, bytes) ? Found : Missing;
     }
+
+    /// <summary>
+    /// Whether [<paramref name="start"/>, <paramref name="end"/>) is a bucket of a list of <paramref name="count"/> hashes that one span
+    /// can hold. A list may hold 2^26 hashes (<see cref="FlatFileLimits.MaxListCount"/>), but a span holds at most 2^25 - 1 of them, so a
+    /// longer bucket is a damaged index too: no real day has one.
+    /// </summary>
+    internal static bool IsBucket(long start, long end, long count)
+        => start <= end && end <= count && end - start <= int.MaxValue / WhiteListFlatFileHash.Size;
 
     private static OpenUrzednikResult<MappedDayLookup> Read(MappedView view, DateOnly day)
     {

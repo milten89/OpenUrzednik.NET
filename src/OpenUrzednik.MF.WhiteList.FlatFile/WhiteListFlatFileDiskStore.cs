@@ -79,6 +79,10 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDispo
             : Task.FromResult(_days.GetDay(DateOnly.FromDateTime(day)));
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// It answers from the day's cached mapping when there is one, without checking the file again: a day that another process deleted
+    /// or replaced is noticed by <see cref="GetDayAsync"/>, which the verifier calls before every check.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">The store was disposed.</exception>
     /// <exception cref="IOException">The day's file can't be read or mapped.</exception>
     /// <exception cref="UnauthorizedAccessException">The process may not read the day's file.</exception>

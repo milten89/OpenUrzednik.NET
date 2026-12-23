@@ -64,6 +64,32 @@ public sealed class ArrayDayLookupTest
             () => ArrayDayLookup.ReadAsync(Info(3, 0), Reader(active), Reader([]), TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public void ReadAsync_ExemptReaderCantBeOpened_ClosesTheActiveReader()
+    {
+        // Arrange
+        var active = Reader([]);
+
+        // Act & Assert
+        Should.Throw<IOException>(() => ArrayDayLookup.ReadAsync(Info(0, 0), () => active, () => throw new IOException("Disk."),
+            TestContext.Current.CancellationToken));
+        Should.Throw<ObjectDisposedException>(() => active.ReadAsync(new WhiteListFlatFileHash[1], TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ReadAsync_BothReadersOpen_ReadsThemWithoutClosingEarly()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var active = SortedHashes(faker, 2);
+
+        // Act
+        using var lookup = await ArrayDayLookup.ReadAsync(Info(2, 0), () => Reader(active), () => Reader([]), TestContext.Current.CancellationToken);
+
+        // Assert
+        lookup.Find([WhiteListFlatFileHash.FromBytes(active[1])]).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+    }
+
     private static WhiteListFlatFileDayInfo Info(long activeCount, long exemptCount) => new(SampleDay.ToPublicDate(), 5000, [], activeCount, exemptCount);
 
     // A reader of the hashes, one after another from the stream's start, its reads late as `schedule` says.
