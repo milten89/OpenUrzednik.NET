@@ -74,7 +74,7 @@ jobs:
     # uv only after the edge tests: their hook and check.py cases expect a runner without uv (python3 instead of `uv run`).
     - name: Setup uv
       if: ${{ !cancelled() }}
-      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
         # The newest uv whose checksum this setup-uv release bundles, checked against it: uv moves only with the pinned action.
         version: latest-known
@@ -87,7 +87,7 @@ jobs:
 
     - name: Upload zizmor's findings to Code Scanning
       if: ${{ !cancelled() }}
-      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
       with:
         sarif_file: zizmor.sarif
         category: zizmor
