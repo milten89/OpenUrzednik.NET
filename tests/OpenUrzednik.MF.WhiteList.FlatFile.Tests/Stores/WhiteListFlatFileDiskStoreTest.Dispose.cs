@@ -22,6 +22,28 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Fact]
+    public async Task Dispose_WhileALookupMapsTheDay_UnmapsItAndTheLookupThrows()
+    {
+        // Arrange: the store is disposed after a lookup mapped the day and before it stores the lease.
+        var (active, _) = await MinistryHashesAsync();
+        var (store, directory) = await DiskStoreWithAsync(await MinistryAsync());
+        Task? dispose = null;
+        store.Days.AfterMapping = () =>
+        {
+            dispose = Task.Run(store.Dispose, Token);
+            SpinWait.SpinUntil(() => store.Days.IsDisposed || dispose.IsCompleted, TimeSpan.FromSeconds(30));
+        };
+
+        // Act
+        var find = Should.Throw<ObjectDisposedException>(() => { _ = store.FindAsync(MinistryDay, [active[0]], Token); });
+        await dispose!;
+
+        // Assert
+        find.ObjectName.ShouldBe(nameof(WhiteListFlatFileDiskStore));
+        MappedFiles.ShouldBeReleased(directory.File("20191121.bin"));
+    }
+
+    [Fact]
     public async Task Dispose_AfterGetDay_UnmapsTheDay()
     {
         // Arrange: reading the day's info maps it and gives the lookup's reference back.

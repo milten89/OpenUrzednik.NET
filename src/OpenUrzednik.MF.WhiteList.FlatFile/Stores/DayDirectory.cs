@@ -75,13 +75,20 @@ internal sealed class DayDirectory(string directory) : IDisposable
         }
     }
 
-    /// <summary>Unmaps the days (a lookup that is running finishes first). Calling it again does nothing.</summary>
+    /// <summary>
+    /// Unmaps the days (a lookup that is running finishes first; one that is mapping a day unmaps it and throws
+    /// <see cref="ObjectDisposedException"/>). Calling it again does nothing.
+    /// </summary>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            foreach (var lease in _leases)
-                Retire(lease.Key, lease.Value);
+            // Under the lock of the mappings: a lookup mapping a day now sees the flag before it stores the lease, or stored it before.
+            lock (_opening)
+            {
+                foreach (var lease in _leases)
+                    Retire(lease.Key, lease.Value);
+            }
         }
 
         // The semaphore isn't disposed: a write still running releases it when it ends. Without a wait handle it holds nothing to free.
@@ -252,6 +259,12 @@ internal sealed class DayDirectory(string directory) : IDisposable
 
             var lookup = opened.Value;
             AfterMapping?.Invoke();
+            if (IsDisposed)
+            {
+                lookup.Dispose();
+                throw new ObjectDisposedException(nameof(WhiteListFlatFileDiskStore));
+            }
+
             lease = new DayLease(lookup, lookup.FileLength, lookup.LastWriteTimeUtc);
             lease.TryAcquire();
             _leases[number] = lease;
@@ -399,9 +412,12 @@ internal sealed class DayDirectory(string directory) : IDisposable
     private static WhiteListFlatFileDayNotFoundError NotFoundError(DateOnly day)
         => new WhiteListFlatFileDayNotFoundError("The hot store doesn't have the flat file of the requested day.", day.ToPublicDate());
 
+    /// <summary>Whether the store was disposed.</summary>
+    internal bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+
     internal void ThrowIfDisposed()
     {
-        if (Volatile.Read(ref _disposed) != 0)
+        if (IsDisposed)
             throw new ObjectDisposedException(nameof(WhiteListFlatFileDiskStore));
     }
 }

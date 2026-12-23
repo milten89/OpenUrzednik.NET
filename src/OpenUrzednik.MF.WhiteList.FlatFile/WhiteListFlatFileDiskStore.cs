@@ -118,8 +118,8 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDispo
         => _days.DeleteDayAsync(DateOnly.FromDateTime(day), cancellationToken);
 
     /// <summary>
-    /// Unmaps the days the store holds (a lookup that is running finishes first) and releases the store. The files stay on disk.
-    /// Calling it again does nothing.
+    /// Unmaps the days the store holds (a lookup that is running finishes first; one that is just mapping a day throws
+    /// <see cref="ObjectDisposedException"/>) and releases the store. The files stay on disk. Calling it again does nothing.
     /// </summary>
     public void Dispose() => _days.Dispose();
 }
