@@ -23,7 +23,7 @@ public abstract partial class WhiteListFlatFileStoreContractTest
     }
 
     [Fact]
-    public async Task ImportAsync_SameDayAgain_ReplacesTheStoredDay()
+    public async Task ImportAsync_SameDayAgain_KeepsTheStoredDay()
     {
         // Arrange
         var faker = NewFaker();
@@ -35,13 +35,34 @@ public abstract partial class WhiteListFlatFileStoreContractTest
         // Act
         var result = await store.ImportAsync(await SyntheticAsync([second[0], second[1]], [second[2]]), Token);
 
+        // Assert: the ministry publishes one file per day, so the stored one stays.
+        result.IsSuccess.ShouldBeTrue();
+        (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (await FindAsync(store, SyntheticDay, first[1])).ShouldBe(WhiteListFlatFileMatch.Exempt(0));
+        (await FindAsync(store, SyntheticDay, second[1])).ShouldBe(WhiteListFlatFileMatch.None);
+        (await FindAsync(store, SyntheticDay, second[2])).ShouldBe(WhiteListFlatFileMatch.None);
+        (await store.GetDayAsync(SyntheticDay, Token)).Value.ActiveCount.ShouldBe(1);
+        (await store.ListDaysAsync(Token)).Value.ShouldBe([SyntheticDay]);
+    }
+
+    [Fact]
+    public async Task ImportAsync_DeletedDayAgain_StoresTheNewDay()
+    {
+        // Arrange: to store a day anew, an app deletes it first.
+        var faker = NewFaker();
+        var first = Hashes(faker, 1);
+        var second = Hashes(faker, 2);
+        var store = await StoreWithAsync(await SyntheticAsync(first, []));
+        (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (await store.DeleteDayAsync(SyntheticDay, Token)).IsSuccess.ShouldBeTrue();
+
+        // Act
+        var result = await store.ImportAsync(await SyntheticAsync(second, []), Token);
+
         // Assert
         result.IsSuccess.ShouldBeTrue();
         (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.None);
-        (await FindAsync(store, SyntheticDay, first[1])).ShouldBe(WhiteListFlatFileMatch.None);
         (await FindAsync(store, SyntheticDay, second[1])).ShouldBe(WhiteListFlatFileMatch.Active(0));
-        (await FindAsync(store, SyntheticDay, second[2])).ShouldBe(WhiteListFlatFileMatch.Exempt(0));
-        (await store.GetDayAsync(SyntheticDay, Token)).Value.ActiveCount.ShouldBe(2);
     }
 
     [Fact]

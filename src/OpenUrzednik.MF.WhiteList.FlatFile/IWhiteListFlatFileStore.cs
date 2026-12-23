@@ -31,8 +31,9 @@ public interface IWhiteListFlatFileStore
 {
     /// <summary>
     /// Imports a verified day, copying what the store needs through <see cref="WhiteListFlatFileDay.OpenActive"/> and
-    /// <see cref="WhiteListFlatFileDay.OpenExempt"/>. Importing a day the store has replaces it; until the import succeeds, the store
-    /// keeps what it had.
+    /// <see cref="WhiteListFlatFileDay.OpenExempt"/>. Importing a day the store already has keeps the stored day and returns success:
+    /// the ministry publishes one file per day, so it is the same day again (to store a day anew, delete it first). Until the import
+    /// succeeds, the store keeps what it had.
     /// </summary>
     /// <param name="day">The day; the caller still disposes it.</param>
     /// <param name="cancellationToken">Cancels the import; the store then keeps what it had.</param>

@@ -29,23 +29,54 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Fact]
-    public async Task ImportAsync_DayMapped_ReplacesItAndLeavesNoHiddenFile()
+    public async Task ImportAsync_DayStored_KeepsItAndLeavesTheWorkingFileToTheDay()
     {
         // Arrange
+        var faker = NewFaker();
+        var first = Hashes(faker, 1);
+        var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(first, []));
+        var stored = File.ReadAllBytes(directory.File("20261212.bin"));
+        var moves = new List<string>();
+        var move = store.Days.MoveFile;
+        store.Days.MoveFile = (source, destination, overwrite) =>
+        {
+            moves.Add(Path.GetFileName(destination));
+            move(source, destination, overwrite);
+        };
+        var day = await SyntheticAsync(Hashes(faker, 1), []);
+        var workingFile = day.CurrentPath;
+
+        // Act
+        var result = await store.ImportAsync(day, Token);
+
+        // Assert: nothing was moved or copied; the stored file is the same, and the day still owns its working file.
+        result.IsSuccess.ShouldBeTrue();
+        moves.ShouldBeEmpty();
+        Names(directory).ShouldBe(["20261212.bin"]);
+        File.ReadAllBytes(directory.File("20261212.bin")).ShouldBe(stored);
+        day.CurrentPath.ShouldBe(workingFile);
+        File.Exists(workingFile).ShouldBeTrue();
+        (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
+    }
+
+    [Fact]
+    public async Task ImportAsync_MappedDayMovedAwayByAnotherProcess_FindAnswersFromTheNewDay()
+    {
+        // Arrange: the day is mapped, then another process takes its file away (as its delete does).
         var faker = NewFaker();
         var first = Hashes(faker, 1);
         var second = Hashes(faker, 1);
         var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(first, []));
         (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
+        File.Move(directory.File("20261212.bin"), Work.File("moved-away.bin"));
 
         // Act
         var result = await store.ImportAsync(await SyntheticAsync(second, []), Token);
 
-        // Assert
+        // Assert: the cached mapping of the old file is retired, so a lookup without a check of the file maps the new one.
         result.IsSuccess.ShouldBeTrue();
         (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.None);
         (await FindAsync(store, SyntheticDay, second[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
-        Names(directory).ShouldBe(["20261212.bin"]);
     }
 
     [Fact]
@@ -116,110 +147,58 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Fact]
-    public async Task ImportAsync_DayNotMapped_ReplacesItInOneRename()
+    public async Task ImportAsync_AnotherProcessStoresTheDayMeanwhile_KeepsItsFileAndSucceeds()
     {
-        // Arrange
-        var faker = NewFaker();
-        var first = Hashes(faker, 1);
-        var second = Hashes(faker, 1);
-        var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(first, []));
-        var deleted = RecordDeletes(store);
-
-        // Act
-        var result = await store.ImportAsync(await SyntheticAsync(second, []), Token);
-
-        // Assert: the new file replaced the old one in place; no old file was renamed away to be deleted.
-        result.IsSuccess.ShouldBeTrue();
-        deleted.ShouldBeEmpty();
-        Names(directory).ShouldBe(["20261212.bin"]);
-        (await FindAsync(store, SyntheticDay, second[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
-    }
-
-    [Fact]
-    public async Task ImportAsync_StoredDayCantBeReplaced_RenamesItAwayAndDeletesIt()
-    {
-        // Arrange: the system refuses to replace the stored day in one rename, as Windows does while it is mapped.
-        var faker = NewFaker();
-        var first = Hashes(faker, 1);
-        var second = Hashes(faker, 1);
-        var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(first, []));
+        // Arrange: just before the import renames its file into place, another process stores the day under its name.
+        var store = CreateDiskStore(out var directory);
+        byte[] theirs = [1, 2, 3];
         var move = store.Days.MoveFile;
         store.Days.MoveFile = (source, destination, overwrite) =>
         {
-            if (overwrite)
-                throw new IOException("Mapped.");
+            if (ImportToDay(source, destination))
+                File.WriteAllBytes(destination, theirs);
             move(source, destination, overwrite);
         };
         var deleted = RecordDeletes(store);
-
-        // Act
-        var result = await store.ImportAsync(await SyntheticAsync(second, []), Token);
-
-        // Assert
-        result.IsSuccess.ShouldBeTrue();
-        deleted.ShouldHaveSingleItem().ShouldStartWith(".deleted-");
-        Names(directory).ShouldBe(["20261212.bin"]);
-        (await FindAsync(store, SyntheticDay, second[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ImportAsync_ReplaceFails_ThrowsAndRestoresTheStoredDay(bool unauthorized)
-    {
-        // Arrange: the new file can't take the stored day's name, neither over it nor after it was renamed away.
-        var faker = NewFaker();
-        var first = Hashes(faker, 1);
-        var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(first, []));
-        FailMoves(store, ImportToDay, () => unauthorized ? new UnauthorizedAccessException("Denied.") : new IOException("In use."));
-        var day = await SyntheticAsync(Hashes(faker, 1), []);
+        var day = await MinistryAsync();
         var workingFile = day.CurrentPath;
 
         // Act
-        var exception = await Should.ThrowAsync<Exception>(() => store.ImportAsync(day, Token));
+        var result = await store.ImportAsync(day, Token);
 
-        // Assert: the stored day is back under its name, and the day keeps its working file.
-        exception.ShouldBeOfType(unauthorized ? typeof(UnauthorizedAccessException) : typeof(IOException));
-        Names(directory).ShouldBe(["20261212.bin"]);
-        (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
+        // Assert: their file stays, no file of the import is left, and the day keeps its working file.
+        result.IsSuccess.ShouldBeTrue();
+        File.ReadAllBytes(directory.File("20191121.bin")).ShouldBe(theirs);
+        Names(directory).ShouldBe(["20191121.bin"]);
+        deleted.ShouldBeEmpty();
         day.CurrentPath.ShouldBe(workingFile);
         File.Exists(workingFile).ShouldBeTrue();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ImportAsync_AnotherProcessStoredTheDayMeanwhile_KeepsItsFile(bool unauthorized)
+    [Fact]
+    public async Task ImportAsync_AnotherProcessStoresTheDayAndTheRenameIsDenied_Throws()
     {
-        // Arrange: the stored day can't be replaced (it is mapped); while it is renamed away, another process stores the day under its
-        // name, and the system refuses a rename onto an existing file.
-        var faker = NewFaker();
-        var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(Hashes(faker, 1), []));
+        // Arrange: the day is there after the failure, but only an IOException means the name was taken.
+        var store = CreateDiskStore(out var directory);
         byte[] theirs = [1, 2, 3];
         var move = store.Days.MoveFile;
         store.Days.MoveFile = (source, destination, overwrite) =>
         {
             if (ImportToDay(source, destination))
             {
-                if (File.Exists(destination))
-                    throw new IOException("Mapped.");
                 File.WriteAllBytes(destination, theirs);
-                if (!overwrite)
-                    throw unauthorized ? new UnauthorizedAccessException("Exists.") : new IOException("Exists.");
+                throw new UnauthorizedAccessException("Denied.");
             }
 
             move(source, destination, overwrite);
         };
-        var day = await SyntheticAsync(Hashes(faker, 1), []);
+        var day = await MinistryAsync();
+        var workingFile = day.CurrentPath;
 
-        // Act
-        var exception = await Should.ThrowAsync<Exception>(() => store.ImportAsync(day, Token));
-
-        // Assert: their file stays; the old one is left hidden for the next list to delete.
-        exception.ShouldBeOfType(unauthorized ? typeof(UnauthorizedAccessException) : typeof(IOException));
-        File.ReadAllBytes(directory.File("20261212.bin")).ShouldBe(theirs);
-        Names(directory).Length.ShouldBe(2);
-        Names(directory).ShouldContain(name => name.StartsWith(".deleted-", StringComparison.Ordinal));
+        // Act & Assert
+        await Should.ThrowAsync<UnauthorizedAccessException>(() => store.ImportAsync(day, Token));
+        Names(directory).ShouldBe(["20191121.bin"]);
+        day.CurrentPath.ShouldBe(workingFile);
     }
 
     [Fact]

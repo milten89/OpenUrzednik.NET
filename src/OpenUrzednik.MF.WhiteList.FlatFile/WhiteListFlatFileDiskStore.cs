@@ -11,13 +11,12 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <remarks>
 /// <para>
 /// An import takes the day's working file over (a rename when the work directory is on the same volume, else a copy), so a day needs no
-/// second copy on disk. It writes the file under a hidden name (<c>.import-…</c>) and renames it into place, so a reader sees either the
-/// old day or the new one, never a partial file. On Windows a mapped file can't be replaced in place: the old file is first renamed to
-/// a hidden <c>.deleted-…</c> name, so another process can briefly miss the day (<see cref="WhiteListFlatFileDayNotFoundError"/>; check
-/// again).
+/// second copy on disk. It writes the file under a hidden name (<c>.import-…</c>) and renames it into place, so a reader sees the whole
+/// day or none, never a partial file. A day the directory already has stays, also when another process stored it during the import: the
+/// import then leaves the day's working file to the caller and returns success.
 /// </para>
 /// <para>
-/// A lookup that is running keeps its day mapped until it ends, even when the day is deleted or replaced meanwhile. Deleting a day renames
+/// A lookup that is running keeps its day mapped until it ends, even when the day is deleted meanwhile. Deleting a day renames
 /// its file to a hidden <c>.deleted-…</c> name; when the operating system refuses to delete a file still mapped (another process, older
 /// Windows), it stays there until <see cref="ListDaysAsync"/> finds it again. Files of an import a crash interrupted (<c>.import-…</c>)
 /// are left alone, because another process might be importing: delete them when no process uses the directory.
@@ -57,7 +56,10 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDispo
     internal DayDirectory Days => _days;
 
     /// <inheritdoc/>
-    /// <remarks>The day's working file becomes the stored file; the day reads it from there and disposing the day leaves it.</remarks>
+    /// <remarks>
+    /// The day's working file becomes the stored file; the day reads it from there and disposing the day leaves it. When the directory
+    /// already has the day, the working file stays the day's own.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">The store or <paramref name="day"/> was disposed.</exception>
     /// <exception cref="IOException">The day can't be written to the directory (e.g. a full disk); the stored days are unchanged.</exception>
     /// <exception cref="UnauthorizedAccessException">The process may not write to the directory; the stored days are unchanged.</exception>

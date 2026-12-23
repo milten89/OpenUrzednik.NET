@@ -11,8 +11,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// disk; a day of December 2026 takes about 237 MB of the process's own memory, and a restart loses the days.
 /// </summary>
 /// <remarks>
-/// An import reads both lists before the day replaces the stored one, so a lookup sees either the old day or the new one; a cancelled
-/// or failed import leaves the stored days as they were. The store is thread-safe. On .NET Framework an array is limited to 2 GB unless
+/// An import reads both lists before it adds the day, so a lookup sees the whole day or none; importing a day the store has keeps the
+/// stored one and reads nothing, and a cancelled or failed import leaves the stored days as they were. The store is thread-safe. On .NET Framework an array is limited to 2 GB unless
 /// the app sets <c>gcAllowVeryLargeObjects</c>: a list of more than 33,554,431 hashes (ten times today's active list) needs it.
 /// </remarks>
 public sealed class WhiteListFlatFileMemoryStore : IWhiteListFlatFileStore
@@ -96,8 +96,14 @@ public sealed class WhiteListFlatFileMemoryStore : IWhiteListFlatFileStore
 
     private async Task<OpenUrzednikResult> ImportCoreAsync(WhiteListFlatFileDay day, CancellationToken cancellationToken)
     {
+        // A day the store has stays (the ministry publishes one file per day); one imported meanwhile wins over this read.
+        cancellationToken.ThrowIfCancellationRequested();
+        var number = DateOnly.FromDateTime(day.Date).DayNumber;
+        if (_days.ContainsKey(number))
+            return OpenUrzednikResult.Success();
+
         var lookup = await Read(day, cancellationToken).ConfigureAwait(false);
-        _days[DateOnly.FromDateTime(day.Date).DayNumber] = lookup;
+        _days.TryAdd(number, lookup);
         return OpenUrzednikResult.Success();
     }
 

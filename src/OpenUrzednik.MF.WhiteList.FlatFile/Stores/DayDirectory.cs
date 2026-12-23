@@ -127,14 +127,24 @@ internal sealed class DayDirectory(string directory) : IDisposable
             var date = DateOnly.FromDateTime(day.Date);
             System.IO.Directory.CreateDirectory(Directory);
             var target = DayPath(date);
+
+            // A day the store has stays: the ministry publishes one file per day, so a second import is the same day again.
+            if (File.Exists(target))
+                return OpenUrzednikResult.Success();
+
             var temporary = HiddenPath(ImportPrefix);
             var original = day.CurrentPath;
-            string? tombstone;
             try
             {
                 if (!day.TryMoveTo(temporary, Rename))
                     File.Copy(original, temporary);
-                tombstone = Replace(temporary, target);
+                Rename(temporary, target);
+            }
+            catch (IOException) when (File.Exists(target))
+            {
+                // Another process stored the day meanwhile: its file stays, and so does the caller's.
+                UndoImport(day, temporary, original);
+                return OpenUrzednikResult.Success();
             }
             catch (IOException)
             {
@@ -149,9 +159,9 @@ internal sealed class DayDirectory(string directory) : IDisposable
 
             if (Moved(day, temporary))
                 day.Release(target);
+
+            // A lease of a file another process deleted meanwhile maps the old day.
             RetireLease(date.DayNumber);
-            if (tombstone is not null)
-                TryDelete(tombstone);
             return OpenUrzednikResult.Success();
         }
         finally
@@ -292,34 +302,6 @@ internal sealed class DayDirectory(string directory) : IDisposable
         lease.Retire();
     }
 
-    // Moves the new file over the stored one; on Windows a mapped file can't be replaced, so it is renamed away first.
-    // Returns the hidden name of the old file to delete, or null.
-    private string? Replace(string temporary, string target)
-    {
-        if (TryReplace(temporary, target))
-            return null;
-
-        var tombstone = HiddenPath(TombstonePrefix);
-        Rename(target, tombstone);
-        try
-        {
-            Rename(temporary, target);
-        }
-        catch (IOException)
-        {
-            // Back where it was, unless another process stored the day meanwhile: its file stays.
-            RenameQuietly(tombstone, target);
-            throw;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            RenameQuietly(tombstone, target);
-            throw;
-        }
-
-        return tombstone;
-    }
-
     // A failed import leaves no file of its own: the day's file goes back where it was (or the copy is deleted).
     private void UndoImport(WhiteListFlatFileDay day, string temporary, string original)
     {
@@ -352,39 +334,6 @@ internal sealed class DayDirectory(string directory) : IDisposable
 
     // Renames a file; an existing destination fails it.
     private void Rename(string source, string destination) => MoveFile(source, destination, false);
-
-    // Renames a file over an existing one; false when the system refuses (Windows, while the destination is mapped).
-    private bool TryReplace(string source, string destination)
-    {
-        try
-        {
-            MoveFile(source, destination, true);
-            return true;
-        }
-        catch (IOException)
-        {
-            return false;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
-
-    // Renames a file back after a failure; if that fails too, it stays where it is (a later list deletes a deleted day's hidden file).
-    private void RenameQuietly(string source, string destination)
-    {
-        try
-        {
-            Rename(source, destination);
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-    }
 
     // A file that can't be deleted now (another process maps it) is left: a later list deletes a deleted day's hidden file.
     private void TryDelete(string path)
