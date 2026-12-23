@@ -16,13 +16,13 @@ internal static class Program
         Usage (from benchmarks/: dotnet run -c Release --project OpenUrzednik.Benchmarks -f <tfm> -- <command>):
           prepare --synthetic [--seed N] [--scale 1.0]       build the synthetic day in the cache folder
           prepare --real [--date yyyy-MM-dd] [--refresh]     download the ministry's day and build it (default: today in Warsaw)
-          verify                                             check every store and component against the known answers
+          verify [--alternatives]                            check every store and component (or only #464's prototypes) against the known answers
           run [BenchmarkDotNet arguments]                    run benchmarks: --filter *Lookup* --job short --runtimes net10.0 net472
-          scenario end-to-end|readers|cold|all [options]     what BenchmarkDotNet can't measure (see benchmarks/README.md)
+          scenario end-to-end|readers|cold|profiles|checks|all   what BenchmarkDotNet can't measure (see benchmarks/README.md)
         Every command takes --cache <dir> (or OUN_BENCH_CACHE) and --data synthetic|real (or OUN_BENCH_DATA).
         """;
 
-    private static readonly string[] Flags = ["--synthetic", "--real", "--refresh", "--drop-caches", "--prefault", "--uncached"];
+    private static readonly string[] Flags = ["--synthetic", "--real", "--refresh", "--drop-caches", "--prefault", "--uncached", "--alternatives"];
 
     private static async Task<int> Main(string[] args)
     {
@@ -39,6 +39,10 @@ internal static class Program
                     return await ScenarioCommand.RunAsync(Options(args)).ConfigureAwait(false);
                 case ScenarioCommand.ReaderCommand:
                     return ReaderProcess.Run(Options(args));
+                case Alternatives.Profiles.ProfilesScenario.ChildCommand:
+                    return await Alternatives.Profiles.ProfilesScenario.RunChildAsync(Options(args)).ConfigureAwait(false);
+                case Alternatives.Checks.ChecksScenario.ChildCommand:
+                    return Alternatives.Checks.ChecksScenario.RunChild(Options(args));
                 case "help":
                 case "--help":
                 case "-h":

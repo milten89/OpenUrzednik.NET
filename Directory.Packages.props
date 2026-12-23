@@ -55,6 +55,8 @@
          net8.0 and .NET Framework. -->
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <!-- benchmarks/ only (#464): XxHash128 as a candidate checksum of the binary day file. -->
+    <PackageVersion Include="System.IO.Hashing" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />

@@ -55,6 +55,9 @@ updates:
       # benchmarks/ only (#362): 10.0.x supports net8.0 and .NET Framework, which the benchmarks run on; 11.x targets net10.0 only.
       - dependency-name: "Microsoft.Data.Sqlite"
         update-types: [ "version-update:semver-major" ]
+      # benchmarks/ only (#464): 10.0.x has a net8.0 build; 11.x has net10.0, net11.0, netstandard2.0 and net462 only.
+      - dependency-name: "System.IO.Hashing"
+        update-types: [ "version-update:semver-major" ]
     # Security updates (enabled and grouped in the repository settings) can't be told how to pin a transitive package: they add
     # direct references to each project, some with VersionOverride (rejected: CentralPackageVersionOverrideEnabled=false) and
     # some without a central version (NU1010, #419, #420). Close such a PR and make all of its changes by hand: raise the rows
@@ -64,11 +67,11 @@ updates:
       # Every dependency of the published libraries in one PR.
       published-dependencies:
         patterns: [ "Microsoft.Extensions.Http", "Microsoft.Extensions.Options", "System.*", "Microsoft.Bcl.*", "Polly.Core", "SharpCompress" ]
-        # Test-only pins of transitive packages: updated with the test packages below.
-        exclude-patterns: [ "Microsoft.Bcl.Cryptography" ]
+        # Test-only pins of transitive packages, and benchmark-only packages (#464): updated with the test packages below.
+        exclude-patterns: [ "Microsoft.Bcl.Cryptography", "System.IO.Hashing" ]
       test-dependencies:
         patterns: [ "Microsoft.AspNetCore.WebUtilities", "Microsoft.Bcl.Cryptography", "xunit*", "Microsoft.NET.Test.Sdk", "Microsoft.Testing.*", "NSubstitute*", "Shouldly", "Bogus", "WireMock.Net*", "TngTech.ArchUnitNET", "Microsoft.CodeAnalysis.CSharp",
-                    "Microsoft.Extensions.TimeProvider.Testing", "Microsoft.Extensions.Http.Resilience", "BenchmarkDotNet", "Microsoft.Data.Sqlite" ]
+                    "Microsoft.Extensions.TimeProvider.Testing", "Microsoft.Extensions.Http.Resilience", "BenchmarkDotNet", "Microsoft.Data.Sqlite", "System.IO.Hashing" ]
       build-tooling:
         patterns: [ "Nerdbank.GitVersioning", "Microsoft.CodeAnalysis.BannedApiAnalyzers", "Microsoft.CodeAnalysis.PublicApiAnalyzers" ]
 

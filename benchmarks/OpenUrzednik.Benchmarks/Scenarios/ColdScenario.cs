@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 
+using OpenUrzednik.Benchmarks.Alternatives.Profiles;
 using OpenUrzednik.Benchmarks.Data;
 using OpenUrzednik.Benchmarks.Infrastructure;
 using OpenUrzednik.Benchmarks.Stores;
@@ -16,6 +17,7 @@ namespace OpenUrzednik.Benchmarks.Scenarios;
 /// With <c>--drop-caches</c> (Linux, sudo) the page cache is dropped before each store opens, and before the validator and the two
 /// restores, which are timed cold and warm too. On Windows there is no such drop: the RandomAccess store also runs uncached
 /// (<c>FILE_FLAG_NO_BUFFERING</c>), which approximates a cold cache (the disk's own cache still answers), and the other rows are warm.
+/// With every store, two rows of #464 follow: the Balanced profile's mapped store without and with #461's hint.
 /// </summary>
 internal static class ColdScenario
 {
@@ -23,7 +25,8 @@ internal static class ColdScenario
     {
         var lookups = options.GetInt("--lookups", 1000);
         var dropCaches = options.Has("--drop-caches");
-        var stores = HashStores.ParseList(options.Get("--store", "all"));
+        var storeOption = options.Get("--store", "all");
+        var stores = HashStores.ParseList(storeOption);
         var queries = QuerySet.Load(data.QueriesPath);
         var all = Interleave(queries).Take(lookups).ToArray();
         var windows = Path.DirectorySeparatorChar == '\\';
@@ -44,6 +47,19 @@ internal static class ColdScenario
             Measure(kind, data, all, dropCaches ? "cold" : "as found", uncached: false, queries);
             if (kind == StoreKind.RandomAccess && windows && !dropCaches)
                 MeasureUncached(data, all, queries);
+        }
+
+        // #464: the Balanced profile's mapped store without and with #461's hint (random access for the mapping, the indexes and
+        // masks touched at open), so the hint is measured cold next to the plain mapped store. Only with every store (--store all).
+        if (string.Equals(storeOption, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var profile in new[] { ProfileStore.BalancedMapped, ProfileStore.BalancedMappedHint })
+            {
+                WarmUp(() => Profiles.Open(profile, data), all);
+                if (dropCaches)
+                    ScenarioCommand.DropCaches();
+                Measure(() => Profiles.Open(profile, data), profile.ToString(), dropCaches ? "cold" : "as found", all, queries);
+            }
         }
 
         Console.WriteLine();
@@ -83,21 +99,26 @@ internal static class ColdScenario
     // Opens the same kind of store, looks a few hashes up and disposes it, so the JIT has compiled the open, the lookup and the dispose
     // before the timed open. The timed open still reads the file cold after the cache drop.
     private static void WarmUp(StoreKind kind, DataSet data, WhiteListFlatFileHash[] hashes, bool uncached)
+        => WarmUp(() => HashStores.Open(kind, data, uncached), hashes);
+
+    private static void WarmUp(Func<IHashStore> open, WhiteListFlatFileHash[] hashes)
     {
-        using var store = HashStores.Open(kind, data, uncached);
+        using var store = open();
         for (var i = 0; i < Math.Min(hashes.Length, 16); i++)
             _ = store.Find(hashes[i]);
     }
 
     private static void Measure(StoreKind kind, DataSet data, WhiteListFlatFileHash[] hashes, string cache, bool uncached, QuerySet queries)
+        => Measure(() => HashStores.Open(kind, data, uncached), uncached ? kind + " (uncached)" : kind.ToString(), cache, hashes, queries);
+
+    private static void Measure(Func<IHashStore> open, string label, string cache, WhiteListFlatFileHash[] hashes, QuerySet queries)
     {
         var stopwatch = Stopwatch.StartNew();
-        using var store = HashStores.Open(kind, data, uncached);
-        var open = stopwatch.Elapsed;
+        using var store = open();
+        var openTime = stopwatch.Elapsed;
         var first = Time(store, hashes);
         var warm = Time(store, hashes);
-        var label = uncached ? kind + " (uncached)" : kind.ToString();
-        Row(label, cache, open, first);
+        Row(label, cache, openTime, first);
         Row(label, "warm", TimeSpan.Zero, warm);
 
         // The answers stay right, cold or not.

@@ -22,7 +22,7 @@ internal static class ScenarioCommand
     internal static async Task<int> RunAsync(CommandOptions options)
     {
         if (options.Positional.Count != 1)
-            throw new UsageException("scenario needs one name: end-to-end, readers, cold or all.");
+            throw new UsageException("scenario needs one name: end-to-end, readers, cold, profiles, checks or all.");
 
         var name = options.Positional[0];
 
@@ -30,7 +30,7 @@ internal static class ScenarioCommand
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 
         // Every scenario's options, so `all` takes them together and a typo fails before anything runs.
-        foreach (var option in new[] { "--source", "--runs", "--processes", "--store", "--seconds", "--prefault", "--drop-caches", "--lookups" })
+        foreach (var option in new[] { "--source", "--runs", "--processes", "--store", "--seconds", "--prefault", "--drop-caches", "--lookups", "--cap", "--workers", "--mode", "--warmup" })
             _ = options.Has(option);
         options.ThrowIfUnknown();
         var data = DataSet.OpenCurrent();
@@ -51,10 +51,16 @@ internal static class ScenarioCommand
                 failed |= ReadersScenario.Run(data, options);
                 failed |= await ColdScenario.RunAsync(data, options).ConfigureAwait(false);
                 return failed;
+            case "profiles":
+                PrintEnvironment(data, name);
+                return Alternatives.Profiles.ProfilesScenario.Run(data, options);
+            case "checks":
+                PrintEnvironment(data, name);
+                return Alternatives.Checks.ChecksScenario.Run(data, options);
             case ChildCommand:
                 return await EndToEndScenario.RunChildAsync(data, options).ConfigureAwait(false);
             default:
-                throw new UsageException($"Unknown scenario '{name}': end-to-end, readers, cold or all.");
+                throw new UsageException($"Unknown scenario '{name}': end-to-end, readers, cold, profiles, checks or all.");
         }
     }
 

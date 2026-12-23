@@ -22,19 +22,24 @@ internal sealed class VerificationException(string message) : Exception(message)
 /// <c>verify</c>: every prototype store and every component the benchmarks measure, checked against the data set's known answers
 /// before any number is trusted. The quick checks also run in the benchmarks' <c>[GlobalSetup]</c> and after their iterations.
 /// </summary>
-internal sealed class Verifier(DataSet data, TextWriter log)
+internal sealed partial class Verifier(DataSet data, TextWriter log)
 {
     private int _failures;
     private int _skipped;
 
     internal static async Task<int> RunAsync(CommandOptions options)
     {
+        // --alternatives: only the prototypes of #464 (Verifier.Alternatives.cs), without the slow pipeline checks of #362.
+        var alternativesOnly = options.Has("--alternatives");
         options.ThrowIfUnknown();
         var data = DataSet.OpenCurrent();
         Console.WriteLine("Verifying " + data.Describe());
         Console.WriteLine("Runtime: " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
         var verifier = new Verifier(data, Console.Out);
-        await verifier.RunAllAsync().ConfigureAwait(false);
+        if (alternativesOnly)
+            await verifier.RunAlternativesAsync().ConfigureAwait(false);
+        else
+            await verifier.RunAllAsync().ConfigureAwait(false);
         return verifier._failures == 0 ? 0 : 1;
     }
 
@@ -302,6 +307,8 @@ internal sealed class Verifier(DataSet data, TextWriter log)
 
             return Path.GetFileName(payloadPath) + ", " + Megabytes(new FileInfo(payloadPath).Length);
         }).ConfigureAwait(false);
+
+        await CheckAlternativesAsync(day, queries, work).ConfigureAwait(false);
 
         log.WriteLine();
         log.WriteLine(_failures == 0

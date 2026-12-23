@@ -8,7 +8,7 @@
 
 It also measures the package's real pipeline through `InternalsVisibleTo`: the JSON decoder, the binary day writer and validator, the hash reader, `WhiteListFlatFileHash`, hex decoding, the 7z path, the archive checksum and the download. Published runs are indexed in [`docs/benchmarks/`](../docs/benchmarks/README.md).
 
-The project is a console app in the solution: CI builds it for net8.0, net10.0 and net472 and never runs it, and it is never packed. `BenchmarkDotNet` and `Microsoft.Data.Sqlite` are referenced here and nowhere else.
+The project is a console app in the solution: CI builds it for net8.0, net10.0 and net472 and never runs it, and it is never packed. `BenchmarkDotNet`, `Microsoft.Data.Sqlite` and `System.IO.Hashing` (#464's XXH128) are referenced here and nowhere else.
 
 ## Requirements
 
@@ -55,6 +55,8 @@ dotnet run -c Release --project OpenUrzednik.Benchmarks -f net472 -- verify
 
 `verify` checks every prototype store and every component before any number counts. The validator accepts the binary day file. The JSON decoder, the 7z path (streamed, and extracted first), the writer in both orders and the compressed images give back the same bytes. The checksum matches. The hash reader returns the file's hashes at every batch and buffer size. Every store finds each hit in its list, finds no miss, and returns the first hit of a batch. The hash struct, both hex decoders and every download method give the right answers too. Each benchmark repeats the checks it relies on in its global setup or after each iteration, and stops on a wrong answer.
 
+`verify --alternatives` runs only the checks of #464's prototypes (`Alternatives/`); plain `verify` runs them too. Each prototype is checked against the package's code or its step's baseline: the hash chains against the ministry's test pairs (`tests/…/Fixtures/20191121.json` and `dane_testowe.txt`, saved once from [gov.pl](https://www.gov.pl/attachment/7c2ce944-fc0c-4785-bf4b-59649be6f84d) into the cache folder or named by `OUN_BENCH_PAIRS`; without it that check is skipped), the JSON scanner and the validators against `day.bin` and damaged copies, the lookups against the known answers. The Eytzinger lookup builds its image once into `<data set>/alternatives/`.
+
 ## Run
 
 `run` (the default command) is BenchmarkDotNet's switcher over every class. It takes BenchmarkDotNet's own arguments, and the results go to `artifacts/benchmarks/` in the repository.
@@ -67,7 +69,7 @@ dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- run --filt
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- run --list flat                     # the benchmarks' names
 ```
 
-Quote the filter in bash, so the shell doesn't expand `*`. Without `--filter`, BenchmarkDotNet asks which classes to run. `--runtimes` builds and runs each runtime in its own process; a runtime that isn't installed fails its cases (net8.0 needs the .NET 8 runtime). Cases a machine can't run are filtered out, not failed: Brotli on .NET Framework, and the 7z cases when the data set has no `.7z`.
+Quote the filter in bash, so the shell doesn't expand `*`. Without `--filter`, BenchmarkDotNet asks which classes to run. `--runtimes` builds and runs each runtime in its own process; a runtime that isn't installed fails its cases (net8.0 needs the .NET 8 runtime). Cases a machine can't run are filtered out, not failed: Brotli on .NET Framework, the 7z cases when the data set has no `.7z`, and the #464 alternatives marked `[RunsOn]` for another runtime or for AVX2/AVX-512 hardware.
 
 | Class | Question | What one operation is |
 |---|---|---|
@@ -84,6 +86,17 @@ Quote the filter in bash, so the shell doesn't expand `*`. Without `--filter`, B
 | `SevenZipTuningBenchmarks` | 3 | The LZMA decode alone by the archive file's read buffer (4, 80, 1,024 KiB) and SharpCompress's `ReaderOptions.BufferSize` (its default, 256, 1,024 KiB). |
 | `ChecksumBenchmarks` | | SHA-512 of the JSON (checked against `.sha512sum`) and of the `.7z`. |
 | `DownloadBenchmarks` | | The `.7z` from a minimal local HTTP/1.1 server (a `TcpListener` on port 0, serving from memory, so it holds its port from the start and costs the client side little) into a work file: `RestRequestExecutor.DownloadAsync` against an `HttpClient` copy with 16, 80 and 256 KiB buffers. Never the ministry's host. |
+| `HashChainAlternatives` | #464 | One hash chain (5,000 rounds of SHA-512 + lowercase hex): the package's way, `TryHashData` with three hex encoders and the BCL's UTF-8 one, a reused `IncrementalHash` or `SHA512`, the .NET Framework providers (`Managed`, `Cng`, `Csp`), and a fused managed SHA-512 that never leaves the 128-byte block. |
+| `MaskCandidateAlternatives` | #464 | The 24 chains of an account in the busiest bank (23 masks; made-up masks on the synthetic day): one by one, on `Parallel.For`, and as 4- or 8-lane AVX2/AVX-512 multi-buffer SHA-512, alone and in parallel. |
+| `LookupAlternatives` | #464 | One lookup (`Query`: an active hit, an exempt hit, a miss, 24 candidates) in the mapped `day.bin`: 8-byte pre-compare, branchless binary search, interpolation inside the bucket or over the whole list, the index in memory, a 20- or 24-bit prefix index, an Eytzinger image. |
+| `HashCompareAlternatives` | #464 | Per category: the order of neighbours and of equal hashes, equality (the struct against span, `ulong` and vector comparers), and the sort check with prefix counts of the whole active list. |
+| `JsonDecodeAlternatives` | #464 | The JSON to `day.bin`: `JsonDayDecoder` (64 and 256 KiB) against a hand-written scanner with four hex decoders; and one hash's hex alone (library, scalar, table, SSSE3). |
+| `ChecksumAlternatives` | #464 | The binary day file's full check: `BinaryDayValidator` against prototypes with SHA-256, SHA-512 or XXH128 (System.IO.Hashing, benchmarks only), sequential or with the checksum and the checks on two threads; and each half alone. |
+| `WriterAlternatives` | #464 | The day file written from memory in the decoder's batches (1,024 hashes), active list first: the package's `BinaryDayWriter` against 1 and 4 MiB blocks written at aligned offsets, with `PreallocationSize` and `RandomAccess` (.NET), or with write-through. |
+| `ArchiveChecksumAlternatives` | #464 | The `.7z` to a day file with the JSON's SHA-512 inline (the package), in a separate pass over an extracted file, or behind a bounded pipeline inline, on its own thread or not at all. |
+| `SevenZipAlternatives` | #464 | The `.7z` to a day file through SharpCompress's archive API (the package), its `LzmaStream` straight over the packed stream, 7-Zip's own decoder (`7z e -so`, needs 7-Zip) and the pipelined chain (LZMA, SHA-512, scanner and write-behind on their own threads); and the LZMA2 decode alone per decoder (`DecodeRawLzma2Async` runs on .NET only: on .NET Framework it took two hours). |
+| `ProfileLookupAlternatives` | #464 | One warm lookup in each profile's store: `RandomAccess` reads (Memory), the mapped file with and without #461's random-access hint (Balanced), the mapped file prefetched with the index in memory, and managed arrays (Speed). |
+| `ProfileRefreshAlternatives` | #464 | Each profile's refresh, `.7z` to a day file: the package (Balanced), the same stream with 16 KiB buffers (Memory), and the pipelined chain with large buffers (Speed). Peak memory: `scenario profiles`; whole checks, full-core throughput and memory caps: `scenario checks`. |
 
 Every class has `[MemoryDiagnoser]` (allocated bytes and GC counts per operation) and the 95th percentile; the I/O classes add `MB/s`, `Mhash/s` and `Size MB` from the data set's sizes. The import, restore, decoder, writer and 7z classes take seconds per operation: `--job short` gives quick numbers, `--job medium` the ones to publish.
 
@@ -97,12 +110,23 @@ Every class has `[MemoryDiagnoser]` (allocated bytes and GC counts per operation
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario end-to-end --runs 3
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario readers --processes 4 --seconds 5 [--store MemoryMapped] [--prefault]
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario cold [--store all] [--lookups 1000] [--drop-caches]
+dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario profiles [--lookups 4] [--drop-caches] [--cap 64,128,256]
+dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario checks [--seconds 10] [--workers N] [--mode both] [--cap 64,128,256]
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario all > scenario.md
 ```
 
 - **end-to-end** (`--source archive|binary|all`, `--runs N`): a kept `.7z` or binary day file to a checked day file through `OpenArchiveAsync` or `OpenBinaryAsync`, each run in a fresh process. It reports the wall clock, the peak working set (`Process.PeakWorkingSet64`), the managed heap's peak and the bytes allocated, and the work folder's peak disk use. Disk use is taken twice: the folder's size sampled every 10 ms, and the drop of the volume's free space, which also counts files whose size the sampler can't read but also counts other processes' writes.
 - **readers** (`--processes N`, `--store`, `--seconds`, `--prefault`): N processes look the same day up at once, one store at a time. Per process it reports the working set against private bytes (`WorkingSet64`, `PrivateMemorySize64`), and on Linux the split of the resident set (`RssAnon`, `RssFile`) and the proportional set size. That shows what the page cache shares between processes (memory-mapped, RandomAccess) and what each process holds alone (the in-memory store). `--prefault` touches every page of the mapping first, the worst case for the memory-mapped store.
-- **cold** (`--store`, `--lookups`, `--drop-caches`): each lookup timed on its own right after a store opens (first, median, p90, p99, maximum), then the same lookups warm. With `--drop-caches` (below) it also times the validator and both restores cold, then warm.
+- **cold** (`--store`, `--lookups`, `--drop-caches`): each lookup timed on its own right after a store opens (first, median, p90, p99, maximum), then the same lookups warm. With `--store all` (the default) two #464 rows follow: the Balanced profile's mapped store without and with #461's hint (`BalancedMapped`, `BalancedMappedHint`). With `--drop-caches` (below) it also times the validator and both restores cold, then warm.
+- **profiles** (`--lookups N`, `--drop-caches`; #464): each profile's store and refresh (`ProfileStore`, `RefreshProfile`) alone in a child process, after an idle child for the runtime's share. A store opens and looks every known hash up N times; a refresh turns the `.7z` into a day file once and checks it. It reports the open or run time, lookups per second, the peak working set, the peak commit (`PeakPagedMemorySize64`, Windows), and the working set, private bytes and Linux `RssAnon`/`RssFile` at the end. `--cap` runs every child under each memory cap (below). It isn't part of `all`.
+- **checks** (`--seconds S`, `--warmup S`, `--workers N`, `--mode latency|full|both`, `--cap`; #464): whole checks per profile (`CheckProfile`), each profile and mode in a child process after an idle child. A check is the 24 chains of a made-up account at the busiest bank (made-up masks on the synthetic day) and one `FindFirst` of their hashes in the profile's store; each check uses a new account. Baseline: the baseline chain and ADR-0027's store. Memory: the best single-thread chains (AVX-512, else AVX2 multi-buffer, else fused scalar) and `RandomAccess` reads. Balanced: the same chains and the mapped day file. Speed: AVX2 multi-buffer across cores (else fused scalar on `Parallel.For`) and the mapped day file. One check's digests are checked against the baseline chain's first. Latency mode runs one worker: mean, p50, p99 and maximum per check. Full-core mode runs N workers (default: the logical processors), each with its own store: checks per second and p99. Both report the child's memory as `profiles` does. It isn't part of `all`.
+
+### Memory cap
+
+`--cap 64,128,256` (MiB; `none` for an uncapped run, which runs first when the list leaves it out) runs each child of `profiles` and `checks` under each cap, one table per cap, and never the parent. A child that dies under the cap shows how (commit limit, OOM killer, `OutOfMemoryException`, timeout) and the run goes on; under a cap `checks` also compares checks per second with the uncapped run. The line under each table's title says which mechanism applied.
+
+- **Windows**: a Job Object per child with a commit limit (`JOB_OBJECT_LIMIT_PROCESS_MEMORY`) and kill-on-close. The commit doesn't count a mapped file's pages, so the working set gets a hard maximum too: the job's `JOB_OBJECT_LIMIT_WORKINGSET`, or, where the job refuses it (error 1314 without the privilege, as for a normal user), `SetProcessWorkingSetSizeEx` with `QUOTA_LIMITS_HARDWS_MAX_ENABLE` on the child. The child waits for a line on its input until it's in the job, since a job doesn't count what a process committed before it joined. .NET sets its GC heap limit to 75 % of a job's commit limit, so a managed allocation can fail before the commit does.
+- **Linux** (WSL 2): a cgroup v2 with `memory.max` and `memory.swap.max=0`, which charges the page cache the child faults in. It uses `systemd-run --user --scope -p MemoryMax=… -p MemorySwapMax=0` when a user manager runs (WSL 2 with `systemd=true`), else a cgroup in `/sys/fs/cgroup` made through `sudo -n`; with neither it fails before any child runs.
 
 ### Cold page cache
 

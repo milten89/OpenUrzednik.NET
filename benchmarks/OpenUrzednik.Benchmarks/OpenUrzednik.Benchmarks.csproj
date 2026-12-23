@@ -24,10 +24,11 @@
     <ProjectReference Include="..\..\src\OpenUrzednik.MF.WhiteList.FlatFile\OpenUrzednik.MF.WhiteList.FlatFile.csproj" />
   </ItemGroup>
 
-  <!-- Allowed in this project only (#362): neither is a dependency of a package. -->
+  <!-- Allowed in this project only (#362, #464): none is a dependency of a package. -->
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="System.IO.Hashing" />
   </ItemGroup>
 
   <!-- The package's internals (the decoder, the binary day file, the readers) through InternalsVisibleTo; they bring the shared

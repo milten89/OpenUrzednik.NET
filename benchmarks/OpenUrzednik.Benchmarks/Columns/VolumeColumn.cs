@@ -127,6 +127,10 @@ public sealed class FlatFileConfig : ManualConfig
 
     private static bool IsRunnable(BenchmarkCase benchmarkCase)
     {
+        // The alternatives of #464 that need another runtime or other hardware.
+        if (!Alternatives.RunsOnAttribute.IsRunnable(benchmarkCase))
+            return false;
+
         var type = benchmarkCase.Descriptor.Type;
         if (type == typeof(ColdFormatBenchmarks))
         {
