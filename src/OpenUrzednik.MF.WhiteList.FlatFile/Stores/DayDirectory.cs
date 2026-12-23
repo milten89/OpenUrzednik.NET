@@ -359,7 +359,7 @@ internal sealed class DayDirectory(string directory) : IDisposable
         => Directory + Path.DirectorySeparatorChar + day.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture) + DayExtension;
 
     private string HiddenPath(string prefix)
-        => Directory + Path.DirectorySeparatorChar + prefix + Guid.NewGuid().ToString() + DayExtension;
+        => Directory + Path.DirectorySeparatorChar + prefix + Guid.NewGuid().ToString("N") + DayExtension;
 
     private static OpenUrzednikResult<DayLease> NotFound(DateOnly day) => new(NotFoundError(day));
 

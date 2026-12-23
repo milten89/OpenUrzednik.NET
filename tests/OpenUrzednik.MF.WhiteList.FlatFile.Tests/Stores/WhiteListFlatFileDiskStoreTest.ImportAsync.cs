@@ -243,7 +243,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         exception.ShouldBeAssignableTo<IOException>();
         deleted.ShouldBeEmpty();
         var hidden = Names(directory).ShouldHaveSingleItem();
-        hidden.ShouldStartWith(".import-");
+        hidden.ShouldMatch(@"^\.import-[0-9a-f]{32}\.bin$");
         day.CurrentPath.ShouldBe(directory.File(hidden));
         using (var reader = day.OpenActive())
             (await FlatFileSamples.ReadAllAsync(reader, 32)).Count.ShouldBe(ArchiveFixtures.ActiveCount);
