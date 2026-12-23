@@ -41,8 +41,9 @@ public sealed class WhiteListFlatFileMatchTest
     public void Equals_ObjectOfAnotherType_IsFalse()
     {
         // Act & Assert
+        object? nothing = null;
         WhiteListFlatFileMatch.None.Equals("None").ShouldBeFalse();
-        WhiteListFlatFileMatch.None.Equals(null).ShouldBeFalse();
+        WhiteListFlatFileMatch.None.Equals(nothing).ShouldBeFalse();
     }
 
     [Fact]

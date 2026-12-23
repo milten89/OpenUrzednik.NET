@@ -63,11 +63,12 @@ public sealed class MappedViewTest : IDisposable
         var path = File([1, 2, 3]);
 
         // Act
-        var view = MappedView.Open(path, 1)!;
+        using (MappedView.Open(path, 1)!)
+        {
+            // Assert
+            MappedFiles.ShouldBeHeld(path);
+        }
 
-        // Assert
-        MappedFiles.ShouldBeHeld(path);
-        view.Dispose();
         MappedFiles.ShouldBeReleased(path);
     }
 
@@ -129,11 +130,10 @@ public sealed class MappedViewTest : IDisposable
     {
         // Arrange
         var path = File([1]);
-        var view = MappedView.Open(path, 1)!;
 
-        // Act
-        view.Dispose();
-        view.Dispose();
+        // Act: once here, once by the using.
+        using (var view = MappedView.Open(path, 1)!)
+            view.Dispose();
 
         // Assert: unmapped and closed.
         MappedFiles.ShouldBeReleased(path);

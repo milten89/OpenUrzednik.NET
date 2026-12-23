@@ -44,10 +44,19 @@ internal sealed class MappedDayLookup : DayLookup
         if (view is null)
             return Fail(new WhiteListFlatFileHeaderInvalidError("The hot store's day file is shorter than its header.", "headerLength"));
 
-        var opened = Read(view, day);
-        if (opened.IsFailure)
-            view.Dispose();
-        return opened;
+        // The lookup keeps the view only on success; a failure or an exception unmaps it here.
+        var kept = false;
+        try
+        {
+            var opened = Read(view, day);
+            kept = opened.IsSuccess;
+            return opened;
+        }
+        finally
+        {
+            if (!kept)
+                view.Dispose();
+        }
     }
 
     /// <summary>The mapped file's length in bytes.</summary>

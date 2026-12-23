@@ -326,9 +326,11 @@ internal sealed class DayDirectory(string directory) : IDisposable
         }
         catch (IOException)
         {
+            // The file stays under the hidden name, still the day's: disposing the day deletes it (see UndoImport).
         }
         catch (UnauthorizedAccessException)
         {
+            // The file stays under the hidden name, still the day's: disposing the day deletes it (see UndoImport).
         }
     }
 
@@ -344,9 +346,11 @@ internal sealed class DayDirectory(string directory) : IDisposable
         }
         catch (IOException)
         {
+            // Left for a later ListDaysAsync (see above).
         }
         catch (UnauthorizedAccessException)
         {
+            // Left for a later ListDaysAsync (see above).
         }
     }
 
@@ -354,7 +358,7 @@ internal sealed class DayDirectory(string directory) : IDisposable
         => Directory + Path.DirectorySeparatorChar + day.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture) + DayExtension;
 
     private string HiddenPath(string prefix)
-        => Directory + Path.DirectorySeparatorChar + prefix + Guid.NewGuid().ToString() + DayExtension;
+        => Directory + Path.DirectorySeparatorChar + prefix + Guid.NewGuid().ToString("N") + DayExtension;
 
     private static OpenUrzednikResult<DayLease> NotFound(DateOnly day) => new(NotFoundError(day));
 

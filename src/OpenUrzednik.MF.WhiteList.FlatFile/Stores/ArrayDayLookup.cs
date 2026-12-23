@@ -24,37 +24,22 @@ internal sealed class ArrayDayLookup(WhiteListFlatFileDayInfo info, WhiteListFla
     /// Opens both readers, the active one first, and reads <paramref name="info"/>'s counts of hashes from them. When the exempt reader
     /// can't be opened, the active one is closed before the exception goes on.
     /// </summary>
-    internal static Task<ArrayDayLookup> ReadAsync(WhiteListFlatFileDayInfo info, Func<WhiteListFlatFileHashReader> openActive,
+    /// <exception cref="EndOfStreamException">A reader ended before its list's count.</exception>
+    internal static async Task<ArrayDayLookup> ReadAsync(WhiteListFlatFileDayInfo info, Func<WhiteListFlatFileHashReader> openActive,
         Func<WhiteListFlatFileHashReader> openExempt, CancellationToken cancellationToken)
     {
-        var activeReader = openActive();
-        WhiteListFlatFileHashReader? exemptReader = null;
-        try
-        {
-            exemptReader = openExempt();
-        }
-        finally
-        {
-            if (exemptReader is null)
-                activeReader.Dispose();
-        }
-
-        return ReadAsync(info, activeReader, exemptReader, cancellationToken);
+        using var activeReader = openActive();
+        using var exemptReader = openExempt();
+        var active = await ReadAllAsync(activeReader, info.ActiveCount, cancellationToken).ConfigureAwait(false);
+        var exempt = await ReadAllAsync(exemptReader, info.ExemptCount, cancellationToken).ConfigureAwait(false);
+        return new ArrayDayLookup(info, active, exempt);
     }
 
     /// <summary>Reads <paramref name="info"/>'s counts of hashes from the two readers, which it disposes.</summary>
     /// <exception cref="EndOfStreamException">A reader ended before its list's count.</exception>
-    internal static async Task<ArrayDayLookup> ReadAsync(WhiteListFlatFileDayInfo info, WhiteListFlatFileHashReader activeReader,
+    internal static Task<ArrayDayLookup> ReadAsync(WhiteListFlatFileDayInfo info, WhiteListFlatFileHashReader activeReader,
         WhiteListFlatFileHashReader exemptReader, CancellationToken cancellationToken)
-    {
-        using (activeReader)
-        using (exemptReader)
-        {
-            var active = await ReadAllAsync(activeReader, info.ActiveCount, cancellationToken).ConfigureAwait(false);
-            var exempt = await ReadAllAsync(exemptReader, info.ExemptCount, cancellationToken).ConfigureAwait(false);
-            return new ArrayDayLookup(info, active, exempt);
-        }
-    }
+        => ReadAsync(info, () => activeReader, () => exemptReader, cancellationToken);
 
     /// <inheritdoc />
     public override void Dispose()

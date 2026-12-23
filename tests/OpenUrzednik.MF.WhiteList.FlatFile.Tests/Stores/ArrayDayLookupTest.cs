@@ -65,13 +65,13 @@ public sealed class ArrayDayLookupTest
     }
 
     [Fact]
-    public void ReadAsync_ExemptReaderCantBeOpened_ClosesTheActiveReader()
+    public async Task ReadAsync_ExemptReaderCantBeOpened_ClosesTheActiveReader()
     {
         // Arrange
         var active = Reader([]);
 
         // Act & Assert
-        Should.Throw<IOException>(() => ArrayDayLookup.ReadAsync(Info(0, 0), () => active, () => throw new IOException("Disk."),
+        await Should.ThrowAsync<IOException>(() => ArrayDayLookup.ReadAsync(Info(0, 0), () => active, () => throw new IOException("Disk."),
             TestContext.Current.CancellationToken));
         Should.Throw<ObjectDisposedException>(() => active.ReadAsync(new WhiteListFlatFileHash[1], TestContext.Current.CancellationToken));
     }
