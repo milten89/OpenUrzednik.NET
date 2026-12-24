@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using OpenUrzednik.Http.Infrastructure;
 using OpenUrzednik.Nbp.Common;
 
@@ -20,6 +22,7 @@ public sealed class NbpOptions
     /// Base URL of the NBP API, e.g. a proxy or gateway in front of it. Must be an absolute <c>https</c> URL without a query or fragment.
     /// When <see langword="null"/>, the <see cref="HttpClient.BaseAddress"/> is used, then <see cref="DefaultApiUrl"/>.
     /// </summary>
+    [SuppressMessage("Design", "CA1056:URI-like properties should not be strings", Justification = "Released public API (ADR-0029): changing the type breaks callers. A string binds from configuration as is, and RestOptions parses and validates it.")]
     public string? ApiUrl { get; set; }
 
     /// <summary>

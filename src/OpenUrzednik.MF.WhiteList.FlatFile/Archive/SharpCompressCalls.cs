@@ -20,6 +20,7 @@ internal static class SharpCompressCalls
 {
     private const string Message = "SharpCompress couldn't read the archive.";
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "S1696:NullReferenceException should not be caught", Justification = "SharpCompress 0.50.12 throws it from its header parser on a damaged archive (the fuzz tests pin it, see the remarks); only calls into SharpCompress run inside this catch, so the package's own null bugs still throw.")]
     internal static TResult Call<TState, TResult>(TState state, Func<TState, TResult> call)
     {
         try

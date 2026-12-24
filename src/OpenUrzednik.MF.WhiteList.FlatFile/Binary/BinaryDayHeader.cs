@@ -48,12 +48,9 @@ internal readonly struct BinaryDayHeader(DateOnly date, int transformationCount,
     internal static string? TryRead(ReadOnlySpan<byte> header, out BinaryDayHeader result)
     {
         result = default;
-        if (!header.Slice(0, BinaryDayFormat.Magic.Length).SequenceEqual(BinaryDayFormat.Magic))
-            return "magic";
-        if (BinaryPrimitives.ReadUInt32LittleEndian(header.Slice(BinaryDayFormat.VersionOffset)) != BinaryDayFormat.Version)
-            return "version";
-        if (BinaryPrimitives.ReadUInt32LittleEndian(header.Slice(BinaryDayFormat.HeaderLengthOffset)) != BinaryDayFormat.HeaderLength)
-            return "headerLength";
+        var invalid = CheckFormat(header);
+        if (invalid is not null)
+            return invalid;
         // Parsed before the condition, not inside it, so mutation testing can compile every mutant of it (ADR-0028, /stryker section 5).
         var dateValid = DayDate.TryFromNumber(BinaryPrimitives.ReadInt32LittleEndian(header.Slice(BinaryDayFormat.DateOffset)), out var date);
         if (!dateValid)
@@ -78,12 +75,30 @@ internal readonly struct BinaryDayHeader(DateOnly date, int transformationCount,
             return "maskLength";
 
         var read = new BinaryDayHeader(date, transformationCount, activeCount, exemptCount, maskCount);
-        var layout = read.Layout;
-        if (BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.ActiveListOffsetOffset)) != BinaryDayFormat.ActiveListOffset
-            || BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.ExemptListOffsetOffset)) != layout.ExemptListOffset
-            || BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.ActiveIndexOffsetOffset)) != layout.ActiveIndexOffset
-            || BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.ExemptIndexOffsetOffset)) != layout.ExemptIndexOffset
-            || BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.MasksOffsetOffset)) != layout.MasksOffset)
+        invalid = CheckLayout(header, read.Layout);
+        if (invalid is not null)
+            return invalid;
+
+        result = read;
+        return null;
+    }
+
+    // The fields every version-1 header has with the same value: the magic, the version and the header length.
+    private static string? CheckFormat(ReadOnlySpan<byte> header)
+    {
+        if (!header.Slice(0, BinaryDayFormat.Magic.Length).SequenceEqual(BinaryDayFormat.Magic))
+            return "magic";
+        if (BinaryPrimitives.ReadUInt32LittleEndian(header.Slice(BinaryDayFormat.VersionOffset)) != BinaryDayFormat.Version)
+            return "version";
+        if (BinaryPrimitives.ReadUInt32LittleEndian(header.Slice(BinaryDayFormat.HeaderLengthOffset)) != BinaryDayFormat.HeaderLength)
+            return "headerLength";
+        return null;
+    }
+
+    // The fields that follow from the counts (the offsets and the file length), and the reserved bytes.
+    private static string? CheckLayout(ReadOnlySpan<byte> header, BinaryDayLayout layout)
+    {
+        if (!ListOffsetsMatch(header, layout) || !IndexAndMaskOffsetsMatch(header, layout))
             return "offsets";
         if (BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.FileLengthOffset)) != layout.FileLength)
             return "fileLength";
@@ -94,7 +109,15 @@ internal readonly struct BinaryDayHeader(DateOnly date, int transformationCount,
                 return "reserved";
         }
 
-        result = read;
         return null;
     }
+
+    private static bool ListOffsetsMatch(ReadOnlySpan<byte> header, BinaryDayLayout layout)
+        => BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.ActiveListOffsetOffset)) == BinaryDayFormat.ActiveListOffset
+            && BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.ExemptListOffsetOffset)) == layout.ExemptListOffset;
+
+    private static bool IndexAndMaskOffsetsMatch(ReadOnlySpan<byte> header, BinaryDayLayout layout)
+        => BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.ActiveIndexOffsetOffset)) == layout.ActiveIndexOffset
+            && BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.ExemptIndexOffsetOffset)) == layout.ExemptIndexOffset
+            && BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.MasksOffsetOffset)) == layout.MasksOffset;
 }

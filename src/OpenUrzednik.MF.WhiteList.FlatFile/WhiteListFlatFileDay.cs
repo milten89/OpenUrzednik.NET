@@ -142,11 +142,7 @@ public sealed class WhiteListFlatFileDay : IDisposable
 
     /// <summary>Throws when the day was disposed; a store calls it before it decides whether it needs the day at all.</summary>
     /// <exception cref="ObjectDisposedException">The day was disposed.</exception>
-    internal void ThrowIfDisposed()
-    {
-        if (_disposed)
-            throw new ObjectDisposedException(nameof(WhiteListFlatFileDay));
-    }
+    internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
     private WhiteListFlatFileHashReader Open(long listOffset, long count, long startIndex)
     {

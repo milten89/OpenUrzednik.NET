@@ -13,8 +13,12 @@ public static class IOpenUrzednikSpanExtensions
     /// </summary>
     /// <param name="span">Span to update.</param>
     /// <param name="error">Error to record.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="span"/> or <paramref name="error"/> is <see langword="null"/>.</exception>
     public static void RecordError(this IOpenUrzednikSpan span, OpenUrzednikError error)
     {
+        ArgumentNullException.ThrowIfNull(span);
+        ArgumentNullException.ThrowIfNull(error);
+
         if (!span.IsRecording) return;
         span.SetTag("error.type", error.Code);
         span.SetStatus(OpenUrzednikSpanStatus.Error, error.Message);
@@ -28,8 +32,12 @@ public static class IOpenUrzednikSpanExtensions
     /// <remarks>The <c>error</c> events are best-effort: unlike the tag, they aren't part of the telemetry contract (ADR-0025).</remarks>
     /// <param name="span">Span to update.</param>
     /// <param name="errors">Errors to record.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="span"/> or <paramref name="errors"/> is <see langword="null"/>.</exception>
     public static void RecordErrors(this IOpenUrzednikSpan span, IReadOnlyList<OpenUrzednikError> errors)
     {
+        ArgumentNullException.ThrowIfNull(span);
+        ArgumentNullException.ThrowIfNull(errors);
+
         if (!span.IsRecording) return;
         if (errors.Count == 0) return;
 

@@ -86,7 +86,7 @@ internal static class WhiteListFlatFileErrorMapping
     private static bool TryGetRequestedDay(string path, out DateOnly day)
     {
         day = default;
-        var number = 0;
+        int number;
         var length = path.Length;
         return length >= NameLength
             && path.EndsWith(ArchiveExtension, StringComparison.Ordinal)

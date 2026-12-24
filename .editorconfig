@@ -3,9 +3,10 @@
 # Policy:
 # - Only settings that differ from the .NET/Roslyn defaults, or that we want enforced, are listed.
 #   Formatting (spaces, indentation, new lines) uses the Roslyn defaults and is enforced by
-#   `dotnet format` (IDE0055) in CI.
-# - Enforced rules are set with `dotnet_diagnostic.<id>.severity = warning`. `dotnet format --verify-no-changes`
-#   (CI job "format") fails on warnings, and EnforceCodeStyleInBuild shows them during build.
+#   `dotnet format whitespace` (IDE0055) in CI.
+# - Enforced rules are set with `dotnet_diagnostic.<id>.severity = warning`. The build (EnforceCodeStyleInBuild,
+#   TreatWarningsAsErrors in CI and check.py) fails on them; `dotnet format style --verify-no-changes` (CI job "format")
+#   checks the code-style options too (ADR-0030).
 # - Preferences that are only suggestions are written as `option = value` plus `:suggestion` where useful.
 
 root = true
@@ -181,8 +182,6 @@ dotnet_naming_rule.locals_and_parameters_should_be_camel_case.style = camel_case
 dotnet_naming_rule.locals_and_parameters_should_be_camel_case.severity = warning
 
 # Disposal: every IDisposable the code creates (libraries, tests, samples, benchmarks) is disposed on every path, ideally through `using`.
-# `dotnet format` (and the IDE) load the referenced projects' source and can report IDISP findings the build doesn't, so the format
-# step may fail on them: fix the finding like a build warning.
 # CA2000 never reports a local Stream, TextReader, TextWriter, StringReader or IResourceReader, so IDisposableAnalyzers (IDISP rules
 # below, referenced by every project in the root Directory.Build.props) covers every disposable, streams included.
 dotnet_diagnostic.CA2000.severity = warning   # dispose objects before losing scope
@@ -240,6 +239,9 @@ dotnet_code_quality.CA1716.analyzed_symbol_kinds = Namespace, NamedType, Method,
 # CA1062 (validate arguments of public methods): OpenUrzednikError calls CollectMetadata with its own dictionary (ADR-0021), so
 # an override never receives null.
 dotnet_code_quality.CA1062.excluded_symbol_names = CollectMetadata
+# CA2007 (ConfigureAwait): only a library can't know its caller's synchronization context; an app (the samples, the test and
+# benchmark executables) owns its context, so ConfigureAwait(false) there only adds noise.
+dotnet_code_quality.CA2007.output_kind = DynamicallyLinkedLibrary
 dotnet_diagnostic.CA1303.severity = none   # localized literals: messages and logs are English by convention (code-conventions.md), no resources
 dotnet_diagnostic.CA1502.severity = none   # cyclomatic complexity: S3776 (cognitive complexity) owns method complexity
 dotnet_diagnostic.CA1505.severity = none   # maintainability index: S3776, S134 and MA0051 own complexity and length

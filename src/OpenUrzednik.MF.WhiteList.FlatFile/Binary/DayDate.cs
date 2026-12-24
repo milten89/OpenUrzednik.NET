@@ -12,7 +12,8 @@ internal static class DayDate
         var year = number / 10_000;
         var month = number / 100 % 100;
         var day = number % 100;
-        if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > DateTime.DaysInMonth(year, month))
+        // DaysInMonth runs only for a valid year and month: || stops at the first part that is true.
+        if (!IsInRange(year, 1, 9999) || !IsInRange(month, 1, 12) || !IsInRange(day, 1, DateTime.DaysInMonth(year, month)))
         {
             date = default;
             return false;
@@ -21,6 +22,8 @@ internal static class DayDate
         date = new DateOnly(year, month, day);
         return true;
     }
+
+    private static bool IsInRange(int value, int min, int max) => value >= min && value <= max;
 
     /// <summary>
     /// Parses 1 to 9 ASCII digits, nothing else (no sign, no spaces), as a non-negative number.

@@ -19,7 +19,7 @@ var tables = new NbpExchangeRateTableClient(httpClient);
 // 1. Check the result: expected failures (no data, timeouts, HTTP errors) come back as errors, not exceptions.
 var latestGold = await gold.GetLatestAsync();
 if (latestGold.IsSuccess)
-    Console.WriteLine($"Gold, 1 g: {latestGold.Value.Price} PLN ({latestGold.Value.Date:yyyy-MM-dd})");
+    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Gold, 1 g: {latestGold.Value.Price} PLN ({latestGold.Value.Date:yyyy-MM-dd})"));
 else
     Console.WriteLine($"Gold price unavailable: {latestGold.Errors[0].Message}");
 
@@ -33,9 +33,9 @@ Console.WriteLine(usd.Match(
 var tableC = await tables.GetBuySellLatestAsync();
 if (tableC.TryGetValue(out var table))
 {
-    Console.WriteLine($"Table {table.TableId}, traded {table.TradingDate:yyyy-MM-dd}:");
+    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Table {table.TableId}, traded {table.TradingDate:yyyy-MM-dd}:"));
     foreach (var rate in table.Rates.Take(3))
-        Console.WriteLine($"  {rate.CurrencyCode}: bid {rate.Bid}, ask {rate.Ask}");
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {rate.CurrencyCode}: bid {rate.Bid}, ask {rate.Ask}"));
 }
 else
 {

@@ -261,6 +261,6 @@ public sealed partial class WhiteListFlatFileHashReaderTest
 
         // Act & Assert
         Should.Throw<ObjectDisposedException>(() => reader.ReadAsync(Memory<WhiteListFlatFileHash>.Empty, TestContext.Current.CancellationToken))
-            .ObjectName.ShouldBe(nameof(WhiteListFlatFileHashReader));
+            .ObjectName.ShouldBe(typeof(WhiteListFlatFileHashReader).FullName);
     }
 }

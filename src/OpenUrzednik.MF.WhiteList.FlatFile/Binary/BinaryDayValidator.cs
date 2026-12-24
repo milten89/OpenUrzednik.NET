@@ -72,14 +72,9 @@ internal static class BinaryDayValidator
                 LowerHex.ToString(expectedChecksum), LowerHex.ToString(actualChecksum)));
         }
 
-        if (!active.IsSorted)
-            return Fail(NotSorted(WhiteListFlatFileList.Active, active));
-        if (!exempt.IsSorted)
-            return Fail(NotSorted(WhiteListFlatFileList.Exempt, exempt));
-        if (!activeIndexValid)
-            return Fail(new WhiteListFlatFileHeaderInvalidError("The binary day file's index doesn't match its list.", "activeIndex"));
-        if (!exemptIndexValid)
-            return Fail(new WhiteListFlatFileHeaderInvalidError("The binary day file's index doesn't match its list.", "exemptIndex"));
+        var listError = CheckLists(active, exempt, activeIndexValid, exemptIndexValid);
+        if (listError is not null)
+            return Fail(listError);
         if (masks is null)
             return Fail(new WhiteListFlatFileHeaderInvalidError("The binary day file holds an invalid mask.", "masks"));
 
@@ -91,6 +86,20 @@ internal static class BinaryDayValidator
         => new("A list of the flat file isn't strictly ascending.", list, scanner.FirstUnsortedIndex);
 
     private static OpenUrzednikResult<BinaryDayInfo> Fail(OpenUrzednikError error) => new(error);
+
+    // The first problem of the lists, in the order the errors are reported: each list's order, then each index.
+    private static OpenUrzednikError? CheckLists(SortedHashScanner active, SortedHashScanner exempt, bool activeIndexValid, bool exemptIndexValid)
+    {
+        if (!active.IsSorted)
+            return NotSorted(WhiteListFlatFileList.Active, active);
+        if (!exempt.IsSorted)
+            return NotSorted(WhiteListFlatFileList.Exempt, exempt);
+        if (!activeIndexValid)
+            return new WhiteListFlatFileHeaderInvalidError("The binary day file's index doesn't match its list.", "activeIndex");
+        if (!exemptIndexValid)
+            return new WhiteListFlatFileHeaderInvalidError("The binary day file's index doesn't match its list.", "exemptIndex");
+        return null;
+    }
 
     private static async ValueTask ScanListAsync(Stream file, long count, SortedHashScanner scanner, IncrementalHash sha, byte[] buffer,
         CancellationToken cancellationToken)
