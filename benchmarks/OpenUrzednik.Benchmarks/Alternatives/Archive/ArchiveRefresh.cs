@@ -404,6 +404,7 @@ internal static class ArchiveRefresh
                 var read = _entry.Read(buffer, offset, count);
                 if (read != 0)
                     return read;
+                // codeql[cs/dispose-not-called-on-throw] _entry is a field of this stream: when a read or MoveToNextEntry throws, Dispose(bool) disposes the entry still open.
                 _entry.Dispose();
                 _entry = null;
             }
@@ -438,8 +439,10 @@ internal static class ArchiveRefresh
                 if (read != 0)
                     return read;
 #if NET
+                // codeql[cs/dispose-not-called-on-throw] _entry is a field of this stream: when a read or MoveToNextEntry throws, Dispose(bool) disposes the entry still open.
                 await _entry.DisposeAsync().ConfigureAwait(false);
 #else
+                // codeql[cs/dispose-not-called-on-throw] _entry is a field of this stream: when a read or MoveToNextEntry throws, Dispose(bool) disposes the entry still open.
                 _entry.Dispose();
 #endif
                 _entry = null;
