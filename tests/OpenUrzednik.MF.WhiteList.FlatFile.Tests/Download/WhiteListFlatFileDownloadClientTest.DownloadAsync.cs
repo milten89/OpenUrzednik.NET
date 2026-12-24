@@ -251,7 +251,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         // Arrange
         var sut = CreateSut(Archive("valid.7z"), out _);
         using var cts = new CancellationTokenSource();
-        cts.Cancel();
+        await cts.CancelAsync();
 
         // Act
         await Should.ThrowAsync<OperationCanceledException>(() => sut.DownloadAsync(Day, cts.Token));

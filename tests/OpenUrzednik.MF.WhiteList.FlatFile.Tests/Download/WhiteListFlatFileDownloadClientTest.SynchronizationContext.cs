@@ -7,6 +7,8 @@ using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Download;
 
 // Library code awaits with ConfigureAwait(false): a call started on a UI or ASP.NET (.NET Framework) context never resumes on it. Each
@@ -28,7 +30,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
             var (posts, result, _) = await CallOnContextAsync(method, binary, new YieldSchedule(yieldAt));
 
             // Assert
-            posts.ShouldBe(0, $"{spanName}: call {yieldAt} of {calls}");
+            posts.ShouldBe(0, Invariant($"{spanName}: call {yieldAt} of {calls}"));
             result.IsSuccess.ShouldBeTrue();
             result.Value.Dispose();
         }

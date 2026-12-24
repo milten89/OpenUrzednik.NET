@@ -3,6 +3,8 @@ using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.Nbp.Tests.UrlBuilder;
 
 public class NbpUrlBuilderTest
@@ -57,7 +59,7 @@ public class NbpUrlBuilderTest
         var result = sut.ForTopCount(topCount);
 
         // Assert
-        result.ShouldBe($"exchangerates/rates/a/eur/last/{topCount}");
+        result.ShouldBe(Invariant($"exchangerates/rates/a/eur/last/{topCount}"));
     }
 
     [Theory]
@@ -72,7 +74,7 @@ public class NbpUrlBuilderTest
         var result = sut.ForTopCount(topCount);
 
         // Assert
-        result.ShouldBe($"cenyzlota/last/{topCount}");
+        result.ShouldBe(Invariant($"cenyzlota/last/{topCount}"));
     }
 
     [Fact]

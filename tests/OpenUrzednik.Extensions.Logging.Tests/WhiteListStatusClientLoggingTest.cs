@@ -32,7 +32,7 @@ public sealed class WhiteListStatusClientLoggingTest
         };
 
     private static void ShouldNotCarryTheNip(RecordingLogger logger)
-        => logger.Entries.ShouldAllBe(e => !e.Message.Contains("68125") && e.State.All(item => !$"{item.Value}".Contains("68125")));
+        => logger.Entries.ShouldAllBe(e => !e.Message.Contains("68125") && e.State.All(item => !$"{item.Value}".Contains("68125", StringComparison.Ordinal)));
 
     [Fact]
     public async Task GetVatStatusByNipAsync_DateOutOfRange_LogsDebugEntry()

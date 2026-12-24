@@ -38,12 +38,14 @@ public class SealedClassesTest
         rule.ShouldHold();
     }
 
+    private static bool IsUnsealedClass(Type type) => type.IsClass && !type.IsSealed && !type.IsAbstract;
+
     [Fact]
     public void DesignedForInheritance_Always_ListsOnlyUnsealedPublicClassesOfThePackages()
     {
         // Act
         var stale = DesignedForInheritance
-            .Where(type => !type.IsPublic || !type.IsClass || type.IsSealed || type.IsAbstract || !SrcAssemblies.All.Contains(type.Assembly))
+            .Where(type => !type.IsPublic || !IsUnsealedClass(type) || !SrcAssemblies.All.Contains(type.Assembly))
             .Select(type => type.FullName)
             .ToList();
 

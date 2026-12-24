@@ -9,6 +9,8 @@ using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.MF.WhiteList.Tests;
 
 public sealed partial class WhiteListClientTest
@@ -242,7 +244,7 @@ public sealed partial class WhiteListClientTest
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
-        handler.Request.ShouldNotBeNull().RequestUri!.Query.ShouldBe($"?date={date:yyyy-MM-dd}");
+        handler.Request.ShouldNotBeNull().RequestUri!.Query.ShouldBe(Invariant($"?date={date:yyyy-MM-dd}"));
     }
 
     [Fact]
@@ -312,7 +314,7 @@ public sealed partial class WhiteListClientTest
     {
         // Arrange
         var telemetry = new RecordingTelemetry();
-        var sut = CreateSut(Json((HttpStatusCode)status, body.Replace("{id}", Nip)), out _, telemetry);
+        var sut = CreateSut(Json((HttpStatusCode)status, body.Replace("{id}", Nip, StringComparison.Ordinal)), out _, telemetry);
 
         // Act
         var result = await sut.SearchByNipsAsync([Nip], Date, TestContext.Current.CancellationToken);

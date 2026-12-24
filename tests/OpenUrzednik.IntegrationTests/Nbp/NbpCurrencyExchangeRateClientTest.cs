@@ -109,7 +109,7 @@ public class NbpCurrencyExchangeRateClientTest : IClassFixture<NbpHttpClientFixt
         using var httpClient = new HttpClient { BaseAddress = new Uri(NbpOptions.DefaultApiUrl) };
 
         // Act
-        using var response = await httpClient.GetAsync(path, TestContext.Current.CancellationToken);
+        using var response = await httpClient.GetAsync(new Uri(path, UriKind.Relative), TestContext.Current.CancellationToken);
 #if NET
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 #else

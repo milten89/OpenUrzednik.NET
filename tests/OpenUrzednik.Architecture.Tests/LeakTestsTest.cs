@@ -19,12 +19,17 @@ public class LeakTestsTest
     private static readonly Regex IdentifierParameter = new("^(nip|regon|krs|pesel|bankAccount)(s|Number|Numbers)?$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private static bool IsClientOrVerifier(Type type)
+        => IsPublicInstanceClass(type) && (type.Name.EndsWith("Client", StringComparison.Ordinal) || type.Name.EndsWith("Verifier", StringComparison.Ordinal));
+
+    private static bool IsPublicInstanceClass(Type type) => type.IsPublic && type.IsClass && !(type.IsAbstract && type.IsSealed);
+
     [Fact]
     public void IdentifierMethod_Always_HasALeakTest()
     {
         // Arrange
         var methods = SrcAssemblies.All.SelectMany(assembly => assembly.GetTypes())
-            .Where(type => type.IsPublic && type.IsClass && !(type.IsAbstract && type.IsSealed) && (type.Name.EndsWith("Client", StringComparison.Ordinal) || type.Name.EndsWith("Verifier", StringComparison.Ordinal)))
+            .Where(IsClientOrVerifier)
             .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .Where(method => method.GetParameters().Any(parameter => parameter.Name is { } name && IdentifierParameter.IsMatch(name)))
                 .Select(method => (client: type.Name, method: method.Name)))

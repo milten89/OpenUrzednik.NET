@@ -16,6 +16,8 @@ namespace OpenUrzednik.Diagnostics.Tests;
 // ADR-0025 confirmation: the metric tables in the READMEs list what a client records, by name, kind, unit and tags.
 public sealed class MetricsReferenceTest
 {
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+
     private const string InstrumentName = "openurzednik.client.operation.duration";
 
     public static TheoryData<string> References => ["src/OpenUrzednik.Nbp/README.md", "src/OpenUrzednik.Diagnostics/README.md", "src/OpenUrzednik.MF.WhiteList/README.md"];
@@ -62,9 +64,9 @@ public sealed class MetricsReferenceTest
         cells.Length.ShouldBe(3, row);
         cells[1].ShouldStartWith("histogram");
 
-        var unit = Regex.Match(cells[1], "`([^`]+)`").Groups[1].Value;
+        var unit = Regex.Match(cells[1], "`([^`]+)`", RegexOptions.None, RegexTimeout).Groups[1].Value;
         // The notes in parentheses hold examples in backticks too (e.g. `nbp.gold.latest`), so drop them first.
-        var tags = Regex.Matches(Regex.Replace(cells[2], @"\([^)]*\)", string.Empty), "`([^`]+)`")
+        var tags = Regex.Matches(Regex.Replace(cells[2], @"\([^)]*\)", string.Empty, RegexOptions.None, RegexTimeout), "`([^`]+)`", RegexOptions.None, RegexTimeout)
             .Cast<Match>()
             .Select(match => match.Groups[1].Value)
             .ToArray();

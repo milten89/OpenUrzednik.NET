@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using OpenUrzednik.Core.Errors;
 
 using Shouldly;
@@ -131,7 +133,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         var sut = CreateSut();
         using var file = new MemoryStream(await BinaryFileAsync());
         using var cts = new CancellationTokenSource();
-        cts.Cancel();
+        await cts.CancelAsync();
 
         // Act
         await Should.ThrowAsync<OperationCanceledException>(() => sut.OpenBinaryAsync(Day, file, cts.Token));
@@ -179,6 +181,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         Should.Throw<ArgumentNullException>(() => { _ = sut.OpenBinaryAsync(Day, null!, TestContext.Current.CancellationToken); }).ParamName.ShouldBe("file");
     }
 
+    [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The call throws on its argument check, before it starts a task.")]
     [Fact]
     public void OpenBinaryAsync_UnreadableFile_ThrowsArgumentException()
     {

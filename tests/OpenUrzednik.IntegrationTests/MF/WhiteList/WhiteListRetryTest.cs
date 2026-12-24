@@ -43,7 +43,7 @@ public class WhiteListRetryTest
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var uri = request.RequestUri!.ToString();
-            request.RequestUri = new Uri(uri.Substring(0, uri.IndexOf("date=", StringComparison.Ordinal) + "date=".Length) + "2020-12-31");
+            request.RequestUri = new Uri(string.Concat(uri.AsSpan(0, uri.IndexOf("date=", StringComparison.Ordinal) + "date=".Length), "2020-12-31"));
 
             var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
             ContentLength = response.Content.Headers.ContentLength;

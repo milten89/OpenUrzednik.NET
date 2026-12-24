@@ -15,13 +15,11 @@ public sealed partial class HashChainTest
     {
         // Arrange
         var message = Ascii("20191121" + "9810000054");
-        using var sha = SHA512.Create();
-
         // Act
         var hash = HashChain.Compute(message, 1);
 
         // Assert
-        Bytes(hash).ShouldBe(sha.ComputeHash(message));
+        Bytes(hash).ShouldBe(SHA512.HashData(message));
     }
 
     [Theory]

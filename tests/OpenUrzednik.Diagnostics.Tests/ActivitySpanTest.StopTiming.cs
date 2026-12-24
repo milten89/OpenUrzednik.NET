@@ -1,5 +1,3 @@
-using OpenUrzednik.Core.Telemetry;
-
 using Shouldly;
 
 namespace OpenUrzednik.Diagnostics.Tests;
@@ -14,7 +12,7 @@ public sealed partial class ActivitySpanTest
         Thread.Sleep(10);
 
         // Act
-        var duration = ((IOpenUrzednikSpanTiming)span).StopTiming();
+        var duration = span.StopTiming();
         Thread.Sleep(30);
         var activity = Stop(span);
 

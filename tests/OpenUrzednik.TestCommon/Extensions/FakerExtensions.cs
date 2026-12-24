@@ -2,6 +2,8 @@ using System.Runtime.CompilerServices;
 
 using Bogus;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.TestCommon.Extensions;
 
 public static class FakerExtensions
@@ -26,7 +28,7 @@ public static class FakerExtensions
     }
 
     private static int GetSeed(string sourceFilePath, string memberName, int sourceLineNumber)
-        => StableHash($"{Path.GetFileName(sourceFilePath)}:{memberName}:{sourceLineNumber}");
+        => StableHash(Invariant($"{Path.GetFileName(sourceFilePath)}:{memberName}:{sourceLineNumber}"));
 
     private static int StableHash(string s)
     {

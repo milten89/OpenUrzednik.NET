@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Text;
 
@@ -195,6 +196,7 @@ public sealed partial class WhiteListRetryTest
         second.ShouldBe(body);
     }
 
+    [SuppressMessage("Reliability", "CA2012:Use ValueTasks correctly", Justification = "The call throws before it returns a ValueTask: there is nothing to await.")]
     [Fact]
     public void ShouldRetryAsync_NullResponse_ThrowsSynchronously()
     {

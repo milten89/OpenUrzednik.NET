@@ -26,11 +26,7 @@ public sealed partial class HashingReadStreamTest
 
     private static byte[] Content(Faker faker) => faker.Random.Bytes(1_000);
 
-    private static byte[] Sha512(byte[] content)
-    {
-        using var sha = SHA512.Create();
-        return sha.ComputeHash(content);
-    }
+    private static byte[] Sha512(byte[] content) => SHA512.HashData(content);
 
     [Fact]
     public void Capabilities_Always_ReadOnlyForward()

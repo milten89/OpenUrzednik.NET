@@ -196,7 +196,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var uri = new UriBuilder(request.RequestUri!);
-            uri.Path = uri.Path.Replace("/exchangerates/", "/fx/");
+            uri.Path = uri.Path.Replace("/exchangerates/", "/fx/", StringComparison.Ordinal);
             uri.Query = string.IsNullOrEmpty(uri.Query) ? "api-version=1" : uri.Query.TrimStart('?') + "&api-version=1";
             request.RequestUri = uri.Uri;
             return base.SendAsync(request, cancellationToken);

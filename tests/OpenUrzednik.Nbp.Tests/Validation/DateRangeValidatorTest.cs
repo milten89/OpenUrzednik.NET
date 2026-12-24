@@ -4,6 +4,8 @@ using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.Nbp.Tests.Validation;
 
 public class DateRangeValidatorTest
@@ -67,7 +69,7 @@ public class DateRangeValidatorTest
         error.Metadata[RangeValidationError.EndMetadataKey].ShouldBe(to.ToIso8601String());
         error.Metadata.ContainsKey(ValidationError.NameMetadataKey).ShouldBeFalse();
         error.Metadata.ContainsKey(ValidationError.ValueMetadataKey).ShouldBeFalse();
-        error.Message.ShouldContain(MaxDateRange.ToString());
+        error.Message.ShouldContain(Invariant($"{MaxDateRange}"));
     }
 
     [Fact]
@@ -207,6 +209,6 @@ public class DateRangeValidatorTest
         var result = validator.Validate();
 
         // Assert
-        result.Errors.ShouldHaveSingleItem().Message.ShouldEndWith($"should not exceed {maxDays} days.");
+        result.Errors.ShouldHaveSingleItem().Message.ShouldEndWith(Invariant($"should not exceed {maxDays} days."));
     }
 }

@@ -42,7 +42,7 @@ public sealed partial class WhiteListFlatFileDateOnlyExtensionsTest : IDisposabl
         var path = directory.File("day.bin");
         using (var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z")))
             (await ArchiveDecoder.DecodeAsync(archive, path, ArchiveFixtures.Day, TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
-        return File.ReadAllBytes(path);
+        return await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
     }
 }
 #endif

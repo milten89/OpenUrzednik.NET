@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Exceptions;
 using OpenUrzednik.TestCommon;
@@ -126,6 +128,7 @@ public partial class ValidationErrorTest
         form.ShouldBeSameAs(mixed);
     }
 
+    [SuppressMessage("Design", "CA1814:Prefer jagged arrays over multidimensional", Justification = "Multidimensional arrays are the data: they have no form to take.")]
     public static TheoryData<Array> ArraysWithoutAForm()
     {
         var selfReferencing = new object[1];

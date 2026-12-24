@@ -53,6 +53,7 @@ public sealed partial class WhiteListClientWireMockTest : IDisposable
     {
         var handler = new HttpClientHandler
         {
+            CheckCertificateRevocationList = true,
             ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
         };
         // A plain HttpClient: the host root and timeout go to the client, the HttpClient isn't configured.

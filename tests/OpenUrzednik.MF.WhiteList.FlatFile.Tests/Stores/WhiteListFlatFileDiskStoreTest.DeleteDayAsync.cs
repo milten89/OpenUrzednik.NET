@@ -83,7 +83,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
 
         // Assert: a good copy that comes back with the damaged file's length and last write time is checked again.
         result.IsSuccess.ShouldBeTrue();
-        File.WriteAllBytes(path, good);
+        await File.WriteAllBytesAsync(path, good, Token);
         File.SetLastWriteTimeUtc(path, damagedTime);
         (await store.FindAsync(MinistryDay, [active[0]], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
     }

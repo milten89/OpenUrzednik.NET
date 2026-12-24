@@ -447,8 +447,10 @@ public partial class RestRequestExecutorTest
     // Content whose read stream is already closed.
     private sealed class ClosedStreamContent : HttpContent
     {
+        [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The task completes before the instance is disposed: the test awaits it, or it has already completed.")]
         [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The content hands out a closed stream on purpose.")]
         [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The content hands out a closed stream on purpose.")]
+        [SuppressMessage("Performance", "CA1849:Call async methods when in an async method", Justification = "The content hands out a closed stream on purpose.")]
         protected override Task<Stream> CreateContentReadStreamAsync()
         {
             var stream = new MemoryStream();
@@ -614,7 +616,7 @@ public partial class RestRequestExecutorTest
         var faker = new Faker().WithConstantSeed();
         var handler = new DelegatingStubHttpMessageHandler(async (_, ct) =>
         {
-            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct);
             return new HttpResponseMessage(HttpStatusCode.OK);
         });
         var timeout = TimeSpan.FromMilliseconds(50);
@@ -639,7 +641,7 @@ public partial class RestRequestExecutorTest
         var faker = new Faker().WithConstantSeed();
         var handler = new DelegatingStubHttpMessageHandler(async (_, ct) =>
         {
-            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct);
             return new HttpResponseMessage(HttpStatusCode.OK);
         });
         var timeout = TimeSpan.FromMilliseconds(50);
@@ -681,7 +683,7 @@ public partial class RestRequestExecutorTest
         var faker = new Faker().WithConstantSeed();
         var handler = new DelegatingStubHttpMessageHandler(async (_, ct) =>
         {
-            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct);
             return new HttpResponseMessage(HttpStatusCode.OK);
         });
         var httpClientTimeout = TimeSpan.FromMilliseconds(50);
@@ -801,7 +803,7 @@ public partial class RestRequestExecutorTest
         using var cts = new CancellationTokenSource();
         using var response = new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new ThrowingContent((_, _) => { cts.Cancel(); throw new OperationCanceledException(); })
+            Content = new ThrowingContent(async (_, _) => { await cts.CancelAsync(); throw new OperationCanceledException(); })
         };
         using var httpClient = CreateHttpClient(faker, response);
 
@@ -1218,7 +1220,7 @@ public partial class RestRequestExecutorTest
         var faker = new Faker().WithConstantSeed();
         using var body = new PartialStream(Encoding.UTF8.GetBytes("Invalid"), async ct =>
         {
-            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct);
             return 0;
         });
         using var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(body) };
@@ -1373,6 +1375,7 @@ public partial class RestRequestExecutorTest
         retryAfter.ShouldBeNull();
     }
 
+    [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The task completes before the instance is disposed: the test awaits it, or it has already completed.")]
     [Fact]
     public async Task GetAsync_UnsuccessfulStatusCode_ReturnsMessageWithAbsoluteRequestUri()
     {
@@ -1429,6 +1432,7 @@ public partial class RestRequestExecutorTest
         span.Received(1).Dispose();
     }
 
+    [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The task completes before the instance is disposed: the test awaits it, or it has already completed.")]
     [Theory]
     [InlineData(HttpStatusCode.NotFound)]
     [InlineData(HttpStatusCode.BadRequest)]
@@ -1460,6 +1464,7 @@ public partial class RestRequestExecutorTest
             Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), "https://api.example.com/api/rates");
     }
 
+    [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The task completes before the instance is disposed: the test awaits it, or it has already completed.")]
     [Fact]
     public async Task GetAsync_HandlerAddsASecretToTheQuery_LeaksItNowhere()
     {
@@ -1904,7 +1909,7 @@ public partial class RestRequestExecutorTest
         DisplayUriRequestOption.TryGet(handler.Request!, out _).ShouldBeFalse();
     }
 
-    private static HttpMessageHandler CreateFailingHandler(string failure) => failure switch
+    private static StubHttpMessageHandler CreateFailingHandler(string failure) => failure switch
     {
         "connection" => new StubHttpMessageHandler(new HttpRequestException("Connection refused")),
         "timeout" => new StubHttpMessageHandler(new TaskCanceledException("The operation was canceled.")),
