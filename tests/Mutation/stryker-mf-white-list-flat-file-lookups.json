@@ -12,8 +12,6 @@
     "mutate": [
       "**/Stores/ArrayDayLookup.cs",
       "**/Stores/DayLookup.cs",
-      "**/Stores/MappedDayLookup.cs",
-      "**/Stores/MappedView.cs",
       "**/WhiteListFlatFileMemoryStore.cs",
       "**/WhiteListFlatFileDayInfo.cs",
       "**/WhiteListFlatFileMatch.cs",

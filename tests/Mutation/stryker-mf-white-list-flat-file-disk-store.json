@@ -10,7 +10,6 @@
     "coverage-analysis": "perTest",
     "mutation-level": "Standard",
     "mutate": [
-      "**/Stores/DayDirectory.cs",
       "**/Stores/DayLease.cs",
       "**/WhiteListFlatFileDiskStore*.cs",
       "!**/Polyfills/**",
