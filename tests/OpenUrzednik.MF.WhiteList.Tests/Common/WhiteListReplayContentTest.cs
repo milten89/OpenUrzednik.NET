@@ -48,7 +48,7 @@ public sealed class WhiteListReplayContentTest
     // .NET Framework's HttpContent and StreamReader have no overloads with a token.
     private static async Task<Stream> OpenAsync(HttpContent content)
     {
-#pragma warning disable xUnit1051
+#pragma warning disable xUnit1051 // .NET Framework's HttpContent has no overload with a token
         return await content.ReadAsStreamAsync();
 #pragma warning restore xUnit1051
     }
@@ -56,7 +56,7 @@ public sealed class WhiteListReplayContentTest
     private static async Task<string> ReadTextAsync(Stream stream)
     {
         using var reader = new StreamReader(stream, Encoding.UTF8);
-#pragma warning disable xUnit1051
+#pragma warning disable xUnit1051 // .NET Framework's StreamReader has no overload with a token
         return await reader.ReadToEndAsync();
 #pragma warning restore xUnit1051
     }
