@@ -192,6 +192,7 @@ internal static class ChecksScenario
             }
             finally
             {
+                // codeql[cs/missed-using-statement] The workers are built in a loop into a list, which a using can't hold: this block disposes each one built, also when a later one throws.
                 foreach (var worker in workers)
                     worker.Dispose();
             }

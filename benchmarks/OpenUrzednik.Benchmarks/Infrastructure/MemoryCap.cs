@@ -159,6 +159,7 @@ internal static class MemoryCap
             if (code != 0)
                 throw new InvalidOperationException("Making the cgroup " + group + " failed: " + output);
             var swap = File.Exists(group + "/memory.swap.max") ? ", memory.swap.max=0" : " (no memory.swap.max: swap accounting is off)";
+            // codeql[cs/missed-using-statement] The child goes to the returned CappedChild, which disposes it; the finally block disposes it only when the hand-over failed.
             Process child;
             try
             {

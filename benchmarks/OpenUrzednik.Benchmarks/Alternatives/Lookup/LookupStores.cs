@@ -87,6 +87,7 @@ internal sealed unsafe class MappedFile : IDisposable
     internal MappedFile(string path)
     {
         Length = new FileInfo(path).Length;
+        // codeql[cs/missed-using-statement] The mapping takes the stream over (leaveOpen: false): a using would dispose what the mapping owns; the finally block disposes it only when the mapping wasn't created.
         FileStream? stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         try
         {
