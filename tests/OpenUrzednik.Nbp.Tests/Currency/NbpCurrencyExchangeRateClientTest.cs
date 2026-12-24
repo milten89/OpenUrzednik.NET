@@ -32,8 +32,12 @@ public partial class NbpCurrencyExchangeRateClientTest
     }
 
     private static NbpCurrencyExchangeRateClient CreateApiClient(HttpClient httpClient, INbpUrlBuilderFactory urlBuilderFactory,
-        IOpenUrzednikLogger? logger = null, IOpenUrzednikTraceSource? tracer = null, TimeProvider? timeProvider = null)
-        => new(httpClient, urlBuilderFactory: urlBuilderFactory, timeProvider: timeProvider ?? TestClock.FarFuture(), logger: logger, traceSource: tracer);
+        IOpenUrzednikLogger? logger = null, IOpenUrzednikTraceSource? tracer = null)
+        => CreateApiClientWithClock(httpClient, urlBuilderFactory, TestClock.FarFuture(), logger, tracer);
+
+    private static NbpCurrencyExchangeRateClient CreateApiClientWithClock(HttpClient httpClient, INbpUrlBuilderFactory urlBuilderFactory,
+        TimeProvider timeProvider, IOpenUrzednikLogger? logger = null, IOpenUrzednikTraceSource? tracer = null)
+        => new(httpClient, urlBuilderFactory: urlBuilderFactory, timeProvider: timeProvider, logger: logger, traceSource: tracer);
 
     private static HttpResponseMessage CreateJsonResponse(HttpStatusCode statusCode, CurrencyExchangeRatesDto dtos)
         => new(statusCode) { Content = JsonContent.Create(dtos, NbpJsonContext.Default.CurrencyExchangeRatesDto) };

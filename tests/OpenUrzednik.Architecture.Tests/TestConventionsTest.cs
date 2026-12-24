@@ -6,6 +6,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.Architecture.Tests;
 
 // .claude/rules/testing.md: a test's name follows the standard of its kind of test, a unit-test file holds the tests of one method or
@@ -129,7 +131,7 @@ public class TestConventionsTest
         // Act
         var violations = creations
             .Where(creation => !IsSeeded(creation.node))
-            .Select(creation => $"{creation.source.Path}:{creation.node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}")
+            .Select(creation => Invariant($"{creation.source.Path}:{creation.node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}"))
             .Distinct()
             .ToList();
 
@@ -152,7 +154,7 @@ public class TestConventionsTest
 
         // Act
         var violations = members.Concat(creations)
-            .Select(found => $"{found.source.Path}:{found.node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}")
+            .Select(found => Invariant($"{found.source.Path}:{found.node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}"))
             .Distinct()
             .ToList();
 
@@ -179,7 +181,7 @@ public class TestConventionsTest
         // Act
         var violations = creations
             .Where(creation => !IsSeeded(creation.node) && !IsLinkedMember(creation.node))
-            .Select(creation => $"{creation.source.Path}:{creation.node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}")
+            .Select(creation => Invariant($"{creation.source.Path}:{creation.node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}"))
             .Distinct()
             .ToList();
 
@@ -321,7 +323,7 @@ public class TestConventionsTest
             .Where(match => match.Success)
             .Select(match => match.Groups["section"].Value)
             .ToList();
-        var combined = sections.Any(section => section.IndexOf('&') >= 0);
+        var combined = sections.Any(section => section.Contains('&', StringComparison.Ordinal));
         return combined || (sections.Contains("Act") && sections.Contains("Assert"));
     }
 }

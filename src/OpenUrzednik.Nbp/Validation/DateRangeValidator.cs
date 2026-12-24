@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Validation;
@@ -22,7 +24,7 @@ internal sealed class DateRangeValidator(string startName, string endName, (Date
             return Failure($"Start date '{Value.From.ToIso8601String()}' is greater than end date '{Value.To.ToIso8601String()}'.");
 
         if (Value.To.DayNumber - Value.From.DayNumber > maxDays)
-            return Failure($"Date range '{Value.From.ToIso8601String()} : {Value.To.ToIso8601String()}' should not exceed {maxDays} days.");
+            return Failure(string.Create(CultureInfo.InvariantCulture, $"Date range '{Value.From.ToIso8601String()} : {Value.To.ToIso8601String()}' should not exceed {maxDays} days."));
 
         return OpenUrzednikResult.Success();
     }

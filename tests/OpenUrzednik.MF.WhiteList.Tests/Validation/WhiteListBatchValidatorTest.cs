@@ -5,6 +5,8 @@ using OpenUrzednik.Privacy;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.MF.WhiteList.Tests.Validation;
 
 public sealed class WhiteListBatchValidatorTest
@@ -76,7 +78,7 @@ public sealed class WhiteListBatchValidatorTest
         error.Name.ShouldBe("nips");
         error.RuleName.ShouldBe("whiteListBatchCount");
         error.Value.ShouldBe(count);
-        error.Message.ShouldBe($"'nips' should hold from 1 to 30 identifiers, not {count}.");
+        error.Message.ShouldBe(Invariant($"'nips' should hold from 1 to 30 identifiers, not {count}."));
     }
 
     [Fact]

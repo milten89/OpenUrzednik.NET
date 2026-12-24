@@ -46,5 +46,6 @@ public readonly struct OpenUrzednikEventId : IEquatable<OpenUrzednikEventId>
     public override int GetHashCode() => Id;
 
     /// <summary>Returns the name, or the id when there is no name.</summary>
+    /// <returns>The name, or the id formatted invariantly when the entry has no name.</returns>
     public override string ToString() => Name ?? Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

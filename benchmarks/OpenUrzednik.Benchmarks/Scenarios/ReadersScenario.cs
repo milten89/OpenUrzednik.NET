@@ -15,7 +15,7 @@ namespace OpenUrzednik.Benchmarks.Scenarios;
 /// </summary>
 internal static class ReadersScenario
 {
-    internal static int Run(DataSet data, CommandOptions options)
+    internal static int Run(CommandOptions options)
     {
         var processes = options.GetInt("--processes", 4);
         var seconds = options.GetInt("--seconds", 5);

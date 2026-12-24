@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 using OpenUrzednik.Core.Errors;
@@ -8,6 +9,7 @@ namespace OpenUrzednik.Core.Exceptions;
 /// Represents an exception that is thrown when a validation error occurs.
 /// When validation found several problems, <see cref="OpenUrzednikException.Errors"/> lists all of them.
 /// </summary>
+[SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "It describes validation errors (ADR-0002): its constructors take the failed rule and value, or the errors, and the standard ones would create it without them.")]
 public sealed class OpenUrzednikValidationException : OpenUrzednikException
 {
     /// <summary>

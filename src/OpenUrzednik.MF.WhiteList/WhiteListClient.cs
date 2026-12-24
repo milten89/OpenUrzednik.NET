@@ -22,7 +22,7 @@ public sealed partial class WhiteListClient : IWhiteListClient
     /// <exception cref="ArgumentNullException"><paramref name="httpClient"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The <see cref="HttpClient.BaseAddress"/> is invalid (see <see cref="WhiteListOptions.ApiUrl"/>).</exception>
     public WhiteListClient(HttpClient httpClient)
-        : this(httpClient, options: null) { }
+        : this(httpClient, options: null, timeProvider: null) { }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WhiteListClient"/> class.

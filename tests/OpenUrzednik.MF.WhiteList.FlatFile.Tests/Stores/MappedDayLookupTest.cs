@@ -26,7 +26,7 @@ public sealed partial class MappedDayLookupTest : IDisposable
         await stream.CopyToAsync(copy, 81920, TestContext.Current.CancellationToken);
 
         // Assert
-        copy.ToArray().ShouldBe(File.ReadAllBytes(path));
+        copy.ToArray().ShouldBe(await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
     }
 
     [Theory]

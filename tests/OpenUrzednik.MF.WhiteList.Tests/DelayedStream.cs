@@ -1,9 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace OpenUrzednik.MF.WhiteList.Tests;
 
 /// <summary>
 /// A readable stream over bytes whose asynchronous reads complete later, away from the caller's context, as a network stream does, so
 /// that every await on it really suspends (the synchronization context tests need that).
 /// </summary>
+[SuppressMessage("Performance", "CA1844:Provide memory-based overrides of async methods when subclassing 'Stream'", Justification = "A test stream: the memory-based methods of Stream forward to this array-based override.")]
 internal sealed class DelayedStream(byte[] bytes) : Stream
 {
     private readonly MemoryStream _inner = new(bytes);

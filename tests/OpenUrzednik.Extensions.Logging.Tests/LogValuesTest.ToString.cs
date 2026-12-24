@@ -6,6 +6,9 @@ namespace OpenUrzednik.Extensions.Logging.Tests;
 
 public sealed partial class LogValuesTest
 {
+    private static readonly string?[] Codes = ["USD", null, "EUR"];
+    private static readonly decimal[] Rates = [1.5m, 2.25m];
+
     [Fact]
     public void ToString_PlaceholdersMatchValues_FillsThemInOrder()
     {
@@ -116,7 +119,7 @@ public sealed partial class LogValuesTest
     {
         // Arrange
         using var _ = new CultureScope("pl-PL");
-        var sut = Create("codes {codes} rates {rates}", ("codes", new[] { "USD", null, "EUR" }), ("rates", new[] { 1.5m, 2.25m }));
+        var sut = Create("codes {codes} rates {rates}", ("codes", Codes), ("rates", Rates));
 
         // Act
         var message = sut.ToString();

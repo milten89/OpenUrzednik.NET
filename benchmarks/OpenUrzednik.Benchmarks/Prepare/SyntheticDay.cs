@@ -109,8 +109,8 @@ internal static class SyntheticDay
     // Sorts every bucket of two or more hashes, reusing one pair of scratch arrays.
     private static void SortBuckets(byte[] sorted, int[] starts)
     {
-        var bucket = new byte[0];
-        var order = new int[0];
+        var bucket = Array.Empty<byte>();
+        var order = Array.Empty<int>();
         for (var p = 0; p < 65536; p++)
         {
             var length = starts[p + 1] - starts[p];

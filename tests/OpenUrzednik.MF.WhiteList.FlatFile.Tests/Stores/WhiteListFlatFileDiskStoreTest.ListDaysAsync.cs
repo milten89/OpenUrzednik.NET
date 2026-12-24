@@ -12,7 +12,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         using var store = CreateDiskStore(directory);
         string[] others = ["readme.txt", "2019112.bin", "201911211.bin", "20191321.bin", "2019112a.bin", "20191121.tmp", ".import-1.tmp", ".deleted-1.tmp"];
         foreach (var name in others.Append("20191121.bin").Append("20200229.bin"))
-            File.WriteAllBytes(directory.File(name), [0]);
+            await File.WriteAllBytesAsync(directory.File(name), [0], Token);
 
         // Act
         var result = await store.ListDaysAsync(Token);

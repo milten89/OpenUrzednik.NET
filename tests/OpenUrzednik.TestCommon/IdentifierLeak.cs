@@ -8,6 +8,8 @@ using OpenUrzednik.Core.Exceptions;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.TestCommon;
 
 /// <summary>
@@ -21,6 +23,8 @@ public static class IdentifierLeak
 {
     /// <summary>The shortest run of an identifier's digits that counts as a leak: one more than a mask leaves visible.</summary>
     public const int LeakingDigits = 5;
+
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
 
     // A separator a formatted identifier may have between two digits: 736-812-54-16, 61 1090 1014 ….
     private const string Separator = @"[\s \-./]?";
@@ -53,7 +57,7 @@ public static class IdentifierLeak
         foreach (var (place, exception) in telemetry.Exceptions)
             texts.AddRange(Texts(place, exception));
         foreach (var (error, index) in errors.Select((error, index) => (error, index)))
-            texts.AddRange(Texts($"error {index} ({error.GetType().Name})", error));
+            texts.AddRange(Texts(Invariant($"error {index} ({error.GetType().Name})"), error));
 
         var leaks = identifiers
             .SelectMany(identifier => Patterns(identifier).Select(pattern => (identifier, pattern)))
@@ -85,10 +89,10 @@ public static class IdentifierLeak
     // separator between any two of them.
     private static IEnumerable<Regex> Patterns(string identifier)
     {
-        yield return new Regex(Regex.Escape(identifier), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        yield return new Regex(Regex.Escape(identifier), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout);
         var digits = new string(identifier.Where(c => c is >= '0' and <= '9').ToArray());
         for (var start = 0; start + LeakingDigits <= digits.Length; start++)
-            yield return new Regex(string.Join(Separator, digits.Substring(start, LeakingDigits).ToCharArray()), RegexOptions.CultureInvariant);
+            yield return new Regex(string.Join(Separator, digits.Substring(start, LeakingDigits).ToCharArray()), RegexOptions.CultureInvariant, RegexTimeout);
     }
 
     private static IEnumerable<(string Place, string Text)> Texts(string place, OpenUrzednikError error)
@@ -109,33 +113,52 @@ public static class IdentifierLeak
     {
         for (var (current, depth) = (exception, 0); current is not null; (current, depth) = (current.InnerException, depth + 1))
         {
-            var where = depth == 0 ? place : $"{place} inner {depth} ({current.GetType().Name})";
+            var where = depth == 0 ? place : Invariant($"{place} inner {depth} ({current.GetType().Name})");
             yield return ($"{where}: message", current.Message);
-            foreach (DictionaryEntry entry in current.Data)
-            {
-                foreach (var key in Flatten(entry.Key))
-                    yield return ($"{where}: Data key", key);
-                foreach (var value in Flatten(entry.Value))
-                    yield return ($"{where}: Data value", value);
-            }
+            foreach (var text in DataTexts(where, current))
+                yield return text;
             // A multi-error OpenUrzednikValidationException lists every error; the message names only the first.
             if (current is OpenUrzednikException openUrzednik)
             {
-                foreach (var (error, index) in openUrzednik.Errors.Select((error, index) => (error, index)))
-                {
-                    yield return ($"{where} error {index}: message", error.Message);
-                    foreach (var value in error.Metadata.Values.SelectMany(Flatten))
-                        yield return ($"{where} error {index}: metadata", value);
-                }
+                foreach (var text in ErrorTexts(where, openUrzednik))
+                    yield return text;
             }
+
             if (current is AggregateException aggregate)
             {
-                foreach (var (inner, index) in aggregate.InnerExceptions.Skip(1).Select((inner, index) => (inner, index + 1)))
-                {
-                    foreach (var text in Texts($"{where} aggregate {index}", inner))
-                        yield return text;
-                }
+                foreach (var text in AggregateTexts(where, aggregate))
+                    yield return text;
             }
+        }
+    }
+
+    private static IEnumerable<(string Place, string Text)> DataTexts(string where, Exception exception)
+    {
+        foreach (DictionaryEntry entry in exception.Data)
+        {
+            foreach (var key in Flatten(entry.Key))
+                yield return ($"{where}: Data key", key);
+            foreach (var value in Flatten(entry.Value))
+                yield return ($"{where}: Data value", value);
+        }
+    }
+
+    private static IEnumerable<(string Place, string Text)> ErrorTexts(string where, OpenUrzednikException exception)
+    {
+        foreach (var (error, index) in exception.Errors.Select((error, index) => (error, index)))
+        {
+            yield return (Invariant($"{where} error {index}: message"), error.Message);
+            foreach (var value in error.Metadata.Values.SelectMany(Flatten))
+                yield return (Invariant($"{where} error {index}: metadata"), value);
+        }
+    }
+
+    private static IEnumerable<(string Place, string Text)> AggregateTexts(string where, AggregateException exception)
+    {
+        foreach (var (inner, index) in exception.InnerExceptions.Skip(1).Select((inner, index) => (inner, index + 1)))
+        {
+            foreach (var text in Texts(Invariant($"{where} aggregate {index}"), inner))
+                yield return text;
         }
     }
 

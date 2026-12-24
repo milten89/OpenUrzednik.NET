@@ -73,7 +73,8 @@ updates:
         patterns: [ "Microsoft.AspNetCore.WebUtilities", "Microsoft.Bcl.Cryptography", "xunit*", "Microsoft.NET.Test.Sdk", "Microsoft.Testing.*", "NSubstitute*", "Shouldly", "Bogus", "WireMock.Net*", "TngTech.ArchUnitNET", "Microsoft.CodeAnalysis.CSharp",
                     "Microsoft.Extensions.TimeProvider.Testing", "Microsoft.Extensions.Http.Resilience", "BenchmarkDotNet", "Microsoft.Data.Sqlite", "System.IO.Hashing" ]
       build-tooling:
-        patterns: [ "Nerdbank.GitVersioning", "Microsoft.CodeAnalysis.BannedApiAnalyzers", "Microsoft.CodeAnalysis.PublicApiAnalyzers", "IDisposableAnalyzers" ]
+        patterns: [ "Nerdbank.GitVersioning", "Microsoft.CodeAnalysis.BannedApiAnalyzers", "Microsoft.CodeAnalysis.PublicApiAnalyzers", "IDisposableAnalyzers",
+                    "SonarAnalyzer.CSharp", "Meziantou.Analyzer", "StyleCop.Analyzers" ]
 
   - package-ecosystem: "github-actions"
     directory: "/"

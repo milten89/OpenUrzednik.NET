@@ -5,6 +5,8 @@ using OpenUrzednik.Http.Infrastructure;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.Http.Tests.Infrastructure;
 
 public partial class SpanTagsTest
@@ -21,7 +23,7 @@ public partial class SpanTagsTest
         span.SetTagIfRecording("test.key", 42, value =>
         {
             calls++;
-            return $"value-{value}";
+            return Invariant($"value-{value}");
         });
 
         // Assert
@@ -41,7 +43,7 @@ public partial class SpanTagsTest
         span.SetTagIfRecording("test.key", 42, value =>
         {
             calls++;
-            return $"value-{value}";
+            return Invariant($"value-{value}");
         });
 
         // Assert

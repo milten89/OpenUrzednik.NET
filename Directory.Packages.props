@@ -78,5 +78,11 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" />
     <!-- Build-only analyzer of every project (root Directory.Build.props): undisposed IDisposables, streams and readers included. -->
     <PackageVersion Include="IDisposableAnalyzers" Version="4.0.8" />
+    <!-- Build-only analyzers of every project (root Directory.Build.props), opt-in: the root .globalconfig turns each rule off and
+         the .editorconfig files turn on the ones the build-time quality gate uses (ADR-0030). SonarAnalyzer.CSharp is under the
+         Sonar Source-Available License v1 (SSALv1), accepted by the maintainer for build-time use. -->
+    <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.362" />
+    <PackageVersion Include="StyleCop.Analyzers" Version="1.3.180" />
   </ItemGroup>
 </Project>

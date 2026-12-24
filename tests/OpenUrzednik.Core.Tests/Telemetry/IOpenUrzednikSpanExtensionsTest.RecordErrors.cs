@@ -6,10 +6,41 @@ using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.TestCommon.Extensions;
 
+using Shouldly;
+
+using static System.FormattableString;
+
 namespace OpenUrzednik.Core.Tests.Telemetry;
 
 public partial class IOpenUrzednikSpanExtensionsTest
 {
+    [Fact]
+    public void RecordErrors_NullSpan_ThrowsArgumentNullException()
+    {
+        // Arrange
+        IReadOnlyList<OpenUrzednikError> errors = [];
+
+        // Act
+        var exception = Should.Throw<ArgumentNullException>(() => ((IOpenUrzednikSpan)null!).RecordErrors(errors));
+
+        // Assert
+        exception.ParamName.ShouldBe("span");
+    }
+
+    [Fact]
+    public void RecordErrors_NullListOnASpanNotRecording_ThrowsArgumentNullException()
+    {
+        // Arrange
+        var span = Substitute.For<IOpenUrzednikSpan>();
+        span.IsRecording.Returns(false);
+
+        // Act
+        var exception = Should.Throw<ArgumentNullException>(() => span.RecordErrors(null!));
+
+        // Assert
+        exception.ParamName.ShouldBe("errors");
+    }
+
     [Fact]
     public void RecordErrors_WhenNotRecording_DoesNothing()
     {
@@ -67,7 +98,7 @@ public partial class IOpenUrzednikSpanExtensionsTest
         span.Received(1).SetTag(Arg.Any<string>(), Arg.Any<string>());
         span.Received(1).SetTag("error.type", errors[0].Code);
         span.Received(errorCount).AddEvent(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>());
-        span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, $"{errorCount} errors occurred");
+        span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, Invariant($"{errorCount} errors occurred"));
         foreach (var error in errors)
         {
             _ = error.Received(1).Code;

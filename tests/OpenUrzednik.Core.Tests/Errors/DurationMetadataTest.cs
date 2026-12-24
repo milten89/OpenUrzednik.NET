@@ -1,8 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Xml;
 
 using OpenUrzednik.Core.Errors;
 
 using Shouldly;
+
+using static System.FormattableString;
 
 namespace OpenUrzednik.Core.Tests.Errors;
 
@@ -40,6 +43,7 @@ public class DurationMetadataTest
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Seeded pseudo-random test data, not security.")]
     public void Metadata_RandomDurations_MatchXmlConvert()
     {
         // Arrange: seeded, so a failure repeats
@@ -60,7 +64,7 @@ public class DurationMetadataTest
             });
 
             // Act & Assert
-            Form(duration).ShouldBe(XmlConvert.ToString(duration), $"ticks {duration.Ticks}");
+            Form(duration).ShouldBe(XmlConvert.ToString(duration), Invariant($"ticks {duration.Ticks}"));
         }
     }
 

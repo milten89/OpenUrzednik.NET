@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Running;
 
 using OpenUrzednik.Benchmarks.Benchmarks;
 using OpenUrzednik.Benchmarks.Columns;
@@ -75,7 +74,7 @@ public class WriterAlternatives : DataBenchmark
         PathUtil.DeleteQuietly(_output);
     }
 
-    internal static BenchmarkVolume Volume(DataSet data, BenchmarkCase benchmarkCase) => new(DataSet.SizeOf(data.BinaryPath), data.Hashes, 0);
+    internal static BenchmarkVolume Volume(DataSet data) => new(DataSet.SizeOf(data.BinaryPath), data.Hashes, 0);
 
     /// <summary>The prototype's whole write, as <c>verify</c> runs it too.</summary>
     internal static async Task<BinaryDayInfo> WriteAsync(string path, WriterMode mode, int blockLength, byte[] active, byte[] exempt, DayFile day, long jsonLength)

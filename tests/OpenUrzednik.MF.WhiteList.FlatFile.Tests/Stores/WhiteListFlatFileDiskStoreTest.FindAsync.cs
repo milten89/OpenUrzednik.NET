@@ -20,7 +20,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         using var directory = new TempDirectory();
         using var store = CreateDiskStore(directory);
         var path = directory.File("20191121.bin");
-        File.WriteAllBytes(path, bytes);
+        await File.WriteAllBytesAsync(path, bytes, Token);
         Overwrite(path, Layout(path).ActiveIndexOffset, Enumerable.Repeat((byte)0xFF, FlatFile.Binary.BinaryDayFormat.IndexLength).ToArray());
 
         // Act
@@ -45,7 +45,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         RewriteChecksum(bytes);
         using var directory = new TempDirectory();
         using var store = CreateDiskStore(directory);
-        File.WriteAllBytes(directory.File("20191121.bin"), bytes);
+        await File.WriteAllBytesAsync(directory.File("20191121.bin"), bytes, Token);
 
         // Act
         var result = await store.FindAsync(MinistryDay, [exempt[0]], Token);
@@ -149,7 +149,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var (store, _) = await DiskStoreWithAsync(await MinistryAsync());
         (await store.FindAsync(MinistryDay, [active[0]], Token)).IsSuccess.ShouldBeTrue();
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
+        await cancellation.CancelAsync();
 
         // Act
         var find = store.FindAsync(MinistryDay, [active[0]], cancellation.Token);
@@ -207,7 +207,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var checks = CountChecks(store);
         ShouldBeDamaged(await store.FindAsync(MinistryDay, [active[0]], Token));
         var damagedTime = File.GetLastWriteTimeUtc(path);
-        File.WriteAllBytes(path, good);
+        await File.WriteAllBytesAsync(path, good, Token);
         File.SetLastWriteTimeUtc(path, damagedTime.AddMinutes(1));
 
         // Act
@@ -246,7 +246,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         // Arrange
         var (active, _) = await MinistryHashesAsync();
         var (store, directory, path) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Quarantine);
-        var damaged = File.ReadAllBytes(path);
+        var damaged = await File.ReadAllBytesAsync(path, Token);
 
         // Act
         var result = await store.FindAsync(MinistryDay, [active[0]], Token);
@@ -255,7 +255,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         ShouldBeDamaged(result);
         var quarantined = Names(directory).ShouldHaveSingleItem();
         quarantined.ShouldMatch("^\\.damaged-20191121-[0-9a-f]{32}\\.bin$");
-        File.ReadAllBytes(directory.File(quarantined)).ShouldBe(damaged);
+        (await File.ReadAllBytesAsync(directory.File(quarantined), Token)).ShouldBe(damaged);
         ShouldBeDayNotFound(await store.FindAsync(MinistryDay, [active[0]], Token), MinistryDay);
         (await store.ListDaysAsync(Token)).Value.ShouldBeEmpty();
         (await store.DeleteDayAsync(MinistryDay, Token)).Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileDayNotFoundError>();
@@ -285,7 +285,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
             await SignalledAsync(damageLogged, find);
             var damagedTime = File.GetLastWriteTimeUtc(path);
             File.Move(path, Work.File("damaged.bin"));
-            File.WriteAllBytes(path, good);
+            await File.WriteAllBytesAsync(path, good, Token);
             File.SetLastWriteTimeUtc(path, damagedTime.AddMinutes(1));
         }
         finally
@@ -454,7 +454,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         await SignalledAsync(started.Task, find);
 
         // Act
-        cancellation.Cancel();
+        await cancellation.CancelAsync();
 
         // Assert: the check stops, unmaps the day, and doesn't keep the day from a later lookup.
         await Should.ThrowAsync<OperationCanceledException>(() => Within(find));
@@ -481,7 +481,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         await SignalledAsync(started.Task, cancelled, other);
 
         // Act
-        cancellation.Cancel();
+        await cancellation.CancelAsync();
         await Should.ThrowAsync<OperationCanceledException>(() => Within(cancelled));
         var stillChecking = !ended.Task.IsCompleted;
         gate.SetResult(true);

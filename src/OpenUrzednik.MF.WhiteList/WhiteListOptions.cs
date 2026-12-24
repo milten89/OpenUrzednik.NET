@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using OpenUrzednik.Http.Infrastructure;
 using OpenUrzednik.MF.WhiteList.Common;
 
@@ -35,6 +37,7 @@ public sealed class WhiteListOptions
     /// path doesn't end with <c>api/</c> or <c>api2/</c> (in any case). When <see langword="null"/>, the <see cref="HttpClient.BaseAddress"/>
     /// is used as the root, under the same rules, then <see cref="DefaultApiUrl"/>.
     /// </summary>
+    [SuppressMessage("Design", "CA1056:URI-like properties should not be strings", Justification = "Released public API (ADR-0029): changing the type breaks callers. A string binds from configuration as is, and RestOptions parses and validates it.")]
     public string? ApiUrl { get; set; }
 
     /// <summary>

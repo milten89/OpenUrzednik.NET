@@ -11,6 +11,7 @@ public sealed partial class NbpGoldPriceClientWireMockTest
     {
         var httpClient = new HttpClient(new HttpClientHandler
         {
+            CheckCertificateRevocationList = true,
             ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
         });
         _httpClients.Add(httpClient);

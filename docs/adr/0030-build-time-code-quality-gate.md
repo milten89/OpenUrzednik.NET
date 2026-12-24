@@ -1,0 +1,121 @@
+---
+status: accepted
+date: 2026-12-24
+confidence: high
+decision-makers: milten89
+---
+
+# 0030. Build-time code-quality gate
+
+## Context and Problem Statement
+
+Code quality was checked in three places with different timing. The build ran the .NET analyzers (`AnalysisMode` Recommended in `src/`, defaults elsewhere), IDisposableAnalyzers and the IDE rules with `TreatWarningsAsErrors`; `dotnet format --verify-no-changes` repeated the analyzers in CI's `format` job, which took about 6 minutes; and CodeQL's `security-and-quality` suite ran only on GitHub, after a push. Its `Analyze (…)` jobs pass even when they find something, so an agent had to wait for them, read the alerts through the API and fix them in a second round. Of the alerts it raised on this code base, most were advice the code follows on purpose (P/Invoke, LINQ on per-item paths) and the rest were rules a Roslyn analyzer can check during the build.
+
+How does every finding that a deterministic tool can make fail the build on the developer's machine, before CI, with one tool owning each rule and every exception visible in the code?
+
+## Decision Drivers
+
+* Fail fast: a finding fails the local build (`check.py --fast`) or the local `check.py --full`, never only CI.
+* Deterministic: the same code gives the same findings on every machine; no rule depends on a service.
+* One owner per rule: when two tools check the same thing, one of them is turned off for it, so a fix or a suppression happens once.
+* Suppressions are explicit, narrow and carry their reason in the code.
+* No new runtime dependency of a package ([ADR-0024](0024-dependency-policy-with-a-7z-reader.md)): analyzers are build-only.
+* The library's hot paths stay as fast as before ([`performance.md`](../../.claude/rules/performance.md)): a complexity rule is met by extracting code, never by adding allocations or indirection per request.
+
+## Considered Options
+
+* Analyzers in the build for every rule they can check, the rest from CodeQL's CLI in `check.py --full`, one owner per rule
+* Status quo: the analyzers as they were, CodeQL only on CI
+* More analyzer packages (Roslynator, Microsoft.VisualStudio.Threading.Analyzers, AsyncFixer, ErrorProne.NET) on top of the chosen ones
+* CodeQL as a merge gate only: a required check that fails on an alert
+
+## Decision Outcome
+
+Chosen option: "Analyzers in the build for every rule they can check, the rest from CodeQL's CLI in `check.py --full`, one owner per rule".
+
+**Analyzers.** Every project (`src/`, `tests/`, `samples/`, `benchmarks/`) gets the same rules with the same thresholds; the only differences by area are listed under *Area exceptions*.
+
+* Microsoft's .NET analyzers: `AnalysisMode` `All` in the root `Directory.Build.props` (it was Recommended in `src/`).
+* IDE rules that catch defects rather than taste, as warnings (`EnforceCodeStyleInBuild` was already on): IDE0004, IDE0035, IDE0045, IDE0051, IDE0052, IDE0059, IDE0060, IDE0080, IDE0082, IDE0100, IDE0110, IDE0240, IDE0241, IDE0280. IDE0046 and IDE0057 stay off: their fixes (nested conditional returns, range indexers) read worse and IDE0057 isn't available on netstandard2.0.
+* Three analyzer packages, opt-in: every rule is off (`.globalconfig`, generated from each package's rule list) and `.editorconfig` turns on the chosen ones.
+  * SonarAnalyzer.CSharp: S107, S108, S127, S134, S1067, S1117, S1215, S1244, S1696, S1764, S1858, S2178, S2184, S2190, S2445, S2681, S2696, S3237, S3776, S3981, with Sonar's default thresholds (S3776 15, S134 3, S107 7, S1067 3). Its licence, the Sonar Source-Available License v1, allows use as a build tool; the maintainer accepted it on 24.12.2026.
+  * Meziantou.Analyzer: MA0009, MA0051 (60 lines, 40 statements), MA0076, MA0077, MA0150, MA0166, MA0167, MA0191. MA0039 and MA0049, errors by default, are off with the rest.
+  * StyleCop.Analyzers: SA0002 and SA1404 (a `[SuppressMessage]` needs a `Justification`) everywhere; the documentation rules SA1604, SA1606, SA1611, SA1614, SA1615, SA1616, SA1618 and SA1622 only in `src/` (`src/.editorconfig`), for publicly visible API (`stylecop.json`: `documentExposedElements` true, internal and private elements false). CS1591 owns "missing XML comment", so SA1600 stays off.
+  * IDisposableAnalyzers stays.
+* The packages are central versions in `Directory.Packages.props`, referenced from the root `Directory.Build.props` with `PrivateAssets="all"`, listed in `OpenUrzednikBuildOnlyPackageReferences` (`src/Directory.Build.targets`, approved by the maintainer on 24.12.2026), so no package depends on them, and in Dependabot's `build-tooling` group.
+
+**One owner per rule.** Where two tools check the same thing: IDE0059 over S1854 (unused assignment), S1764 over MA0172 (identical operands), S3776, S134 and MA0051 over CA1502 and CA1505 (complexity and maintainability index, off), CS1591 over SA1600, and each analyzer rule over its CodeQL query (below).
+
+**Global settings.**
+
+* CA1303 is off: messages and logs are English by convention, with no resources.
+* CA1716 checks namespaces, types and members but not parameter names, which are released API (a rename breaks named arguments, [ADR-0029](0029-compatibility-policy-with-marked-caller-only-interfaces.md)).
+* CA1062 skips `CollectMetadata`: `OpenUrzednikError` calls it with its own dictionary ([ADR-0021](0021-transport-subclasses-of-condition-errors.md)).
+* CA2007 runs on libraries only (`output_kind = DynamicallyLinkedLibrary`): an executable (the samples, the test and benchmark apps) owns its synchronization context.
+
+**Area exceptions.** A rule differs by area only where a binding convention of the repository makes it impossible to meet there; each line in `.editorconfig` names that convention.
+
+* `tests/`: CA1707 (test names are `<Method>_<Condition>_<Result>`, `TestConventionsTest`), CA2007 (xUnit1030 forbids `ConfigureAwait(false)` in test methods; redundant with `output_kind` for the test executables, kept for the TestCommon library), CA1062 (xUnit passes the arguments of a test method), CA1054 (`[InlineData]` can't hold a `System.Uri`), MA0191 (ADR-0002 requires tests that pass `null` to non-nullable parameters), and IDISP005 (from before this record).
+* `benchmarks/`: CA1515 (BenchmarkDotNet runs only public benchmark classes) and CA5394 (benchmark data comes from a seeded `Random`, for repeatable runs).
+* `src/` only: the StyleCop documentation rules above.
+
+**Suppressions.** A finding is fixed, or suppressed at the place it occurs with its reason:
+
+* `[SuppressMessage("<Category>", "<ID>:<Title>", Justification = "<reason>")]` on the narrowest member (SA1404 fails one without a justification), or
+* `#pragma warning disable <ID> // <reason>` and a matching `#pragma warning restore <ID>` in the same file, around the fewest lines.
+* A CodeQL-only finding that is wrong for this code gets `// codeql[<query id>] <reason>` on the line above it.
+* A rule is never turned off for a project or folder to make a build pass; the area exceptions above are the complete list.
+
+**CodeQL.** `.github/codeql/codeql-config.yml` is the one configuration, used by the `CodeQL Advanced` workflow (`config-file:`) and by `check.py --full`: the `security-and-quality` suite, `AlertSuppression.ql` (reads the `// codeql[…]` comments into the SARIF `suppressions`), and query filters that exclude each query an analyzer above owns (named next to it) and five that are noise here (`cs/linq/missed-where`, `cs/linq/missed-select`, `cs/path-combine`, `cs/unmanaged-code`, `cs/call-to-unmanaged-code`). The security queries all stay.
+
+`check.py --full` runs `.github/scripts/codeql_local.py`: it reads the codeql-action commit the workflow pins, takes the bundle version from that commit's `defaults.json`, downloads the bundle once into a cache outside the repository, copies the working tree's files (tracked, and untracked but not ignored) to `artifacts/codeql/src`, creates a C# database without a build (as CI) and analyzes it with the shared configuration. Any result without a suppression fails the step; a machine that can't download the bundle shows the step as SKIP, and CI's CodeQL job still runs.
+
+**Format.** `dotnet format` checks only whitespace and code style (`dotnet format whitespace` and `dotnet format style`, both with `--verify-no-changes`), in `check.py` and in CI's `format` job: the analyzers already ran in the build, with `TreatWarningsAsErrors`.
+
+### Consequences
+
+* Good, because every finding a tool can make shows up in the local build or `check.py --full`, before a push, and an agent fixes it in the same change.
+* Good, because each rule has one owner, so a finding is fixed or suppressed once, and every suppression carries its reason where it applies.
+* Good, because CI's `format` job no longer runs the analyzers a second time.
+* Good, because the local run uses CI's bundle, build mode and queries, so a PR's alerts are known before it opens.
+* Bad, because every build runs more analyzers, so a full build takes longer.
+* Bad, because a package update can add rules that `.globalconfig` doesn't list yet; they keep their own default severity until the file is regenerated, and a new default warning fails the build at once, which shows it.
+* Bad, because the first `check.py --full` downloads the CodeQL bundle (about 600 MB) and the database and analysis add minutes to `--full`.
+* Bad, because SonarAnalyzer.CSharp isn't open source; replacing it later means finding owners for its rules.
+* Bad, because the local run can still differ from CI's in a few results: without a build, the extractor resolves types by itself (the netstandard2.0 `DateOnly` alias, the SDK it downloads), and CI runs on Linux. CI's alerts are still read after a PR opens.
+
+### Confirmation
+
+* The build with `TreatWarningsAsErrors` (`check.py`, CI's `ContinuousIntegrationBuild`) fails on any analyzer warning.
+* `PragmaSuppressionTest` in `tests/OpenUrzednik.Architecture.Tests` fails on a `#pragma warning disable` without rule IDs, without a reason on its line, or without a matching restore later in the file, in `src/`, `tests/`, `samples/` and `benchmarks/`.
+* `check.py --full` fails on an unsuppressed CodeQL result; the edge tests (`tests/Scripts/edge-tests.sh`, section R) cover the step.
+* `package_guard.py` and package validation check that no package depends on an analyzer.
+* The `reviewer` agent flags a new area exception, a suppression without a reason, and a CodeQL query left without an owner or a filter.
+
+## Pros and Cons of the Options
+
+### Analyzers in the build for every rule they can check, the rest from CodeQL's CLI in `check.py --full`, one owner per rule
+
+* Good, because most findings fail the build in seconds, and the rest fail `check.py --full` before a push.
+* Good, because an opt-in configuration takes only the rules that catch defects, so the analyzers' style rules don't fight `.editorconfig`.
+* Bad, because three more build-only packages need updates, and the opt-in list needs regenerating after each.
+
+### Status quo: the analyzers as they were, CodeQL only on CI
+
+* Good, because nothing changes.
+* Bad, because CodeQL's findings arrive minutes after a push and need a second round, and analyzers and CodeQL report the same problem twice.
+
+### More analyzer packages (Roslynator, Microsoft.VisualStudio.Threading.Analyzers, AsyncFixer, ErrorProne.NET) on top of the chosen ones
+
+* Good, because more rules would run.
+* Bad, because a probe of every CodeQL query and common defect showed each of their quality rules duplicating a rule already chosen (S1066, MA0155, CA2200, MA0027, CA2007); the rest are style (Roslynator) or advice for apps with a UI thread (VS Threading).
+
+### CodeQL as a merge gate only: a required check that fails on an alert
+
+* Good, because no local tool is needed.
+* Bad, because the finding still arrives after a push, which is what this record removes.
+
+## More Information
+
+* The probe of the analyzers against CodeQL's queries and the classification of the alerts CodeQL raised before this record were done for PR #507.
+* Sonar Source-Available License v1: <https://www.sonarsource.com/license/ssal/>.

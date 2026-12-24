@@ -37,6 +37,7 @@ internal static class HashChains
     internal static void Baseline(ReadOnlySpan<byte> message, int rounds, Span<byte> digest)
     {
         var text = Encoding.UTF8.GetString(message.ToArray());
+#pragma warning disable CA1308 // The next message is the lowercase hex of the previous digest (ADR-0027): the case is part of the data, not a normalization for comparing.
 #if NET
         for (var round = 1; round < rounds; round++)
             text = Convert.ToHexString(SHA512.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
@@ -47,6 +48,7 @@ internal static class HashChains
             text = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-", "").ToLowerInvariant();
         sha.ComputeHash(Encoding.UTF8.GetBytes(text)).CopyTo(digest);
 #endif
+#pragma warning restore CA1308
     }
 
     /// <summary><c>SHA512.TryHashData</c> into stack buffers, a digit per nibble.</summary>

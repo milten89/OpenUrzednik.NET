@@ -11,6 +11,8 @@ using OpenUrzednik.Transport.Http;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.MF.WhiteList.Tests.Common;
 
 public sealed partial class WhiteListErrorMappingTest
@@ -168,7 +170,7 @@ public sealed partial class WhiteListErrorMappingTest
         var unavailable = error.ShouldBeOfType<WhiteListServiceUnavailableError>();
         unavailable.StatusCode.ShouldBe(statusCode);
         unavailable.WhiteListCode.ShouldBe(code);
-        unavailable.Message.ShouldBe($"MF White List API is unavailable for {RequestPath}, status {(int)statusCode}: {code} Błąd wewnętrzny.");
+        unavailable.Message.ShouldBe(Invariant($"MF White List API is unavailable for {RequestPath}, status {(int)statusCode}: {code} Błąd wewnętrzny."));
     }
 
     [Fact]

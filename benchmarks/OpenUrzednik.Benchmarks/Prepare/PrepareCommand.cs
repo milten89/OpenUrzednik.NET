@@ -44,12 +44,12 @@ internal static class PrepareCommand
         var dayName = SyntheticDay.Day.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var jsonName = dayName + ".json";
         var jsonPath = PathUtil.Join(directory, jsonName);
-        Console.WriteLine($"Preparing the synthetic day in {directory} (seed {seed}, scale {scale.ToString(CultureInfo.InvariantCulture)})");
+        Console.WriteLine(FormattableString.Invariant($"Preparing the synthetic day in {directory} (seed {seed}, scale {scale})"));
         var total = Stopwatch.StartNew();
 
         var stopwatch = Stopwatch.StartNew();
         var sha512 = SyntheticDay.WriteJson(jsonPath, seed, scale, out var activeCount, out var exemptCount);
-        File.WriteAllText(jsonPath + ".sha512sum", SyntheticDay.ChecksumLine(sha512, jsonName), new UTF8Encoding(false));
+        await Compat.WriteAllTextAsync(jsonPath + ".sha512sum", SyntheticDay.ChecksumLine(sha512, jsonName), new UTF8Encoding(false)).ConfigureAwait(false);
         Step("JSON", stopwatch, jsonPath);
 
         var archiveName = dayName + ".7z";
@@ -141,7 +141,13 @@ internal static class PrepareCommand
 
         await DayImages.BuildAsync(directory, seed, Console.Out).ConfigureAwait(false);
 
-        DataSet.WriteManifest(directory, new Dictionary<string, string>
+        WriteRealManifest(directory, day, info, url, seed);
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "Done in {0:N1} s. Next: verify --data real.", total.Elapsed.TotalSeconds));
+        return 0;
+    }
+
+    private static void WriteRealManifest(string directory, DateOnly day, WhiteListFlatFileDayInfo info, string url, int seed)
+        => DataSet.WriteManifest(directory, new Dictionary<string, string>
         {
             ["date"] = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             ["activeCount"] = info.ActiveCount.ToString(CultureInfo.InvariantCulture),
@@ -152,9 +158,6 @@ internal static class PrepareCommand
             ["seed"] = seed.ToString(CultureInfo.InvariantCulture),
             ["preparedOn"] = Environment.Version.ToString(),
         });
-        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "Done in {0:N1} s. Next: verify --data real.", total.Elapsed.TotalSeconds));
-        return 0;
-    }
 
     private static DataSet? TryOpen()
     {
@@ -173,17 +176,17 @@ internal static class PrepareCommand
     {
         var temporary = path + ".part";
         // No redirects (the file is on the ministry's host only) and no more bytes than the package accepts from an archive.
-        using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true };
         using var http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(30) };
         using var response = await http.GetAsync(new Uri(url), HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
             throw new InvalidOperationException(
-                $"The ministry's server answered {(int)response.StatusCode} {response.ReasonPhrase} for {url}. Today's file may not be published yet, or the day is older than 30 days: try --date.");
+                FormattableString.Invariant($"The ministry's server answered {(int)response.StatusCode} {response.ReasonPhrase} for {url}. Today's file may not be published yet, or the day is older than 30 days: try --date."));
         }
 
         if (response.Content.Headers.ContentLength > FlatFileLimits.MaxArchiveLength)
-            throw new InvalidOperationException($"{url} is larger than the {FlatFileLimits.MaxArchiveLength:N0} bytes the package accepts for an archive.");
+            throw new InvalidOperationException(FormattableString.Invariant($"{url} is larger than the {FlatFileLimits.MaxArchiveLength:N0} bytes the package accepts for an archive."));
 
         using (var body = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
         using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
@@ -191,12 +194,12 @@ internal static class PrepareCommand
             var buffer = new byte[1 << 20];
             long total = 0;
             int read;
-            while ((read = await body.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0)
+            while ((read = await body.ReadAsync(buffer.AsMemory(), CancellationToken.None).ConfigureAwait(false)) > 0)
             {
                 total += read;
                 if (total > FlatFileLimits.MaxArchiveLength)
-                    throw new InvalidOperationException($"{url} sent more than the {FlatFileLimits.MaxArchiveLength:N0} bytes the package accepts for an archive.");
-                await file.WriteAsync(buffer, 0, read).ConfigureAwait(false);
+                    throw new InvalidOperationException(FormattableString.Invariant($"{url} sent more than the {FlatFileLimits.MaxArchiveLength:N0} bytes the package accepts for an archive."));
+                await file.WriteAsync(buffer.AsMemory(0, read), CancellationToken.None).ConfigureAwait(false);
             }
         }
 

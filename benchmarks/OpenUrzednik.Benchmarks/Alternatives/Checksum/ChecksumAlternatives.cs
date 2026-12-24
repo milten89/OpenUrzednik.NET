@@ -1,6 +1,5 @@
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;
-using BenchmarkDotNet.Running;
 
 using OpenUrzednik.Benchmarks.Benchmarks;
 using OpenUrzednik.Benchmarks.Columns;
@@ -83,7 +82,7 @@ public class ChecksumAlternatives : DataBenchmark
     [BenchmarkCategory("Part")]
     public Task<long> ChecksOnly() => Validate(DayChecksum.None, check: true, parallel: false);
 
-    internal static BenchmarkVolume Volume(DataSet data, BenchmarkCase benchmarkCase)
+    internal static BenchmarkVolume Volume(DataSet data)
         => new(DataSet.SizeOf(data.BinaryPath), data.Hashes, DataSet.SizeOf(data.BinaryPath));
 
     private async Task<long> Validate(DayChecksum checksum, bool check, bool parallel)

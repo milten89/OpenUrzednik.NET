@@ -75,6 +75,6 @@ public sealed partial class WhiteListFlatFileDayTest
         day.Dispose();
 
         // Act & Assert
-        Should.Throw<ObjectDisposedException>(() => day.OpenActive()).ObjectName.ShouldBe(nameof(WhiteListFlatFileDay));
+        Should.Throw<ObjectDisposedException>(() => day.OpenActive()).ObjectName.ShouldBe(typeof(WhiteListFlatFileDay).FullName);
     }
 }

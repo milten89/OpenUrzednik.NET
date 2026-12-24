@@ -114,7 +114,7 @@ public partial class NbpGoldPriceClientTest
         var urlBuilder = Substitute.For<INbpUrlBuilder>();
         urlBuilder.ForDateRange(Arg.Any<DateOnly>(), Arg.Any<DateOnly>()).Returns(faker.Internet.UrlRootedPath());
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.NotFound), out var handler);
-        var sut = CreateApiClient(httpClient, urlBuilder, timeProvider: new FakeTimeProvider(new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero)));
+        var sut = CreateApiClientWithClock(httpClient, urlBuilder, timeProvider: new FakeTimeProvider(new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero)));
 
         // Act
         await sut.GetLastPublishedBeforeAsync(new DateOnly(2026, 10, 2), TestContext.Current.CancellationToken);
@@ -130,7 +130,7 @@ public partial class NbpGoldPriceClientTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK), out var handler);
-        var sut = CreateApiClient(httpClient, Substitute.For<INbpUrlBuilder>(), timeProvider: new FakeTimeProvider(new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero)));
+        var sut = CreateApiClientWithClock(httpClient, Substitute.For<INbpUrlBuilder>(), timeProvider: new FakeTimeProvider(new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero)));
 
         // Act
         var result = await sut.GetLastPublishedBeforeAsync(new DateOnly(2026, 10, 3), TestContext.Current.CancellationToken);

@@ -11,6 +11,6 @@ public class VatStatusTest
         ((int)VatStatus.Active).ShouldBe(1);
         ((int)VatStatus.Exempt).ShouldBe(2);
         ((int)VatStatus.NotRegistered).ShouldBe(3);
-        Enum.IsDefined(typeof(VatStatus), default(VatStatus)).ShouldBeFalse();
+        Enum.IsDefined(default(VatStatus)).ShouldBeFalse();
     }
 }

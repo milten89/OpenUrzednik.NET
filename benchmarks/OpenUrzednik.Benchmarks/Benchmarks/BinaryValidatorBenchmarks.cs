@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Running;
 
 using OpenUrzednik.Benchmarks.Columns;
 using OpenUrzednik.Benchmarks.Data;
@@ -35,5 +34,5 @@ public class BinaryValidatorBenchmarks : DataBenchmark
         return result.Value.ActiveCount;
     }
 
-    internal static BenchmarkVolume Volume(DataSet data, BenchmarkCase benchmarkCase) => new(DataSet.SizeOf(data.BinaryPath), data.Hashes, DataSet.SizeOf(data.BinaryPath));
+    internal static BenchmarkVolume Volume(DataSet data) => new(DataSet.SizeOf(data.BinaryPath), data.Hashes, DataSet.SizeOf(data.BinaryPath));
 }

@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
@@ -24,6 +26,7 @@ public sealed class WhiteListFlatFileDayInfoTest
     [InlineData(2)]
     [InlineData(3)]
     [InlineData(4)]
+    [SuppressMessage("Reliability", "CA1508:Avoid dead conditional code", Justification = "The test calls Equals with null on purpose.")]
     public void Equals_OneValueDiffers_IsFalse(int differs)
     {
         // Arrange
@@ -37,6 +40,6 @@ public sealed class WhiteListFlatFileDayInfoTest
 
         // Act & Assert
         info.Equals(other).ShouldBeFalse();
-        info.Equals((WhiteListFlatFileDayInfo?)null).ShouldBeFalse();
+        info.Equals(null).ShouldBeFalse();
     }
 }

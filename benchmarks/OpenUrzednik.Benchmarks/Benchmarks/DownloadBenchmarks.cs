@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Running;
 
 using OpenUrzednik.Benchmarks.Columns;
 using OpenUrzednik.Benchmarks.Components;
@@ -42,7 +41,9 @@ public class DownloadBenchmarks : DataBenchmark, IDisposable
         // Once with a kept file: the bytes must be the payload's.
         var check = NextWorkFile(".download");
         using (var file = new FileStream(check, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81_920, FileOptions.Asynchronous))
+#pragma warning disable CA2025 // GetResult() blocks until the download task has finished, so it is done with the file before the using ends; the analyzer only knows await.
             Downloads.DownloadAsync(Method, _http, _executor, _server.PayloadAddress, file).GetAwaiter().GetResult();
+#pragma warning restore CA2025
         Verifier.Expect(Verifier.Sha256Of(check).AsSpan().SequenceEqual(Verifier.Sha256Of(payloadPath)), Method + " downloaded other bytes");
         Infrastructure.PathUtil.DeleteQuietly(check);
     }
@@ -81,7 +82,7 @@ public class DownloadBenchmarks : DataBenchmark, IDisposable
         return length;
     }
 
-    internal static BenchmarkVolume Volume(DataSet data, BenchmarkCase benchmarkCase)
+    internal static BenchmarkVolume Volume(DataSet data)
     {
         var size = DataSet.SizeOf(Verifier.DownloadPayloadPath(data));
         return new BenchmarkVolume(size, 0, size);

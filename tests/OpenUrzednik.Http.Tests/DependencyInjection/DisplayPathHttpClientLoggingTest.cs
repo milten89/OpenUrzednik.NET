@@ -48,14 +48,17 @@ public partial class DisplayPathHttpClientLoggingTest
     private static RestRequestExecutor CreateExecutor(ServiceProvider provider, string clientName = ClientName)
         => new(provider.GetRequiredService<IHttpClientFactory>().CreateClient(clientName), new Uri(BaseAddress), new RestProviderProfile("test", "Test API"));
 
-    private static HttpMessageHandler CreateOkHandler()
+    private static StubHttpMessageHandler CreateOkHandler()
         => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"name\":\"n\"}", System.Text.Encoding.UTF8, "application/json") });
 
     private static IReadOnlyList<LogEntry> HttpClientEntries(RecordingLoggerProvider recorder)
         => [.. recorder.Entries.Where(entry => entry.Category.StartsWith("System.Net.Http.HttpClient.", StringComparison.Ordinal))];
 
-    // The elapsed time in the end entries, in any culture's number format.
-    private static readonly System.Text.RegularExpressions.Regex ElapsedPattern = new(@"after [0-9.,]+ms", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
 
+    // The elapsed time in the end entries, in any culture's number format.
+    private static readonly System.Text.RegularExpressions.Regex ElapsedPattern = new(@"after [0-9.,]+ms", System.Text.RegularExpressions.RegexOptions.CultureInvariant, RegexTimeout);
+
+    [SuppressMessage("Performance", "CA1812:Avoid uninstantiated internal classes", Justification = "The JSON serializer creates it.")]
     private sealed record TestDto(string Name);
 }

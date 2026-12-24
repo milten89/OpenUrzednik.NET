@@ -48,5 +48,9 @@ jobs:
     # Diagnostics. It is harmless (#246): netstandard2.0 builds have no reference assembly, so Roslyn's workspace can't pair
     # a reference first reached from a netstandard2.0 build and falls back to the referenced project's first target
     # framework, netstandard2.0, the right one. That holds while netstandard2.0 is first in src/Directory.Build.props.
+    # Whitespace and code style (IDE rules) only. The analyzers (CA, IDISP, Sonar, Meziantou, StyleCop) run in the build jobs,
+    # which fail on their warnings (ADR-0030): `dotnet format analyzers` would run them a second time and took most of this job.
     - name: Check code format (dotnet format)
-      run: dotnet format OpenUrzednik.slnx --verify-no-changes --no-restore --verbosity diagnostic
+      run: |
+        dotnet format whitespace OpenUrzednik.slnx --verify-no-changes --no-restore --verbosity diagnostic
+        dotnet format style OpenUrzednik.slnx --verify-no-changes --no-restore --verbosity diagnostic

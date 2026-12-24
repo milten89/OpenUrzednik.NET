@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 using OpenUrzednik.Http.Infrastructure;
@@ -28,6 +29,7 @@ public sealed class WhiteListFlatFileOptions
     /// The directory URL the daily archives are downloaded from, e.g. a mirror or a proxy: must be an absolute <c>https</c> URL without a
     /// query or fragment (a trailing <c>/</c> is added when missing). When <see langword="null"/>, <see cref="DefaultDownloadUrl"/> is used.
     /// </summary>
+    [SuppressMessage("Design", "CA1056:URI-like properties should not be strings", Justification = "The same shape as the released NbpOptions.ApiUrl and WhiteListOptions.ApiUrl: a string binds from configuration as is, and the options validator parses it.")]
     public string? DownloadUrl { get; set; }
 
     /// <summary>

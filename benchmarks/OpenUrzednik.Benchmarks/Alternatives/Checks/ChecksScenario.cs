@@ -27,7 +27,7 @@ internal static class ChecksScenario
 
     private static readonly string[] Modes = ["latency", "full"];
 
-    internal static int Run(DataSet data, CommandOptions options)
+    internal static int Run(CommandOptions options)
     {
         var seconds = options.GetDouble("--seconds", 10);
         var warmUp = options.GetDouble("--warmup", 1);
@@ -77,22 +77,32 @@ internal static class ChecksScenario
                 rows.Add(Row(profile, childMode, cap, outcome, uncapped, ref failed));
             }
 
-            Console.WriteLine("Cap: " + mechanism);
-            Console.WriteLine();
-            Console.WriteLine("| Profile | Mode | Chains | Store | Workers | Checks | Checks/s | Mean ms | p50 ms | p99 ms | Max ms | Peak working set MB | Peak commit MB | Working set MB | Private MB | RssAnon MB | RssFile MB | Result |");
-            Console.WriteLine("|---|---|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|");
-            foreach (var row in rows)
-                Console.WriteLine(row);
-            Console.WriteLine();
+            PrintTable(mechanism, rows);
         }
 
+        PrintLegend();
+        return failed;
+    }
+
+    private static void PrintTable(string? mechanism, List<string> rows)
+    {
+        Console.WriteLine("Cap: " + mechanism);
+        Console.WriteLine();
+        Console.WriteLine("| Profile | Mode | Chains | Store | Workers | Checks | Checks/s | Mean ms | p50 ms | p99 ms | Max ms | Peak working set MB | Peak commit MB | Working set MB | Private MB | RssAnon MB | RssFile MB | Result |");
+        Console.WriteLine("|---|---|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|");
+        foreach (var row in rows)
+            Console.WriteLine(row);
+        Console.WriteLine();
+    }
+
+    private static void PrintLegend()
+    {
         Console.WriteLine("A check: the chains of the exact account and of its bank's mask candidates, then one FindFirst of their hashes in the profile's");
         Console.WriteLine("store (a miss, so every hash is looked up). Latency: one worker. Full-core: every worker runs checks in a loop with its own store;");
         Console.WriteLine("Speed's checks are parallel themselves, so its workers share the cores. Peak working set: Process.PeakWorkingSet64 (Linux VmHWM).");
         Console.WriteLine("Peak commit: Process.PeakPagedMemorySize64 (Windows), or under a Job Object its PeakProcessMemoryUsed when the child was killed.");
         Console.WriteLine("The other memory columns are sampled at the child's end. Under a cap, the result compares checks/s with the uncapped run.");
         Console.WriteLine();
-        return failed;
     }
 
     private static string Row(string profile, string mode, long? cap, ChildOutcome outcome, Dictionary<string, double> uncapped, ref int failed)
@@ -163,7 +173,7 @@ internal static class ChecksScenario
         var times = Array.Empty<long>();
         if (profileName != "idle")
         {
-            var profile = (CheckProfile)Enum.Parse(typeof(CheckProfile), profileName);
+            var profile = Compat.ParseEnum<CheckProfile>(profileName);
             var (name, chains) = CheckProfiles.Chains(profile);
             var store = CheckProfiles.Store(profile);
             chainName = name;
@@ -182,6 +192,7 @@ internal static class ChecksScenario
             }
             finally
             {
+                // codeql[cs/missed-using-statement] The workers are built in a loop into a list, which a using can't hold: this block disposes each one built, also when a later one throws.
                 foreach (var worker in workers)
                     worker.Dispose();
             }

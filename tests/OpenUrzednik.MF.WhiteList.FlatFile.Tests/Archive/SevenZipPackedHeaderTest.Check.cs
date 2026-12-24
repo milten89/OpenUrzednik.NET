@@ -2,6 +2,8 @@ using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Archive;
 
 public sealed partial class SevenZipPackedHeaderTest
@@ -122,7 +124,7 @@ public sealed partial class SevenZipPackedHeaderTest
         for (var length = 1; length < end; length++)
         {
             // Act & Assert
-            SevenZipPackedHeader.Check(header.AsSpan(0, length)).ShouldBe(SevenZipPackedHeader.InvalidMessage, $"length {length}");
+            SevenZipPackedHeader.Check(header.AsSpan(0, length)).ShouldBe(SevenZipPackedHeader.InvalidMessage, Invariant($"length {length}"));
         }
     }
 }

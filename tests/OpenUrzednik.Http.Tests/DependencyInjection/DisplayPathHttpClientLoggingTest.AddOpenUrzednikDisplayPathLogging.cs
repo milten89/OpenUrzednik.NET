@@ -7,6 +7,8 @@ using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.Http.Tests.DependencyInjection;
 
 public partial class DisplayPathHttpClientLoggingTest
@@ -74,7 +76,7 @@ public partial class DisplayPathHttpClientLoggingTest
         // Assert
         static IEnumerable<string> Comparable(RecordingLoggerProvider recorder) => HttpClientEntries(recorder)
             .Where(entry => entry.EventId.Id is 100 or 101)
-            .Select(entry => $"{entry.Category}|{entry.Level}|{entry.EventId.Id}|{entry.EventId.Name}|{ElapsedPattern.Replace(entry.Message, "after Xms")}");
+            .Select(entry => Invariant($"{entry.Category}|{entry.Level}|{entry.EventId.Id}|{entry.EventId.Name}|{ElapsedPattern.Replace(entry.Message, "after Xms")}"));
         Comparable(ours).ShouldBe(Comparable(microsofts));
     }
 

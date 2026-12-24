@@ -1,6 +1,10 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 
+#if !NET
+using OpenUrzednik.MF.WhiteList.FlatFile;
+#endif
+
 namespace OpenUrzednik.Benchmarks.Alternatives.Archive;
 
 /// <summary>
@@ -211,7 +215,7 @@ internal sealed class LimitedReadStream(Stream inner, long length) : Stream
     {
         if (_remaining == 0)
             return 0;
-        var read = await inner.ReadAsync(buffer, offset, (int)Math.Min(count, _remaining), cancellationToken).ConfigureAwait(false);
+        var read = await inner.ReadAsync(buffer.AsMemory(offset, (int)Math.Min(count, _remaining)), cancellationToken).ConfigureAwait(false);
         if (read == 0)
             throw new EndOfStreamException("The archive's block ends inside an entry.");
         _remaining -= read;

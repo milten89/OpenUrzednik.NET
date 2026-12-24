@@ -6,6 +6,8 @@ using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Archive;
 
 // Library code awaits with ConfigureAwait(false): a decode started on a UI or ASP.NET (.NET Framework) context never resumes on it.
@@ -31,7 +33,7 @@ public sealed partial class ArchiveDecoderTest
             using var scope = directory;
 
             // Assert
-            posts.ShouldBe(0, $"call {yieldAt} of {calls}");
+            posts.ShouldBe(0, Invariant($"call {yieldAt} of {calls}"));
             result.IsSuccess.ShouldBe(fixture == "valid.7z");
         }
 

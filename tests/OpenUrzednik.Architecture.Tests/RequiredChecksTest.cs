@@ -44,7 +44,7 @@ public class RequiredChecksTest
 
         // Act
         var violations = workflows
-            .Where(workflow => Regex.IsMatch(workflow.text, @"^[ \t]*cancel-in-progress:[ \t]*(?!false[ \t]*(#.*)?\r?$)\S", RegexOptions.Multiline))
+            .Where(workflow => Regex.IsMatch(workflow.text, @"^[ \t]*cancel-in-progress:[ \t]*(?!false[ \t]*(#.*)?\r?$)\S", RegexOptions.Multiline, RegexTimeouts.Default))
             .Select(workflow => workflow.path)
             .ToList();
 
@@ -55,14 +55,18 @@ public class RequiredChecksTest
 
     // A `types:` flow list naming labeled or unlabeled, or such an item of a block list (`- labeled`).
     private static readonly Regex LabelTrigger = new(@"^[ \t]*types:[^\n#]*\b(un)?labeled\b|^[ \t]*-[ \t]*['""]?(un)?labeled\b",
-        RegexOptions.Multiline | RegexOptions.CultureInvariant);
+        RegexOptions.Multiline | RegexOptions.CultureInvariant, RegexTimeouts.Default);
 
     // The backticked names in the last cell of every table row that starts with "| Required status checks".
     private static IEnumerable<string> RequiredChecks(string setup) => setup.Split('\n')
         .Where(line => line.StartsWith("| Required status checks", StringComparison.Ordinal))
-        .SelectMany(line => Regex.Matches(line.TrimEnd('\r', ' ', '|').Split('|').Last(), "`([^`]+)`").Cast<Match>().Select(match => match.Groups[1].Value));
+        .SelectMany(line => Regex.Matches(line.TrimEnd('\r', ' ', '|').Split('|').Last(), "`([^`]+)`", RegexOptions.None, RegexTimeouts.Default).Cast<Match>().Select(match => match.Groups[1].Value));
 
     private static IEnumerable<string> CheckNames(string workflow)
+        => Jobs(workflow).SelectMany(job => JobCheckNames(job.Key, job.Lines));
+
+    // The jobs under `jobs:`: each one's key and its lines, up to the next job or the next top-level key.
+    private static IEnumerable<(string Key, List<string> Lines)> Jobs(string workflow)
     {
         var lines = workflow.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
         var jobs = lines.FindIndex(line => Regex.IsMatch(line, @"^jobs:[ \t]*(#.*)?$"));
@@ -74,47 +78,44 @@ public class RequiredChecksTest
         foreach (var line in lines.Skip(jobs + 1).Append(string.Empty).Append("end:"))
         {
             var jobKey = Regex.Match(line, @"^  (?<key>[A-Za-z0-9_-]+):[ \t]*(#.*)?$");
-            var topLevel = line.Length > 0 && !char.IsWhiteSpace(line[0]) && !line.StartsWith("#", StringComparison.Ordinal);
-            if (jobKey.Success || topLevel)
+            var topLevel = line.Length > 0 && !char.IsWhiteSpace(line[0]) && !line.StartsWith('#');
+            if (!jobKey.Success && !topLevel)
             {
-                if (key is not null)
-                {
-                    foreach (var name in JobCheckNames(key, job))
-                        yield return name;
-                }
-
-                if (topLevel)
-                    yield break;
-                key = jobKey.Groups["key"].Value;
-                job.Clear();
+                job.Add(line);
                 continue;
             }
 
-            job.Add(line);
+            if (key is not null)
+                yield return (key, [.. job]);
+
+            if (topLevel)
+                yield break;
+            key = jobKey.Groups["key"].Value;
+            job.Clear();
         }
     }
 
     private static IEnumerable<string> JobCheckNames(string key, List<string> job)
     {
-        var nameLine = job.Select(line => Regex.Match(line, @"^    name:[ \t]*(?<name>.+?)[ \t]*$")).FirstOrDefault(match => match.Success);
+        var nameLine = job.Select(line => Regex.Match(line, @"^    name:[ \t]*(?<name>.+?)[ \t]*$", RegexOptions.None, RegexTimeouts.Default)).FirstOrDefault(match => match.Success);
         var name = nameLine is null ? key : nameLine.Groups["name"].Value.Trim('\'', '"');
-        var placeholder = Regex.Match(name, @"\$\{\{\s*matrix\.(?<key>[A-Za-z0-9_-]+)\s*\}\}");
+        var placeholder = Regex.Match(name, @"\$\{\{\s*matrix\.(?<key>[A-Za-z0-9_-]+)\s*\}\}", RegexOptions.None, RegexTimeouts.Default);
         if (!placeholder.Success)
             return [name];
 
         var matrixKey = placeholder.Groups["key"].Value;
         var matrix = MatrixLines(job).ToList();
         var values = matrix
-            .Select(line => Regex.Match(line, $@"^[ \t]+{Regex.Escape(matrixKey)}:[ \t]*\[(?<values>[^\]]*)\]"))
+            .Select(line => Regex.Match(line, $@"^[ \t]+{Regex.Escape(matrixKey)}:[ \t]*\[(?<values>[^\]]*)\]", RegexOptions.None, RegexTimeouts.Default))
             .Where(match => match.Success)
             .SelectMany(match => match.Groups["values"].Value.Split(','))
             .Concat(matrix
-                .Select(line => Regex.Match(line, $@"^[ \t]+-[ \t]+{Regex.Escape(matrixKey)}:[ \t]*(?<value>[^#]+?)[ \t]*(#.*)?$"))
+                .Select(line => Regex.Match(line, $@"^[ \t]+-[ \t]+{Regex.Escape(matrixKey)}:[ \t]*(?<value>[^#]+?)[ \t]*(#.*)?$", RegexOptions.None, RegexTimeouts.Default))
                 .Where(match => match.Success)
                 .Select(match => match.Groups["value"].Value))
             .Select(value => value.Trim().Trim('\'', '"'))
             .Where(value => value.Length > 0);
-        return values.Select(value => name.Replace(placeholder.Value, value));
+        return values.Select(value => name.Replace(placeholder.Value, value, StringComparison.Ordinal));
     }
 
     // The lines of the job's `matrix:` mapping: every line after it that is indented deeper, so the steps' `- name:` lines don't count.
@@ -128,7 +129,7 @@ public class RequiredChecksTest
         {
             // An exclude list removes combinations: its entries produce no check.
             if (Regex.IsMatch(line, @"^[ \t]+exclude:[ \t]*(#.*)?$")
-                || (line.Trim().Length > 0 && !line.TrimStart().StartsWith("#", StringComparison.Ordinal) && Indent(line) <= indent))
+                || (line.Trim().Length > 0 && !line.TrimStart().StartsWith('#') && Indent(line) <= indent))
                 yield break;
             yield return line;
         }

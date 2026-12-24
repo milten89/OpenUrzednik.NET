@@ -20,9 +20,10 @@ internal sealed class CommandOptions
     {
         var positional = new List<string>();
         var result = new CommandOptions(positional);
-        for (var i = 0; i < args.Count; i++)
+        var index = 0;
+        while (index < args.Count)
         {
-            var arg = args[i];
+            var arg = args[index++];
             if (!arg.StartsWith("--", StringComparison.Ordinal))
             {
                 positional.Add(arg);
@@ -35,9 +36,9 @@ internal sealed class CommandOptions
                 continue;
             }
 
-            if (i + 1 >= args.Count)
+            if (index >= args.Count)
                 throw new UsageException($"The option {arg} needs a value.");
-            result._options[arg] = args[++i];
+            result._options[arg] = args[index++];
         }
 
         return result;
@@ -89,4 +90,19 @@ internal sealed class CommandOptions
 }
 
 /// <summary>A wrong command line: the message goes to the console with the usage, exit code 2.</summary>
-internal sealed class UsageException(string message) : Exception(message);
+internal sealed class UsageException : Exception
+{
+    public UsageException()
+    {
+    }
+
+    public UsageException(string message)
+        : base(message)
+    {
+    }
+
+    public UsageException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}

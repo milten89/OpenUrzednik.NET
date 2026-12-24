@@ -7,7 +7,7 @@ Usage (from anywhere in the repository):
     uv run .github/scripts/check.py --fast    # format, build and unit tests on net10.0: the inner loop
     uv run .github/scripts/check.py           # + package_guard.py, package validation (pack) and net8.0: before a PR
     uv run .github/scripts/check.py --full    # + net472 (Windows), the Native AOT smoke app, the edge tests (Linux, macOS),
-                                              #   zizmor and the mutation shards the branch's committed changes affect
+                                              #   zizmor, CodeQL and the mutation shards the branch's committed changes affect
     uv run .github/scripts/check.py --list    # print the steps of the chosen tier and what each would do, run nothing
 Options: --base <ref> is the branch the mutation shards are selected against (default origin/develop); --skip-if-passed
 exits at once when this tier (or a higher one) already passed for the same working tree.
@@ -20,15 +20,19 @@ Claude Code hooks (.claude/hooks/checks.py) and the pre-push hook cost nothing w
 that changes during the run isn't recorded.
 
 Tiers:
-  --fast   build OpenUrzednik.slnx for net10.0 with TreatWarningsAsErrors, run its tests (the unit and architecture tests;
-           explicit tests against real APIs don't run), then dotnet format --verify-no-changes.
+  --fast   build OpenUrzednik.slnx for net10.0 with TreatWarningsAsErrors (every analyzer: CA, IDE, IDISP, Sonar, Meziantou,
+           StyleCop), run its tests (the unit and architecture tests; explicit tests against real APIs don't run), then
+           dotnet format whitespace and dotnet format style with --verify-no-changes.
   default  everything in --fast, plus package_guard.py, the agent-config checker (agent_config_check.py), the pack of
            OpenUrzednik.Packages.slnf (package validation, which builds every target, netstandard2.0 included) and build and
            tests for net8.0.
   --full   everything in the default tier, plus the net472 tests (Windows only, built per test project as CI does, with
            the benchmarks built for net472 too; TreatWarningsAsErrors on every build), the Native AOT publish and run of tests/OpenUrzednik.AotSmoke,
            tests/Scripts/edge-tests.sh (Linux or macOS; on Windows run it in WSL 2), zizmor's audit of .github/ as the scripts job runs it (`uvx zizmor==<ZIZMOR_VERSION of
-           .github/workflows/scripts.yml> --offline .github/`; SKIP without uvx) and tests/Mutation/run.py --changed-since
+           .github/workflows/scripts.yml> --offline .github/`; SKIP without uvx), CI's CodeQL analysis of the C# code
+           (.github/scripts/codeql_local.py: the pinned bundle, cached outside the repository, the shared
+           .github/codeql/codeql-config.yml; fails on any result without a `// codeql[<id>] <reason>` suppression, SKIP when
+           the bundle can't be downloaded) and tests/Mutation/run.py --changed-since
            <base> --all (the shards the committed changes affect; with uncommitted changes, the summary says they weren't
            selected).
 
@@ -72,6 +76,7 @@ class Step:
     runtime: str = ""  # a Microsoft.NETCore.App major the step's tests run on; SKIP when it isn't installed
     requires: str = ""  # a tool the step can't run without: SKIP when it isn't on PATH
     error: str = ""  # why the step can't be set up: FAIL without running
+    skip_code: int | None = None  # an exit code that means "can't run here" (SKIP with skip_reason), not a failure
     status: str = ""
     detail: str = ""
     seconds: float = 0.0
@@ -116,7 +121,9 @@ def build_steps(base: str) -> list[Step]:
     return [
         Step("build net10.0", "fast", [["dotnet", "build", "OpenUrzednik.slnx", "--framework", "net10.0", "-p:TreatWarningsAsErrors=true"]]),
         Step("test net10.0", "fast", [["dotnet", "test", "OpenUrzednik.slnx", "--framework", "net10.0", "--no-build"]], needs="build net10.0", runtime="10"),
-        Step("format", "fast", [["dotnet", "format", "OpenUrzednik.slnx", "--verify-no-changes"]], needs="build net10.0"),
+        # Whitespace and code style only: the build above ran every analyzer with TreatWarningsAsErrors (ADR-0030).
+        Step("format", "fast", [["dotnet", "format", "whitespace", "OpenUrzednik.slnx", "--verify-no-changes"],
+                                ["dotnet", "format", "style", "OpenUrzednik.slnx", "--verify-no-changes"]], needs="build net10.0"),
         Step("package_guard", "default", [[py, "-I", ".github/scripts/package_guard.py"]]),
         # The checker needs PyYAML: uv provides it from the script's metadata; without uv, the python3 running this needs it.
         Step("agent config", "default", [[*(["uv", "run"] if shutil.which("uv") else [py, "-I"]), ".github/scripts/agent_config_check.py",
@@ -132,6 +139,8 @@ def build_steps(base: str) -> list[Step]:
         Step("edge tests", "full", [["bash", "tests/Scripts/edge-tests.sh"]], only_on=("linux", "darwin"),
              skip_reason="needs Linux or macOS: run `bash tests/Scripts/edge-tests.sh` in WSL 2"),
         zizmor_step(),
+        Step("codeql", "full", [[py, "-I", ".github/scripts/codeql_local.py"]], skip_code=3,
+             skip_reason="the CodeQL bundle couldn't be downloaded (offline?) or this OS has none: CI's CodeQL job runs"),
         Step("mutation (changed shards)", "full", [[py, "-I", "tests/Mutation/run.py", "--changed-since", base, "--all"]], warn_if_dirty=True),
     ]
 
@@ -297,6 +306,9 @@ def run_step(step: Step, done: dict[str, Step], runtimes: set[str] | None = None
             code = subprocess.run(command, cwd=ROOT).returncode
         except OSError as error:
             step.status, step.detail = "FAIL", f"{command[0]}: {error.strerror or error}"
+            break
+        if step.skip_code is not None and code == step.skip_code:
+            step.status, step.detail = "SKIP", step.skip_reason
             break
         if code != 0:
             step.status, step.detail = "FAIL", f"exit code {code}: {' '.join(command[:4])}"

@@ -28,7 +28,7 @@ namespace OpenUrzednik.Benchmarks.Infrastructure;
 /// </remarks>
 internal static class BenchmarkRunner
 {
-    private static readonly Regex NewNet = new(@"^net(1[1-9]|[2-9]\d)\.0$", RegexOptions.CultureInvariant);
+    private static readonly Regex NewNet = new(@"^net(?<version>1[1-9]|[2-9]\d)\.0$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     // BenchmarkDotNet options that shape a job. The job added for .NET 11 or later takes only the --job preset, so these are refused
     // when such a runtime is requested (they would silently apply to the other runtimes' jobs only).
@@ -67,28 +67,20 @@ internal static class BenchmarkRunner
     {
         var arguments = new List<string>();
         var newRuntimes = new List<string>();
-        var job = "default";
-        for (var i = 0; i < args.Length; i++)
+        var job = "DEFAULT";
+        var index = 0;
+        while (index < args.Length)
         {
-            var arg = args[i];
-            if ((arg == "--job" || arg == "-j") && i + 1 < args.Length)
-                job = args[i + 1].ToLowerInvariant();
-            if (arg != "--runtimes" && arg != "-r")
+            var arg = args[index++];
+            if (IsJobOption(arg) && index < args.Length)
+                job = args[index].ToUpperInvariant();
+            if (arg is not ("--runtimes" or "-r"))
             {
                 arguments.Add(arg);
                 continue;
             }
 
-            var known = new List<string>();
-            while (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
-            {
-                var value = args[++i];
-                if (NewNet.IsMatch(value.ToLowerInvariant()))
-                    newRuntimes.Add(value.ToLowerInvariant());
-                else
-                    known.Add(value);
-            }
-
+            var known = TakeRuntimes(args, ref index, newRuntimes);
             if (known.Count != 0)
             {
                 arguments.Add(arg);
@@ -98,18 +90,39 @@ internal static class BenchmarkRunner
 
         // Only .NET 11 or later requested: --job would also add a job for the host, so it goes (the added job carries the preset).
         if (newRuntimes.Count != 0 && !arguments.Contains("--runtimes") && !arguments.Contains("-r"))
-        {
-            for (var i = 0; i < arguments.Count; i++)
-            {
-                if ((arguments[i] == "--job" || arguments[i] == "-j") && i + 1 < arguments.Count)
-                {
-                    arguments.RemoveRange(i, 2);
-                    i--;
-                }
-            }
-        }
+            RemoveJobOptions(arguments);
 
         return (arguments.ToArray(), newRuntimes, job);
+    }
+
+    private static bool IsJobOption(string arg) => arg is "--job" or "-j";
+
+    // The values after --runtimes: .NET 11 or later goes to newRuntimes (as net<N>.0), the rest comes back for BenchmarkDotNet.
+    private static List<string> TakeRuntimes(string[] args, ref int index, List<string> newRuntimes)
+    {
+        var known = new List<string>();
+        while (index < args.Length && !(args[index].Length != 0 && args[index][0] == '-'))
+        {
+            var value = args[index++];
+            if (NewNet.Match(value) is { Success: true } match)
+                newRuntimes.Add("net" + match.Groups["version"].Value + ".0");
+            else
+                known.Add(value);
+        }
+
+        return known;
+    }
+
+    private static void RemoveJobOptions(List<string> arguments)
+    {
+        var i = 0;
+        while (i < arguments.Count)
+        {
+            if (IsJobOption(arguments[i]) && i + 1 < arguments.Count)
+                arguments.RemoveRange(i, 2);
+            else
+                i++;
+        }
     }
 
     private static Job NewRuntimeJob(string preset, string moniker)
@@ -118,21 +131,24 @@ internal static class BenchmarkRunner
         var name = ".NET " + version;
         var baseJob = preset switch
         {
-            "dry" => Job.Dry,
-            "short" or "shortrun" => Job.ShortRun,
-            "medium" or "mediumrun" => Job.MediumRun,
-            "long" or "longrun" => Job.LongRun,
-            "verylong" or "verylongrun" => Job.VeryLongRun,
+            "DRY" => Job.Dry,
+            "SHORT" or "SHORTRUN" => Job.ShortRun,
+            "MEDIUM" or "MEDIUMRUN" => Job.MediumRun,
+            "LONG" or "LONGRUN" => Job.LongRun,
+            "VERYLONG" or "VERYLONGRUN" => Job.VeryLongRun,
             _ => Job.Default,
         };
-        var toolchain = new Toolchain(name, new CsProjGenerator(moniker, null!, null!, null!, true), new DotNetCliBuilder(moniker, null!, false), new DotNetCliExecutor(null!));
-        return baseJob.WithRuntime(NewCoreRuntime(moniker, name)).WithToolchain(toolchain).WithId(name.Replace(" ", ""));
+#pragma warning disable MA0191 // BenchmarkDotNet reads a null path as "use the default" but its constructors aren't annotated that way; this is the same call its own toolchains make.
+        var toolchain = new Toolchain(name, new CsProjGenerator(moniker, null!, null!, null!, true), new DotNetCliBuilder(moniker, null, false), new DotNetCliExecutor(null!));
+#pragma warning restore MA0191
+        return baseJob.WithRuntime(NewCoreRuntime(moniker, name)).WithToolchain(toolchain).WithId(".NET" + version);
     }
 
     // CoreRuntime's constructor isn't public; RuntimeMoniker.Net10_0 only satisfies BenchmarkDotNet's own version checks.
     private static CoreRuntime NewCoreRuntime(string moniker, string name)
-        => (CoreRuntime)Activator.CreateInstance(typeof(CoreRuntime), BindingFlags.NonPublic | BindingFlags.Instance, null,
-            [RuntimeMoniker.Net10_0, moniker, name], CultureInfo.InvariantCulture)!;
+        => Activator.CreateInstance(typeof(CoreRuntime), BindingFlags.NonPublic | BindingFlags.Instance, null,
+            [RuntimeMoniker.Net10_0, moniker, name], CultureInfo.InvariantCulture) as CoreRuntime
+            ?? throw new InvalidOperationException("BenchmarkDotNet's CoreRuntime constructor changed.");
 
     private static string DefaultArtifactsPath()
     {

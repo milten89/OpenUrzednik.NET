@@ -102,7 +102,7 @@ public partial class RestRequestExecutorTest
 
         // Assert
         result.Value.Length.ShouldBe(1);
-        destination.ToArray().ShouldBe([(byte)7]);
+        destination.ToArray().ShouldBe([7]);
     }
 
     [Fact]
@@ -492,7 +492,7 @@ public partial class RestRequestExecutorTest
         var first = faker.Random.Bytes(10);
         using var stream = new PartialStream(first, async cancellationToken =>
         {
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, cancellationToken);
             return 0;
         });
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) });
@@ -627,6 +627,7 @@ public partial class RestRequestExecutorTest
 
     public static TheoryData<string> DownloadAsynchronousSteps => new() { "send", "open", "read", "write", "error-body" };
 
+    [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The task completes before the instance is disposed: the test awaits it, or it has already completed.")]
     [Theory]
     [MemberData(nameof(DownloadAsynchronousSteps))]
     public async Task DownloadAsync_CallerHasSynchronizationContext_NeverResumesOnIt(string asynchronousStep)
@@ -703,7 +704,7 @@ public partial class RestRequestExecutorTest
         {
             Content = new ThrowingContent(async (_, _) =>
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(300));
+                await Task.Delay(TimeSpan.FromMilliseconds(300), TimeProvider.System);
                 throw new OperationCanceledException("Gave up.");
             })
         });
@@ -725,7 +726,7 @@ public partial class RestRequestExecutorTest
         using var stream = new PartialStream(faker.Random.Bytes(10), async cancellationToken =>
         {
             await cts.CancelAsync();
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, cancellationToken);
             return 0;
         });
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) });
@@ -751,7 +752,7 @@ public partial class RestRequestExecutorTest
         using var cts = new CancellationTokenSource();
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new ThrowingContent((_, _) => { cts.Cancel(); throw new OperationCanceledException(); })
+            Content = new ThrowingContent(async (_, _) => { await cts.CancelAsync(); throw new OperationCanceledException(); })
         });
         using var destination = new MemoryStream();
 

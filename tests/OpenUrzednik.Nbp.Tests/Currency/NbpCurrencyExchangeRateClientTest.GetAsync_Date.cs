@@ -169,7 +169,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK), out var handler);
-        var sut = CreateApiClient(httpClient, Substitute.For<INbpUrlBuilderFactory>(), timeProvider: new FakeTimeProvider(new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero)));
+        var sut = CreateApiClientWithClock(httpClient, Substitute.For<INbpUrlBuilderFactory>(), timeProvider: new FakeTimeProvider(new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero)));
 
         // Act
         var result = await sut.GetAsync("USD", new DateOnly(2026, 10, 2), cancellationToken: TestContext.Current.CancellationToken);

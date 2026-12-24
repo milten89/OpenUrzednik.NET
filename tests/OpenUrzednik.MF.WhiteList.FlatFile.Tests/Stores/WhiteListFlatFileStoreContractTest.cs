@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 using Bogus;
 
 using OpenUrzednik.Core;
@@ -24,7 +26,7 @@ public abstract partial class WhiteListFlatFileStoreContractTest : IDisposable
     private protected TempDirectory Work { get; } = new();
 
     // Disposed in reverse order: what a test adds after the work directory goes first.
-    protected List<IDisposable> Disposables { get; } = [];
+    protected Collection<IDisposable> Disposables { get; } = [];
 
     protected static CancellationToken Token => TestContext.Current.CancellationToken;
 

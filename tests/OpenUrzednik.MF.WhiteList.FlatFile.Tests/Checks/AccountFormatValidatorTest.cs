@@ -37,7 +37,7 @@ public sealed class AccountFormatValidatorTest
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<string>>();
         error.Message.ShouldBe("'bankAccount' must be a bank account number of 26 digits (NRB), optionally with the IBAN prefix PL.");
         error.Metadata[ValidationError.RuleNameMetadataKey].ShouldBe("nrb");
-        error.Metadata[ValidationError.ValueMetadataKey].ShouldBe(new string('*', value.Length - 4) + value.Substring(value.Length - 4));
+        error.Metadata[ValidationError.ValueMetadataKey].ShouldBe(string.Concat(new string('*', value.Length - 4), value.AsSpan(value.Length - 4)));
     }
 
     [Fact]

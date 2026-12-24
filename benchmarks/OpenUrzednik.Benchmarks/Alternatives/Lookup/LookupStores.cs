@@ -49,7 +49,7 @@ public enum LookupMethod
 /// <summary>Opens the lookup alternatives over a data set; every one is an <see cref="IHashStore"/>, so <c>verify</c> checks it as a store.</summary>
 internal static class LookupStores
 {
-    internal static readonly LookupMethod[] All = (LookupMethod[])Enum.GetValues(typeof(LookupMethod));
+    internal static readonly LookupMethod[] All = Compat.EnumValues<LookupMethod>();
 
     internal static IHashStore Open(LookupMethod method, DataSet data) => method switch
     {
@@ -87,6 +87,7 @@ internal sealed unsafe class MappedFile : IDisposable
     internal MappedFile(string path)
     {
         Length = new FileInfo(path).Length;
+        // codeql[cs/missed-using-statement] The mapping takes the stream over (leaveOpen: false): a using would dispose what the mapping owns; the finally block disposes it only when the mapping wasn't created.
         FileStream? stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         try
         {
@@ -261,7 +262,7 @@ internal sealed unsafe class MappedLookup : IHashStore
         {
             if (key < lowKey || key > highKey)
                 return false;
-            var fraction = (double)(key - lowKey) / ((double)(highKey - lowKey) + 1);
+            var fraction = (key - lowKey) / ((double)(highKey - lowKey) + 1);
             var position = low + (long)(fraction * (high - low + 1));
             if (position > high)
                 position = high;

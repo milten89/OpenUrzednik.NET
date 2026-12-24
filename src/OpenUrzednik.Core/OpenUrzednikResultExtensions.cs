@@ -25,6 +25,7 @@ public static class OpenUrzednikResultExtensions
     /// <summary>
     /// Ensures that the <see cref="OpenUrzednikResult{T}"/> is in a successful state. If the result is in a failed state, it throws an exception based on the errors contained in the result.
     /// </summary>
+    /// <typeparam name="T">The type of the result's value.</typeparam>
     /// <param name="resultTask">Result task to check.</param>
     /// <returns>The value of the result if it is in a successful state.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="resultTask"/> is <see langword="null"/>; thrown before the task is returned.</exception>

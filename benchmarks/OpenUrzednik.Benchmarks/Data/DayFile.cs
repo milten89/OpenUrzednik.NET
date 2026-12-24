@@ -89,7 +89,7 @@ internal sealed class DayFile
         while ((read = await reader.ReadAsync(hashes.AsMemory(done, Math.Min(4096, hashes.Length - done))).ConfigureAwait(false)) != 0)
             done += read;
         if (done != hashes.Length)
-            throw new InvalidOperationException($"The reader returned {done} hashes of {hashes.Length}.");
+            throw new InvalidOperationException(FormattableString.Invariant($"The reader returned {done} hashes of {hashes.Length}."));
         return hashes;
     }
 

@@ -57,7 +57,7 @@ public sealed partial class WhiteListRetryTest
         {
             await Task.Delay(1).ConfigureAwait(false);
             var bytes = Encoding.UTF8.GetBytes(body);
-            await stream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
+            await stream.WriteAsync(bytes.AsMemory()).ConfigureAwait(false);
         }
 
         protected override bool TryComputeLength(out long length)

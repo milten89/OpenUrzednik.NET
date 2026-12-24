@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Mime;
@@ -65,6 +66,7 @@ public partial class RestRequestExecutorTest
     // A response body that never finishes arriving: reads complete only when they are cancelled.
 #if !NET
     // Like NeverEndingStream, but its reads ignore the token, as .NET Framework's response stream does once a read has started.
+    [SuppressMessage("Performance", "CA1844:Provide memory-based overrides of async methods when subclassing 'Stream'", Justification = "A test stream: the memory-based methods of Stream forward to this array-based override.")]
     private sealed class TokenIgnoringStream : Stream
     {
         private readonly TaskCompletionSource<int> _never = new();
@@ -86,6 +88,7 @@ public partial class RestRequestExecutorTest
     }
 #endif
 
+    [SuppressMessage("Performance", "CA1844:Provide memory-based overrides of async methods when subclassing 'Stream'", Justification = "A test stream: the memory-based methods of Stream forward to this array-based override.")]
     private sealed class NeverEndingStream : Stream
     {
         public override bool CanRead => true;
@@ -205,6 +208,7 @@ public partial class RestRequestExecutorTest
     }
 
     // A download destination whose writes fail, e.g. a full disk.
+    [SuppressMessage("Performance", "CA1844:Provide memory-based overrides of async methods when subclassing 'Stream'", Justification = "A test stream: the memory-based methods of Stream forward to this array-based override.")]
     private sealed class FailingWriteStream(Exception exception) : Stream
     {
         public override bool CanRead => false;
@@ -224,6 +228,7 @@ public partial class RestRequestExecutorTest
     }
 
     // A download destination that accepts each write only once the gate opens.
+    [SuppressMessage("Performance", "CA1844:Provide memory-based overrides of async methods when subclassing 'Stream'", Justification = "A test stream: the memory-based methods of Stream forward to this array-based override.")]
     private sealed class GatedWriteStream(Task gate) : Stream
     {
         private readonly MemoryStream _written = new();
@@ -257,6 +262,7 @@ public partial class RestRequestExecutorTest
     }
 
     // A slow download destination whose writes honour their token: a write cancelled by it throws OperationCanceledException.
+    [SuppressMessage("Performance", "CA1844:Provide memory-based overrides of async methods when subclassing 'Stream'", Justification = "A test stream: the memory-based methods of Stream forward to this array-based override.")]
     private sealed class SlowWriteStream(TimeSpan delay) : Stream
     {
         private readonly MemoryStream _written = new();

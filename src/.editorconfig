@@ -8,6 +8,19 @@ dotnet_diagnostic.CA2007.severity = warning   # ConfigureAwait(false) on every a
 dotnet_diagnostic.CA2016.severity = warning   # pass the CancellationToken on to the methods that take one
 dotnet_diagnostic.CA1068.severity = warning   # CancellationToken is the last parameter (.claude/rules/client-api.md)
 
+# Complete XML docs of the public API (ADR-0030): StyleCop's documentation rules, for the elements visible outside the assembly
+# (stylecop.json: documentExposedElements, documentInterfaces; internal and private elements aren't checked). CS1591 owns
+# "no doc comment at all" (so SA1600 stays off), and CS1572/CS1573 a <param> tag that names no parameter or misses one when
+# others are there.
+dotnet_diagnostic.SA1604.severity = warning   # documentation has a <summary>
+dotnet_diagnostic.SA1606.severity = warning   # <summary> has text
+dotnet_diagnostic.SA1611.severity = warning   # every parameter has a <param>
+dotnet_diagnostic.SA1614.severity = warning   # <param> has text
+dotnet_diagnostic.SA1615.severity = warning   # a return value has <returns>
+dotnet_diagnostic.SA1616.severity = warning   # <returns> has text
+dotnet_diagnostic.SA1618.severity = warning   # every type parameter has a <typeparam>
+dotnet_diagnostic.SA1622.severity = warning   # <typeparam> has text
+
 
 # The public API analyzer's optional-parameter rules count `CancellationToken cancellationToken = default` (ADR-0026) as an
 # optional parameter, so they would flag every overload set of an async method. tests/OpenUrzednik.Architecture.Tests

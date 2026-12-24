@@ -46,7 +46,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         await dispose!;
 
         // Assert
-        find.ObjectName.ShouldBe(nameof(WhiteListFlatFileDiskStore));
+        find.ObjectName.ShouldBe(typeof(WhiteListFlatFileDiskStore).FullName);
         MappedFiles.ShouldBeReleased(directory.File("20191121.bin"));
     }
 
@@ -70,7 +70,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
 
         // Assert
         waited.ShouldBeFalse();
-        (await Should.ThrowAsync<ObjectDisposedException>(() => Within(find))).ObjectName.ShouldBe(nameof(WhiteListFlatFileDiskStore));
+        (await Should.ThrowAsync<ObjectDisposedException>(() => Within(find))).ObjectName.ShouldBe(typeof(WhiteListFlatFileDiskStore).FullName);
         await Should.ThrowAsync<ObjectDisposedException>(() => Within(getDay));
         SpinWait.SpinUntil(() => IsReleased(directory.File("20191121.bin")), Patience).ShouldBeTrue();
     }
@@ -93,7 +93,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         gate.SetResult(true);
 
         // Assert: the lookup throws as for a good day, and the damaged file is neither removed nor logged.
-        (await Should.ThrowAsync<ObjectDisposedException>(() => Within(find))).ObjectName.ShouldBe(nameof(WhiteListFlatFileDiskStore));
+        (await Should.ThrowAsync<ObjectDisposedException>(() => Within(find))).ObjectName.ShouldBe(typeof(WhiteListFlatFileDiskStore).FullName);
         Names(directory).ShouldBe(["20191121.bin"]);
         logger.ReceivedCalls().ShouldBeEmpty();
         SpinWait.SpinUntil(() => IsReleased(path), Patience).ShouldBeTrue();
