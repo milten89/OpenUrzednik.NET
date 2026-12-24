@@ -35,7 +35,7 @@ public partial class NbpGoldPriceClientTest
         await sut.GetAsync(date, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.gold.date");
+        tracer.ReceivedStartSpan(1, "nbp.gold.date");
         span.Received(recording ? 1 : 0).SetTag("nbp.date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
 
@@ -114,7 +114,7 @@ public partial class NbpGoldPriceClientTest
         await sut.GetLatestAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.gold.latest");
+        tracer.ReceivedStartSpan(1, "nbp.gold.latest");
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public partial class NbpGoldPriceClientTest
         await sut.GetTopCountAsync(count, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.gold.top_count");
+        tracer.ReceivedStartSpan(1, "nbp.gold.top_count");
         span.Received(1).SetTag("nbp.top_count", count);
     }
 
@@ -152,7 +152,7 @@ public partial class NbpGoldPriceClientTest
         await sut.GetTodayAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.gold.today");
+        tracer.ReceivedStartSpan(1, "nbp.gold.today");
     }
 
     [Theory]
@@ -175,7 +175,7 @@ public partial class NbpGoldPriceClientTest
         await sut.GetAsync(from, to, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.gold.range");
+        tracer.ReceivedStartSpan(1, "nbp.gold.range");
         span.Received(recording ? 1 : 0).SetTag("nbp.from", from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         span.Received(recording ? 1 : 0).SetTag("nbp.to", to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
@@ -199,7 +199,7 @@ public partial class NbpGoldPriceClientTest
         await sut.GetLastPublishedBeforeAsync(date, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.gold.last_published_before");
+        tracer.ReceivedStartSpan(1, "nbp.gold.last_published_before");
         span.Received(recording ? 1 : 0).SetTag("nbp.date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
 
@@ -209,7 +209,7 @@ public partial class NbpGoldPriceClientTest
         var span = Substitute.For<IOpenUrzednikSpan>();
         span.IsRecording.Returns(true);
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
-        tracer.StartSpan(Arg.Any<string>()).Returns(span);
+        tracer.ReturnsSpan(span);
         return (logger, span, tracer);
     }
 }

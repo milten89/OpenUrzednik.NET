@@ -265,9 +265,10 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
     {
         // Arrange: the token is cancelled when the body has been read, so the download succeeds and the decoding is cancelled
         using var cts = new CancellationTokenSource();
+        using var body = new CancellingStream(ArchiveFixtures.Bytes("valid.7z"), cts);
         var response = new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StreamContent(new CancellingStream(ArchiveFixtures.Bytes("valid.7z"), cts)),
+            Content = new StreamContent(body),
         };
         var sut = CreateSut(response, out _);
 

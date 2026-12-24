@@ -45,6 +45,8 @@ public sealed partial class WhiteListRetryTest
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP004:Don't ignore created IDisposable",
+        Justification = "StreamContent owns the stream and the response owns the content; the caller disposes the response.")]
     private static HttpResponseMessage OneShotResponse(int statusCode, string body)
         => new((HttpStatusCode)statusCode) { Content = new StreamContent(new OneShotStream(Encoding.UTF8.GetBytes(body))) };
 

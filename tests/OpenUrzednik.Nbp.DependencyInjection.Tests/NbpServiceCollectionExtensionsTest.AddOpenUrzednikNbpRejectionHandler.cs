@@ -17,7 +17,8 @@ public sealed partial class NbpServiceCollectionExtensionsTest
     {
         // Arrange
         using var provider = BuildOwnClientProvider(new TimeoutRejectedException(), builder => builder.AddOpenUrzednikNbpRejectionHandler());
-        var sut = new NbpGoldPriceClient(provider.GetRequiredService<IHttpClientFactory>().CreateClient(OwnClientName));
+        using var httpClient = provider.GetRequiredService<IHttpClientFactory>().CreateClient(OwnClientName);
+        var sut = new NbpGoldPriceClient(httpClient);
 
         // Act
         var result = await sut.GetLatestAsync(TestContext.Current.CancellationToken);
@@ -31,7 +32,8 @@ public sealed partial class NbpServiceCollectionExtensionsTest
     {
         // Arrange
         using var provider = BuildOwnClientProvider(new BrokenCircuitException(), builder => builder.AddOpenUrzednikNbpRejectionHandler());
-        var sut = new NbpGoldPriceClient(provider.GetRequiredService<IHttpClientFactory>().CreateClient(OwnClientName));
+        using var httpClient = provider.GetRequiredService<IHttpClientFactory>().CreateClient(OwnClientName);
+        var sut = new NbpGoldPriceClient(httpClient);
 
         // Act
         var result = await sut.GetLatestAsync(TestContext.Current.CancellationToken);
@@ -46,7 +48,8 @@ public sealed partial class NbpServiceCollectionExtensionsTest
     {
         // Arrange
         using var provider = BuildOwnClientProvider(new BrokenCircuitException(), _ => { });
-        var sut = new NbpGoldPriceClient(provider.GetRequiredService<IHttpClientFactory>().CreateClient(OwnClientName));
+        using var httpClient = provider.GetRequiredService<IHttpClientFactory>().CreateClient(OwnClientName);
+        var sut = new NbpGoldPriceClient(httpClient);
 
         // Act & Assert
         await Should.ThrowAsync<BrokenCircuitException>(() => sut.GetLatestAsync(TestContext.Current.CancellationToken));

@@ -6,7 +6,7 @@ namespace OpenUrzednik.MF.WhiteList.DependencyInjection.Tests;
 public sealed partial class ResilienceRejectionHandlerTest
 {
     private static HttpMessageInvoker CreateSut(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> inner)
-        => new(new ResilienceRejectionHandler { InnerHandler = new DelegatingStubHttpMessageHandler(inner) });
+        => new HttpMessageInvoker(new ResilienceRejectionHandler { InnerHandler = new DelegatingStubHttpMessageHandler(inner) }, disposeHandler: true);
 
     private static HttpRequestMessage CreateRequest() => new(HttpMethod.Get, "https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/3245174504?date=2026-11-02");
 

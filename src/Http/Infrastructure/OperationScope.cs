@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Telemetry;
 
@@ -57,6 +59,7 @@ internal readonly struct OperationScope : IDisposable
     /// If the operation didn't complete, records it with <see cref="OtherErrorType"/> and marks its span as failed with the same
     /// <c>error.type</c>; then ends the span.
     /// </summary>
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The scope owns the span passed to its constructor and ends it here: StartOperation hands each new span to one scope.")]
     public void Dispose()
     {
         var completion = _completion;

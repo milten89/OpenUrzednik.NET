@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -60,6 +61,7 @@ internal sealed class LocalFileServer : IDisposable
         }
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP003:Dispose previous before re-assigning", Justification = "Each accepted client goes to its own ServeAsync, which closes it; the variable only carries it there.")]
     private async Task AcceptAsync()
     {
         while (true)
@@ -84,6 +86,7 @@ internal sealed class LocalFileServer : IDisposable
     }
 
     // Answers the requests of one connection until the client closes it.
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "AcceptAsync hands each accepted client to its ServeAsync, which closes it.")]
     private async Task ServeAsync(TcpClient client)
     {
         try
@@ -91,7 +94,7 @@ internal sealed class LocalFileServer : IDisposable
             using (client)
             {
                 client.NoDelay = true;
-                var stream = client.GetStream();
+                using var stream = client.GetStream();
                 var buffer = new byte[MaxHeadLength];
                 var filled = 0;
                 while (true)

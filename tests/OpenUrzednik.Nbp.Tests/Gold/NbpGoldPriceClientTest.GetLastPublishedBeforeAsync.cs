@@ -194,7 +194,7 @@ public partial class NbpGoldPriceClientTest
         await sut.GetLastPublishedBeforeAsync(new DateOnly(2026, 10, 5), TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.gold.last_published_before");
+        tracer.ReceivedStartSpan(1, "nbp.gold.last_published_before");
         span.Received(1).SetTag("nbp.date", "2026-10-05");
     }
 

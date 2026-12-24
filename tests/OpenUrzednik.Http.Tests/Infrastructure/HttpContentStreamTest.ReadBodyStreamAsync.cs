@@ -31,7 +31,9 @@ public partial class HttpContentStreamTest
         Stream? stream = null;
 
         // Act
+#pragma warning disable IDISP001, IDISP003 // The method returns Stream.Null (asserted below) or throws: nothing to dispose.
         var exception = await Record.ExceptionAsync(async () => stream = await content.ReadBodyStreamAsync(TestContext.Current.CancellationToken));
+#pragma warning restore IDISP001, IDISP003
 
         // Assert
 #if NET

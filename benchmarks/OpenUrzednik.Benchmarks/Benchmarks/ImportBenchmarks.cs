@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Running;
 
@@ -42,6 +44,7 @@ public class ImportBenchmarks : DataBenchmark
     private QuerySet? _queries;
     private string _source = "";
     private string _target = "";
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "BenchmarkDotNet's [IterationCleanup] (AfterImport) disposes it.")]
     private ManagedArrayStore? _loaded;
 
     [Params(ImportTarget.DiskRename, ImportTarget.DiskCopy, ImportTarget.ManagedArray, ImportTarget.Sqlite)]
@@ -88,7 +91,9 @@ public class ImportBenchmarks : DataBenchmark
                 File.Copy(Data.BinaryPath, _target);
                 break;
             case ImportTarget.ManagedArray:
+#pragma warning disable IDISP003 // AfterImport disposes the store and clears the field after each iteration; a Dispose here would be measured.
                 _loaded = await ManagedArrayStore.LoadAsync(Data.BinaryPath).ConfigureAwait(false);
+#pragma warning restore IDISP003
                 break;
             default:
                 await SqliteImage.BuildAsync(_day!, _target).ConfigureAwait(false);
@@ -104,6 +109,7 @@ public class ImportBenchmarks : DataBenchmark
         {
             case ImportTarget.ManagedArray:
                 Verifier.CheckStore(_loaded!, queries, "the imported in-memory store");
+                _loaded!.Dispose();
                 _loaded = null;
                 break;
             case ImportTarget.Sqlite:

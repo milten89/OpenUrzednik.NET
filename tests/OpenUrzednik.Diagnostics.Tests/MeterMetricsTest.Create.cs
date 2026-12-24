@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 
 using OpenUrzednik.TestCommon;
@@ -46,6 +47,7 @@ public partial class MeterMetricsTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The explicit Dispose is the step the test checks.")]
     public void Create_FactoryDisposed_RecordsNothingAndDoesNotThrow()
     {
         // Arrange: the instrument exists before the container (the factory) is disposed

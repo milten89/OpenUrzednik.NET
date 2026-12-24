@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -43,6 +44,7 @@ public partial class DisplayPathHttpClientLoggingTest
         return services.BuildServiceProvider();
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP004:Don't ignore created IDisposable", Justification = "A client from IHttpClientFactory needs no disposal: the factory owns its handlers.")]
     private static RestRequestExecutor CreateExecutor(ServiceProvider provider, string clientName = ClientName)
         => new(provider.GetRequiredService<IHttpClientFactory>().CreateClient(clientName), new Uri(BaseAddress), new RestProviderProfile("test", "Test API"));
 

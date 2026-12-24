@@ -8,6 +8,7 @@ using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Http.Infrastructure;
 using OpenUrzednik.MF.WhiteList.Common;
 using OpenUrzednik.TestCommon;
+using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -139,7 +140,7 @@ public sealed partial class WhiteListConnectionTest
         // Arrange
         using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)));
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
-        tracer.StartSpan(Arg.Any<string>()).Returns(Substitute.For<IOpenUrzednikSpan>());
+        tracer.ReturnsSpan(Substitute.For<IOpenUrzednikSpan>());
         var connection = WhiteListConnection.CreateSearch(httpClient, null, new ClientTelemetry(NullOpenUrzednikLogger.Instance, tracer), new FakeTimeProvider());
 
         // Act
@@ -148,7 +149,7 @@ public sealed partial class WhiteListConnectionTest
 
         // Assert
         // The span name is part of the telemetry contract (ADR-0025, ADR-0023).
-        tracer.Received(1).StartSpan("mf_white_list.http.get");
+        tracer.ReceivedStartSpan(1, "mf_white_list.http.get");
         result.Errors.ShouldHaveSingleItem().Message
             .ShouldBe("MF White List API is unavailable for https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/{nip}, status 503.");
     }

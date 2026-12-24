@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Headers;
 
@@ -147,7 +148,7 @@ public partial class RestRequestExecutorTest
 
         // Assert
         handler.Request.ShouldBeNull();
-        tracer.DidNotReceive().StartSpan(Arg.Any<string>());
+        tracer.DidNotReceiveStartSpan();
     }
 
     [Fact]
@@ -158,7 +159,8 @@ public partial class RestRequestExecutorTest
         var faker = new Faker().WithConstantSeed();
         var body = faker.Random.Bytes(200_000);
         var lastModified = new DateTimeOffset(2026, 11, 19, 21, 10, 0, TimeSpan.Zero);
-        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new ChunkedStream(body, 65_536)) };
+        using var bodyStream = new ChunkedStream(body, 65_536);
+        using var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(bodyStream) };
         response.Headers.ETag = new EntityTagHeaderValue("\"20261120\"");
         response.Headers.AcceptRanges.Add("bytes");
         response.Content.Headers.LastModified = lastModified;
@@ -206,7 +208,7 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1]) };
+        using var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1]) };
         response.Headers.TryAddWithoutValidation("Accept-Ranges", acceptRanges).ShouldBeTrue();
         using var httpClient = CreateHttpClient(faker, response);
         using var destination = new MemoryStream();
@@ -266,14 +268,14 @@ public partial class RestRequestExecutorTest
         var faker = new Faker().WithConstantSeed();
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1]) });
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
-        tracer.StartSpan(Arg.Any<string>()).Returns(Substitute.For<IOpenUrzednikSpan>());
+        tracer.ReturnsSpan(Substitute.For<IOpenUrzednikSpan>());
         using var destination = new MemoryStream();
 
         // Act
         await CreateConnection(httpClient, new ClientTelemetry(traceSource: tracer), _timeProvider).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("test.http.get");
+        tracer.ReceivedStartSpan(1, "test.http.get");
     }
 
     [Theory]
@@ -299,7 +301,8 @@ public partial class RestRequestExecutorTest
         // Arrange
         // Reading this body would fail: the declared length alone must reject it.
         var faker = new Faker().WithConstantSeed();
-        var content = new StreamContent(new FailingStream(new IOException("The body was read.")));
+        using var bodyStream = new FailingStream(new IOException("The body was read."));
+        var content = new StreamContent(bodyStream);
         content.Headers.ContentLength = 101;
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
         var (telemetry, logger, span) = CreateTelemetrySubstitutes();
@@ -343,7 +346,8 @@ public partial class RestRequestExecutorTest
         // Three reads of 10 bytes; the third takes the body past the limit of 25 and isn't written.
         var faker = new Faker().WithConstantSeed();
         var body = faker.Random.Bytes(30);
-        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new ChunkedStream(body, 10)) });
+        using var bodyStream = new ChunkedStream(body, 10);
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(bodyStream) });
         var (telemetry, logger, span) = CreateTelemetrySubstitutes();
         using var destination = new MemoryStream();
 
@@ -365,7 +369,8 @@ public partial class RestRequestExecutorTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var body = faker.Random.Bytes(30);
-        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new ChunkedStream(body, 10)) });
+        using var bodyStream = new ChunkedStream(body, 10);
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(bodyStream) });
         using var destination = new MemoryStream();
 
         // Act
@@ -458,7 +463,8 @@ public partial class RestRequestExecutorTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var timeout = TimeSpan.FromMilliseconds(100);
-        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new NeverEndingStream()) });
+        using var body = new NeverEndingStream();
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) });
         var (telemetry, logger, span) = CreateTelemetrySubstitutes();
         using var destination = new MemoryStream();
 
@@ -484,7 +490,7 @@ public partial class RestRequestExecutorTest
         // The deadline covers the whole download: headers and the first part arrive in time, the rest doesn't.
         var faker = new Faker().WithConstantSeed();
         var first = faker.Random.Bytes(10);
-        var stream = new PartialStream(first, async cancellationToken =>
+        using var stream = new PartialStream(first, async cancellationToken =>
         {
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             return 0;
@@ -510,7 +516,7 @@ public partial class RestRequestExecutorTest
         // deadline's token would make this test throw.
         var faker = new Faker().WithConstantSeed();
         var first = faker.Random.Bytes(10);
-        var stream = new PartialStream(first, cancellationToken =>
+        using var stream = new PartialStream(first, cancellationToken =>
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(0);
@@ -532,7 +538,7 @@ public partial class RestRequestExecutorTest
     {
         // Arrange: the stream cancels its own read; the deadline hasn't elapsed, so no limit is known
         var faker = new Faker().WithConstantSeed();
-        var stream = new FailingStream(new OperationCanceledException("The stream's own token."));
+        using var stream = new FailingStream(new OperationCanceledException("The stream's own token."));
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) });
         using var destination = new MemoryStream();
 
@@ -548,13 +554,14 @@ public partial class RestRequestExecutorTest
     [Theory]
     [InlineData("io")]
     [InlineData("http")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP013:Await in using", Justification = "The lambda's task completes before the using ends: the test awaits it first.")]
     public async Task DownloadAsync_ConnectionFailsWhileBodyStreams_ReturnsConnectionFailedErrorAndKeepsThePartWritten(string failure)
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var first = faker.Random.Bytes(10);
         Exception thrown = failure == "io" ? new IOException("Connection reset") : new HttpRequestException("Connection reset");
-        var stream = new PartialStream(first, _ => Task.FromException<int>(thrown));
+        using var stream = new PartialStream(first, _ => Task.FromException<int>(thrown));
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) });
         var (telemetry, logger, span) = CreateTelemetrySubstitutes();
         using var destination = new MemoryStream();
@@ -579,7 +586,8 @@ public partial class RestRequestExecutorTest
         // Arrange: GZipStream and DeflateStream throw InvalidDataException for corrupt data
         var faker = new Faker().WithConstantSeed();
         var thrown = new InvalidDataException("Corrupt data.");
-        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new FailingStream(thrown)) });
+        using var bodyStream = new FailingStream(thrown);
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(bodyStream) });
         var (telemetry, logger, span) = CreateTelemetrySubstitutes();
         using var destination = new MemoryStream();
 
@@ -628,10 +636,11 @@ public partial class RestRequestExecutorTest
         // while the caller's context is current.
         var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         byte[] body = [1, 2, 3];
+        using var gatedBody = new GatedStream(gate.Task, body);
         HttpContent content = asynchronousStep switch
         {
             "open" => new GatedContent(gate.Task, body),
-            "read" or "error-body" => new StreamContent(new GatedStream(gate.Task, body)),
+            "read" or "error-body" => new StreamContent(gatedBody),
             _ => new ByteArrayContent(body),
         };
         // "error-body": a 400 whose message arrives only once the gate opens, so the error mapping suspends.
@@ -713,7 +722,7 @@ public partial class RestRequestExecutorTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         using var cts = new CancellationTokenSource();
-        var stream = new PartialStream(faker.Random.Bytes(10), async cancellationToken =>
+        using var stream = new PartialStream(faker.Random.Bytes(10), async cancellationToken =>
         {
             await cts.CancelAsync();
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
@@ -800,14 +809,16 @@ public partial class RestRequestExecutorTest
     public async Task DownloadAsync_DisplayPathAndFailure_IdentifierAppearsNowhere(string failure)
     {
         // Arrange
+        using var resetBody = new FailingStream(new IOException("Connection reset"));
+        using var cancelledBody = new FailingStream(new OperationCanceledException());
         HttpMessageHandler handler = failure switch
         {
             "404" => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotFound)),
             "500" => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.InternalServerError)),
             "connection" => new StubHttpMessageHandler(new HttpRequestException("Connection refused")),
             "limit" => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[11]) }),
-            "body-io" => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new FailingStream(new IOException("Connection reset"))) }),
-            _ => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new FailingStream(new OperationCanceledException())) }),
+            "body-io" => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(resetBody) }),
+            _ => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(cancelledBody) }),
         };
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri(DisplayBaseAddress) };
         var (telemetry, logger, span) = CreateTelemetrySubstitutes();

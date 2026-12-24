@@ -22,7 +22,7 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     public async Task AddHttpMessageHandler_NetFrameworkResilienceHandlerOfTheReadme_LogsNoIdentifier()
     {
         // Arrange
-        var loggerProvider = new LeakRecordingLoggerProvider();
+        using var loggerProvider = new LeakRecordingLoggerProvider();
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.AddProvider(loggerProvider).SetMinimumLevel(LogLevel.Trace));
         services.AddOpenUrzednikMFWhiteList()

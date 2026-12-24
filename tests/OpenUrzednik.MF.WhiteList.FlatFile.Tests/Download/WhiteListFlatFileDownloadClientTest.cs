@@ -9,6 +9,7 @@ using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 using OpenUrzednik.TestCommon;
+using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -45,11 +46,12 @@ public sealed partial class WhiteListFlatFileDownloadClientTest : IDisposable
         };
     }
 
-    private WhiteListFlatFileDownloadClient CreateSut(HttpResponseMessage response, out StubHttpMessageHandler handler, IOpenUrzednikLogger? logger = null,
+    private WhiteListFlatFileDownloadClient CreateSut(HttpResponseMessage response, out SentRequest handler, IOpenUrzednikLogger? logger = null,
         IOpenUrzednikTraceSource? traceSource = null, IOpenUrzednikMetrics? metrics = null, long maxArchiveLength = FlatFileLimits.MaxArchiveLength, long? maxBinaryLength = null)
     {
-        handler = new StubHttpMessageHandler(response);
-        return CreateSut(handler, logger, traceSource, metrics, maxArchiveLength, maxBinaryLength);
+        var stub = new StubHttpMessageHandler(response);
+        handler = stub.Sent;
+        return CreateSut(stub, logger, traceSource, metrics, maxArchiveLength, maxBinaryLength);
     }
 
     // A client for the methods that send no request.
@@ -123,8 +125,8 @@ public sealed partial class WhiteListFlatFileDownloadClientTest : IDisposable
         var httpSpan = Substitute.For<IOpenUrzednikSpan>();
         httpSpan.IsRecording.Returns(true);
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
-        tracer.StartSpan(Arg.Any<string>()).Returns(span);
-        tracer.StartSpan("mf_white_list_flat_file.http.get").Returns(httpSpan);
+        tracer.ReturnsSpan(span);
+        tracer.ReturnsSpan("mf_white_list_flat_file.http.get", httpSpan);
         return (logger, span, httpSpan, tracer);
     }
 

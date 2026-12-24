@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 
 using OpenUrzednik.Core.Telemetry;
 
@@ -18,7 +19,8 @@ public sealed partial class ActivityTraceSourceTest
         using var span = new ActivityTraceSource(recorder.Source).StartSpan("nbp.gold.latest");
 
         // Assert
-        span.ShouldBeSameAs(NullOpenUrzednikTraceSource.Instance.StartSpan("nbp.gold.latest"));
+        using var noOpSpan = NullOpenUrzednikTraceSource.Instance.StartSpan("nbp.gold.latest");
+        span.ShouldBeSameAs(noOpSpan);
         span.IsRecording.ShouldBeFalse();
     }
 
@@ -37,6 +39,9 @@ public sealed partial class ActivityTraceSourceTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The test checks behaviour after Dispose.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "With the library's source in view (the format check, the IDE), the analyzer takes StartSpan's result for the shared no-op span; with a listener it is this test's own.")]
     public void StartSpan_Listener_StartsInternalActivityStoppedOnDispose()
     {
         // Arrange

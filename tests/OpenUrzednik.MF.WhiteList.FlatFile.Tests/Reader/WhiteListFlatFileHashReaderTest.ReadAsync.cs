@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using Bogus;
 
 using OpenUrzednik.TestCommon.Extensions;
@@ -229,6 +231,7 @@ public sealed partial class WhiteListFlatFileHashReaderTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
     public async Task ReadAsync_Disposed_ThrowsObjectDisposedException()
     {
         // Arrange
@@ -247,6 +250,7 @@ public sealed partial class WhiteListFlatFileHashReaderTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
     public void ReadAsync_DisposedBeforeAnyRead_ThrowsObjectDisposedException()
     {
         // Arrange

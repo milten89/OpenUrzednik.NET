@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
@@ -50,5 +52,6 @@ public sealed class WhiteListFlatFileArchiveContent : IDisposable
     }
 
     /// <summary>Disposes <see cref="Stream"/>.</summary>
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The content takes ownership of the stream passed to MinistryArchive or Binary, as documented.")]
     public void Dispose() => Stream.Dispose();
 }

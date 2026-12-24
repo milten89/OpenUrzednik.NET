@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 
 #if !NET
@@ -64,6 +65,7 @@ internal sealed class WhiteListReplayContent : HttpContent
         return false;
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The content owns the rest of the body and the original content passed to its constructor: WhiteListErrorMapping hands both over.")]
     protected override void Dispose(bool disposing)
     {
         if (disposing)

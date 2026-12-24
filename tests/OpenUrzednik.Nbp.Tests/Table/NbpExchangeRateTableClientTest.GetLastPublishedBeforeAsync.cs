@@ -205,7 +205,7 @@ public partial class NbpExchangeRateTableClientTest
         await sut.GetLastPublishedBeforeAsync(TableType.B, new DateOnly(2026, 10, 5), TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.table.last_published_before");
+        tracer.ReceivedStartSpan(1, "nbp.table.last_published_before");
         span.Received(1).SetTag("nbp.table", "B");
         span.Received(1).SetTag("nbp.date", "2026-10-05");
     }

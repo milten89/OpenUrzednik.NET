@@ -16,11 +16,12 @@ namespace OpenUrzednik.Nbp.Tests.Currency;
 
 public partial class NbpCurrencyExchangeRateClientTest
 {
-    private static HttpClient CreateHttpClient(Faker faker, HttpResponseMessage response, out StubHttpMessageHandler handler)
+    private static HttpClient CreateHttpClient(Faker faker, HttpResponseMessage response, out SentRequest handler)
     {
         var baseAddress = faker.Internet.UrlWithPath("https").TrimEnd('/') + '/';
-        handler = new StubHttpMessageHandler(response);
-        return new HttpClient(handler) { BaseAddress = new Uri(baseAddress) };
+        var stub = new StubHttpMessageHandler(response);
+        handler = stub.Sent;
+        return new HttpClient(stub) { BaseAddress = new Uri(baseAddress) };
     }
 
     private static INbpUrlBuilderFactory CreateUrlBuilderFactory(NbpTable table, string currency, INbpUrlBuilder urlBuilder)

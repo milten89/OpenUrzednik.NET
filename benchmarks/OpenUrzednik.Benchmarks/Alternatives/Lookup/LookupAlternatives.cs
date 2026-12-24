@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Running;
 
@@ -38,6 +40,7 @@ public class LookupAlternatives : DataBenchmark
 {
     private const int Lookups = 256;
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "BenchmarkDotNet's [GlobalCleanup] disposes it.")]
     private IHashStore? _store;
     private QuerySet? _queries;
     private int _next;
@@ -116,6 +119,7 @@ public class LookupAlternatives : DataBenchmark
     {
         OpenData();
         _queries = QuerySet.Load(Data.QueriesPath);
+        _store?.Dispose();
         _store = LookupStores.Open(method, Data);
         Verifier.CheckStore(_store, _queries, method.ToString());
     }

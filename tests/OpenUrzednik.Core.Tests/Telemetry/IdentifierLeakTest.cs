@@ -29,20 +29,20 @@ public class IdentifierLeakTest
         ["logged exception"] = telemetry => Do(() => telemetry.Log(OpenUrzednikLogLevel.Error, Event, new InvalidOperationException($"Bad {Nip}"), "Failed.")),
         ["inner exception"] = telemetry => Do(() => telemetry.Log(OpenUrzednikLogLevel.Error, Event,
             new InvalidOperationException("Outer.", new FormatException($"Inner {Nip}")), "Failed.")),
-        ["second exception of an aggregate"] = telemetry => Do(() => telemetry.StartSpan("op").RecordException(
+        ["second exception of an aggregate"] = telemetry => InSpan(telemetry, "op", span => span.RecordException(
             new AggregateException(new InvalidOperationException("First."), WithData(new InvalidOperationException("Second."), "nip", Nip)))),
-        ["exception data value"] = telemetry => Do(() => telemetry.StartSpan("op").RecordException(WithData(new InvalidOperationException("Bad."), "nip", Nip))),
-        ["exception data key"] = telemetry => Do(() => telemetry.StartSpan("op").RecordException(WithData(new InvalidOperationException("Bad."), Nip, "found"))),
-        ["exception data table"] = telemetry => Do(() => telemetry.StartSpan("op").RecordException(
+        ["exception data value"] = telemetry => InSpan(telemetry, "op", span => span.RecordException(WithData(new InvalidOperationException("Bad."), "nip", Nip))),
+        ["exception data key"] = telemetry => InSpan(telemetry, "op", span => span.RecordException(WithData(new InvalidOperationException("Bad."), Nip, "found"))),
+        ["exception data table"] = telemetry => InSpan(telemetry, "op", span => span.RecordException(
             WithData(new InvalidOperationException("Bad."), "query", new Hashtable { ["nip"] = Nip }))),
         ["errors of a validation exception"] = telemetry => Do(() => telemetry.Log(OpenUrzednikLogLevel.Error, Event, MultiErrorException(), "Failed.")),
-        ["span name"] = telemetry => Do(() => telemetry.StartSpan($"search {Nip}")),
-        ["span tag"] = telemetry => Do(() => telemetry.StartSpan("op").SetTag("url.path", $"/api/search/nip/{Nip}")),
-        ["span tag of a number"] = telemetry => Do(() => telemetry.StartSpan("op").SetTag("nip", 7368125416L)),
-        ["span tag of characters"] = telemetry => Do(() => telemetry.StartSpan("op").SetTag("nip", Nip.ToCharArray())),
-        ["span status"] = telemetry => Do(() => telemetry.StartSpan("op").SetStatus(OpenUrzednikSpanStatus.Error, $"No subject {Nip}")),
-        ["span event"] = telemetry => Do(() => telemetry.StartSpan("op").AddEvent($"lookup {Nip}")),
-        ["span event tag"] = telemetry => Do(() => telemetry.StartSpan("op").AddEvent("lookup", "nip", Nip)),
+        ["span name"] = telemetry => InSpan(telemetry, $"search {Nip}", _ => { }),
+        ["span tag"] = telemetry => InSpan(telemetry, "op", span => span.SetTag("url.path", $"/api/search/nip/{Nip}")),
+        ["span tag of a number"] = telemetry => InSpan(telemetry, "op", span => span.SetTag("nip", 7368125416L)),
+        ["span tag of characters"] = telemetry => InSpan(telemetry, "op", span => span.SetTag("nip", Nip.ToCharArray())),
+        ["span status"] = telemetry => InSpan(telemetry, "op", span => span.SetStatus(OpenUrzednikSpanStatus.Error, $"No subject {Nip}")),
+        ["span event"] = telemetry => InSpan(telemetry, "op", span => span.AddEvent($"lookup {Nip}")),
+        ["span event tag"] = telemetry => InSpan(telemetry, "op", span => span.AddEvent("lookup", "nip", Nip)),
         ["error message"] = _ => OpenUrzednikResult.Failure(new TestError($"No subject {Nip}.")),
         ["error metadata"] = _ => OpenUrzednikResult.Failure(new ValidationError<string>("Invalid NIP.", "nip", "nip", Nip)),
         ["exception behind an error"] = _ => OpenUrzednikResult.Failure(new ConnectionFailedError("Connection failed.", new HttpRequestException($"Failed for {Nip}."))),
@@ -100,7 +100,7 @@ public class IdentifierLeakTest
         var telemetry = new RecordingTelemetry();
         Log(telemetry, $"Searching {Masked} at 2026-01-05T10:15:30Z, status 404.");
         telemetry.Log(OpenUrzednikLogLevel.Debug, Event, null, "Searching {nip}.", "nip", Masked);
-        var span = telemetry.StartSpan("mf_white_list.search.nip");
+        using var span = telemetry.StartSpan("mf_white_list.search.nip");
         span.SetTag("url.path", "/api/search/nip/{nip}");
         span.SetTag("http.response.status_code", 404);
         span.SetStatus(OpenUrzednikSpanStatus.Error, "Not found");
@@ -116,7 +116,8 @@ public class IdentifierLeakTest
     {
         // Arrange
         var telemetry = new RecordingTelemetry();
-        telemetry.StartSpan("op").SetTag("url.path", $"/api/search/nip/{Nip}");
+        using (var span = telemetry.StartSpan("op"))
+            span.SetTag("url.path", $"/api/search/nip/{Nip}");
 
         // Act
         var exception = Should.Throw<ShouldAssertException>(() => OpenUrzednikResult.Success().ShouldNotLeak(telemetry, Nip));
@@ -158,6 +159,14 @@ public class IdentifierLeakTest
     private static OpenUrzednikResult Do(Action action)
     {
         action();
+        return OpenUrzednikResult.Success();
+    }
+
+    // Starts a span, acts on it and ends it.
+    private static OpenUrzednikResult InSpan(RecordingTelemetry telemetry, string name, Action<IOpenUrzednikSpan> action)
+    {
+        using var span = telemetry.StartSpan(name);
+        action(span);
         return OpenUrzednikResult.Success();
     }
 

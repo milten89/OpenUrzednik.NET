@@ -16,11 +16,12 @@ namespace OpenUrzednik.Nbp.Tests.Table;
 
 public partial class NbpExchangeRateTableClientTest
 {
-    private static HttpClient CreateHttpClient(Faker faker, HttpResponseMessage response, out StubHttpMessageHandler handler)
+    private static HttpClient CreateHttpClient(Faker faker, HttpResponseMessage response, out SentRequest handler)
     {
         var baseAddress = faker.Internet.UrlWithPath("https").TrimEnd('/') + '/';
-        handler = new StubHttpMessageHandler(response);
-        return new HttpClient(handler) { BaseAddress = new Uri(baseAddress) };
+        var stub = new StubHttpMessageHandler(response);
+        handler = stub.Sent;
+        return new HttpClient(stub) { BaseAddress = new Uri(baseAddress) };
     }
 
     private static NbpExchangeRateTableClient CreateApiClient(HttpClient httpClient, NbpTable table, INbpUrlBuilder urlBuilder,

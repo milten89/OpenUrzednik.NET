@@ -22,7 +22,7 @@ public sealed partial class MappedDayLookupTest : IDisposable
 
         // Act
         using var stream = lookup.OpenRead();
-        var copy = new MemoryStream();
+        using var copy = new MemoryStream();
         await stream.CopyToAsync(copy, 81920, TestContext.Current.CancellationToken);
 
         // Assert

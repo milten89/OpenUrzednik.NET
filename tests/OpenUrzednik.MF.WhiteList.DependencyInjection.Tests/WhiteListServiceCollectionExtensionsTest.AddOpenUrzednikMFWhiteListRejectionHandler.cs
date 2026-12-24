@@ -17,7 +17,8 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     {
         // Arrange
         using var provider = BuildOwnClientProvider(new TimeoutRejectedException(), builder => builder.AddOpenUrzednikMFWhiteListRejectionHandler());
-        var sut = new WhiteListClient(provider.GetRequiredService<IHttpClientFactory>().CreateClient(OwnClientName));
+        using var httpClient = provider.GetRequiredService<IHttpClientFactory>().CreateClient(OwnClientName);
+        var sut = new WhiteListClient(httpClient);
 
         // Act
         var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
@@ -31,7 +32,8 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     {
         // Arrange
         using var provider = BuildOwnClientProvider(new BrokenCircuitException(), builder => builder.AddOpenUrzednikMFWhiteListRejectionHandler());
-        var sut = new WhiteListClient(provider.GetRequiredService<IHttpClientFactory>().CreateClient(OwnClientName));
+        using var httpClient = provider.GetRequiredService<IHttpClientFactory>().CreateClient(OwnClientName);
+        var sut = new WhiteListClient(httpClient);
 
         // Act
         var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
@@ -46,7 +48,8 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     {
         // Arrange
         using var provider = BuildOwnClientProvider(new BrokenCircuitException(), _ => { });
-        var sut = new WhiteListClient(provider.GetRequiredService<IHttpClientFactory>().CreateClient(OwnClientName));
+        using var httpClient = provider.GetRequiredService<IHttpClientFactory>().CreateClient(OwnClientName);
+        var sut = new WhiteListClient(httpClient);
 
         // Act & Assert
         await Should.ThrowAsync<BrokenCircuitException>(() => sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken));

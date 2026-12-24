@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using Bogus;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
@@ -12,6 +14,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
 public class BinaryDayWriterTest
 {
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The explicit Dispose is the step the test checks.")]
     public async Task Dispose_NotCompleted_DeletesTheFileAndTheSideFile()
     {
         // Arrange
@@ -129,6 +132,7 @@ public class BinaryDayWriterTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "KeptOpenStream leaves the writer's file open on purpose; the test closes it.")]
     public void Dispose_FileStillOpenElsewhere_DoesNotThrow()
     {
         // Arrange: the wrapper keeps the file's handle open after the writer closes it, so on Windows the delete fails (sharing

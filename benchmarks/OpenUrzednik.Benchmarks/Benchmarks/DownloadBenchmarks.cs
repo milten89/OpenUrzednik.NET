@@ -33,7 +33,9 @@ public class DownloadBenchmarks : DataBenchmark, IDisposable
         var payloadPath = Verifier.DownloadPayloadPath(Data);
         var payload = File.ReadAllBytes(payloadPath);
         _expectedLength = payload.Length;
+        _server?.Dispose();
         _server = new LocalFileServer(payload);
+        _http?.Dispose();
         _http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
         _executor = Downloads.CreateExecutor(_http, _server.BaseAddress);
 

@@ -15,7 +15,8 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     public void AddOpenUrzednikMFWhiteList_NoConfiguration_ResolvesEveryClient()
     {
         // Arrange
-        using var provider = BuildProvider(out _);
+        using var handler = Stub();
+        using var provider = BuildProvider(handler);
 
         // Act & Assert
         provider.GetRequiredService<IWhiteListStatusClient>().ShouldBeOfType<WhiteListStatusClient>();
@@ -40,8 +41,8 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     public async Task AddOpenUrzednikMFWhiteList_NoApiUrl_CallsPublicApi()
     {
         // Arrange
-        using var provider = BuildProvider(out var handler);
-        using var disposeHandler = handler;
+        using var handler = Stub();
+        using var provider = BuildProvider(handler);
 
         // Act
         var result = await provider.GetRequiredService<IWhiteListClient>().SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
@@ -55,9 +56,9 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     public async Task AddOpenUrzednikMFWhiteList_ApiUrlConfigured_ClientCallsIt()
     {
         // Arrange
-        using var provider = BuildProvider(out var handler,
+        using var handler = Stub();
+        using var provider = BuildProvider(handler,
             services => services.AddOpenUrzednikMFWhiteList(options => options.ApiUrl = "https://proxy.example.com/"));
-        using var disposeHandler = handler;
 
         // Act
         await provider.GetRequiredService<IWhiteListClient>().SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
@@ -70,7 +71,8 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     public void AddOpenUrzednikMFWhiteList_InvalidOptions_FailsStartupValidation()
     {
         // Arrange
-        using var provider = BuildProvider(out _, services => services.AddOpenUrzednikMFWhiteList(options => options.ApiUrl = "http://wykazpodatnikowvat.mf.gov.pl/"));
+        using var handler = Stub();
+        using var provider = BuildProvider(handler, services => services.AddOpenUrzednikMFWhiteList(options => options.ApiUrl = "http://wykazpodatnikowvat.mf.gov.pl/"));
 
         // Act
         var exception = Should.Throw<OptionsValidationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
@@ -83,7 +85,8 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     public void AddOpenUrzednikMFWhiteList_InvalidOptionsWithoutHost_ThrowsWhenAClientIsCreated()
     {
         // Arrange
-        using var provider = BuildProvider(out _, services => services.AddOpenUrzednikMFWhiteList(options => options.Timeout = TimeSpan.Zero));
+        using var handler = Stub();
+        using var provider = BuildProvider(handler, services => services.AddOpenUrzednikMFWhiteList(options => options.Timeout = TimeSpan.Zero));
 
         // Act & Assert
         Should.Throw<OptionsValidationException>(() => provider.GetRequiredService<IWhiteListClient>());
@@ -115,7 +118,8 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     {
         // Arrange
         using var loggerProvider = new RecordingLoggerProvider();
-        using var provider = BuildProvider(out _, services => services.AddLogging(logging => logging
+        using var handler = Stub();
+        using var provider = BuildProvider(handler, services => services.AddLogging(logging => logging
             .AddProvider(loggerProvider)
             .SetMinimumLevel(LogLevel.Debug)));
 
@@ -147,7 +151,8 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
             },
         };
         ActivitySource.AddActivityListener(listener);
-        using var provider = BuildProvider(out _);
+        using var handler = Stub();
+        using var provider = BuildProvider(handler);
         var client = provider.GetRequiredService<IWhiteListClient>();
 
         // Act

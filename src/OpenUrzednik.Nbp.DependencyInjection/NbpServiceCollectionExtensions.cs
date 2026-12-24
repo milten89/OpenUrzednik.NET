@@ -133,6 +133,7 @@ public static class NbpServiceCollectionExtensions
 
         var builder = services.AddHttpClient(httpClientName).AddOpenUrzednikNbpRejectionHandler();
 
+#pragma warning disable IDISP004 // A client from IHttpClientFactory needs no disposal: the factory owns its handlers.
         services.TryAddKeyedTransient(serviceKey, (provider, _) => new NbpCurrencyExchangeRateClient(CreateHttpClient(provider, httpClientName),
             GetOptions(provider, serviceKey), provider.GetService<TimeProvider>(),
             Telemetry<NbpCurrencyExchangeRateClient>(provider)));
@@ -142,6 +143,7 @@ public static class NbpServiceCollectionExtensions
         services.TryAddKeyedTransient(serviceKey, (provider, _) => new NbpGoldPriceClient(CreateHttpClient(provider, httpClientName),
             GetOptions(provider, serviceKey), provider.GetService<TimeProvider>(),
             Telemetry<NbpGoldPriceClient>(provider)));
+#pragma warning restore IDISP004
 
         services.TryAddKeyedTransient<INbpCurrencyExchangeRateClient>(serviceKey,
             (provider, key) => provider.GetRequiredKeyedService<NbpCurrencyExchangeRateClient>(key));

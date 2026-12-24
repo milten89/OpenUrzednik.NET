@@ -99,7 +99,9 @@ internal sealed class SqliteStore : IHashStore
         // The position of the first candidate the table holds, or -1.
         internal int FirstOf(ReadOnlySpan<WhiteListFlatFileHash> candidates)
         {
+#pragma warning disable IDISP001 // Batch returns the cached command, which _batch owns.
             var command = Batch(candidates.Length);
+#pragma warning restore IDISP001
             for (var i = 0; i < candidates.Length; i++)
                 candidates[i].CopyTo(_batchValues[i]);
 

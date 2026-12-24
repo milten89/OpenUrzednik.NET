@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
@@ -46,6 +48,8 @@ public abstract partial class WhiteListFlatFileStoreContractTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The test checks behaviour after Dispose.")]
     public async Task ImportAsync_DisposedDayAlreadyStored_ThrowsObjectDisposedException()
     {
         // Arrange: the store has the day, so it wouldn't read the new one; a disposed day still throws, as for a day it doesn't have.
@@ -84,7 +88,7 @@ public abstract partial class WhiteListFlatFileStoreContractTest
     {
         // Arrange
         var (active, _) = await MinistryHashesAsync();
-        var day = await MinistryAsync();
+        using var day = await MinistryAsync();
         var first = await StoreWithAsync(day);
         var second = CreateStore();
 
@@ -104,7 +108,7 @@ public abstract partial class WhiteListFlatFileStoreContractTest
         var faker = NewFaker();
         var first = Hashes(faker, 1);
         var store = await StoreWithAsync(await SyntheticAsync(first, []));
-        var replacement = await SyntheticAsync(Hashes(faker, 2), []);
+        using var replacement = await SyntheticAsync(Hashes(faker, 2), []);
 
         // Act & Assert
         await Should.ThrowAsync<OperationCanceledException>(() => store.ImportAsync(replacement, Cancelled()));

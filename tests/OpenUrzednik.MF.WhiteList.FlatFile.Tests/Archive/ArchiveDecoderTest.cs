@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
@@ -13,6 +15,7 @@ public sealed partial class ArchiveDecoderTest
     private static Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(byte[] archive, TempDirectory directory, DecoderSettings? settings = null)
         => DecodeAsync(new MemoryStream(archive), directory, settings);
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The helper owns the archive stream: every caller passes a new one.")]
     private static async Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(Stream archive, TempDirectory directory, DecoderSettings? settings = null)
     {
         using (archive)
@@ -101,6 +104,7 @@ public sealed partial class ArchiveDecoderTest
 
         public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
 
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The wrapper owns the stream passed to its constructor.")]
         protected override void Dispose(bool disposing)
         {
             if (disposing)

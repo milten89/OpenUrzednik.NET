@@ -15,7 +15,8 @@ public sealed partial class NbpServiceCollectionExtensionsTest
     public void AddOpenUrzednikNbp_NoConfiguration_ResolvesEveryClient()
     {
         // Arrange
-        using var provider = BuildProvider(out _);
+        using var handler = Stub();
+        using var provider = BuildProvider(handler);
 
         // Act & Assert
         provider.GetRequiredService<INbpCurrencyExchangeRateClient>().ShouldBeOfType<NbpCurrencyExchangeRateClient>();
@@ -41,8 +42,8 @@ public sealed partial class NbpServiceCollectionExtensionsTest
     public async Task AddOpenUrzednikNbp_NoApiUrl_CallsPublicApi()
     {
         // Arrange
-        using var provider = BuildProvider(out var handler);
-        using var disposeHandler = handler;
+        using var handler = Stub();
+        using var provider = BuildProvider(handler);
 
         // Act
         var result = await provider.GetRequiredService<INbpGoldPriceClient>().GetLatestAsync(TestContext.Current.CancellationToken);
@@ -56,9 +57,9 @@ public sealed partial class NbpServiceCollectionExtensionsTest
     public async Task AddOpenUrzednikNbp_ApiUrlConfigured_ClientCallsIt()
     {
         // Arrange
-        using var provider = BuildProvider(out var handler,
+        using var handler = Stub();
+        using var provider = BuildProvider(handler,
             services => services.AddOpenUrzednikNbp(options => options.ApiUrl = "https://proxy.example.com/nbp"));
-        using var disposeHandler = handler;
 
         // Act
         await provider.GetRequiredService<INbpGoldPriceClient>().GetLatestAsync(TestContext.Current.CancellationToken);
@@ -71,7 +72,8 @@ public sealed partial class NbpServiceCollectionExtensionsTest
     public void AddOpenUrzednikNbp_InvalidOptions_FailsStartupValidation()
     {
         // Arrange
-        using var provider = BuildProvider(out _, services => services.AddOpenUrzednikNbp(options => options.ApiUrl = "http://api.nbp.pl/api/"));
+        using var handler = Stub();
+        using var provider = BuildProvider(handler, services => services.AddOpenUrzednikNbp(options => options.ApiUrl = "http://api.nbp.pl/api/"));
 
         // Act
         var exception = Should.Throw<OptionsValidationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
@@ -84,7 +86,8 @@ public sealed partial class NbpServiceCollectionExtensionsTest
     public void AddOpenUrzednikNbp_InvalidOptionsWithoutHost_ThrowsWhenAClientIsCreated()
     {
         // Arrange
-        using var provider = BuildProvider(out _, services => services.AddOpenUrzednikNbp(options => options.Timeout = TimeSpan.Zero));
+        using var handler = Stub();
+        using var provider = BuildProvider(handler, services => services.AddOpenUrzednikNbp(options => options.Timeout = TimeSpan.Zero));
 
         // Act & Assert
         Should.Throw<OptionsValidationException>(() => provider.GetRequiredService<INbpGoldPriceClient>());
@@ -116,7 +119,8 @@ public sealed partial class NbpServiceCollectionExtensionsTest
     {
         // Arrange
         using var loggerProvider = new RecordingLoggerProvider();
-        using var provider = BuildProvider(out _, services => services.AddLogging(logging => logging
+        using var handler = Stub();
+        using var provider = BuildProvider(handler, services => services.AddLogging(logging => logging
             .AddProvider(loggerProvider)
             .SetMinimumLevel(LogLevel.Debug)));
 
@@ -148,7 +152,8 @@ public sealed partial class NbpServiceCollectionExtensionsTest
             },
         };
         ActivitySource.AddActivityListener(listener);
-        using var provider = BuildProvider(out _);
+        using var handler = Stub();
+        using var provider = BuildProvider(handler);
         var client = provider.GetRequiredService<INbpGoldPriceClient>();
 
         // Act

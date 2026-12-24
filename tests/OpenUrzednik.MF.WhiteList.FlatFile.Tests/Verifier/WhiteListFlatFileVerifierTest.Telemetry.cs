@@ -5,6 +5,7 @@ using NSubstitute;
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
+using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -26,7 +27,7 @@ public sealed partial class WhiteListFlatFileVerifierTest
         await sut.CheckNipBankAccountAsync("1810004094", "38102055610000320209756141", Day, Token);
 
         // Assert
-        tracer.Received(1).StartSpan("mf_white_list_flat_file.check.nip_bank_account");
+        tracer.ReceivedStartSpan(1, "mf_white_list_flat_file.check.nip_bank_account");
         span.Received(1).SetTag("mf_white_list_flat_file.date", "2019-11-21");
         span.Received(1).SetTag("mf_white_list_flat_file.transformation_count", 5000);
         span.Received(1).SetTag("mf_white_list_flat_file.candidate_count", 1);
@@ -47,7 +48,7 @@ public sealed partial class WhiteListFlatFileVerifierTest
         await sut.CheckNipAsync("1810004094", Day, Token);
 
         // Assert
-        tracer.Received(1).StartSpan("mf_white_list_flat_file.check.nip");
+        tracer.ReceivedStartSpan(1, "mf_white_list_flat_file.check.nip");
         span.Received(1).SetTag("mf_white_list_flat_file.date", "2019-11-21");
         span.Received(1).SetTag("mf_white_list_flat_file.list", "exempt");
         span.Received(1).SetTag("mf_white_list_flat_file.virtual_account", false);
@@ -256,7 +257,7 @@ public sealed partial class WhiteListFlatFileVerifierTest
         var span = Substitute.For<IOpenUrzednikSpan>();
         span.IsRecording.Returns(true);
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
-        tracer.StartSpan(Arg.Any<string>()).Returns(span);
+        tracer.ReturnsSpan(span);
         return (logger, span, tracer);
     }
 }

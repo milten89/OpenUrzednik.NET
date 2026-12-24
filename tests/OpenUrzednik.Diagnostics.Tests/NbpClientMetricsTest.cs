@@ -20,10 +20,21 @@ public sealed class NbpClientMetricsTest : IDisposable
     private readonly MeterRecorder _recorder = new(NbpTelemetry.SourceName);
     private readonly string _host = $"{Guid.NewGuid():N}.example.com";
 
-    public void Dispose() => _recorder.Dispose();
+    private readonly List<HttpClient> _httpClients = [];
+
+    public void Dispose()
+    {
+        foreach (var httpClient in _httpClients)
+            httpClient.Dispose();
+        _recorder.Dispose();
+    }
 
     private NbpGoldPriceClient CreateSut(HttpResponseMessage response)
-        => new(new HttpClient(new StubHttpMessageHandler(response)), new NbpOptions { ApiUrl = $"https://{_host}/api/" });
+    {
+        var httpClient = new HttpClient(new StubHttpMessageHandler(response));
+        _httpClients.Add(httpClient);
+        return new(httpClient, new NbpOptions { ApiUrl = $"https://{_host}/api/" });
+    }
 
     private RecordedMeasurement[] Own()
         => _recorder.Measurements.Where(m => m.Tags.Any(tag => tag.Key == "server.address" && Equals(tag.Value, _host))).ToArray();
@@ -75,7 +86,8 @@ public sealed class NbpClientMetricsTest : IDisposable
     public async Task CurrencyClient_NotFound_RecordsTheOperationWithTheErrorType()
     {
         // Arrange
-        var sut = new NbpCurrencyExchangeRateClient(new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotFound))),
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotFound)));
+        var sut = new NbpCurrencyExchangeRateClient(httpClient,
             new NbpOptions { ApiUrl = $"https://{_host}/api/" });
 
         // Act
@@ -91,7 +103,8 @@ public sealed class NbpClientMetricsTest : IDisposable
     public async Task TableClient_NotFound_RecordsTheOperationWithTheErrorType()
     {
         // Arrange
-        var sut = new NbpExchangeRateTableClient(new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotFound))),
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotFound)));
+        var sut = new NbpExchangeRateTableClient(httpClient,
             new NbpOptions { ApiUrl = $"https://{_host}/api/" });
 
         // Act

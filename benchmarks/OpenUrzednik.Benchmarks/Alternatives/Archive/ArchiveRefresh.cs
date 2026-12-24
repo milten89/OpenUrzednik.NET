@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 using OpenUrzednik.Benchmarks.Alternatives.JsonDecode;
@@ -89,7 +90,9 @@ internal static class ArchiveRefresh
             ? new ChunkPipeline(source.Stream, options.BlockLength, options.Depth, options.Checksum == ArchiveChecksum.Thread ? 2 : 1)
             : null;
         using var pipelineStream = pipeline is null ? null : new PipelineReadStream(pipeline, 0);
+#pragma warning disable IDISP001 // solid is pipelineStream or source.Stream, which their own using declarations dispose.
         var solid = (Stream?)pipelineStream ?? source.Stream;
+#pragma warning restore IDISP001
         var hashTask = pipeline is not null && options.Checksum == ArchiveChecksum.Thread
             ? Task.Factory.StartNew(() => HashRange(pipeline, 1, jsonStart, jsonLength), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
             : null;
@@ -244,6 +247,8 @@ internal static class ArchiveRefresh
             to.Write(buffer, 0, read);
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "What it opens goes to the returned SolidSource; each DisposeGuard disposes its object if a step throws first.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP004:Don't ignore created IDisposable", Justification = "What it opens goes to the returned SolidSource; each DisposeGuard disposes its object if a step throws first.")]
     private static SolidSource Open(string archivePath, SevenZipLayout layout, RefreshOptions options)
     {
         switch (options.Source)
@@ -261,18 +266,23 @@ internal static class ArchiveRefresh
                     return raw;
                 }
             default:
-                var sevenZip = SevenZip.Find() ?? throw new NotSupportedException("7-Zip wasn't found (set OUN_BENCH_7Z or put 7z on PATH).");
-                var start = new ProcessStartInfo(sevenZip, "e -so -bd -- \"" + archivePath + "\"")
                 {
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    CreateNoWindow = true,
-                };
-                var process = Process.Start(start) ?? throw new InvalidOperationException("7-Zip didn't start.");
-                process.ErrorDataReceived += static (_, _) => { };
-                process.BeginErrorReadLine();
-                return new SolidSource(process.StandardOutput.BaseStream, null, process);
+                    var sevenZip = SevenZip.Find() ?? throw new NotSupportedException("7-Zip wasn't found (set OUN_BENCH_7Z or put 7z on PATH).");
+                    var start = new ProcessStartInfo(sevenZip, "e -so -bd -- \"" + archivePath + "\"")
+                    {
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        CreateNoWindow = true,
+                    };
+                    using var processGuard = new DisposeGuard<Process>(Process.Start(start) ?? throw new InvalidOperationException("7-Zip didn't start."));
+                    var process = processGuard.Value;
+                    process.ErrorDataReceived += static (_, _) => { };
+                    process.BeginErrorReadLine();
+                    var sevenZipSource = new SolidSource(process.StandardOutput.BaseStream, null, process);
+                    processGuard.Release();
+                    return sevenZipSource;
+                }
         }
     }
 
@@ -281,6 +291,8 @@ internal static class ArchiveRefresh
     {
         internal Stream Stream { get; } = stream;
 
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "What it opens goes to the returned SolidSource; each DisposeGuard disposes its object if a step throws first.")]
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP004:Don't ignore created IDisposable", Justification = "What it opens goes to the returned SolidSource; each DisposeGuard disposes its object if a step throws first.")]
         internal static SolidSource FromArchive(string archivePath, int archiveBuffer)
         {
             // Each guard disposes its object if a later step throws; Release hands them all to the SolidSource once it exists.
@@ -311,6 +323,7 @@ internal static class ArchiveRefresh
                 throw new InvalidOperationException("7-Zip failed with exit code " + process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".");
         }
 
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "SolidSource owns the stream, the owner and the process passed to its constructor.")]
         public void Dispose()
         {
             Stream.Dispose();

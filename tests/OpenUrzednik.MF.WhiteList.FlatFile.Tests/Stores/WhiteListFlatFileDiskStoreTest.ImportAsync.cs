@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
@@ -5,13 +7,15 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 public sealed partial class WhiteListFlatFileDiskStoreTest
 {
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The explicit Dispose is the step the test checks.")]
     public async Task ImportAsync_WorkingFile_IsTakenOverWithoutACopy()
     {
         // Arrange
         var (active, _) = await MinistryHashesAsync();
         var day = await MinistryAsync();
         var workingFile = day.CurrentPath;
-        var store = CreateDiskStore(out var directory);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
 
         // Act
         var result = await store.ImportAsync(day, Token);
@@ -65,7 +69,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
             moves.Add(Path.GetFileName(destination));
             move(source, destination, overwrite);
         };
-        var day = await SyntheticAsync(Hashes(faker, 1), []);
+        using var day = await SyntheticAsync(Hashes(faker, 1), []);
         var workingFile = day.CurrentPath;
 
         // Act
@@ -124,7 +128,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var (active, _) = await MinistryHashesAsync();
         var (store, directory) = await DiskStoreWithAsync(await MinistryAsync());
         Directory.CreateDirectory(directory.File("20261212.bin"));
-        var day = await SyntheticAsync(Hashes(NewFaker(), 1), []);
+        using var day = await SyntheticAsync(Hashes(NewFaker(), 1), []);
         var workingFile = day.CurrentPath;
 
         // Act
@@ -147,7 +151,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var path = parent.File("store");
         File.WriteAllBytes(path, [1]);
         using var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = path });
-        var day = await MinistryAsync();
+        using var day = await MinistryAsync();
         var workingFile = day.CurrentPath;
 
         // Act & Assert
@@ -156,12 +160,15 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The test checks behaviour after Dispose.")]
     public async Task ImportAsync_DisposedDay_ThrowsObjectDisposedException()
     {
         // Arrange
         var day = await MinistryAsync();
         day.Dispose();
-        var store = CreateDiskStore(out var directory);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
 
         // Act & Assert
         await Should.ThrowAsync<ObjectDisposedException>(() => store.ImportAsync(day, Token));
@@ -172,7 +179,8 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     public async Task ImportAsync_AnotherProcessStoresTheDayMeanwhile_KeepsItsFileAndSucceeds()
     {
         // Arrange: just before the import renames its file into place, another process stores the day under its name.
-        var store = CreateDiskStore(out var directory);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
         byte[] theirs = [1, 2, 3];
         var move = store.Days.MoveFile;
         store.Days.MoveFile = (source, destination, overwrite) =>
@@ -182,7 +190,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
             move(source, destination, overwrite);
         };
         var deleted = RecordDeletes(store);
-        var day = await MinistryAsync();
+        using var day = await MinistryAsync();
         var workingFile = day.CurrentPath;
 
         // Act
@@ -201,7 +209,8 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     public async Task ImportAsync_AnotherProcessStoresTheDayAndTheRenameIsDenied_Throws()
     {
         // Arrange: the day is there after the failure, but only an IOException means the name was taken.
-        var store = CreateDiskStore(out var directory);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
         byte[] theirs = [1, 2, 3];
         var move = store.Days.MoveFile;
         store.Days.MoveFile = (source, destination, overwrite) =>
@@ -214,7 +223,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
 
             move(source, destination, overwrite);
         };
-        var day = await MinistryAsync();
+        using var day = await MinistryAsync();
         var workingFile = day.CurrentPath;
 
         // Act & Assert
@@ -227,10 +236,11 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     public async Task ImportAsync_FailsAfterTakingTheWorkingFile_PutsItBackAndDeletesNothing()
     {
         // Arrange
-        var store = CreateDiskStore(out var directory);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
         FailMoves(store, ImportToDay, () => new IOException("In use."));
         var deleted = RecordDeletes(store);
-        var day = await MinistryAsync();
+        using var day = await MinistryAsync();
         var workingFile = day.CurrentPath;
 
         // Act
@@ -247,10 +257,12 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The explicit Dispose is the step the test checks.")]
     public async Task ImportAsync_WorkingFileCantGoBack_LeavesItToTheDay(bool unauthorized)
     {
         // Arrange: the import fails, and so does moving the working file back where it was.
-        var store = CreateDiskStore(out var directory);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
         var day = await MinistryAsync();
         var workingFile = day.CurrentPath;
         FailMoves(store, ImportToDay, () => new IOException("In use."));
@@ -277,8 +289,9 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     public async Task ImportAsync_AnotherProcessStoresTheDayAndTheWorkingFileCantGoBack_LeavesItToTheDay()
     {
         // Arrange: another process stores the day just before the rename, and the working file can't go back where it was.
-        var store = CreateDiskStore(out var directory);
-        var day = await MinistryAsync();
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
+        using var day = await MinistryAsync();
         var workingFile = day.CurrentPath;
         byte[] theirs = [1, 2, 3];
         var move = store.Days.MoveFile;
@@ -307,9 +320,10 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     public async Task ImportAsync_DayStoredElsewhere_CopiesItAndDeletesTheCopyOnFailure()
     {
         // Arrange: the day's file already belongs to another store, so this import copies it.
-        var day = await MinistryAsync();
+        using var day = await MinistryAsync();
         var (_, other) = await DiskStoreWithAsync(day);
-        var store = CreateDiskStore(out var directory);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
         FailMoves(store, ImportToDay, () => new IOException("In use."));
 
         // Act

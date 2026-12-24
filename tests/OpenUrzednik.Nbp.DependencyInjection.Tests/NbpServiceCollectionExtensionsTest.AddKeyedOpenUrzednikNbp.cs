@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -45,6 +47,7 @@ public sealed partial class NbpServiceCollectionExtensionsTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP011:Don't return disposed instance", Justification = "The delegate returns the test's live handler; the test disposes it after the provider.")]
     public async Task AddKeyedOpenUrzednikNbp_TwoKeysAndDefault_EachCallsItsOwnApiUrl()
     {
         // Arrange

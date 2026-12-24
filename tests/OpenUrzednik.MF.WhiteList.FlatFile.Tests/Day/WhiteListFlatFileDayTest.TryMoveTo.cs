@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using Bogus;
 
 using OpenUrzednik.TestCommon.Extensions;
@@ -9,6 +11,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Day;
 public sealed partial class WhiteListFlatFileDayTest
 {
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
     public async Task TryMoveTo_DisposedDay_ThrowsAndMovesNothing()
     {
         // Arrange

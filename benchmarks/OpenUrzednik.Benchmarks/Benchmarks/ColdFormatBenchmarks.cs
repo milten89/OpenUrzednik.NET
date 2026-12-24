@@ -54,6 +54,7 @@ public class ColdFormatBenchmarks : DataBenchmark, IDisposable
         if (!File.Exists(SourcePath(Data, Format)))
             throw new NotSupportedException(SourcePath(Data, Format) + " is missing: run prepare again (on .NET for Brotli).");
 
+        _http?.Dispose();
         _http = new HttpClient();
         _client = new WhiteListFlatFileDownloadClient(_http, new WhiteListFlatFileOptions { WorkDirectory = Work });
     }

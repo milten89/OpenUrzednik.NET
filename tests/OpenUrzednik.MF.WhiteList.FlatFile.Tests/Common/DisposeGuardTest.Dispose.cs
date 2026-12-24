@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 
 using Shouldly;
@@ -7,6 +9,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Common;
 public sealed partial class DisposeGuardTest
 {
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
     public void Dispose_HeldObject_DisposesIt()
     {
         // Arrange
@@ -21,6 +24,7 @@ public sealed partial class DisposeGuardTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
     public void Dispose_Twice_DisposesTheObjectOnce()
     {
         // Arrange

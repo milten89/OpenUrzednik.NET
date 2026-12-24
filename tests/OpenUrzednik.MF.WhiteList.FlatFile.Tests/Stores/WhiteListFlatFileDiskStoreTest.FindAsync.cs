@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using NSubstitute;
 
 using OpenUrzednik.Core;
@@ -15,7 +17,8 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         // Arrange: every slot past the list's end, without a new checksum: the store's check finds it before any lookup.
         var (active, _) = await MinistryHashesAsync();
         var bytes = await StoredMinistryBytesAsync();
-        var store = CreateDiskStore(out var directory);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
         var path = directory.File("20191121.bin");
         File.WriteAllBytes(path, bytes);
         Overwrite(path, Layout(path).ActiveIndexOffset, Enumerable.Repeat((byte)0xFF, FlatFile.Binary.BinaryDayFormat.IndexLength).ToArray());
@@ -40,7 +43,8 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var offset = (int)LayoutOf(bytes).ExemptIndexOffset + (slot * 4);
         new byte[] { 2, 0, 0, 0, 1, 0, 0, 0 }.CopyTo(bytes, offset);
         RewriteChecksum(bytes);
-        var store = CreateDiskStore(out var directory);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
         File.WriteAllBytes(directory.File("20191121.bin"), bytes);
 
         // Act
@@ -51,10 +55,12 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The test checks behaviour after Dispose.")]
     public async Task FindAsync_DisposedStore_ThrowsObjectDisposedException()
     {
         // Arrange
-        var store = CreateDiskStore(out _);
+        var store = CreateDiskStore();
         store.Dispose();
 
         // Act & Assert
