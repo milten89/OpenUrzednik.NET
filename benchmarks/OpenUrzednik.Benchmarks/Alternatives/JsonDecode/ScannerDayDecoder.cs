@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
 
@@ -27,6 +28,7 @@ internal sealed class ScannerDayDecoder
     private readonly Stream _json;
     private readonly byte[] _buffer;
     private readonly byte[] _stage;
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "Borrowed: DecodeAsync creates the writer in a using that outlives the decoder.")]
     private readonly BinaryDayWriter _writer;
     private readonly HexDecoderKind _hex;
     private readonly DateOnly _expectedDate;

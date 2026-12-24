@@ -384,7 +384,7 @@ internal sealed class FixtureHandler(HttpStatusCode? status = null, string? reso
 
     // HttpClient owns and disposes the response.
     private static HttpResponseMessage Respond(HttpRequestMessage request, HttpStatusCode status, string content) =>
-        Respond(request, status, new StringContent(content));
+        new(status) { RequestMessage = request, Content = new StringContent(content) };
 
     private static HttpResponseMessage Respond(HttpRequestMessage request, HttpStatusCode status, HttpContent content) =>
         new(status) { RequestMessage = request, Content = content };

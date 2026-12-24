@@ -8,7 +8,8 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     public async Task ListDaysAsync_OtherFiles_AreIgnoredAndKept()
     {
         // Arrange
-        var store = CreateDiskStore(out var directory);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
         string[] others = ["readme.txt", "2019112.bin", "201911211.bin", "20191321.bin", "2019112a.bin", "20191121.tmp", ".import-1.tmp", ".deleted-1.tmp"];
         foreach (var name in others.Append("20191121.bin").Append("20200229.bin"))
             File.WriteAllBytes(directory.File(name), [0]);

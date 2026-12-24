@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 
 using OpenUrzednik.Core;
@@ -33,6 +34,7 @@ internal sealed class JsonDayDecoder
 
     private readonly DateOnly _expectedDate;
     private readonly long _maxListCount;
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "Borrowed: DecodeAsync creates the writer in a using that outlives the decoder.")]
     private readonly BinaryDayWriter _writer;
     // The hashes of one pass: as long as the read buffer, since each 64-byte hash takes at least 130 bytes of JSON.
     private readonly byte[] _stage;

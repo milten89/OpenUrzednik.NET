@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 using OpenUrzednik.Core;
@@ -71,6 +72,7 @@ internal sealed class MappedDayLookup : DayLookup
     internal DateTime LastWriteTimeUtc => _view.LastWriteTimeUtc;
 
     /// <inheritdoc />
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The lookup owns the view: Open hands it over on success.")]
     public override void Dispose() => _view.Dispose();
 
     /// <inheritdoc />
@@ -115,6 +117,7 @@ internal sealed class MappedDayLookup : DayLookup
     internal static bool IsBucket(long start, long end, long count)
         => start <= end && end <= count && end - start <= int.MaxValue / WhiteListFlatFileHash.Size;
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP004:Don't ignore created IDisposable", Justification = "The new lookup goes to the caller inside the result.")]
     private static OpenUrzednikResult<MappedDayLookup> Read(MappedView view, DateOnly day)
     {
         var invalidField = BinaryDayHeader.TryRead(view.Read(0, BinaryDayFormat.HeaderLength), out var header);

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 
 namespace OpenUrzednik.Core.Telemetry;
@@ -30,6 +31,7 @@ internal sealed class SharedOpenUrzednikMeter : IOpenUrzednikMetrics
     private SharedOpenUrzednikMeter(Meter meter) => Meter = meter;
 
     /// <summary>The meter: a shared one lives as long as the process, one passed to <see cref="Over"/> as long as its owner keeps it.</summary>
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "A shared meter lives as long as the process (ADR-0025); a meter passed to Over belongs to its owner, e.g. a DI container's IMeterFactory.")]
     internal Meter Meter { get; }
 
     /// <summary>Returns the metrics for <paramref name="name"/>, creating its <see cref="Meter"/> on first use.</summary>

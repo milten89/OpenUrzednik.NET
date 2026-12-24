@@ -42,6 +42,7 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
                 ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
             });
         configureHttpClient?.Invoke(builder);
+        _provider?.Dispose();
         _provider = services.BuildServiceProvider();
         return _provider.GetRequiredService<INbpGoldPriceClient>();
     }

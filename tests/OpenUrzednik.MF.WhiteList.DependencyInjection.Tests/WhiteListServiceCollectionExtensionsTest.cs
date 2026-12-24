@@ -20,13 +20,15 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
 
     // Registers the clients with a stub primary handler, so no request leaves the test.
     // The stub returns one response, which the client disposes, so each test makes one request.
-    private static ServiceProvider BuildProvider(out StubHttpMessageHandler handler, Action<IServiceCollection>? configureServices = null,
-        HttpResponseMessage? response = null)
+    // The test owns the handler and disposes it after the provider, whatever IHttpClientFactory does with it first.
+    private static StubHttpMessageHandler Stub(HttpResponseMessage? response = null)
+        => new(response ?? Json(SearchNipJson));
+
+    private static ServiceProvider BuildProvider(StubHttpMessageHandler handler, Action<IServiceCollection>? configureServices = null)
     {
-        var stub = handler = new StubHttpMessageHandler(response ?? Json(SearchNipJson));
         var services = new ServiceCollection();
         configureServices?.Invoke(services);
-        services.AddOpenUrzednikMFWhiteList().ConfigurePrimaryHttpMessageHandler(() => stub);
+        services.AddOpenUrzednikMFWhiteList().ConfigurePrimaryHttpMessageHandler(() => handler);
         return services.BuildServiceProvider();
     }
 

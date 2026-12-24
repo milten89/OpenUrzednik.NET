@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using Microsoft.Extensions.Time.Testing;
 
 using NSubstitute;
@@ -200,6 +202,7 @@ public class OperationScopeTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The explicit Dispose is the step the test checks.")]
     public void CompletionOnly_DisposeAfterComplete_DoesNotMarkTheSpan()
     {
         // Arrange
@@ -232,6 +235,8 @@ public class OperationScopeTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The test checks behaviour after Dispose.")]
     public void SpanOnly_CompleteAndDispose_RecordNothingAndEndTheSpan()
     {
         // Arrange

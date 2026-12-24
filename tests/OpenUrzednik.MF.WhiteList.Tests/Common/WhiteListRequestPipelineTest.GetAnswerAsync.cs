@@ -203,7 +203,8 @@ public sealed partial class WhiteListRequestPipelineTest
         var sut = CreateSut(Json(HttpStatusCode.OK, "{}"), out _, new ClientTelemetry(telemetry, telemetry));
 
         // Act
-        var result = await sut.GetAnswerAsync(telemetry.StartSpan("mf_white_list.search.nip"), "SearchByNipAsync", OpenUrzednikResult.Success(),
+        using var span = telemetry.StartSpan("mf_white_list.search.nip");
+        var result = await sut.GetAnswerAsync(span, "SearchByNipAsync", OpenUrzednikResult.Success(),
             () => $"search/nip/{LeakNip}", DisplayPath, WhiteListJsonContext.Default.ErrorDto, NotOnTheList, TestContext.Current.CancellationToken);
 
         // Assert

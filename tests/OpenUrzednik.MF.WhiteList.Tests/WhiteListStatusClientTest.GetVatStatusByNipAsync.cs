@@ -6,6 +6,7 @@ using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.MF.WhiteList.Common;
 using OpenUrzednik.TestCommon;
+using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -321,7 +322,7 @@ public sealed partial class WhiteListStatusClientTest
         await sut.GetVatStatusByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("mf_white_list.status.nip");
+        tracer.ReceivedStartSpan(1, "mf_white_list.status.nip");
         span.Received(1).SetTag("mf_white_list.nip", "******5416");
         span.Received(1).SetTag("mf_white_list.date", "2026-11-02");
         span.Received(1).SetTag("url.path", "/api2/status/nip/{nip}");
@@ -356,7 +357,7 @@ public sealed partial class WhiteListStatusClientTest
         await sut.GetVatStatusByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("mf_white_list.status.nip");
+        tracer.ReceivedStartSpan(1, "mf_white_list.status.nip");
         span.DidNotReceive().SetTag("mf_white_list.nip", Arg.Any<string>());
         span.DidNotReceive().SetTag(Arg.Any<string>(), "******5416");
     }

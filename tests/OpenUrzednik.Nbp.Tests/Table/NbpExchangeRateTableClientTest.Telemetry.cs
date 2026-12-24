@@ -32,7 +32,7 @@ public partial class NbpExchangeRateTableClientTest
         await sut.GetLatestAsync(TableType.A, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.table.latest");
+        tracer.ReceivedStartSpan(1, "nbp.table.latest");
         span.Received(1).SetTag("nbp.table", "A");
     }
 
@@ -110,7 +110,7 @@ public partial class NbpExchangeRateTableClientTest
         await sut.GetTopCountAsync(TableType.A, count, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.table.top_count");
+        tracer.ReceivedStartSpan(1, "nbp.table.top_count");
         span.Received(1).SetTag("nbp.table", "A");
         span.Received(1).SetTag("nbp.top_count", count);
     }
@@ -130,7 +130,7 @@ public partial class NbpExchangeRateTableClientTest
         await sut.GetTodayAsync(TableType.A, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.table.today");
+        tracer.ReceivedStartSpan(1, "nbp.table.today");
         span.Received(1).SetTag("nbp.table", "A");
     }
 
@@ -153,7 +153,7 @@ public partial class NbpExchangeRateTableClientTest
         await sut.GetAsync(TableType.A, date, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.table.date");
+        tracer.ReceivedStartSpan(1, "nbp.table.date");
         span.Received(1).SetTag("nbp.table", "A");
         span.Received(recording ? 1 : 0).SetTag("nbp.date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
@@ -178,7 +178,7 @@ public partial class NbpExchangeRateTableClientTest
         await sut.GetAsync(TableType.A, from, to, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.table.range");
+        tracer.ReceivedStartSpan(1, "nbp.table.range");
         span.Received(1).SetTag("nbp.table", "A");
         span.Received(recording ? 1 : 0).SetTag("nbp.from", from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         span.Received(recording ? 1 : 0).SetTag("nbp.to", to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
@@ -199,7 +199,7 @@ public partial class NbpExchangeRateTableClientTest
         await sut.GetBuySellLatestAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.table.buy_sell_latest");
+        tracer.ReceivedStartSpan(1, "nbp.table.buy_sell_latest");
     }
 
     [Fact]
@@ -218,7 +218,7 @@ public partial class NbpExchangeRateTableClientTest
         await sut.GetBuySellTopCountAsync(count, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.table.buy_sell_top_count");
+        tracer.ReceivedStartSpan(1, "nbp.table.buy_sell_top_count");
         span.Received(1).SetTag("nbp.top_count", count);
     }
 
@@ -237,7 +237,7 @@ public partial class NbpExchangeRateTableClientTest
         await sut.GetBuySellTodayAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.table.buy_sell_today");
+        tracer.ReceivedStartSpan(1, "nbp.table.buy_sell_today");
     }
 
     [Theory]
@@ -259,7 +259,7 @@ public partial class NbpExchangeRateTableClientTest
         await sut.GetBuySellAsync(date, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.table.buy_sell_date");
+        tracer.ReceivedStartSpan(1, "nbp.table.buy_sell_date");
         span.Received(recording ? 1 : 0).SetTag("nbp.date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
 
@@ -283,7 +283,7 @@ public partial class NbpExchangeRateTableClientTest
         await sut.GetBuySellAsync(from, to, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.table.buy_sell_range");
+        tracer.ReceivedStartSpan(1, "nbp.table.buy_sell_range");
         span.Received(recording ? 1 : 0).SetTag("nbp.from", from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         span.Received(recording ? 1 : 0).SetTag("nbp.to", to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
@@ -307,7 +307,7 @@ public partial class NbpExchangeRateTableClientTest
         await sut.GetLastPublishedBeforeAsync(TableType.A, date, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.table.last_published_before");
+        tracer.ReceivedStartSpan(1, "nbp.table.last_published_before");
         span.Received(1).SetTag("nbp.table", "A");
         span.Received(recording ? 1 : 0).SetTag("nbp.date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
@@ -331,7 +331,7 @@ public partial class NbpExchangeRateTableClientTest
         await sut.GetBuySellLastPublishedBeforeAsync(date, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.table.buy_sell_last_published_before");
+        tracer.ReceivedStartSpan(1, "nbp.table.buy_sell_last_published_before");
         span.Received(recording ? 1 : 0).SetTag("nbp.date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
 
@@ -341,7 +341,7 @@ public partial class NbpExchangeRateTableClientTest
         var span = Substitute.For<IOpenUrzednikSpan>();
         span.IsRecording.Returns(true);
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
-        tracer.StartSpan(Arg.Any<string>()).Returns(span);
+        tracer.ReturnsSpan(span);
         return (logger, span, tracer);
     }
 }

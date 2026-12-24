@@ -139,12 +139,14 @@ public static class WhiteListServiceCollectionExtensions
         var builder = services.AddHttpClient(httpClientName).AddOpenUrzednikMFWhiteListRejectionHandler()
             .AddOpenUrzednikDisplayPathLogging();
 
+#pragma warning disable IDISP004 // A client from IHttpClientFactory needs no disposal: the factory owns its handlers.
         services.TryAddKeyedTransient(serviceKey, (provider, _) => new WhiteListClient(CreateHttpClient(provider, httpClientName),
             GetOptions(provider, serviceKey), provider.GetService<TimeProvider>(),
             Telemetry<WhiteListClient>(provider)));
         services.TryAddKeyedTransient(serviceKey, (provider, _) => new WhiteListStatusClient(CreateHttpClient(provider, httpClientName),
             GetOptions(provider, serviceKey), provider.GetService<TimeProvider>(),
             Telemetry<WhiteListStatusClient>(provider)));
+#pragma warning restore IDISP004
 
         services.TryAddKeyedTransient<IWhiteListClient>(serviceKey,
             (provider, key) => provider.GetRequiredKeyedService<WhiteListClient>(key));

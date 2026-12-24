@@ -13,7 +13,8 @@ public class SrcAssembliesTest
     {
         // Arrange
         using var json = JsonDocument.Parse(RepositoryFiles.Read("OpenUrzednik.Packages.slnf"));
-        var packages = json.RootElement.GetProperty("solution").GetProperty("projects").EnumerateArray()
+        using var projects = json.RootElement.GetProperty("solution").GetProperty("projects").EnumerateArray();
+        var packages = projects
             .Select(project => Path.GetFileNameWithoutExtension(project.GetString()!.Replace('\\', '/')))
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();

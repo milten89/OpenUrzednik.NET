@@ -15,6 +15,7 @@ using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Http.Infrastructure;
 using OpenUrzednik.TestCommon;
+using OpenUrzednik.TestCommon.Extensions;
 
 namespace OpenUrzednik.Http.Tests.Infrastructure;
 
@@ -39,11 +40,12 @@ public partial class RestRequestExecutorTest
     private static HttpClient CreateHttpClient(Faker faker, HttpResponseMessage response)
         => CreateHttpClient(faker, response, out _);
 
-    private static HttpClient CreateHttpClient(Faker faker, HttpResponseMessage response, out StubHttpMessageHandler handler)
+    private static HttpClient CreateHttpClient(Faker faker, HttpResponseMessage response, out SentRequest handler)
     {
         var baseAddress = faker.Internet.UrlWithPath("https").TrimEnd('/') + '/';
-        handler = new StubHttpMessageHandler(response);
-        return new HttpClient(handler) { BaseAddress = new Uri(baseAddress) };
+        var stub = new StubHttpMessageHandler(response);
+        handler = stub.Sent;
+        return new HttpClient(stub) { BaseAddress = new Uri(baseAddress) };
     }
 
     private static HttpResponseMessage CreateJsonResponse(HttpStatusCode statusCode, TestDto dto)
@@ -54,7 +56,7 @@ public partial class RestRequestExecutorTest
         var logger = Substitute.For<IOpenUrzednikLogger>();
         var span = Substitute.For<IOpenUrzednikSpan>();
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
-        tracer.StartSpan(Arg.Any<string>()).Returns(span);
+        tracer.ReturnsSpan(span);
         return (new ClientTelemetry(logger, tracer), logger, span);
     }
 

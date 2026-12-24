@@ -205,6 +205,5 @@ public sealed partial class WhiteListClientWireMockTest : IDisposable
         foreach (var httpClient in _httpClients)
             httpClient.Dispose();
         _server.Dispose();
-        GC.SuppressFinalize(this);
     }
 }

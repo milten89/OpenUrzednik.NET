@@ -10,6 +10,7 @@ using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Http.Infrastructure;
 using OpenUrzednik.MF.WhiteList.Common;
 using OpenUrzednik.TestCommon;
+using OpenUrzednik.TestCommon.Extensions;
 using OpenUrzednik.Transport.Http;
 
 using Shouldly;
@@ -82,7 +83,7 @@ public sealed partial class WhiteListRequestPipelineTest
         // Arrange
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
         using var httpSpan = CreateRecordingSpan();
-        tracer.StartSpan(Arg.Any<string>()).Returns(httpSpan);
+        tracer.ReturnsSpan(httpSpan);
         var sut = CreateSut(Json(HttpStatusCode.OK, "{}"), out _, new ClientTelemetry(NullOpenUrzednikLogger.Instance, tracer));
         using var span = CreateRecordingSpan();
 
@@ -151,7 +152,8 @@ public sealed partial class WhiteListRequestPipelineTest
         var sut = CreateSut(Json(status, body), out _, new ClientTelemetry(telemetry, telemetry));
 
         // Act
-        var result = await sut.GetAsync(telemetry.StartSpan("mf_white_list.search.nip"), "SearchByNipAsync", OpenUrzednikResult.Success(),
+        using var span = telemetry.StartSpan("mf_white_list.search.nip");
+        var result = await sut.GetAsync(span, "SearchByNipAsync", OpenUrzednikResult.Success(),
             () => $"search/nip/{LeakNip}", DisplayPath, WhiteListJsonContext.Default.ErrorDto, dto => dto.Code, TestContext.Current.CancellationToken);
 
         // Assert
@@ -172,7 +174,8 @@ public sealed partial class WhiteListRequestPipelineTest
         var sut = CreateSut(Json(HttpStatusCode.BadRequest, body), out _, new ClientTelemetry(telemetry, telemetry));
 
         // Act
-        var result = await sut.GetAsync(telemetry.StartSpan("mf_white_list.search.nip"), "SearchByNipAsync", OpenUrzednikResult.Success(),
+        using var span = telemetry.StartSpan("mf_white_list.search.nip");
+        var result = await sut.GetAsync(span, "SearchByNipAsync", OpenUrzednikResult.Success(),
             () => $"search/nip/{LeakNip}", DisplayPath, WhiteListJsonContext.Default.ErrorDto, dto => dto.Code, TestContext.Current.CancellationToken);
 
         // Assert
@@ -191,7 +194,8 @@ public sealed partial class WhiteListRequestPipelineTest
         var sut = CreateSut(Json(HttpStatusCode.BadRequest, body), out _, new ClientTelemetry(telemetry, telemetry));
 
         // Act
-        var result = await sut.GetAsync(telemetry.StartSpan("mf_white_list.search.by_bank_account"), "SearchByBankAccountAsync",
+        using var span = telemetry.StartSpan("mf_white_list.search.by_bank_account");
+        var result = await sut.GetAsync(span, "SearchByBankAccountAsync",
             OpenUrzednikResult.Success(), () => $"search/bank-account/{LeakAccount}", "search/bank-account/{bankAccount}",
             WhiteListJsonContext.Default.ErrorDto, dto => dto.Code, TestContext.Current.CancellationToken);
 
@@ -208,7 +212,8 @@ public sealed partial class WhiteListRequestPipelineTest
         var sut = CreateSut(Json(HttpStatusCode.OK, """{"code":"WL-0","message":"ok"}"""), out _, new ClientTelemetry(telemetry, telemetry));
 
         // Act
-        var result = await sut.GetAsync(telemetry.StartSpan("mf_white_list.search.nip"), "SearchByNipAsync", OpenUrzednikResult.Success(),
+        using var span = telemetry.StartSpan("mf_white_list.search.nip");
+        var result = await sut.GetAsync(span, "SearchByNipAsync", OpenUrzednikResult.Success(),
             () => $"search/nip/{LeakNip}", DisplayPath, WhiteListJsonContext.Default.ErrorDto, dto => dto.Code, TestContext.Current.CancellationToken);
 
         // Assert

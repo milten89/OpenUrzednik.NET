@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 
 using OpenUrzednik.Core.Telemetry;
@@ -57,6 +58,7 @@ public sealed class MeterMetrics : IOpenUrzednikMetrics
     /// <returns>Metrics on the factory's meter.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="meterFactory"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty or white space.</exception>
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP004:Don't ignore created IDisposable", Justification = "The factory creates and owns the meter, and disposes it with itself.")]
     public static MeterMetrics Create(IMeterFactory meterFactory, string name)
     {
         ArgumentNullException.ThrowIfNull(meterFactory);

@@ -20,7 +20,7 @@ public sealed partial class WhiteListFlatFileMemoryStoreTest
                 return await ArrayDayLookup.ReadAsync(day, cancellationToken).ConfigureAwait(false);
             }),
         };
-        var day = await MinistryAsync();
+        using var day = await MinistryAsync();
         Task<Core.OpenUrzednikResult>? import = null;
 
         // Act

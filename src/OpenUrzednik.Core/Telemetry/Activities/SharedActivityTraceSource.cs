@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 
 namespace OpenUrzednik.Core.Telemetry;
 
@@ -21,6 +22,7 @@ internal sealed class SharedActivityTraceSource : IOpenUrzednikTraceSource
     private SharedActivityTraceSource(ActivitySource source) => Source = source;
 
     /// <summary>The source; it lives as long as the process.</summary>
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "One source per name for the whole process (ADR-0025): never disposed.")]
     internal ActivitySource Source { get; }
 
     /// <summary>Returns the trace source for <paramref name="name"/>, creating its <see cref="ActivitySource"/> on first use.</summary>

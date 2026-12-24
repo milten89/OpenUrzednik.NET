@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests;
 
 /// <summary>
@@ -6,65 +8,76 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests;
 /// <see cref="YieldSchedule"/>, only the scheduled call is late and the others complete at once, so the awaits before it run on the
 /// caller's context and each <c>ConfigureAwait</c> on the way can be checked. Everything else is the inner stream's.
 /// </summary>
-internal sealed class YieldingStream(Stream inner, YieldSchedule? schedule = null) : Stream
+internal sealed class YieldingStream : Stream
 {
-    public override bool CanRead => inner.CanRead;
+    // A constructor, not a primary one: IDisposableAnalyzers sees the stream it owns only through a field.
+    private readonly Stream _inner;
+    private readonly YieldSchedule? _schedule;
 
-    public override bool CanSeek => inner.CanSeek;
+    public YieldingStream(Stream inner, YieldSchedule? schedule = null)
+    {
+        _inner = inner;
+        _schedule = schedule;
+    }
 
-    public override bool CanWrite => inner.CanWrite;
+    public override bool CanRead => _inner.CanRead;
 
-    public override long Length => inner.Length;
+    public override bool CanSeek => _inner.CanSeek;
+
+    public override bool CanWrite => _inner.CanWrite;
+
+    public override long Length => _inner.Length;
 
     public override long Position
     {
-        get => inner.Position;
-        set => inner.Position = value;
+        get => _inner.Position;
+        set => _inner.Position = value;
     }
 
-    public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+    public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, count);
 
-    public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+    public override void Write(byte[] buffer, int offset, int count) => _inner.Write(buffer, offset, count);
 
-    public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+    public override long Seek(long offset, SeekOrigin origin) => _inner.Seek(offset, origin);
 
-    public override void SetLength(long value) => inner.SetLength(value);
+    public override void SetLength(long value) => _inner.SetLength(value);
 
-    public override void Flush() => inner.Flush();
+    public override void Flush() => _inner.Flush();
 
     public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
-        => Later(() => inner.Read(buffer, offset, count), cancellationToken);
+        => Later(() => _inner.Read(buffer, offset, count), cancellationToken);
 
     public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         => Later(() =>
         {
-            inner.Write(buffer, offset, count);
+            _inner.Write(buffer, offset, count);
             return 0;
         }, cancellationToken);
 
 #if NET
     public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-        => new(Later(() => inner.Read(buffer.Span), cancellationToken));
+        => new(Later(() => _inner.Read(buffer.Span), cancellationToken));
 
     public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         => new(Later(() =>
         {
-            inner.Write(buffer.Span);
+            _inner.Write(buffer.Span);
             return 0;
         }, cancellationToken));
 #endif
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The wrapper owns the stream passed to its constructor: callers such as BinaryDayWriter dispose only the wrapper.")]
     protected override void Dispose(bool disposing)
     {
         if (disposing)
-            inner.Dispose();
+            _inner.Dispose();
         base.Dispose(disposing);
     }
 
     // A short delay first, so the task is never complete when the caller awaits it; or at once, when the schedule says so.
     private Task<T> Later<T>(Func<T> operation, CancellationToken cancellationToken)
     {
-        if (schedule?.Next() == false)
+        if (_schedule?.Next() == false)
             return Task.FromResult(operation());
 
         return Task.Run(async () =>

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net.Http.Headers;
 using System.Text;
 
@@ -265,6 +266,7 @@ public sealed class WhiteListReplayContentTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
     public async Task Dispose_Content_ThenReadAsStreamAsync_ThrowsObjectDisposedException()
     {
         // Arrange
@@ -276,6 +278,7 @@ public sealed class WhiteListReplayContentTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
     public async Task Dispose_Content_ThenReadAsStringAsync_ThrowsObjectDisposedException()
     {
         // Arrange
@@ -329,6 +332,7 @@ public sealed class WhiteListReplayContentTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The explicit Dispose is the step the test checks.")]
     public async Task Dispose_ReadStream_LeavesTheRestToTheContent()
     {
         // Arrange
@@ -347,8 +351,9 @@ public sealed class WhiteListReplayContentTest
     public async Task ReadAsync_RestArrivingLater_NeverResumesOnTheCallersSynchronizationContext()
     {
         // Arrange
-        var original = new OriginalContent();
-        using var content = new WhiteListReplayContent(Encoding.UTF8.GetBytes(Prefix), Prefix.Length, new DelayedStream(Encoding.UTF8.GetBytes(Rest)), original);
+        using var original = new OriginalContent();
+        using var rest = new DelayedStream(Encoding.UTF8.GetBytes(Rest));
+        using var content = new WhiteListReplayContent(Encoding.UTF8.GetBytes(Prefix), Prefix.Length, rest, original);
         using var stream = await OpenAsync(content);
         var buffer = new byte[64];
         (await stream.ReadAsync(buffer, 0, buffer.Length, TestContext.Current.CancellationToken)).ShouldBe(Prefix.Length);
@@ -364,8 +369,9 @@ public sealed class WhiteListReplayContentTest
     public async Task CopyToAsync_RestArrivingLater_NeverResumesOnTheCallersSynchronizationContext()
     {
         // Arrange
-        var original = new OriginalContent();
-        using var content = new WhiteListReplayContent(Encoding.UTF8.GetBytes(Prefix), Prefix.Length, new DelayedStream(Encoding.UTF8.GetBytes(Rest)), original);
+        using var original = new OriginalContent();
+        using var rest = new DelayedStream(Encoding.UTF8.GetBytes(Rest));
+        using var content = new WhiteListReplayContent(Encoding.UTF8.GetBytes(Prefix), Prefix.Length, rest, original);
         using var target = new MemoryStream();
 
         // Act

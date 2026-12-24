@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -398,6 +399,7 @@ internal sealed class RestRequestExecutor
     }
 
     // Opens a download's body stream, bounded by the request token: like a read, it can fail with the connection or the deadline.
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP004:Don't ignore created IDisposable", Justification = "The body stream goes to the caller inside the result.")]
     private async ValueTask<OpenUrzednikResult<Stream>> OpenBodyAsync(HttpContent content, string messagePath, TimeSpan? timeout, IOpenUrzednikSpan traceSpan, CancellationToken requestToken, CancellationToken cancellationToken)
     {
         try
@@ -533,6 +535,7 @@ internal sealed class RestRequestExecutor
         return OpenUrzednikResult.Failure<TDto>(new SerializationError($"Error when decoding response from {messagePath}", exception));
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "The response goes to the caller inside the result, and the caller disposes it.")]
     private async Task<OpenUrzednikResult<HttpResponseMessage>> SendAsync(HttpRequestMessage request, string messagePath, TimeSpan? deadline, IOpenUrzednikSpan traceSpan, CancellationToken requestToken, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();

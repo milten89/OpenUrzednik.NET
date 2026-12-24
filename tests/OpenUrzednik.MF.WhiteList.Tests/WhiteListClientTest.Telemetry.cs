@@ -11,6 +11,7 @@ using OpenUrzednik.MF.WhiteList.Common;
 #if NET
 using OpenUrzednik.TestCommon;
 #endif
+using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -38,7 +39,7 @@ public sealed partial class WhiteListClientTest
         await CallAsync(sut, method, Date);
 
         // Assert
-        tracer.Received(1).StartSpan(spanName);
+        tracer.ReceivedStartSpan(1, spanName);
         span.Received(1).SetTag(tag, masked);
         span.Received(1).SetTag("mf_white_list.date", "2026-11-02");
         span.Received(2).Dispose(); // the operation span and its HTTP child (one substitute for both)
@@ -57,7 +58,7 @@ public sealed partial class WhiteListClientTest
         await CallAsync(sut, method, Date);
 
         // Assert
-        tracer.Received(1).StartSpan(spanName);
+        tracer.ReceivedStartSpan(1, spanName);
         span.DidNotReceive().SetTag(tag, Arg.Any<string>());
         span.DidNotReceive().SetTag(Arg.Any<string>(), masked);
     }
@@ -79,7 +80,7 @@ public sealed partial class WhiteListClientTest
         logger.Received(1).Log(OpenUrzednikLogLevel.Debug, WhiteListEvents.NotOnList, null, "MF White List API has no entity on the list for {operation}",
             "operation", OperationOf(method));
         span.Received(1).SetTag("error.type", NotFoundError.ErrorCode);
-        tracer.Received(1).StartSpan(spanName);
+        tracer.ReceivedStartSpan(1, spanName);
         span.Received(1).SetTag(tag, masked);
     }
 
@@ -99,7 +100,7 @@ public sealed partial class WhiteListClientTest
             "operation", OperationOf(method));
         span.Received(1).SetTag("error.type", ValidationError.ErrorCode);
         handler.Request.ShouldBeNull();
-        tracer.Received(1).StartSpan(spanName);
+        tracer.ReceivedStartSpan(1, spanName);
         span.Received(1).SetTag(tag, masked);
     }
 
@@ -128,7 +129,7 @@ public sealed partial class WhiteListClientTest
             "regon" => "/api/search/regon/{regon}",
             _ => "/api/search/bank-account/{account}",
         });
-        tracer.Received(1).StartSpan(spanName);
+        tracer.ReceivedStartSpan(1, spanName);
         span.Received(1).SetTag(tag, masked);
     }
 
@@ -199,7 +200,7 @@ public sealed partial class WhiteListClientTest
         await CallBatchAsync(sut, method, BatchOf(method), Date);
 
         // Assert
-        tracer.Received(1).StartSpan(spanName);
+        tracer.ReceivedStartSpan(1, spanName);
         span.Received(1).SetTag("mf_white_list.count", BatchOf(method).Length);
         span.Received(1).SetTag("mf_white_list.date", "2026-11-02");
         span.DidNotReceive().SetTag(Arg.Is<string>(key => key == "mf_white_list.nip" || key == "mf_white_list.regon" || key == "mf_white_list.bank_account"), Arg.Any<string>());
@@ -224,7 +225,7 @@ public sealed partial class WhiteListClientTest
         span.DidNotReceive().SetTag("error.type", Arg.Any<string>());
         logger.DidNotReceive().Log(Arg.Any<OpenUrzednikLogLevel>(), WhiteListEvents.NotOnList, Arg.Any<Exception?>(), Arg.Any<string>(),
             Arg.Any<string>(), Arg.Any<string>());
-        tracer.Received(1).StartSpan(spanName);
+        tracer.ReceivedStartSpan(1, spanName);
         span.Received(1).SetTag("url.path", displayPath);
     }
 
@@ -245,7 +246,7 @@ public sealed partial class WhiteListClientTest
         span.Received(1).SetTag("error.type", ValidationError.ErrorCode);
         span.Received(1).SetTag("mf_white_list.count", 0);
         handler.Request.ShouldBeNull();
-        tracer.Received(1).StartSpan(spanName);
+        tracer.ReceivedStartSpan(1, spanName);
         span.DidNotReceive().SetTag("url.path", displayPath);
     }
 

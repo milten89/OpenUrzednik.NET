@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace OpenUrzednik.Benchmarks.Infrastructure;
@@ -50,6 +51,7 @@ internal static class MemoryCap
     /// Starts a child (<see cref="SelfProcess.Start"/>), puts it under <paramref name="cap"/>, then sends it the go line. Throws
     /// <see cref="InvalidOperationException"/> when no cap mechanism works here.
     /// </summary>
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "The process and the job go to the returned CappedChild; when that fails, Abandon disposes them.")]
     internal static CappedChild Start(IEnumerable<string> arguments, long? cap)
     {
         if (cap is not { } megabytes)
@@ -82,6 +84,7 @@ internal static class MemoryCap
         return LinuxCgroup.Start(arguments, megabytes);
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "Abandon disposes what the caller created and couldn't hand to a CappedChild.")]
     private static void Abandon(Process process, JobObject? job)
     {
         job?.Dispose();
@@ -136,6 +139,7 @@ internal static class MemoryCap
     {
         private static string? Probed;
 
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "The child process goes to the returned CappedChild; when that fails, the finally block disposes it.")]
         internal static CappedChild Start(IEnumerable<string> arguments, long megabytes)
         {
             var how = Probe();
@@ -285,6 +289,7 @@ internal sealed class CappedChild : IDisposable
         return new ChildOutcome(lines, exitCode, timedOut, jobPeak, Classify(exitCode, timedOut, jobPeak, oomKills));
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "CappedChild owns the process and the job that Started hands it.")]
     public void Dispose()
     {
         MemoryCap.Kill(Process);

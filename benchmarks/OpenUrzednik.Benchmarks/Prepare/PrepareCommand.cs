@@ -229,7 +229,7 @@ internal static class PrepareCommand
     }
 
     // The package's own path from a kept archive to a checked day file; the day's working file is moved out before the day is disposed.
-    private static async Task<WhiteListFlatFileDay> OpenArchiveAsync(string archivePath, string directory, DateOnly day)
+    private static async Task<WhiteListFlatFileDayInfo> OpenArchiveAsync(string archivePath, string directory, DateOnly day)
     {
         var work = PathUtil.Join(directory, "work", "prepare");
         Directory.CreateDirectory(work);
@@ -241,15 +241,14 @@ internal static class PrepareCommand
         if (result.IsFailure)
             throw new InvalidOperationException("The package rejected the archive: " + result.Errors[0].Message);
 
-        var dayFile = result.Value;
+        using var dayFile = result.Value;
         var produced = Directory.GetFiles(work, "*.bin");
         if (produced.Length != 1)
             throw new InvalidOperationException($"Expected one day file in {work}, found {produced.Length}.");
         var target = DataSet.BinaryPathIn(directory);
         PathUtil.DeleteQuietly(target);
         File.Move(produced[0], target);
-        dayFile.Dispose();
-        return dayFile;
+        return new WhiteListFlatFileDayInfo(dayFile.Date, dayFile.TransformationCount, dayFile.Masks, dayFile.ActiveCount, dayFile.ExemptCount);
     }
 
     private static void Step(string name, Stopwatch stopwatch, string path)

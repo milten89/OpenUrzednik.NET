@@ -7,6 +7,7 @@ using NSubstitute;
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Http.Infrastructure;
+using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -21,8 +22,9 @@ public partial class RestRequestExecutorTest
         var metrics = new RecordingMetrics();
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
         var span = Substitute.For<IOpenUrzednikSpan>();
-        tracer.StartSpan("test.operation").Returns(span);
-        var executor = new RestRequestExecutor(new HttpClient(), new Uri("https://api.example.com:8443/base/"), Profile,
+        tracer.ReturnsSpan("test.operation", span);
+        using var httpClient = new HttpClient();
+        var executor = new RestRequestExecutor(httpClient, new Uri("https://api.example.com:8443/base/"), Profile,
             telemetry: new ClientTelemetry(traceSource: tracer, metrics: metrics), timeProvider: _timeProvider);
 
         // Act
@@ -49,7 +51,8 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var metrics = new RecordingMetrics(enabled: false);
-        var executor = new RestRequestExecutor(new HttpClient(), new Uri("https://api.example.com/"), Profile,
+        using var httpClient = new HttpClient();
+        var executor = new RestRequestExecutor(httpClient, new Uri("https://api.example.com/"), Profile,
             telemetry: new ClientTelemetry(metrics: metrics), timeProvider: _timeProvider);
 
         // Act
@@ -72,8 +75,9 @@ public partial class RestRequestExecutorTest
         var span = Substitute.For<IOpenUrzednikSpan>();
         span.IsRecording.Returns(recording);
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
-        tracer.StartSpan("test.operation").Returns(span);
-        var executor = new RestRequestExecutor(new HttpClient(), new Uri("https://api.example.com/"), Profile,
+        tracer.ReturnsSpan("test.operation", span);
+        using var httpClient = new HttpClient();
+        var executor = new RestRequestExecutor(httpClient, new Uri("https://api.example.com/"), Profile,
             telemetry: new ClientTelemetry(traceSource: tracer, metrics: new RecordingMetrics(enabled: false)), timeProvider: _timeProvider);
 
         // Act: disposed without Complete, as when the operation throws
@@ -100,7 +104,8 @@ public partial class RestRequestExecutorTest
         };
         ActivitySource.AddActivityListener(listener);
         var metrics = new RecordingMetrics();
-        var executor = new RestRequestExecutor(new HttpClient(), new Uri("https://api.example.com/"), Profile,
+        using var httpClient = new HttpClient();
+        var executor = new RestRequestExecutor(httpClient, new Uri("https://api.example.com/"), Profile,
             telemetry: new ClientTelemetry(sourceName: sourceName, metrics: metrics), timeProvider: _timeProvider);
 
         // Act

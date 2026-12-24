@@ -26,10 +26,11 @@ public sealed partial class WhiteListFlatFileDateOnlyExtensionsTest : IDisposabl
         _directory.Dispose();
     }
 
-    private WhiteListFlatFileDownloadClient CreateSut(out StubHttpMessageHandler handler)
+    private WhiteListFlatFileDownloadClient CreateSut(out SentRequest handler)
     {
-        handler = new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotFound));
-        var httpClient = new HttpClient(handler);
+        var stub = new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotFound));
+        handler = stub.Sent;
+        var httpClient = new HttpClient(stub);
         _httpClients.Add(httpClient);
         return new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _directory.FullPath }, new FakeTimeProvider(Now));
     }

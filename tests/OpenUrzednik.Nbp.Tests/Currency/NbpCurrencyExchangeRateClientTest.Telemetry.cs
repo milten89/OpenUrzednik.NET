@@ -35,7 +35,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         await sut.GetTopCountAsync(currency, count, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.currency.top_count");
+        tracer.ReceivedStartSpan(1, "nbp.currency.top_count");
         span.Received(1).SetTag("nbp.currency", currency);
         span.Received(1).SetTag("nbp.table", "A");
         span.Received(1).SetTag("nbp.top_count", count);
@@ -119,7 +119,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         await sut.GetLatestAsync(currency, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.currency.latest");
+        tracer.ReceivedStartSpan(1, "nbp.currency.latest");
         span.Received(1).SetTag("nbp.currency", currency);
         span.Received(1).SetTag("nbp.table", "A");
     }
@@ -141,7 +141,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         await sut.GetLatestAsync(currency, TableType.B, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.currency.latest");
+        tracer.ReceivedStartSpan(1, "nbp.currency.latest");
         span.Received(1).SetTag("nbp.table", "B");
     }
 
@@ -162,7 +162,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         await sut.GetTodayAsync(currency, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.currency.today");
+        tracer.ReceivedStartSpan(1, "nbp.currency.today");
         span.Received(1).SetTag("nbp.currency", currency);
         span.Received(1).SetTag("nbp.table", "A");
     }
@@ -188,7 +188,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         await sut.GetAsync(currency, date, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.currency.date");
+        tracer.ReceivedStartSpan(1, "nbp.currency.date");
         span.Received(1).SetTag("nbp.currency", currency);
         span.Received(1).SetTag("nbp.table", "A");
         span.Received(recording ? 1 : 0).SetTag("nbp.date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
@@ -216,7 +216,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         await sut.GetAsync(currency, from, to, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.currency.range");
+        tracer.ReceivedStartSpan(1, "nbp.currency.range");
         span.Received(1).SetTag("nbp.currency", currency);
         span.Received(1).SetTag("nbp.table", "A");
         span.Received(recording ? 1 : 0).SetTag("nbp.from", from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
@@ -240,7 +240,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         await sut.GetBuySellLatestAsync(currency, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.currency.buy_sell_latest");
+        tracer.ReceivedStartSpan(1, "nbp.currency.buy_sell_latest");
         span.Received(1).SetTag("nbp.currency", currency);
     }
 
@@ -262,7 +262,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         await sut.GetBuySellTopCountAsync(currency, count, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.currency.buy_sell_top_count");
+        tracer.ReceivedStartSpan(1, "nbp.currency.buy_sell_top_count");
         span.Received(1).SetTag("nbp.currency", currency);
         span.Received(1).SetTag("nbp.top_count", count);
     }
@@ -284,7 +284,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         await sut.GetBuySellTodayAsync(currency, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.currency.buy_sell_today");
+        tracer.ReceivedStartSpan(1, "nbp.currency.buy_sell_today");
         span.Received(1).SetTag("nbp.currency", currency);
     }
 
@@ -309,7 +309,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         await sut.GetBuySellAsync(currency, date, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.currency.buy_sell_date");
+        tracer.ReceivedStartSpan(1, "nbp.currency.buy_sell_date");
         span.Received(1).SetTag("nbp.currency", currency);
         span.Received(recording ? 1 : 0).SetTag("nbp.date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
@@ -336,7 +336,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         await sut.GetBuySellAsync(currency, from, to, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.currency.buy_sell_range");
+        tracer.ReceivedStartSpan(1, "nbp.currency.buy_sell_range");
         span.Received(1).SetTag("nbp.currency", currency);
         span.Received(recording ? 1 : 0).SetTag("nbp.from", from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         span.Received(recording ? 1 : 0).SetTag("nbp.to", to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
@@ -363,7 +363,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         await sut.GetLastPublishedBeforeAsync(currency, date, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.currency.last_published_before");
+        tracer.ReceivedStartSpan(1, "nbp.currency.last_published_before");
         span.Received(1).SetTag("nbp.currency", currency);
         span.Received(1).SetTag("nbp.table", "A");
         span.Received(recording ? 1 : 0).SetTag("nbp.date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
@@ -390,7 +390,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         await sut.GetBuySellLastPublishedBeforeAsync(currency, date, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.currency.buy_sell_last_published_before");
+        tracer.ReceivedStartSpan(1, "nbp.currency.buy_sell_last_published_before");
         span.Received(1).SetTag("nbp.currency", currency);
         span.Received(recording ? 1 : 0).SetTag("nbp.date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
@@ -401,7 +401,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         var span = Substitute.For<IOpenUrzednikSpan>();
         span.IsRecording.Returns(true);
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
-        tracer.StartSpan(Arg.Any<string>()).Returns(span);
+        tracer.ReturnsSpan(span);
         return (logger, span, tracer);
     }
 }

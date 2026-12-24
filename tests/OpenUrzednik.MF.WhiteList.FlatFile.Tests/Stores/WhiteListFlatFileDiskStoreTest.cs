@@ -12,13 +12,20 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 // disk store's own cases: real files, renames, mapped days, damaged files and failing writes.
 public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileStoreContractTest
 {
-    protected override IWhiteListFlatFileStore CreateStore() => CreateDiskStore(out _);
+    protected override IWhiteListFlatFileStore CreateStore() => CreateDiskStore();
 
-    private WhiteListFlatFileDiskStore CreateDiskStore(out TempDirectory directory, WhiteListFlatFileDamagedDay damagedDay = WhiteListFlatFileDamagedDay.Keep,
+    // A store in a temp directory the fixture disposes.
+    private WhiteListFlatFileDiskStore CreateDiskStore()
+    {
+        var directory = new TempDirectory();
+        Disposables.Add(directory);
+        return CreateDiskStore(directory);
+    }
+
+    // A store in the caller's directory, which the caller may dispose; the fixture disposes it too (a second Dispose does nothing).
+    private WhiteListFlatFileDiskStore CreateDiskStore(TempDirectory directory, WhiteListFlatFileDamagedDay damagedDay = WhiteListFlatFileDamagedDay.Keep,
         IOpenUrzednikLogger? logger = null)
     {
-        directory = new TempDirectory();
-        Disposables.Add(directory);
         var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = directory.FullPath, DamagedDay = damagedDay },
             new OpenUrzednikTelemetry { Logger = logger });
         Disposables.Add(store);
@@ -29,7 +36,9 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
     private async Task<(WhiteListFlatFileDiskStore Store, TempDirectory Directory, string Path)> DamagedStoreAsync(WhiteListFlatFileDamagedDay damagedDay,
         IOpenUrzednikLogger? logger = null)
     {
-        var store = CreateDiskStore(out var directory, damagedDay, logger);
+        var directory = new TempDirectory();
+        Disposables.Add(directory);
+        var store = CreateDiskStore(directory, damagedDay, logger);
         (await store.ImportAsync(await MinistryAsync(), Token)).IsSuccess.ShouldBeTrue();
         var path = directory.File("20191121.bin");
         Damage(path);
@@ -128,7 +137,10 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
 
     private async Task<(WhiteListFlatFileDiskStore Store, TempDirectory Directory)> DiskStoreWithAsync(params WhiteListFlatFileDay[] days)
     {
-        var store = CreateDiskStore(out var directory);
+        // The fixture disposes both: they go to the caller.
+        var directory = new TempDirectory();
+        Disposables.Add(directory);
+        var store = CreateDiskStore(directory);
         foreach (var day in days)
             (await store.ImportAsync(day, Token)).IsSuccess.ShouldBeTrue();
         return (store, directory);

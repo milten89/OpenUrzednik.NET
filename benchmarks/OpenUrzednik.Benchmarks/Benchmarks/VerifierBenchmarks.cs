@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using BenchmarkDotNet.Attributes;
 
 using OpenUrzednik.Benchmarks.Alternatives.HashChain;
@@ -16,6 +18,7 @@ namespace OpenUrzednik.Benchmarks.Benchmarks;
 [Config(typeof(FlatFileConfig))]
 public class VerifierBenchmarks : DataBenchmark
 {
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "BenchmarkDotNet's [GlobalCleanup] disposes it.")]
     private LibraryStore? _store;
     private WhiteListFlatFileVerifier? _verifier;
     private string _busiestBankAccount = ChainInputs.BenchmarkAccount;
@@ -27,6 +30,7 @@ public class VerifierBenchmarks : DataBenchmark
     public void Setup()
     {
         OpenData();
+        _store?.Dispose();
         _store = LibraryStore.Load(Store, Data);
         _verifier = new WhiteListFlatFileVerifier(_store.Store);
         var masks = _store.Store.GetDayAsync(_store.Day).GetAwaiter().GetResult().EnsureSuccess().Masks;

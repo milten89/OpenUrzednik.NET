@@ -14,7 +14,8 @@ public sealed partial class HashingReadStreamTest
     private static async Task<(byte[] Read, byte[] Hash)> ReadAllAsync(byte[] content, Func<HashingReadStream, byte[], int, Task<int>> read)
     {
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
-        using var sut = new HashingReadStream(new TrickleStream(content, 100), sha);
+        using var inner = new TrickleStream(content, 100);
+        using var sut = new HashingReadStream(inner, sha);
         var buffer = new byte[content.Length + 10];
         var total = 0;
         int count;
@@ -36,7 +37,8 @@ public sealed partial class HashingReadStreamTest
     {
         // Arrange
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
-        using var sut = new HashingReadStream(new MemoryStream(), sha);
+        using var inner = new MemoryStream();
+        using var sut = new HashingReadStream(inner, sha);
 
         // Act & Assert
         sut.CanRead.ShouldBeTrue();
