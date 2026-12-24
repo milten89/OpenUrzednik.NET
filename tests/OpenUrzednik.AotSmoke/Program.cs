@@ -22,7 +22,7 @@ using OpenUrzednik.Transport.Http;
 
 using static System.FormattableString;
 
-[assembly: SuppressMessage("Major Code Smell", "S3776:Cognitive Complexity of methods should not be too high", Justification = "The smoke app is one flat list of independent checks: each && in a check counts, so the score is the length of the file, not its nesting.")]
+[assembly: SuppressMessage("Major Code Smell", "S3776:Cognitive Complexity of methods should not be too high", Scope = "member", Target = "~M:Program.<Main>$(System.String[])", Justification = "The smoke app is one flat list of independent checks: each && in a check counts, so the score is the length of the file, not its nesting.")]
 
 var failures = 0;
 

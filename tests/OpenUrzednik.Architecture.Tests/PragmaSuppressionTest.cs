@@ -86,7 +86,7 @@ public class PragmaSuppressionTest
 
     private sealed class PragmaFile(string path, IReadOnlyList<Pragma> pragmas)
     {
-        public IReadOnlyList<Pragma> Disables { get; } = pragmas.Where(pragma => pragma.IsDisable).ToList();
+        public List<Pragma> Disables { get; } = pragmas.Where(pragma => pragma.IsDisable).ToList();
 
         // Each build's tree of a file with #if: a pragma in an inactive branch is disabled text, not a directive, in that tree.
         public static PragmaFile Parse(string path, string text)
@@ -105,7 +105,7 @@ public class PragmaSuppressionTest
         public bool IsRestoredAfter(Pragma disable, string code) => pragmas
             .Any(pragma => !pragma.IsDisable && pragma.Line > disable.Line && (pragma.Codes.Count == 0 || pragma.Codes.Contains(code, StringComparer.Ordinal)));
 
-        public string Describe(Pragma pragma) => $"{path}:{pragma.Line}";
+        public string Describe(Pragma pragma) => FormattableString.Invariant($"{path}:{pragma.Line}");
 
         private static Pragma ToPragma(PragmaWarningDirectiveTriviaSyntax directive)
         {
