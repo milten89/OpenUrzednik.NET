@@ -779,10 +779,12 @@ echo 'raise SystemExit(3)' > "$d/.github/scripts/codeql_local.py"
 expect "N17b check: the CodeQL step's exit 3 (no bundle) is a SKIP with the reason, not a failure" 0 "SKIP  codeql +the CodeQL bundle couldn't be downloaded" nfull "$d"
 echo 'raise SystemExit(1)' > "$d/.github/scripts/codeql_local.py"
 expect "N17c check: an unsuppressed CodeQL result (exit 1) fails the step" 1 "FAIL  codeql .*exit code 1" nfull "$d"
+echo 'print("stub")' > "$d/.github/scripts/codeql_local.py"
 echo 'raise SystemExit(3)' > "$d/.github/scripts/analyzer_globalconfig.py"
 expect "N17d check: the analyzer rule list's exit 3 (packages not restored) is a SKIP with the reason" 0 "SKIP  analyzer globalconfig +the pinned analyzer packages aren't restored" nfull "$d"
 echo 'raise SystemExit(1)' > "$d/.github/scripts/analyzer_globalconfig.py"
 expect "N17e check: a .globalconfig that differs (exit 1) fails the step" 1 "FAIL  analyzer globalconfig .*exit code 1" nfull "$d"
+expect "N17f check: ... and it is the only failure" 1 "passed, 1 failed," nfull "$d"
 expect "N10 check: no dotnet on PATH fails the steps that need it, without a traceback" 1 "FAIL  build net10.0 .*dotnet not found on PATH" env PATH=/nonexistent "$(command -v python3)" -I -B "$chk" --fast
 
 
