@@ -16,7 +16,7 @@
 # J mutation.yml's shard selection (tests/Mutation/run.py --changed-since) on a copy of the repo's projects and configs,
 # K .github/scripts/package_guard.py on generated repositories, L mutation.yml's summary and aggregate check,
 # M the /prepare-release script that moves the unshipped public API to the shipped list, N .github/scripts/check.py, O .github/scripts/agent_config_check.py,
-# P the Claude Code hooks (.claude/hooks/checks.py), Q .github/scripts/install-hooks.py.
+# P the Claude Code hooks (.claude/hooks/checks.py), Q .github/scripts/install-hooks.py, R .github/scripts/codeql_local.py.
 # When a script or a workflow step with logic is added or changed, add its cases here: the normal case, then the edge cases
 # (empty or missing input, unusual names and characters, re-runs, failures of the tools it calls). Single-command steps
 # (`dotnet build …`) need none. Exempt: assets/branding/generate.py, a one-off script rerun only for a new provider icon.
@@ -729,7 +729,7 @@ expect "N11b check: ... and nothing runs the tests" 0 "" bash -c "! grep -q '^te
 n12() {
   local d="$work/n12 $1"; rm -rf "$d"; mkdir -p "$d/.github/scripts" "$d/tests/Mutation" "$d/tests/Scripts" "$d/artifacts/aot"
   cp "$chk" "$d/.github/scripts/"
-  for f in .github/scripts/package_guard.py .github/scripts/agent_config_check.py tests/Mutation/run.py; do echo 'print("stub")' > "$d/$f"; done
+  for f in .github/scripts/package_guard.py .github/scripts/agent_config_check.py .github/scripts/codeql_local.py tests/Mutation/run.py; do echo 'print("stub")' > "$d/$f"; done
   printf 'echo stub\n' > "$d/tests/Scripts/edge-tests.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$d/artifacts/aot/OpenUrzednik.AotSmoke"; chmod +x "$d/artifacts/aot/OpenUrzednik.AotSmoke"
   mkdir -p "$d/.github/workflows"; printf 'jobs:\n  scripts:\n    env:\n      ZIZMOR_VERSION: "9.9.9"\n' > "$d/.github/workflows/scripts.yml"
@@ -772,6 +772,12 @@ d=$(n12 moving)
 expect "N15 check: a tree that changes during the run isn't recorded" 0 "3 passed, 0 failed" bash -c "$(declare -f nfast); work='$work'; NTOUCH='$d/new.txt' nfast '$d' >/dev/null && nfast '$d' --skip-if-passed"
 d=$(n12 ignored)
 expect "N16 check: a new file in an ignored folder keeps the pass" 0 "fast tier already passed" bash -c "$(declare -f nfast); work='$work'; nfast '$d' >/dev/null && mkdir -p '$d/artifacts/out' && echo x > '$d/artifacts/out/build.dll' && nfast '$d' --skip-if-passed"
+d=$(n12 codeql)
+expect "N17 check: --full runs the local CodeQL step" 0 "PASS  codeql " nfull "$d"
+echo 'raise SystemExit(3)' > "$d/.github/scripts/codeql_local.py"
+expect "N17b check: the CodeQL step's exit 3 (no bundle) is a SKIP with the reason, not a failure" 0 "SKIP  codeql +the CodeQL bundle couldn't be downloaded" nfull "$d"
+echo 'raise SystemExit(1)' > "$d/.github/scripts/codeql_local.py"
+expect "N17c check: an unsuppressed CodeQL result (exit 1) fails the step" 1 "FAIL  codeql .*exit code 1" nfull "$d"
 expect "N10 check: no dotnet on PATH fails the steps that need it, without a traceback" 1 "FAIL  build net10.0 .*dotnet not found on PATH" env PATH=/nonexistent "$(command -v python3)" -I -B "$chk" --fast
 
 
@@ -900,6 +906,71 @@ expect "Q6 install-hooks: outside a git repository fails" 2 "not a git repositor
 expect "Q7 install-hooks: --force and --uninstall together are a usage error" 2 "not allowed with" qinst "$d" --force --uninstall
 d=$(q hookspath); mkdir -p "$work/q managed"; printf '#!/bin/sh\necho managed\n' > "$work/q managed/pre-push"; git -C "$d" config core.hooksPath "$work/q managed"
 expect "Q8 install-hooks: with core.hooksPath set, writes .git/hooks and leaves that folder alone" 0 "note: core.hooksPath is" bash -c "$(declare -f qinst); qinst '$d' && [ -x '$d/.git/hooks/pre-push' ] && grep -qx 'echo managed' '$work/q managed/pre-push'"
+
+# ---------- R: .github/scripts/codeql_local.py (check.py --full's CodeQL step), with a stub CodeQL CLI and no network ----------
+cql="$repo/.github/scripts/codeql_local.py"
+rsha=536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+# The stub CLI logs its calls to $RLOG, lists the files of --source-root in $RLOG.src, fails `database create` with exit 5 when
+# RCREATEFAIL is set, and copies $RSARIF to analyze's --output.
+mkdir -p "$work/rbin"
+cat > "$work/rbin/codeql" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "$RLOG"
+case "$2" in
+  create)
+    [ -n "${RCREATEFAIL:-}" ] && exit 5
+    for a in "$@"; do case "$a" in --source-root=*) (cd "${a#--source-root=}" && find . -type f | sort) > "$RLOG.src" ;; esac; done
+    mkdir -p "$3" ;;
+  analyze)
+    for a in "$@"; do case "$a" in --output=*) cp "$RSARIF" "${a#--output=}" ;; esac; done ;;
+esac
+exit 0
+STUB
+chmod +x "$work/rbin/codeql"
+# rsarif <file> <suppressed: 0|1>: a SARIF log with one cs/unsafe-year-construction result at src/A.cs:3
+rsarif() {
+  local supp=""; [ "$2" = 1 ] && supp=', "suppressions": [{"kind": "inSource"}]'
+  printf '{"runs": [{"results": [{"ruleId": "cs/unsafe-year-construction", "message": {"text": "Unsafe year argument"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/A.cs"}, "region": {"startLine": 3}}}]%s}]}]}\n' "$supp" > "$1"
+}
+# r <name> -> a git repo with the script, a workflow pinning codeql-action, the config, a C# file and ignored build output
+r() {
+  local d="$work/r $1"; rm -rf "$d"; mkdir -p "$d/.github/scripts" "$d/.github/workflows" "$d/.github/codeql" "$d/src/bin" "$d/artifacts"
+  cp "$cql" "$d/.github/scripts/"
+  printf 'jobs:\n  analyze:\n    steps:\n    - uses: github/codeql-action/init@%s # v4\n' "$rsha" > "$d/.github/workflows/codeql.yml"
+  printf 'name: test\n' > "$d/.github/codeql/codeql-config.yml"
+  printf 'class A\n{\n}\n' > "$d/src/A.cs"; echo 'built' > "$d/src/bin/Out.cs"; echo 'old' > "$d/artifacts/old.cs"
+  printf 'bin/\nartifacts/\n' > "$d/.gitignore"
+  git -C "$d" init -q && git -C "$d" -c user.name=t -c user.email=t@t add -A && git -C "$d" -c user.name=t -c user.email=t@t commit -qm base
+  echo "untracked" > "$d/src/New.cs"
+  echo "$d"
+}
+# rrun <repo> [env...]: the script with the stub CLI, a cache in the work folder and unreachable download hosts
+rrun() { local d="$1"; shift; env CODEQL_LOCAL_CLI="$work/rbin/codeql" CODEQL_LOCAL_CACHE="$work/r cache" RLOG="$work/r-log" \
+  CODEQL_LOCAL_RAW_BASE=http://127.0.0.1:9 CODEQL_LOCAL_RELEASE_BASE=http://127.0.0.1:9 "$@" python3 -I -B "$d/.github/scripts/codeql_local.py"; }
+rsarif "$work/r-suppressed.sarif" 1; rsarif "$work/r-open.sarif" 0
+d=$(r normal)
+expect "R1 codeql: a suppressed result passes" 0 "0 unsuppressed, 1 suppressed" rrun "$d" RSARIF="$work/r-suppressed.sarif"
+expect "R1b codeql: the database is built without a build, with the shared config and the cached dependency folder" 0 "" bash -c "grep -q -- 'database create .*--language=csharp --build-mode=none .*--codescanning-config=.*codeql-config.yml -O csharp.buildless_dependency_dir=$work/r cache/buildless-dependencies' '$work/r-log'"
+expect "R1c codeql: the analysis names no queries, so the config's run" 0 "" bash -c "grep 'database analyze' '$work/r-log' | tail -1 | grep -q -- '--format=sarif-latest --output=.*csharp.sarif --threads=0\$'"
+expect "R1d codeql: the copy holds tracked and untracked files, not ignored ones" 0 "" bash -c "grep -qx './src/A.cs' '$work/r-log.src' && grep -qx './src/New.cs' '$work/r-log.src' && ! grep -qE 'bin/Out.cs|artifacts/old.cs' '$work/r-log.src'"
+expect "R2 codeql: an unsuppressed result fails and is listed with its place and query" 1 "src/A.cs:3  cs/unsafe-year-construction  Unsafe year argument" rrun "$d" RSARIF="$work/r-open.sarif"
+expect "R2b codeql: ... with the way to suppress it" 1 "codeql\[<query id>\] <reason>" rrun "$d" RSARIF="$work/r-open.sarif"
+expect "R3 codeql: a re-run over an existing database and copy gives the same result" 0 "0 unsuppressed, 1 suppressed" rrun "$d" RSARIF="$work/r-suppressed.sarif"
+expect "R4 codeql: a failing database create fails the step" 1 "FAIL: exit code 5" rrun "$d" RSARIF="$work/r-open.sarif" RCREATEFAIL=1
+expect "R5 codeql: offline with an empty cache is exit 3 (SKIP), not a failure" 3 "SKIP: the CodeQL bundle is unavailable" rrun "$d" CODEQL_LOCAL_CLI= CODEQL_LOCAL_CACHE="$work/r empty cache"
+# A cache that already holds the defaults and a (stub) bundle for this OS: no download is needed.
+case "$(uname -s)" in Linux) rplat=linux64 ;; Darwin) rplat=osx64 ;; *) rplat=win64 ;; esac
+mkdir -p "$work/r full cache/codeql-bundle-v9.9.9/$rplat/codeql"
+printf '{"bundleVersion": "codeql-bundle-v9.9.9", "cliVersion": "9.9.9"}\n' > "$work/r full cache/defaults-$rsha.json"
+cp "$work/rbin/codeql" "$work/r full cache/codeql-bundle-v9.9.9/$rplat/codeql/codeql"
+expect "R6 codeql: offline with a filled cache uses the cached bundle of the pinned version" 0 "using the cached codeql-bundle-v9.9.9" rrun "$d" CODEQL_LOCAL_CLI= CODEQL_LOCAL_CACHE="$work/r full cache" RSARIF="$work/r-suppressed.sarif"
+printf '{"cliVersion": "9.9.9"}\n' > "$work/r bad cache.json"; mkdir -p "$work/r bad cache"; cp "$work/r bad cache.json" "$work/r bad cache/defaults-$rsha.json"
+expect "R7 codeql: a cached defaults.json without bundleVersion fails and is removed for the next run" 1 "has no bundleVersion" bash -c "$(declare -f rrun); work='$work'; rrun '$d' CODEQL_LOCAL_CLI= CODEQL_LOCAL_CACHE='$work/r bad cache'; code=\$?; [ -e '$work/r bad cache/defaults-$rsha.json' ] && exit 9; exit \$code"
+d=$(r nopin); printf 'jobs: {}\n' > "$d/.github/workflows/codeql.yml"
+expect "R8 codeql: a workflow without a pinned codeql-action fails" 1 "no pinned github/codeql-action/init@<sha>" rrun "$d"
+d=$(r broken); printf 'not json' > "$work/r-broken.sarif"
+expect "R9 codeql: an unreadable SARIF log fails" 1 "FAIL: can't read" rrun "$d" RSARIF="$work/r-broken.sarif"
+expect "R10 codeql: an unknown argument is a usage error" 2 "Usage" python3 -I -B "$d/.github/scripts/codeql_local.py" --nope
 
 printf '%s\n' "${results[@]}"
 echo "== $pass passed, $fail failed, $known known failures, $skipped skipped"

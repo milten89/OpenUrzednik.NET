@@ -46,8 +46,8 @@ jobs:
       with:
         languages: ${{ matrix.language }}
         build-mode: ${{ matrix.build-mode }}
-        # Security plus reliability and maintainability queries; stands in for GitHub Code Quality, which isn't available here.
-        queries: security-and-quality
+        # The queries and their filters, shared with the local step of check.py --full (ADR-0030).
+        config-file: ./.github/codeql/codeql-config.yml
 
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
