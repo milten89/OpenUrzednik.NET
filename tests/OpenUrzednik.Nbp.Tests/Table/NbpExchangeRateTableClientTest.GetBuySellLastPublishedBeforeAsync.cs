@@ -110,7 +110,7 @@ public partial class NbpExchangeRateTableClientTest
         var urlBuilder = Substitute.For<INbpUrlBuilder>();
         urlBuilder.ForDateRange(Arg.Any<DateOnly>(), Arg.Any<DateOnly>()).Returns(faker.Internet.UrlRootedPath());
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.NotFound), out var handler);
-        var sut = CreateApiClient(httpClient, NbpTable.C, urlBuilder, timeProvider: new FakeTimeProvider(new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero)));
+        var sut = CreateApiClientWithClock(httpClient, NbpTable.C, urlBuilder, timeProvider: new FakeTimeProvider(new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero)));
 
         // Act
         await sut.GetBuySellLastPublishedBeforeAsync(new DateOnly(2026, 10, 2), TestContext.Current.CancellationToken);
@@ -126,7 +126,7 @@ public partial class NbpExchangeRateTableClientTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK), out var handler);
-        var sut = CreateApiClient(httpClient, NbpTable.C, Substitute.For<INbpUrlBuilder>(),
+        var sut = CreateApiClientWithClock(httpClient, NbpTable.C, Substitute.For<INbpUrlBuilder>(),
             timeProvider: new FakeTimeProvider(new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero)));
 
         // Act

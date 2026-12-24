@@ -183,7 +183,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         var urlBuilder = Substitute.For<INbpUrlBuilder>();
         urlBuilder.ForDateRange(Arg.Any<DateOnly>(), Arg.Any<DateOnly>()).Returns(faker.Internet.UrlRootedPath());
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.NotFound), out var handler);
-        var sut = CreateApiClient(httpClient, CreateUrlBuilderFactory(NbpTable.A, "USD", urlBuilder),
+        var sut = CreateApiClientWithClock(httpClient, CreateUrlBuilderFactory(NbpTable.A, "USD", urlBuilder),
             timeProvider: new FakeTimeProvider(new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero)));
 
         // Act
@@ -200,7 +200,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK), out var handler);
-        var sut = CreateApiClient(httpClient, Substitute.For<INbpUrlBuilderFactory>(),
+        var sut = CreateApiClientWithClock(httpClient, Substitute.For<INbpUrlBuilderFactory>(),
             timeProvider: new FakeTimeProvider(new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero)));
 
         // Act
