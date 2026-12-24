@@ -173,10 +173,12 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.GetDayAsync(System
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.ImportAsync(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay! day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.ListDaysAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<System.Collections.Generic.IReadOnlyList<System.DateTime>!>>!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.WhiteListFlatFileDiskStore() -> void
-OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.WhiteListFlatFileDiskStore(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions? options = null) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.WhiteListFlatFileDiskStore(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions? options = null, OpenUrzednik.Core.Telemetry.OpenUrzednikTelemetry? telemetry = null) -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.Directory.get -> string?
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.Directory.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.DamagedDay.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedDay
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.DamagedDay.set -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.Validate() -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.WhiteListFlatFileDiskStoreOptions() -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch
@@ -217,3 +219,8 @@ static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.Exempt(int cand
 static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.None.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch
 static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.operator !=(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch right) -> bool
 static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch.operator ==(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch right) -> bool
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedDay
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedDay.Keep = 0 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedDay
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedDay.Quarantine = 2 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedDay
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedDay.Remove = 1 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedDay
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.StoredDayDamaged = 2005 -> int

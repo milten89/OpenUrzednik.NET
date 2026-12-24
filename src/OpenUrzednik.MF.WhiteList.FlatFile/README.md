@@ -27,7 +27,7 @@ if (result.IsSuccess)
 }
 ```
 
-Each method checks the data before it returns a day. For an archive it checks the JSON against the `.sha512sum` entry, the day in the JSON's header, the sort order of both lists and the limits. For a binary day file it checks the header, the SHA-256, the counts against the length, the sort order, both prefix indexes and the masks. The `date` you pass is the day you expect, so a file of another day is a `WhiteListFlatFileDateMismatchError`. On .NET 8 and later, `WhiteListFlatFileDateOnlyExtensions` adds `DateOnly` overloads of the three methods.
+Each method checks the data before it returns a day. For an archive it checks the JSON against the `.sha512sum` entry, the day in the JSON's header, the sort order of both lists and the limits, and then checks the day file it decoded the archive into as it checks a binary day file, so a file damaged on the way to the disk is rejected and deleted. For a binary day file it checks the header, the SHA-256, the counts against the length, the sort order, both prefix indexes and the masks. The `date` you pass is the day you expect, so a file of another day is a `WhiteListFlatFileDateMismatchError`. On .NET 8 and later, `WhiteListFlatFileDateOnlyExtensions` adds `DateOnly` overloads of the three methods.
 
 The ministry generates a day's archive the evening before, publishes it after midnight (Warsaw time) and keeps the last 30 days. `DownloadAsync` accepts any day up to tomorrow by the Warsaw calendar; a later day is a `ValidationError<DateTime>`, and no request is sent. Downloads may be limited, and a block is lifted about midnight. The archive is about 250 MB today; the client accepts at most 1 GiB.
 
@@ -91,6 +91,11 @@ if (result.IsSuccess)
 - `VatStatus` is `Active` or `Exempt` for the list that holds the pair, and `null` when the file doesn't hold it. The result carries the file's day, never a hash.
 - An invalid NIP (format or check digit) or an account that isn't 26 digits is a `ValidationError<string>` with the value masked, both at once, and the store isn't asked. The account's NRB check digits aren't checked, as in the ministry's specification: its own test accounts fail them but are on the list. A mistyped account isn't an error; it just isn't found (`VatStatus` is `null`).
 - `WhiteListFlatFileDiskStore` keeps each day as its binary day file in one directory (`WhiteListFlatFileDiskStoreOptions.Directory`) and maps it into memory for lookups, so processes on one machine share the pages. The import takes the day's working file over by a rename, so disposing the day afterwards leaves the stored file alone. Dispose the store to unmap its days.
+- The disk store checks each stored file in full (checksum, counts, sort order, indexes, masks) once per process, on the first `FindAsync` or `GetDayAsync` of its day, which takes about 0.1 s more. Lookups of other days don't wait for it, and later lookups of the day don't repeat it. A file that changed on disk since its import (another process, a failing disk) fails that lookup with the check's error, usually a `WhiteListFlatFileChecksumMismatchError`, and is logged as `StoredDayDamaged`. `WhiteListFlatFileDiskStoreOptions.DamagedDay` decides what happens to the file:
+  - `Keep` (the default) leaves it in place, and lookups of the day return the same error until the file's length or last write time changes. A good copy restored with the damaged file's length and last write time is checked again after `ImportAsync` or `DeleteDayAsync` of the day, or after a restart.
+  - `Remove` deletes the day, as `DeleteDayAsync` does; it is missing (`NotFoundError`) until you import it again.
+  - `Quarantine` renames the file to a hidden `.damaged-yyyyMMdd-<guid>.bin` in the same directory and the day is missing as with `Remove`. The store never lists, reads or deletes these files: inspect them and delete them yourself.
+  - When the file system refuses the delete or the rename of `Remove` or `Quarantine`, the lookup throws the `IOException` or `UnauthorizedAccessException`, and the file stays. The next lookup of the day tries only the rename again, without a second check or log entry.
 - `WhiteListFlatFileMemoryStore` keeps the hashes on the managed heap (about 237 MB per day in December 2026). On .NET Framework a list longer than about 33 million hashes needs `gcAllowVeryLargeObjects`.
 - Importing a day a store already has keeps the stored day and returns success: the ministry publishes one file per day, so it's the same day again. To store a day anew, delete it first.
 - Both stores return a day they don't have as a `NotFoundError`, also from `DeleteDayAsync`: two processes sharing a directory can both delete a day, and the second one gets the error. The disk store lets an `IOException` or `UnauthorizedAccessException` of its directory propagate, after it cleans up: a failed import leaves the stored days as they were.
@@ -99,7 +104,7 @@ On .NET 8 and later, `WhiteListFlatFileDateOnlyExtensions` adds `DateOnly` overl
 
 ## Logging and tracing
 
-The client's last constructor parameter, `telemetry`, takes an `OpenUrzednikTelemetry` with `Logger`, `TraceSource` and `Metrics`, as the [White List clients](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#logging-and-tracing) do. Without them it logs nothing, and on .NET 8 and later it records spans and metrics on the `OpenUrzednik.MF.WhiteList.FlatFile` source and meter (`WhiteListFlatFileTelemetry.SourceName`); on .NET Framework it records none. Logs go to a category named after the client's full type name. No tag, log entry or error carries a hash from the lists: they hold days, sizes, counts and outcomes (a checksum error carries only the file's checksums).
+The client's last constructor parameter, `telemetry`, takes an `OpenUrzednikTelemetry` with `Logger`, `TraceSource` and `Metrics`, as the [White List clients](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#logging-and-tracing) do. Without them it logs nothing, and on .NET 8 and later it records spans and metrics on the `OpenUrzednik.MF.WhiteList.FlatFile` source and meter (`WhiteListFlatFileTelemetry.SourceName`); on .NET Framework it records none. Logs go to a category named after the client's full type name. The disk store's constructor takes an `OpenUrzednikTelemetry` too, for its one log event (`StoredDayDamaged`, below); it records no spans or metrics. No tag, log entry or error carries a hash from the lists: they hold days, sizes, counts and outcomes (a checksum error carries only the file's checksums).
 
 ## Telemetry reference
 
@@ -155,6 +160,7 @@ Every entry has an event id; `WhiteListFlatFileLogEvents` lists them as constant
 | 2002 | `FileRejected` | Warning | An archive or binary day file failed a check. Only the operation, the day and the error code are logged. |
 | 2003 | `DayNotFound` | Warning | A check asked for a day the hot store doesn't have. Only the operation and the day are logged. |
 | 2004 | `StoreFailed` | Warning | The hot store returned an error to a check, or a day's info that doesn't fit it. Only the operation, the day and the error code are logged. |
+| 2005 | `StoredDayDamaged` | Warning | The disk store's check of a stored day file failed. Only the day, the error code and the `DamagedDay` handling are logged. |
 
 ## .NET Framework
 

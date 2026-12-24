@@ -33,4 +33,12 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         Should.Throw<ArgumentException>(() => new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = directory }))
             .ParamName.ShouldBe(nameof(WhiteListFlatFileDiskStoreOptions.Directory));
     }
+
+    [Fact]
+    public void Ctor_DamagedDayUndefined_ThrowsArgumentOutOfRangeException()
+    {
+        // Act & Assert
+        Should.Throw<ArgumentOutOfRangeException>(() => new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { DamagedDay = (WhiteListFlatFileDamagedDay)7 }))
+            .ParamName.ShouldBe(nameof(WhiteListFlatFileDiskStoreOptions.DamagedDay));
+    }
 }

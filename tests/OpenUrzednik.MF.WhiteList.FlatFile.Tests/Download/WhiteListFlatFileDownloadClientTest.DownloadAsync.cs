@@ -37,6 +37,20 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
     }
 
     [Fact]
+    public async Task DownloadAsync_WrittenFileDamaged_ReturnsChecksumMismatchAndLeavesNoFile()
+    {
+        // Arrange: the archive is fine, but the day file decoded from it changes before the client checks it.
+        var sut = CreateSut(Archive("valid.7z"), Damage);
+
+        // Act
+        var result = await sut.DownloadAsync(Day, TestContext.Current.CancellationToken);
+
+        // Assert
+        ShouldFailWith<WhiteListFlatFileChecksumMismatchError>(result);
+        _directory.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task DownloadAsync_DayDisposed_DeletesTheWorkingFile()
     {
         // Arrange

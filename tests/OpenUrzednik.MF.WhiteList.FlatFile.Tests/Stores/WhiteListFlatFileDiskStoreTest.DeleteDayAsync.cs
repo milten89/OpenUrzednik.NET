@@ -1,3 +1,5 @@
+using OpenUrzednik.Core;
+
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
@@ -5,12 +7,13 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 public sealed partial class WhiteListFlatFileDiskStoreTest
 {
     [Fact]
-    public async Task DeleteDayAsync_WhileALookupMapsTheDay_RetiresTheLeaseItStores()
+    public async Task DeleteDayAsync_WhileALookupMapsTheDay_DoesNotWaitAndTheMappingStoresNoLease()
     {
-        // Arrange: a lookup maps the day and waits before it stores the lease; the delete renames the file meanwhile, then must wait
-        // for the lease, so it doesn't stay to answer from a deleted day.
+        // Arrange: a lookup maps the day and waits before its check; the delete doesn't wait for it (no lock is held while a day is
+        // mapped and checked), and the mapping must then not store its lease, which would answer from a deleted day.
         var (store, directory) = await DiskStoreWithAsync(await MinistryAsync());
         var (active, _) = await MinistryHashesAsync();
+        var deleted = RecordDeletes(store);
         using var mapped = new ManualResetEventSlim();
         using var gate = new ManualResetEventSlim();
         store.Days.AfterMapping = () =>
@@ -18,30 +21,34 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
             mapped.Set();
             gate.Wait(Token);
         };
-        var find = Task.Run(() => store.FindAsync(MinistryDay, [active[0]], Token), Token);
+        Task<OpenUrzednikResult<WhiteListFlatFileMatch>> find;
         try
         {
-            // Each wait also ends when the other task ends early, so a broken store fails the test at once instead of waiting.
+            find = store.FindAsync(MinistryDay, [active[0]], Token);
+
+            // The wait also ends when the lookup ends early, so a broken store fails the test at once instead of waiting.
             SpinWait.SpinUntil(() => mapped.IsSet || find.IsCompleted, TimeSpan.FromSeconds(30));
             mapped.IsSet.ShouldBeTrue();
             store.Days.AfterMapping = null;
-            var delete = Task.Run(() => store.DeleteDayAsync(MinistryDay, Token), Token);
-            SpinWait.SpinUntil(() => !File.Exists(directory.File("20191121.bin")) || delete.IsCompleted, TimeSpan.FromSeconds(30));
-            delete.IsCompleted.ShouldBeFalse();
-            gate.Set();
-            (await find).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
-            (await delete).IsSuccess.ShouldBeTrue();
+            (await store.DeleteDayAsync(MinistryDay, Token)).IsSuccess.ShouldBeTrue();
+            find.IsCompleted.ShouldBeFalse();
         }
         finally
         {
             gate.Set();
         }
 
-        // Act
-        var result = await store.FindAsync(MinistryDay, [active[0]], Token);
+        // Act: the lookup opens the day again once its mapping ends, and finds it gone.
+        var result = await Within(find);
 
         // Assert
         ShouldBeDayNotFound(result, MinistryDay);
+        ShouldBeDayNotFound(await store.FindAsync(MinistryDay, [active[0]], Token), MinistryDay);
+        deleted.ShouldNotBeEmpty();
+        deleted.ShouldAllBe(name => name.StartsWith(".deleted-", StringComparison.Ordinal));
+        (await store.ListDaysAsync(Token)).Value.ShouldBeEmpty();
+        Names(directory).ShouldBeEmpty();
+        ShouldMapNothingIn(directory);
     }
 
     [Fact]
@@ -59,6 +66,26 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         result.IsSuccess.ShouldBeTrue();
         Names(directory).ShouldBeEmpty();
         ShouldBeDayNotFound(await store.FindAsync(MinistryDay, [active[0]], Token), MinistryDay);
+    }
+
+    [Fact]
+    public async Task DeleteDayAsync_DamagedDayKept_ForgetsTheDamage()
+    {
+        // Arrange
+        var (active, _) = await MinistryHashesAsync();
+        var good = await StoredMinistryBytesAsync();
+        var (store, _, path) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Keep);
+        ShouldBeDamaged(await store.FindAsync(MinistryDay, [active[0]], Token));
+        var damagedTime = File.GetLastWriteTimeUtc(path);
+
+        // Act
+        var result = await store.DeleteDayAsync(MinistryDay, Token);
+
+        // Assert: a good copy that comes back with the damaged file's length and last write time is checked again.
+        result.IsSuccess.ShouldBeTrue();
+        File.WriteAllBytes(path, good);
+        File.SetLastWriteTimeUtc(path, damagedTime);
+        (await store.FindAsync(MinistryDay, [active[0]], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
     }
 
     [Fact]

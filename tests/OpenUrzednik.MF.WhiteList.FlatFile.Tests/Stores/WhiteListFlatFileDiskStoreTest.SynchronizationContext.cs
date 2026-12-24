@@ -52,6 +52,81 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         result.IsSuccess.ShouldBeTrue();
     }
 
+    [Fact]
+    public async Task FindAsync_FirstMappingInASynchronizationContext_NeverResumesOnIt()
+    {
+        // Arrange
+        var (active, _) = await MinistryHashesAsync();
+        var (store, _) = await DiskStoreWithAsync(await MinistryAsync());
+
+        // Act
+        var (posts, result) = await WhileTheCheckWaitsAsync(store, () => store.FindAsync(MinistryDay, [active[0]], Token));
+
+        // Assert
+        posts.ShouldBe(0);
+        result.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+    }
+
+    [Fact]
+    public async Task GetDayAsync_FirstMappingInASynchronizationContext_NeverResumesOnIt()
+    {
+        // Arrange
+        var (store, _) = await DiskStoreWithAsync(await MinistryAsync());
+
+        // Act
+        var (posts, result) = await WhileTheCheckWaitsAsync(store, () => store.GetDayAsync(MinistryDay, Token));
+
+        // Assert
+        posts.ShouldBe(0);
+        result.Value.ActiveCount.ShouldBe(ArchiveFixtures.ActiveCount);
+    }
+
+    [Fact]
+    public async Task FindAsync_RenameOfADamagedFileRetriedInASynchronizationContext_NeverResumesOnIt()
+    {
+        // Arrange: the first lookup's removal of the damaged day was refused; the next lookup tries it again, in the caller's context.
+        var (active, _) = await MinistryHashesAsync();
+        var (store, _, _) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Remove);
+        var failing = true;
+        FailMoves(store, (_, _) => failing, () => new IOException("In use."));
+        await Should.ThrowAsync<IOException>(() => store.FindAsync(MinistryDay, [active[0]], Token));
+        failing = false;
+
+        // Act
+        var (posts, result) = await WhileWritesWaitAsync(store, () => store.FindAsync(MinistryDay, [active[0]], Token));
+
+        // Assert
+        posts.ShouldBe(0);
+        ShouldBeDamaged(result);
+    }
+
+    // Starts the call on a counting context while the day's first check waits, and lets the check end outside the context, so the
+    // call's waits complete later and their continuations would be posted to the context.
+    private static async Task<(int Posts, T Result)> WhileTheCheckWaitsAsync<T>(WhiteListFlatFileDiskStore store, Func<Task<T>> call)
+    {
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        HoldChecks(store, MinistryDay, gate.Task, started);
+        var context = new CountingSynchronizationContext();
+        var previous = SynchronizationContext.Current;
+        Task<T> task;
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            task = call();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        await SignalledAsync(started.Task, task);
+        task.IsCompleted.ShouldBeFalse();
+        gate.SetResult(true);
+        var result = await Within(task);
+        return (context.Posts, result);
+    }
+
     private static async Task<(int Posts, T Result)> WhileWritesWaitAsync<T>(WhiteListFlatFileDiskStore store, Func<Task<T>> call)
     {
         await store.Days.Writes.WaitAsync(Token);

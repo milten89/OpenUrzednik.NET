@@ -73,6 +73,7 @@
       "strict": [
         "src/OpenUrzednik.MF.WhiteList.FlatFile/I*.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFile*Error.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDamagedDay.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileArchive*.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDateOnlyExtensions.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDay.cs",

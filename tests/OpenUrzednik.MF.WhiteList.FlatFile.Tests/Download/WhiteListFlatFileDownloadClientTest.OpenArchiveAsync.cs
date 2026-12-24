@@ -83,6 +83,50 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
     }
 
     [Fact]
+    public async Task OpenArchiveAsync_WrittenFileDamaged_ReturnsChecksumMismatchAndLeavesNoFile()
+    {
+        // Arrange: the archive is fine, but the day file decoded from it changes before the client checks it.
+        var sut = CreateSut(new HttpResponseMessage(System.Net.HttpStatusCode.NotImplemented), Damage);
+        using var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
+
+        // Act
+        var result = await sut.OpenArchiveAsync(Day, archive, TestContext.Current.CancellationToken);
+
+        // Assert
+        ShouldFailWith<WhiteListFlatFileChecksumMismatchError>(result);
+        _directory.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task OpenArchiveAsync_CancelledWhileTheWrittenFileIsChecked_ThrowsAndLeavesNoFile()
+    {
+        // Arrange: the caller cancels once the archive is decoded, so the check of the written file stops.
+        using var cancellation = new CancellationTokenSource();
+        var sut = CreateSut(new HttpResponseMessage(System.Net.HttpStatusCode.NotImplemented), _ => cancellation.Cancel());
+        using var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
+
+        // Act
+        await Should.ThrowAsync<OperationCanceledException>(() => sut.OpenArchiveAsync(Day, archive, cancellation.Token));
+
+        // Assert
+        _directory.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task OpenArchiveAsync_WrittenFileGone_ThrowsAndLeavesNoFile()
+    {
+        // Arrange: the work directory's own failure while the written file is checked propagates (ADR-0027).
+        var sut = CreateSut(new HttpResponseMessage(System.Net.HttpStatusCode.NotImplemented), File.Delete);
+        using var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
+
+        // Act
+        await Should.ThrowAsync<FileNotFoundException>(() => sut.OpenArchiveAsync(Day, archive, TestContext.Current.CancellationToken));
+
+        // Assert
+        _directory.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task OpenArchiveAsync_EmptyArchive_ReturnsTheDecodersSerializationError()
     {
         // Arrange: an empty stream is within the limit, so the decoder rejects it
