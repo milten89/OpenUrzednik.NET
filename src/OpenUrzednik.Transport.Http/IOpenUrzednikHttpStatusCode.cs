@@ -8,7 +8,7 @@ namespace OpenUrzednik.Transport.Http;
 /// <see cref="HttpStatusExtensions.GetHttpStatus"/>.
 /// </summary>
 /// <remarks>
-/// It is frozen: a further HTTP detail (e.g. response headers) comes as a separate interface, never as a new member (ADR-0011).
+/// It is frozen: a further HTTP detail (e.g. response headers) comes as a separate interface, never as a new member (ADR-0029).
 /// </remarks>
 public interface IOpenUrzednikHttpStatusCode
 {

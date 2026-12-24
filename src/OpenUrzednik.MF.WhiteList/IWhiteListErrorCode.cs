@@ -9,7 +9,7 @@ namespace OpenUrzednik.MF.WhiteList;
 /// <remarks>
 /// <see cref="OpenUrzednik.Core.Errors.OpenUrzednikError.Metadata"/> holds the code under
 /// <see cref="WhiteListErrorMetadata.WhiteListCodeMetadataKey"/>. This interface is frozen: a further detail comes as a separate interface,
-/// never as a new member (ADR-0011).
+/// never as a new member (ADR-0029).
 /// </remarks>
 public interface IWhiteListErrorCode
 {

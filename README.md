@@ -59,7 +59,7 @@ Most existing packages for Polish APIs are abandoned or don't follow modern .NET
 
 The packages share one version and follow [Semantic Versioning](https://semver.org/). From 1.0, a minor or patch version doesn't break the public API on any target, documented behaviour, error types and codes (`notFound`, `rateLimitExceeded`, …) or telemetry names (sources, spans, tags, meters, instruments and their units, log event ids).
 
-A minor version may add client methods, model properties and options, raise a dependency's minimum version, or drop a .NET target that isn't the lowest one once Microsoft has ended its support. A patch version may raise a dependency's patch version to fix a vulnerability. Log and exception message text can change in any version, and previews may break anything. The full rules are in [ADR-0011](docs/adr/0011-compatibility-policy.md).
+A minor version may add client methods, model properties and options, raise a dependency's minimum version, or drop a .NET target that isn't the lowest one once Microsoft has ended its support. A patch version may raise a dependency's patch version to fix a vulnerability. Log and exception message text can change in any version, and previews may break anything. The full rules are in [ADR-0029](docs/adr/0029-compatibility-policy-with-marked-caller-only-interfaces.md).
 
 Fixes go to the latest minor version of the latest major version, as a new patch version: to get a fix, update to the latest minor. Previews aren't supported. When a new major version is released, the previous major version still gets security fixes for 6 months. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 

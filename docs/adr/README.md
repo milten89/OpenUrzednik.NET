@@ -14,7 +14,7 @@ Decisions are recorded in [MADR](https://adr.github.io/madr/) format, see [ADR-0
 | [0008](0008-branching-versioning-and-release.md) | Branching, versioning and release | released (v1.0.0) |
 | [0009](0009-documentation-language.md) | Documentation language | released (v1.0.0) |
 | [0010](0010-provider-readiness-gate.md) | Framework first: NBP as the reference provider | superseded by [ADR-0016](0016-next-providers-and-package-naming.md) |
-| [0011](0011-compatibility-policy.md) | Compatibility policy | released (v1.0.0) |
+| [0011](0011-compatibility-policy.md) | Compatibility policy | superseded by [ADR-0029](0029-compatibility-policy-with-marked-caller-only-interfaces.md) |
 | [0012](0012-error-types-describe-conditions.md) | Error types describe conditions, not transports | superseded by [ADR-0021](0021-transport-subclasses-of-condition-errors.md) |
 | [0013](0013-version-support-policy.md) | Version support policy | released (v1.0.0) |
 | [0014](0014-trimming-and-native-aot.md) | Trimming and Native AOT compatibility | released (v1.0.0) |
@@ -32,3 +32,4 @@ Decisions are recorded in [MADR](https://adr.github.io/madr/) format, see [ADR-0
 | [0026](0026-client-api-with-one-public-namespace-per-provider.md) | Client API: simple defaults, internal request shaping, one public namespace per provider | released (v1.1.0) |
 | [0027](0027-white-list-flat-file-storage-and-lookup.md) | MF White List flat file: packages, caches, store contracts and lookup | accepted |
 | [0028](0028-mutation-testing-in-shards-of-at-most-10-minutes.md) | Mutation testing as a required check before every release, on every target branch, in shards of at most 10 minutes | accepted |
+| [0029](0029-compatibility-policy-with-marked-caller-only-interfaces.md) | Compatibility policy, with caller-only interfaces marked in code | accepted |

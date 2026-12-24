@@ -8,7 +8,7 @@ The rest of each area's rules are in [`.claude/rules/`](.claude/rules/). Claude 
 
 OpenUrzednik.NET is a set of unofficial .NET client libraries for Polish public APIs, published to NuGet as separate packages.
 
-- `src/OpenUrzednik.Core`: results, errors, telemetry abstractions. The providers are `src/OpenUrzednik.Nbp` (the reference provider) and `src/OpenUrzednik.MF.WhiteList`, each with a `.DependencyInjection` package; `src/OpenUrzednik.MF.WhiteList.FlatFile` (the daily flat file, 7z through SharpCompress, ADR-0027) is not packable yet. `src/Http`, `src/Identifiers`, `src/Privacy` and `src/Dates` are shared internal source, not packages.
+- `src/OpenUrzednik.Core`: results, errors, telemetry abstractions. The providers are `src/OpenUrzednik.Nbp` (the reference provider) and `src/OpenUrzednik.MF.WhiteList`, each with a `.DependencyInjection` package; `src/OpenUrzednik.MF.WhiteList.FlatFile` (the daily flat file, 7z through SharpCompress, ADR-0027) is not packable yet. `src/Http`, `src/Identifiers`, `src/Privacy`, `src/Dates` and `src/Compatibility` are shared internal source, not packages.
 - Tests are in `tests/` (layout in [`testing.md`](.claude/rules/testing.md)). `samples/` holds runnable examples against the real NBP API, built in CI and not packed.
 - `benchmarks/OpenUrzednik.Benchmarks` measures the flat file's storage, lookup and pipeline (BenchmarkDotNet, #362; [`benchmarks/README.md`](benchmarks/README.md)): built in CI, never run there or packed; the only project allowed `BenchmarkDotNet` and `Microsoft.Data.Sqlite`, and besides the flat-file package the only one allowed `System.IO.Hashing`.
 
@@ -63,7 +63,7 @@ Each line is a summary; the rule file it links holds the details.
 - Use Core's `IOpenUrzednikLogger`, `IOpenUrzednikTraceSource`, `IOpenUrzednikSpan` and `IOpenUrzednikMetrics`; no `ILogger`, `ActivitySource` or `Meter` in Core or provider packages. The telemetry interfaces are frozen ([`telemetry.md`](.claude/rules/telemetry.md), ADR-0025).
 - Libraries target `netstandard2.0;net8.0;net10.0`; tests add `net472` ([`target-frameworks.md`](.claude/rules/target-frameworks.md), ADR-0005).
 - REST/JSON provider HTTP goes through `RestRequestExecutor`, with source-generated `JsonTypeInfo<T>` ([`http.md`](.claude/rules/http.md), ADR-0019).
-- Public classes not designed for inheritance are `sealed`; no breaking change within a major; never add a compatibility suppression beyond what ADR-0011 allows ([`compatibility.md`](.claude/rules/compatibility.md)).
+- Public classes not designed for inheritance are `sealed`; no breaking change within a major; never add a compatibility suppression beyond what ADR-0029 allows ([`compatibility.md`](.claude/rules/compatibility.md)).
 - `CancellationToken cancellationToken = default` is the last parameter of every async method; one public method per operation ([`client-api.md`](.claude/rules/client-api.md), ADR-0026).
 - Banned APIs (RS0030, `src/BannedSymbols.txt`) fail the build; never add a symbol exemption to make a build pass ([`code-conventions.md`](.claude/rules/code-conventions.md)).
 - Tests against the real API use `[ManualFact]`/`[ManualTheory]` and never run in default CI (checked by `TestConventionsTest`; [`testing.md`](.claude/rules/testing.md)).

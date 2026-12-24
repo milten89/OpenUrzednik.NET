@@ -30,6 +30,9 @@
        the NIP and the account and hashes their normalized digits. -->
   <Import Project="..\Identifiers\Identifiers.props" />
 
+  <!-- CallerOnlyInterfaceAttribute, which marks the interfaces a minor version may add members to (ADR-0029). -->
+  <Import Project="..\Compatibility\Compatibility.props" />
+
   <ItemGroup>
     <PackageReference Include="SharpCompress" />
   </ItemGroup>

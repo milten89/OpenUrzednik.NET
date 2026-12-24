@@ -14,7 +14,8 @@
       "!**/Polyfills/**",
       "!**/Dto/**",
       "!**/Http/**",
-      "!**/Dates/**"
+      "!**/Dates/**",
+      "!**/Compatibility/**"
     ],
     "ignore-methods": [
       "*Log",

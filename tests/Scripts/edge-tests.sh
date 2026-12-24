@@ -371,7 +371,7 @@ kversion() { python3 -I -c 'import json, sys; p = sys.argv[1] + "/version.json";
 # kbaseline <dir> <version>: sets src/Directory.Build.props' PackageValidationBaselineVersion
 kbaseline() { python3 -I -c 'import re, sys; p = sys.argv[1] + "/src/Directory.Build.props"; s = open(p).read(); open(p, "w").write(re.sub(r"<PackageValidationBaselineVersion>[^<]*<", "<PackageValidationBaselineVersion>" + sys.argv[2] + "<", s))' "$1" "$2"; }
 # kg <name> -> a repository with the real root and src props, Directory.Packages.props, nuget.config and key, and a package
-# src/P that v1.0.0 shipped, referencing the logging abstraction. The version and
+# src/P that v1.0.0 shipped, referencing the logging abstraction, with a caller-only interface IPClient (ADR-0029). The version and
 # the baseline are set here, not taken from the checkout, so the cases hold on every branch (a release PR, a back-merge, a
 # hotfix): the first commit is v1.0.0 (tagged), the second develop after it (1.1.0-preview, baseline 1.0.0).
 kg() {
@@ -379,12 +379,16 @@ kg() {
   cp "$repo/Directory.Build.props" "$repo/Directory.Packages.props" "$repo/nuget.config" "$repo/OpenUrzednik.snk" "$d/"; cp "$repo/src/Directory.Build.props" "$d/src/"
   printf '{\n  "version": "1.0.0",\n  "assemblyVersion": { "precision": "major" }\n}\n' > "$d/version.json"; kbaseline "$d" 1.0.0
   printf '<Project Sdk="Microsoft.NET.Sdk">\n  <ItemGroup>\n    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />\n  </ItemGroup>\n</Project>\n' > "$d/src/P/P.csproj"
+  kiface "$d/src/P/IPClient.cs" OpenUrzednik.P IPClient '[CallerOnlyInterface]'
   kgit "$d" init -q; kgit "$d" add -A; kgit "$d" commit -qm release; kgit "$d" tag v1.0.0
   kversion "$d" '1.1.0-preview.{height}'; kgit "$d" add -A; kgit "$d" commit -qm develop
   echo "$d"
 }
 # kretag <dir>: the current state becomes v1.0.0 (version 1.0.0), then develop goes on to 1.1.0-preview, as kg does
 kretag() { kversion "$1" 1.0.0; kcommit "$1"; kgit "$1" tag -f v1.0.0 >/dev/null; kversion "$1" '1.1.0-preview.{height}'; kcommit "$1"; }
+# kiface <file> <namespace> <interface> [attribute line]: a C# file declaring a public interface, with an XML doc comment and the
+# attribute line (if any) above it
+kiface() { printf 'namespace %s;\n\n/// <summary>An interface.</summary>\n%s\npublic interface %s\n{\n}\n' "$2" "${4:-}" "$3" > "$1"; }
 # kcommit <dir>: commits whatever a case changed, since the guard reads tracked files only
 kcommit() { kgit "$1" add -A; kgit "$1" commit -qm change --allow-empty; }
 guard() { (cd "$1" && python3 -I "$pg"); }
@@ -402,19 +406,33 @@ kedit() { python3 -I -c 'import re, sys; p = sys.argv[1]; s = open(p, encoding="
 d=$(kg ok)
 expect "K1 guard: the repository's own props, Directory.Packages.props, nuget.config and key pass" 0 "Package guard: OK .*latest release v1.0.0" guard "$d"
 d=$(kg cp1); ksup "$d" CP0001 T:OpenUrzednik.P.Removed; kcommit "$d"
-expect "K2 guard: a suppression other than CP0006 fails" 1 "only CP0006 for a new client-interface member" guard "$d"
+expect "K2 guard: a suppression other than CP0006 fails" 1 "only CP0006 for a new member of an interface marked" guard "$d"
 d=$(kg cp6); ksup "$d" CP0006 "M:OpenUrzednik.P.IPClient.GetAsync(System.Threading.CancellationToken)"; kcommit "$d"
-expect "K3 guard: CP0006 for a new client-interface member passes" 0 "Package guard: OK" guard "$d"
+expect "K3 guard: CP0006 for a new member of a marked client interface passes" 0 "Package guard: OK" guard "$d"
 d=$(kg cp6nonclient); ksup "$d" CP0006 "M:OpenUrzednik.P.IPOptions.Get"; kcommit "$d"
-expect "K3b guard: CP0006 on an interface that isn't a client fails" 1 "only CP0006" guard "$d"
+expect "K3b guard: CP0006 on an unmarked interface fails" 1 "only CP0006" guard "$d"
 d=$(kg cp6notbaseline); ksup "$d" CP0006 "M:OpenUrzednik.P.IPClient.GetAsync" false; kcommit "$d"
 expect "K3c guard: CP0006 that isn't a baseline suppression fails" 1 "only CP0006" guard "$d"
-d=$(kg cp6verifier); ksup "$d" CP0006 "M:OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileVerifier.CheckAsync(System.Threading.CancellationToken)"; kcommit "$d"
-expect "K3d guard: CP0006 for a new member of the flat file's verifier interface passes" 0 "Package guard: OK" guard "$d"
-d=$(kg cp6otherverifier); ksup "$d" CP0006 "M:OpenUrzednik.P.IPVerifier.CheckAsync(System.Threading.CancellationToken)"; kcommit "$d"
-expect "K3f guard: CP0006 on another package's verifier interface fails" 1 "only CP0006" guard "$d"
-d=$(kg cp6verifierlike); ksup "$d" CP0006 "M:OpenUrzednik.P.IPVerifierOptions.Get"; kcommit "$d"
-expect "K3e guard: CP0006 on an interface that only starts with Verifier fails" 1 "only CP0006" guard "$d"
+d=$(kg cp6unmarkedclient); kiface "$d/src/P/IPClient.cs" OpenUrzednik.P IPClient; ksup "$d" CP0006 "M:OpenUrzednik.P.IPClient.GetAsync(System.Threading.CancellationToken)"; kcommit "$d"
+expect "K3d guard: CP0006 on an I...Client interface without the mark fails (the name no longer counts)" 1 "only CP0006" guard "$d"
+d=$(kg cp6verifier); kiface "$d/src/P/IPVerifier.cs" OpenUrzednik.P IPVerifier '[OpenUrzednik.CallerOnlyInterface()]'; ksup "$d" CP0006 "M:OpenUrzednik.P.IPVerifier.CheckAsync(System.Threading.CancellationToken)"; kcommit "$d"
+expect "K3e guard: CP0006 on a marked interface of any name passes (qualified attribute with parentheses)" 0 "Package guard: OK" guard "$d"
+d=$(kg cp6generic); ksup "$d" CP0006 'M:OpenUrzednik.P.IPClient.GetAsync``1(``0,System.Threading.CancellationToken)'; kcommit "$d"
+expect "K3f guard: CP0006 on a generic method of a marked interface passes" 0 "Package guard: OK" guard "$d"
+d=$(kg cp6members); ksup "$d" CP0006 "P:OpenUrzednik.P.IPClient.Item(System.Int32)"; kcommit "$d"
+expect "K3k guard: CP0006 on an indexer of a marked interface passes" 0 "Package guard: OK" guard "$d"
+d=$(kg cp6event); ksup "$d" CP0006 "E:OpenUrzednik.P.IPClient.Changed"; kcommit "$d"
+expect "K3l guard: CP0006 on an event of a marked interface passes" 0 "Package guard: OK" guard "$d"
+d=$(kg cp6genericiface); printf 'namespace OpenUrzednik.P\n{\n    [CallerOnlyInterfaceAttribute]\n    public interface IPReader<T>\n    {\n    }\n}\n' > "$d/src/P/IPReader.cs"; ksup "$d" CP0006 'M:OpenUrzednik.P.IPReader`1.GetAsync(`0)'; kcommit "$d"
+expect "K3m guard: CP0006 on a marked generic interface in a block namespace passes (attribute with its Attribute suffix)" 0 "Package guard: OK" guard "$d"
+d=$(kg cp6commented); kiface "$d/src/P/IPVerifier.cs" OpenUrzednik.P IPVerifier '// [CallerOnlyInterface]'; ksup "$d" CP0006 "M:OpenUrzednik.P.IPVerifier.CheckAsync"; kcommit "$d"
+expect "K3g guard: a commented-out mark doesn't count" 1 "only CP0006" guard "$d"
+d=$(kg cp6otherns); kiface "$d/src/P/IPVerifier.cs" OpenUrzednik.Q IPVerifier '[CallerOnlyInterface]'; ksup "$d" CP0006 "M:OpenUrzednik.P.IPVerifier.CheckAsync"; kcommit "$d"
+expect "K3h guard: a mark on a same-named interface in another namespace doesn't count" 1 "only CP0006" guard "$d"
+d=$(kg cp6outsidesrc); mkdir -p "$d/tests/T"; kiface "$d/tests/T/IPVerifier.cs" OpenUrzednik.P IPVerifier '[CallerOnlyInterface]'; ksup "$d" CP0006 "M:OpenUrzednik.P.IPVerifier.CheckAsync"; kcommit "$d"
+expect "K3i guard: a mark outside src/ doesn't count" 1 "only CP0006" guard "$d"
+d=$(kg cp6untracked); kiface "$d/src/P/IPVerifier.cs" OpenUrzednik.P IPVerifier '[CallerOnlyInterface]'; ksup "$d" CP0006 "M:OpenUrzednik.P.IPVerifier.CheckAsync"; kgit "$d" add src/P/CompatibilitySuppressions.xml; kgit "$d" commit -qm change
+expect "K3j guard: a mark in an untracked file doesn't count" 1 "only CP0006" guard "$d"
 d=$(kg hotfix); kversion "$d" 1.0.1; ksup "$d" CP0006 "M:OpenUrzednik.P.IPClient.GetAsync"; kcommit "$d"
 expect "K4 guard: a hotfix (patch) adding CP0006 fails" 1 "a patch version adds no public API" guard "$d"
 d=$(kg hotfixkeep); ksup "$d" CP0006 "M:OpenUrzednik.P.IPClient.GetAsync"; kretag "$d"; kversion "$d" 1.0.1; kcommit "$d"

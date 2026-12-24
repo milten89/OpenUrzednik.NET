@@ -15,6 +15,7 @@
       "!**/Dto/**",
       "!**/Http/**",
       "!**/Dates/**",
+      "!**/Compatibility/**",
       "!**/Binary/**",
       "!**/Json/**",
       "!**/Checks/**",

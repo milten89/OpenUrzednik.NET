@@ -16,7 +16,8 @@
       "!**/Http/**",
       "!**/Identifiers/**",
       "!**/Privacy/**",
-      "!**/Dates/**"
+      "!**/Dates/**",
+      "!**/Compatibility/**"
     ],
     "ignore-methods": [
       "*Log",

@@ -34,11 +34,12 @@ namespace OpenUrzednik.MF.WhiteList;
 /// query).
 /// </para>
 /// <para>
-/// Minor versions may add methods to this interface (ADR-0011). If you implement it yourself, e.g. as a decorator, a new method breaks
+/// Minor versions may add methods to this interface (ADR-0029). If you implement it yourself, e.g. as a decorator, a new method breaks
 /// your build until you add it; a <c>throw new NotImplementedException();</c> stub is enough for the methods your code doesn't call.
 /// Calling and mocking the interface aren't affected.
 /// </para>
 /// </remarks>
+[CallerOnlyInterface]
 public interface IWhiteListClient
 {
     /// <summary>

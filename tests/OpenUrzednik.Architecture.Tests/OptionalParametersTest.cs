@@ -11,11 +11,11 @@ namespace OpenUrzednik.Architecture.Tests;
 //   passes only the required arguments (CS0121), so no two such overloads exist;
 // - of a member's public overloads, only the one with the most parameters has optional parameters besides the token, so a new
 //   option goes onto that overload or into a new overload, never onto a second one.
-// Adding an optional parameter to an existing member is a binary break that package validation reports (ADR-0011).
+// Adding an optional parameter to an existing member is a binary break that package validation reports (ADR-0029).
 public class OptionalParametersTest
 {
     // Overload sets that shipped in 1.0.0 with `TableType table = TableType.A` on more than one overload, with their number of
-    // overloads: a new overload changes the count and gets checked. Changing them is a major version (ADR-0011). Their calls
+    // overloads: a new overload changes the count and gets checked. Changing them is a major version (ADR-0029). Their calls
     // can't be ambiguous: the overloads differ in their required parameters (the first test checks that for them too).
     private static readonly Dictionary<string, int> Shipped = new()
     {

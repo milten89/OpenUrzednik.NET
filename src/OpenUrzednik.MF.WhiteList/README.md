@@ -159,7 +159,7 @@ The clients don't own the `HttpClient`, never change it and aren't `IDisposable`
 
 ## Compatibility
 
-Minor versions may add methods to the client interfaces (`IWhiteListClient`, `IWhiteListStatusClient`), properties to the models and options to `WhiteListOptions` ([ADR-0011](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0011-compatibility-policy.md)). The clients and `WhiteListOptions` are `sealed`: to swap or wrap a client, use its interface. If you implement an interface yourself, a new method breaks your build until you add it. New model properties are `init` properties.
+Minor versions may add methods to the client interfaces (`IWhiteListClient`, `IWhiteListStatusClient`), properties to the models and options to `WhiteListOptions` ([ADR-0029](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0029-compatibility-policy-with-marked-caller-only-interfaces.md)). The clients and `WhiteListOptions` are `sealed`: to swap or wrap a client, use its interface. If you implement an interface yourself, a new method breaks your build until you add it. New model properties are `init` properties.
 
 The .NET builds (`net8.0`, `net10.0`) are trimming- and Native AOT-compatible: publishing an app with trimming or Native AOT gives no warning from this package. CI checks it on every change ([ADR-0014](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0014-trimming-and-native-aot.md)). The `netstandard2.0` build (.NET Framework) isn't covered.
 

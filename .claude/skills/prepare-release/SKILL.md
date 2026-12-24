@@ -48,7 +48,7 @@ All of these must hold:
     --search "merged:>$(git log -1 --format=%cI <previous tag>)" --json number,title
   ```
 
-  If any are listed, the version must raise the major (`1.4.0` → `2.0.0`). Otherwise stop and ask the user: a breaking change in a minor violates [ADR-0011](../../../docs/adr/0011-compatibility-policy.md).
+  If any are listed, the version must raise the major (`1.4.0` → `2.0.0`). Otherwise stop and ask the user: a breaking change in a minor violates [ADR-0029](../../../docs/adr/0029-compatibility-policy-with-marked-caller-only-interfaces.md).
 - **Above nuget.org:** the version must sort above every **listed** version of every published package (the packable projects, `PACKAGES` in `scripts/check_nuget.py`):
 
   ```bash
