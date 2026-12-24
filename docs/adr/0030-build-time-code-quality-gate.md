@@ -77,11 +77,12 @@ Chosen option: "Analyzers in the build for every rule they can check, the rest f
 * Good, because every finding a tool can make shows up in the local build or `check.py --full`, before a push, and an agent fixes it in the same change.
 * Good, because each rule has one owner, so a finding is fixed or suppressed once, and every suppression carries its reason where it applies.
 * Good, because CI's `format` job no longer runs the analyzers a second time.
-* Good, because CodeQL's results on CI match the local run, so a PR's alerts are known before it opens.
+* Good, because the local run uses CI's bundle, build mode and queries, so a PR's alerts are known before it opens.
 * Bad, because every build runs more analyzers, so a full build takes longer.
 * Bad, because a package update can add rules that `.globalconfig` doesn't list yet; they keep their own default severity until the file is regenerated, and a new default warning fails the build at once, which shows it.
 * Bad, because the first `check.py --full` downloads the CodeQL bundle (about 600 MB) and the database and analysis add minutes to `--full`.
 * Bad, because SonarAnalyzer.CSharp isn't open source; replacing it later means finding owners for its rules.
+* Bad, because the local run can still differ from CI's in a few results: without a build, the extractor resolves types by itself (the netstandard2.0 `DateOnly` alias, the SDK it downloads), and CI runs on Linux. CI's alerts are still read after a PR opens.
 
 ### Confirmation
 
