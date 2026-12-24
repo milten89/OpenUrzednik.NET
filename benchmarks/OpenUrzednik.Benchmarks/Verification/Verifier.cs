@@ -16,7 +16,22 @@ using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 namespace OpenUrzednik.Benchmarks.Verification;
 
 /// <summary>A wrong answer of a store or a component: the benchmark or <c>verify</c> stops on it.</summary>
-internal sealed class VerificationException(string message) : Exception(message);
+internal sealed class VerificationException : Exception
+{
+    public VerificationException()
+    {
+    }
+
+    public VerificationException(string message)
+        : base(message)
+    {
+    }
+
+    public VerificationException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
 
 /// <summary>
 /// <c>verify</c>: every prototype store and every component the benchmarks measure, checked against the data set's known answers
@@ -24,6 +39,8 @@ internal sealed class VerificationException(string message) : Exception(message)
 /// </summary>
 internal sealed partial class Verifier(DataSet data, TextWriter log)
 {
+    private static readonly bool[] BothOrders = [false, true];
+
     private int _failures;
     private int _skipped;
 
@@ -127,6 +144,35 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
         var day = DayFile.Open(data.BinaryPath);
         var queries = QuerySet.Load(data.QueriesPath);
 
+        await CheckDayFilesAsync(work).ConfigureAwait(false);
+        await CheckArchiveAsync(work).ConfigureAwait(false);
+        await CheckCompressedImagesAsync(work).ConfigureAwait(false);
+        await CheckQueriesAsync(day, queries).ConfigureAwait(false);
+
+        foreach (var kind in HashStores.All)
+        {
+            await CheckAsync("store " + kind, () =>
+            {
+                using var store = HashStores.Open(kind, data);
+                CheckStore(store, queries, kind.ToString());
+                return Task.FromResult<string?>(Megabytes(store.SizeInBytes));
+            }).ConfigureAwait(false);
+        }
+
+        await CheckReaderAndWriterAsync(day, work).ConfigureAwait(false);
+        await CheckHashAndHexAsync(day, queries).ConfigureAwait(false);
+        await CheckDownloadAsync(work).ConfigureAwait(false);
+        await CheckAlternativesAsync(day, queries, work).ConfigureAwait(false);
+
+        await log.WriteLineAsync().ConfigureAwait(false);
+        await log.WriteLineAsync(_failures == 0
+            ? string.Format(CultureInfo.InvariantCulture, "verify: all checks passed ({0} skipped)", _skipped)
+            : string.Format(CultureInfo.InvariantCulture, "verify: {0} check(s) FAILED", _failures)).ConfigureAwait(false);
+    }
+
+    // The validator, the JSON decoder and the archive checksum.
+    private async Task CheckDayFilesAsync(string work)
+    {
         await CheckAsync("binary day file (BinaryDayValidator)", async () =>
         {
             using var file = new FileStream(data.BinaryPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81_920, FileOptions.Asynchronous);
@@ -143,62 +189,70 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
             return "same bytes as day.bin";
         }).ConfigureAwait(false);
 
-        await CheckAsync("archive checksum (SHA-512 of the JSON against .sha512sum)", () =>
+        await CheckAsync("archive checksum (SHA-512 of the JSON against .sha512sum)", async () =>
         {
             var expected = new byte[64];
-            Expect(Sha512Sum.TryParse(File.ReadAllBytes(data.ChecksumPath), expected), "the .sha512sum entry holds no checksum");
+            Expect(Sha512Sum.TryParse(await Compat.ReadAllBytesAsync(data.ChecksumPath).ConfigureAwait(false), expected), "the .sha512sum entry holds no checksum");
             using var sha = SHA512.Create();
             using var json = new FileStream(data.JsonPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
-            Expect(sha.ComputeHash(json).AsSpan().SequenceEqual(expected), "the JSON doesn't match its .sha512sum");
-            return Task.FromResult<string?>("match");
+            Expect((await Compat.ComputeHashAsync(sha, json).ConfigureAwait(false)).AsSpan().SequenceEqual(expected), "the JSON doesn't match its .sha512sum");
+            return "match";
         }).ConfigureAwait(false);
+    }
 
-        if (data.HasArchive)
-        {
-            await CheckAsync("7z -> binary day file, streaming (ArchiveDecoder)", async () =>
-            {
-                var output = PathUtil.Join(work, "archive.bin");
-                CheckDay(await ArchiveReading.StreamAsync(data.ArchivePath, output, data.Day).ConfigureAwait(false), data, "the archive decoder");
-                CheckSameFile(data.BinaryPath, output, "the decoded archive");
-                PathUtil.DeleteQuietly(output);
-                return "same bytes as day.bin";
-            }).ConfigureAwait(false);
-
-            await CheckAsync("7z -> JSON on disk -> binary day file (SharpCompress, then JsonDayDecoder)", async () =>
-            {
-                var json = PathUtil.Join(work, "extracted.json");
-                var output = PathUtil.Join(work, "extracted.bin");
-                CheckDay(await ArchiveReading.ExtractThenDecodeAsync(data.ArchivePath, json, output, data.Day).ConfigureAwait(false), data, "extract, then decode");
-                CheckSameFile(data.JsonPath, json, "the extracted JSON");
-                CheckSameFile(data.BinaryPath, output, "the decoded extracted JSON");
-                PathUtil.DeleteQuietly(json);
-                PathUtil.DeleteQuietly(output);
-                return "same bytes as the JSON and day.bin";
-            }).ConfigureAwait(false);
-
-            await CheckAsync("7z LZMA decode only (SharpCompress)", () =>
-            {
-                var decoded = ArchiveReading.DecompressOnly(data.ArchivePath);
-                Expect(decoded == new FileInfo(data.JsonPath).Length + new FileInfo(data.ChecksumPath).Length, "the archive decoded to another length than its entries");
-                return Task.FromResult<string?>(Megabytes(decoded));
-            }).ConfigureAwait(false);
-        }
-        else
+    // The three 7z paths, or a skip when the data set has no archive.
+    private async Task CheckArchiveAsync(string work)
+    {
+        if (!data.HasArchive)
         {
             Skip("the 7z checks", "no archive in the data set (7-Zip wasn't found by prepare)");
+            return;
         }
 
-        await CheckAsync("GZip image of the binary day file", () => CheckDecompressed(data.GzipPath, static input => new GZipStream(input, CompressionMode.Decompress), work)).ConfigureAwait(false);
+        await CheckAsync("7z -> binary day file, streaming (ArchiveDecoder)", async () =>
+        {
+            var output = PathUtil.Join(work, "archive.bin");
+            CheckDay(await ArchiveReading.StreamAsync(data.ArchivePath, output, data.Day).ConfigureAwait(false), data, "the archive decoder");
+            CheckSameFile(data.BinaryPath, output, "the decoded archive");
+            PathUtil.DeleteQuietly(output);
+            return "same bytes as day.bin";
+        }).ConfigureAwait(false);
+
+        await CheckAsync("7z -> JSON on disk -> binary day file (SharpCompress, then JsonDayDecoder)", async () =>
+        {
+            var json = PathUtil.Join(work, "extracted.json");
+            var output = PathUtil.Join(work, "extracted.bin");
+            CheckDay(await ArchiveReading.ExtractThenDecodeAsync(data.ArchivePath, json, output, data.Day).ConfigureAwait(false), data, "extract, then decode");
+            CheckSameFile(data.JsonPath, json, "the extracted JSON");
+            CheckSameFile(data.BinaryPath, output, "the decoded extracted JSON");
+            PathUtil.DeleteQuietly(json);
+            PathUtil.DeleteQuietly(output);
+            return "same bytes as the JSON and day.bin";
+        }).ConfigureAwait(false);
+
+        await CheckAsync("7z LZMA decode only (SharpCompress)", () =>
+        {
+            var decoded = ArchiveReading.DecompressOnly(data.ArchivePath);
+            Expect(decoded == new FileInfo(data.JsonPath).Length + new FileInfo(data.ChecksumPath).Length, "the archive decoded to another length than its entries");
+            return Task.FromResult<string?>(Megabytes(decoded));
+        }).ConfigureAwait(false);
+    }
+
+    private async Task CheckCompressedImagesAsync(string work)
+    {
+        await CheckAsync("GZip image of the binary day file", () => CheckDecompressedAsync(data.GzipPath, static input => new GZipStream(input, CompressionMode.Decompress), work)).ConfigureAwait(false);
 #if NET
         if (File.Exists(data.BrotliPath))
-            await CheckAsync("Brotli image of the binary day file", () => CheckDecompressed(data.BrotliPath, static input => new BrotliStream(input, CompressionMode.Decompress), work)).ConfigureAwait(false);
+            await CheckAsync("Brotli image of the binary day file", () => CheckDecompressedAsync(data.BrotliPath, static input => new BrotliStream(input, CompressionMode.Decompress), work)).ConfigureAwait(false);
         else
             Skip("Brotli image", "prepare ran on .NET Framework");
 #else
         Skip("Brotli image", "no BrotliStream on .NET Framework");
 #endif
+    }
 
-        await CheckAsync("known hits and misses (merge pass over each sorted list)", async () =>
+    private Task CheckQueriesAsync(DayFile day, QuerySet queries)
+        => CheckAsync("known hits and misses (merge pass over each sorted list)", async () =>
         {
             var activeInActive = new bool[queries.ActiveHits.Length];
             var exemptInExempt = new bool[queries.ExemptHits.Length];
@@ -215,18 +269,11 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
             Expect(!missInActive.Any(static x => x) && !missInExempt.Any(static x => x), "a miss is in a list");
             Expect(queries.CandidateGroups > 0, "too few misses for one group of candidates");
             return string.Format(CultureInfo.InvariantCulture, "{0} + {1} hits, {2} misses", queries.ActiveHits.Length, queries.ExemptHits.Length, queries.Misses.Length);
-        }).ConfigureAwait(false);
+        });
 
-        foreach (var kind in HashStores.All)
-        {
-            await CheckAsync("store " + kind, () =>
-            {
-                using var store = HashStores.Open(kind, data);
-                CheckStore(store, queries, kind.ToString());
-                return Task.FromResult<string?>(Megabytes(store.SizeInBytes));
-            }).ConfigureAwait(false);
-        }
-
+    // The hash reader at several batch and buffer sizes, and the binary day writer in both orders.
+    private async Task CheckReaderAndWriterAsync(DayFile day, string work)
+    {
         await CheckAsync("hash reader (WhiteListFlatFileHashReader), batches and buffers", async () =>
         {
             var expected = ListSha256(day, WhiteListFlatFileList.Active);
@@ -244,7 +291,7 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
         {
             var active = day.ReadListBytes(WhiteListFlatFileList.Active);
             var exempt = day.ReadListBytes(WhiteListFlatFileList.Exempt);
-            foreach (var exemptFirst in new[] { false, true })
+            foreach (var exemptFirst in BothOrders)
             {
                 var output = PathUtil.Join(work, exemptFirst ? "exempt-first.bin" : "active-first.bin");
                 await DayWriting.WriteAsync(output, active, exempt, exemptFirst, 1024, day).ConfigureAwait(false);
@@ -254,7 +301,11 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
 
             return "same bytes as day.bin";
         }).ConfigureAwait(false);
+    }
 
+    // The hash struct's members against the file's order, and the two hex decoders.
+    private async Task CheckHashAndHexAsync(DayFile day, QuerySet queries)
+    {
         await CheckAsync("WhiteListFlatFileHash (CompareTo, Equals, FromBytes, CopyTo)", async () =>
         {
             using var reader = day.OpenReader(WhiteListFlatFileList.Active);
@@ -288,12 +339,14 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
 
             return Task.FromResult<string?>((queries.ActiveHits.Length + queries.Misses.Length).ToString(CultureInfo.InvariantCulture) + " hashes");
         }).ConfigureAwait(false);
+    }
 
-        await CheckAsync("download (executor and HttpClient copies, local server)", async () =>
+    private Task CheckDownloadAsync(string work)
+        => CheckAsync("download (executor and HttpClient copies, local server)", async () =>
         {
             var payloadPath = DownloadPayloadPath(data);
             var expected = Sha256Of(payloadPath);
-            using var server = new LocalFileServer(File.ReadAllBytes(payloadPath));
+            using var server = new LocalFileServer(await Compat.ReadAllBytesAsync(payloadPath).ConfigureAwait(false));
             using var http = new HttpClient();
             var executor = Downloads.CreateExecutor(http, server.BaseAddress);
             foreach (var method in new[] { DownloadMethod.Executor, DownloadMethod.HttpClient16KiB, DownloadMethod.HttpClient80KiB, DownloadMethod.HttpClient256KiB })
@@ -306,15 +359,7 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
             }
 
             return Path.GetFileName(payloadPath) + ", " + Megabytes(new FileInfo(payloadPath).Length);
-        }).ConfigureAwait(false);
-
-        await CheckAlternativesAsync(day, queries, work).ConfigureAwait(false);
-
-        log.WriteLine();
-        log.WriteLine(_failures == 0
-            ? string.Format(CultureInfo.InvariantCulture, "verify: all checks passed ({0} skipped)", _skipped)
-            : string.Format(CultureInfo.InvariantCulture, "verify: {0} check(s) FAILED", _failures));
-    }
+        });
 
     private async Task CheckAsync(string name, Func<Task<string?>> check)
     {
@@ -322,12 +367,12 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
         try
         {
             var detail = await check().ConfigureAwait(false);
-            log.WriteLine(string.Format(CultureInfo.InvariantCulture, "PASS  {0} ({1}{2:N1} s)", name, detail is null ? "" : detail + ", ", stopwatch.Elapsed.TotalSeconds));
+            await log.WriteLineAsync(string.Format(CultureInfo.InvariantCulture, "PASS  {0} ({1}{2:N1} s)", name, detail is null ? "" : detail + ", ", stopwatch.Elapsed.TotalSeconds)).ConfigureAwait(false);
         }
         catch (VerificationException exception)
         {
             _failures++;
-            log.WriteLine("FAIL  " + name + ": " + exception.Message);
+            await log.WriteLineAsync("FAIL  " + name + ": " + exception.Message).ConfigureAwait(false);
         }
     }
 
@@ -337,17 +382,17 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
         log.WriteLine("SKIP  " + name + ": " + reason);
     }
 
-    private Task<string?> CheckDecompressed(string path, Func<Stream, Stream> decompressor, string work)
+    private async Task<string?> CheckDecompressedAsync(string path, Func<Stream, Stream> decompressor, string work)
     {
         Expect(File.Exists(path), path + " is missing: run prepare again");
         var output = PathUtil.Join(work, "decompressed.bin");
         using (var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20))
         using (var stream = decompressor(input))
         using (var file = new FileStream(output, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
-            stream.CopyTo(file, 1 << 20);
+            await stream.CopyToAsync(file, 1 << 20).ConfigureAwait(false);
         CheckSameFile(data.BinaryPath, output, Path.GetFileName(path));
         PathUtil.DeleteQuietly(output);
-        return Task.FromResult<string?>(Megabytes(new FileInfo(path).Length) + ", same bytes as day.bin");
+        return Megabytes(new FileInfo(path).Length) + ", same bytes as day.bin";
     }
 
     private static byte[] ListSha256(DayFile day, WhiteListFlatFileList list)
