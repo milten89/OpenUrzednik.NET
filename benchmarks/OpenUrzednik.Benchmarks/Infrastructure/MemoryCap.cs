@@ -308,7 +308,7 @@ internal sealed class CappedChild : IDisposable
             foreach (var line in File.ReadAllLines(_cgroup + "/memory.events"))
             {
                 if (line.StartsWith("oom_kill ", StringComparison.Ordinal))
-                    return long.Parse(line.Substring(9), NumberStyles.None, CultureInfo.InvariantCulture);
+                    return Compat.ParseInt64From(line, 9, NumberStyles.None);
             }
         }
         catch (IOException)

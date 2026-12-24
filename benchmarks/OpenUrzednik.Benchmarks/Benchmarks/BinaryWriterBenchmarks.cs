@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Running;
 
 using OpenUrzednik.Benchmarks.Columns;
 using OpenUrzednik.Benchmarks.Components;
@@ -60,5 +59,5 @@ public class BinaryWriterBenchmarks : DataBenchmark
         Infrastructure.PathUtil.DeleteQuietly(_output);
     }
 
-    internal static BenchmarkVolume Volume(DataSet data, BenchmarkCase benchmarkCase) => new(DataSet.SizeOf(data.BinaryPath), data.Hashes, 0);
+    internal static BenchmarkVolume Volume(DataSet data) => new(DataSet.SizeOf(data.BinaryPath), data.Hashes, 0);
 }

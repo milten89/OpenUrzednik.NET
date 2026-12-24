@@ -78,7 +78,7 @@ internal static class SelfProcess
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var part in line.Split(' '))
         {
-            var separator = part.IndexOf('=');
+            var separator = part.IndexOfOrdinal('=');
             if (separator > 0)
                 values[part.Substring(0, separator)] = part.Substring(separator + 1);
         }
@@ -89,5 +89,5 @@ internal static class SelfProcess
     internal static double Number(IReadOnlyDictionary<string, string> values, string key)
         => values.TryGetValue(key, out var text) && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : double.NaN;
 
-    private static string Quote(string argument) => argument.IndexOf(' ') >= 0 ? "\"" + argument + "\"" : argument;
+    private static string Quote(string argument) => argument.ContainsChar(' ') ? "\"" + argument + "\"" : argument;
 }

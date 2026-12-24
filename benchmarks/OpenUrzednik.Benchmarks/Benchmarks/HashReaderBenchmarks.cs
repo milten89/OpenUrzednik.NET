@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Running;
 
 using OpenUrzednik.Benchmarks.Columns;
 using OpenUrzednik.Benchmarks.Data;
@@ -48,5 +47,5 @@ public class HashReaderBenchmarks : DataBenchmark
         return total;
     }
 
-    internal static BenchmarkVolume Volume(DataSet data, BenchmarkCase benchmarkCase) => new(data.ActiveCount * WhiteListFlatFileHash.Size, data.ActiveCount, 0);
+    internal static BenchmarkVolume Volume(DataSet data) => new(data.ActiveCount * WhiteListFlatFileHash.Size, data.ActiveCount, 0);
 }

@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Running;
 
 using OpenUrzednik.Benchmarks.Columns;
 using OpenUrzednik.Benchmarks.Components;
@@ -46,6 +45,6 @@ public class SevenZipTuningBenchmarks : DataBenchmark
     public void AfterRun()
         => Verifier.Expect(_decoded == DataSet.SizeOf(Data.JsonPath) + DataSet.SizeOf(Data.ChecksumPath), "the archive decoded to another length");
 
-    internal static BenchmarkVolume Volume(DataSet data, BenchmarkCase benchmarkCase)
+    internal static BenchmarkVolume Volume(DataSet data)
         => new(Math.Max(0, DataSet.SizeOf(data.ArchivePath)), 0, Math.Max(0, DataSet.SizeOf(data.ArchivePath)));
 }

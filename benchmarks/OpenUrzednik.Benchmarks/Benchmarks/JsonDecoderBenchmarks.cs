@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Running;
 
 using OpenUrzednik.Benchmarks.Columns;
 using OpenUrzednik.Benchmarks.Data;
@@ -48,5 +47,5 @@ public class JsonDecoderBenchmarks : DataBenchmark
         Infrastructure.PathUtil.DeleteQuietly(_output);
     }
 
-    internal static BenchmarkVolume Volume(DataSet data, BenchmarkCase benchmarkCase) => new(DataSet.SizeOf(data.JsonPath), data.Hashes, 0);
+    internal static BenchmarkVolume Volume(DataSet data) => new(DataSet.SizeOf(data.JsonPath), data.Hashes, 0);
 }
