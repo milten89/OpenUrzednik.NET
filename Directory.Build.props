@@ -7,6 +7,9 @@
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Every .NET analyzer rule (CA) as a build warning in every project (ADR-0030). A rule turned off has its reason in an
+         .editorconfig file; one that is off only in some area conflicts with a convention binding there. -->
+    <AnalysisMode>All</AnalysisMode>
 
     <Authors>Andrzej Ochodek</Authors>
     <Company>Andrzej Ochodek</Company>
@@ -62,5 +65,16 @@
          the root .editorconfig) covers every disposable. Build-only: never a dependency of a package (on the build-only list
          in src/Directory.Build.targets). -->
     <PackageReference Include="IDisposableAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The build-time quality gate (ADR-0030), in every project: SonarAnalyzer.CSharp, Meziantou.Analyzer and StyleCop.Analyzers
+         are opt-in. The root .globalconfig turns every one of their rules off; the .editorconfig files turn on the chosen ones, each
+         with its reason. Build-only: never a dependency of a package (on the build-only list in src/Directory.Build.targets). -->
+    <PackageReference Include="SonarAnalyzer.CSharp" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
+    <PackageReference Include="Meziantou.Analyzer" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
+    <PackageReference Include="StyleCop.Analyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
+    <!-- StyleCop's settings: which elements its documentation rules check (src/.editorconfig turns them on for src/ only). -->
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)stylecop.json" Link="stylecop.json" Visible="false" />
   </ItemGroup>
 </Project>

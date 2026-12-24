@@ -20,8 +20,9 @@ Claude Code hooks (.claude/hooks/checks.py) and the pre-push hook cost nothing w
 that changes during the run isn't recorded.
 
 Tiers:
-  --fast   build OpenUrzednik.slnx for net10.0 with TreatWarningsAsErrors, run its tests (the unit and architecture tests;
-           explicit tests against real APIs don't run), then dotnet format --verify-no-changes.
+  --fast   build OpenUrzednik.slnx for net10.0 with TreatWarningsAsErrors (every analyzer: CA, IDE, IDISP, Sonar, Meziantou,
+           StyleCop), run its tests (the unit and architecture tests; explicit tests against real APIs don't run), then
+           dotnet format whitespace and dotnet format style with --verify-no-changes.
   default  everything in --fast, plus package_guard.py, the agent-config checker (agent_config_check.py), the pack of
            OpenUrzednik.Packages.slnf (package validation, which builds every target, netstandard2.0 included) and build and
            tests for net8.0.
@@ -116,7 +117,9 @@ def build_steps(base: str) -> list[Step]:
     return [
         Step("build net10.0", "fast", [["dotnet", "build", "OpenUrzednik.slnx", "--framework", "net10.0", "-p:TreatWarningsAsErrors=true"]]),
         Step("test net10.0", "fast", [["dotnet", "test", "OpenUrzednik.slnx", "--framework", "net10.0", "--no-build"]], needs="build net10.0", runtime="10"),
-        Step("format", "fast", [["dotnet", "format", "OpenUrzednik.slnx", "--verify-no-changes"]], needs="build net10.0"),
+        # Whitespace and code style only: the build above ran every analyzer with TreatWarningsAsErrors (ADR-0030).
+        Step("format", "fast", [["dotnet", "format", "whitespace", "OpenUrzednik.slnx", "--verify-no-changes"],
+                                ["dotnet", "format", "style", "OpenUrzednik.slnx", "--verify-no-changes"]], needs="build net10.0"),
         Step("package_guard", "default", [[py, "-I", ".github/scripts/package_guard.py"]]),
         # The checker needs PyYAML: uv provides it from the script's metadata; without uv, the python3 running this needs it.
         Step("agent config", "default", [[*(["uv", "run"] if shutil.which("uv") else [py, "-I"]), ".github/scripts/agent_config_check.py",
