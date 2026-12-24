@@ -142,7 +142,7 @@ public partial class NbpExchangeRateTableClientTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK), out var handler);
-        var sut = CreateApiClient(httpClient, NbpTable.A, Substitute.For<INbpUrlBuilder>(), timeProvider: new FakeTimeProvider(new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero)));
+        var sut = CreateApiClientWithClock(httpClient, NbpTable.A, Substitute.For<INbpUrlBuilder>(), timeProvider: new FakeTimeProvider(new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero)));
 
         // Act
         var result = await sut.GetAsync(TableType.A, new DateOnly(2026, 10, 2), TestContext.Current.CancellationToken);

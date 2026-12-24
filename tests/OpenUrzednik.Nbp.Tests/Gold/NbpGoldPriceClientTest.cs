@@ -25,12 +25,16 @@ public partial class NbpGoldPriceClientTest
     }
 
     private static NbpGoldPriceClient CreateApiClient(HttpClient httpClient, INbpUrlBuilder urlBuilder,
-        IOpenUrzednikLogger? logger = null, IOpenUrzednikTraceSource? tracer = null, TimeProvider? timeProvider = null)
+        IOpenUrzednikLogger? logger = null, IOpenUrzednikTraceSource? tracer = null)
+        => CreateApiClientWithClock(httpClient, urlBuilder, TestClock.FarFuture(), logger, tracer);
+
+    private static NbpGoldPriceClient CreateApiClientWithClock(HttpClient httpClient, INbpUrlBuilder urlBuilder,
+        TimeProvider timeProvider, IOpenUrzednikLogger? logger = null, IOpenUrzednikTraceSource? tracer = null)
     {
         var urlBuilderFactory = Substitute.For<INbpUrlBuilderFactory>();
         urlBuilderFactory.GetGoldBuilder().Returns(urlBuilder);
 
-        return new NbpGoldPriceClient(httpClient, urlBuilderFactory: urlBuilderFactory, timeProvider: timeProvider ?? TestClock.FarFuture(), logger: logger, traceSource: tracer);
+        return new NbpGoldPriceClient(httpClient, urlBuilderFactory: urlBuilderFactory, timeProvider: timeProvider, logger: logger, traceSource: tracer);
     }
 
     private static HttpResponseMessage CreateJsonResponse(HttpStatusCode statusCode, GoldPriceDto[] dtos)

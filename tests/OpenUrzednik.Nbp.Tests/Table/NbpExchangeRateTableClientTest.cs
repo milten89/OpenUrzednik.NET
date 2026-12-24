@@ -25,12 +25,16 @@ public partial class NbpExchangeRateTableClientTest
     }
 
     private static NbpExchangeRateTableClient CreateApiClient(HttpClient httpClient, NbpTable table, INbpUrlBuilder urlBuilder,
-        IOpenUrzednikLogger? logger = null, IOpenUrzednikTraceSource? tracer = null, TimeProvider? timeProvider = null)
+        IOpenUrzednikLogger? logger = null, IOpenUrzednikTraceSource? tracer = null)
+        => CreateApiClientWithClock(httpClient, table, urlBuilder, TestClock.FarFuture(), logger, tracer);
+
+    private static NbpExchangeRateTableClient CreateApiClientWithClock(HttpClient httpClient, NbpTable table, INbpUrlBuilder urlBuilder,
+        TimeProvider timeProvider, IOpenUrzednikLogger? logger = null, IOpenUrzednikTraceSource? tracer = null)
     {
         var urlBuilderFactory = Substitute.For<INbpUrlBuilderFactory>();
         urlBuilderFactory.GetTableBuilder(table).Returns(urlBuilder);
 
-        return new NbpExchangeRateTableClient(httpClient, urlBuilderFactory: urlBuilderFactory, timeProvider: timeProvider ?? TestClock.FarFuture(), logger: logger, traceSource: tracer);
+        return new NbpExchangeRateTableClient(httpClient, urlBuilderFactory: urlBuilderFactory, timeProvider: timeProvider, logger: logger, traceSource: tracer);
     }
 
     private static HttpResponseMessage CreateJsonResponse(HttpStatusCode statusCode, ExchangeRateTableDto[] dtos)
