@@ -26,6 +26,29 @@ public sealed partial class WhiteListFlatFileDayTest
     }
 
     [Fact]
+    public async Task TryMoveTo_FileReleasedToAStore_ReturnsFalseAndMovesNothing()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        using var directory = new TempDirectory();
+        var (day, _, _) = await DayAsync(directory, faker);
+        var stored = directory.File("stored.bin");
+        File.Move(day.CurrentPath, stored);
+        day.Release(stored);
+        var moves = 0;
+
+        // Act
+        var moved = day.TryMoveTo(directory.File("moved.bin"), (_, _) => moves++);
+
+        // Assert
+        moved.ShouldBeFalse();
+        moves.ShouldBe(0);
+        day.CurrentPath.ShouldBe(stored);
+        day.Dispose();
+        File.Exists(stored).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task TryMoveTo_OwnFile_MovesItAndReadsItThere()
     {
         // Arrange
