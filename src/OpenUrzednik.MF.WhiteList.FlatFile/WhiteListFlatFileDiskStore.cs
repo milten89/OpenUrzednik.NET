@@ -1,4 +1,5 @@
 using OpenUrzednik.Core;
+using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
@@ -22,9 +23,15 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// are left alone, because another process might be importing: delete them when no process uses the directory.
 /// </para>
 /// <para>
-/// The store trusts its directory: it checks a file's header, masks and length when it maps it, not its checksum (checked on import).
-/// Only the app should write there. An <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> of the directory (a full
-/// disk, a missing permission) propagates after clean-up: no partial file stays, and a failed import leaves the stored days as they were.
+/// The first lookup of a day in the process maps its file and checks it in full: the header, the length against the counts, the
+/// checksum, the sort order of both lists, both indexes and the masks (about 0.1 s for a day of December 2026). Concurrent lookups of
+/// that day wait for the one check; lookups of other days don't wait. A file that fails it (changed on disk, a bit error, an interrupted
+/// copy) makes that call return the check's <see cref="Core.Errors.IntegrityCheckFailedError"/>, logs
+/// <see cref="WhiteListFlatFileLogEvents.StoredDayDamaged"/> and is kept, removed or quarantined as
+/// <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> says. A removal or quarantine that the operating system refuses
+/// propagates, and the next lookup of the day tries only that again, without a new check. Only the app should write to the directory. An
+/// <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> of the directory (a full disk, a missing permission) propagates
+/// after clean-up: no partial file stays, and a failed import leaves the stored days as they were.
 /// The day's own working file is never deleted: one that can't be moved back stays under its hidden import name, still the day's, and
 /// disposing the day deletes it.
 /// Writes in one process are serialized; the store is thread-safe. Dispose it to unmap its days.
@@ -44,14 +51,20 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDispo
     /// <summary>
     /// Initializes a new instance of the <see cref="WhiteListFlatFileDiskStore"/> class.
     /// </summary>
-    /// <param name="options">The store's settings, validated here (<see cref="WhiteListFlatFileDiskStoreOptions.Validate"/>);
-    /// <see langword="null"/> uses the defaults.</param>
+    /// <param name="options">The store's settings, validated here (<see cref="WhiteListFlatFileDiskStoreOptions.Validate"/>) and read
+    /// once; <see langword="null"/> uses the defaults.</param>
+    /// <param name="telemetry">The logger of <see cref="WhiteListFlatFileLogEvents.StoredDayDamaged"/>; <see langword="null"/>, or a
+    /// <see cref="OpenUrzednikTelemetry.Logger"/> left <see langword="null"/>, logs nothing. The store starts no spans and records no
+    /// metrics: a check's span is current when the verifier calls it. Concurrent first lookups of a day share one check, so its warning
+    /// is written in the context (span) of the lookup that started the check, which may have stopped waiting by then.</param>
     /// <exception cref="ArgumentException"><paramref name="options"/> is invalid.</exception>
-    public WhiteListFlatFileDiskStore(WhiteListFlatFileDiskStoreOptions? options = null)
+    public WhiteListFlatFileDiskStore(WhiteListFlatFileDiskStoreOptions? options = null, OpenUrzednikTelemetry? telemetry = null)
     {
         options?.Validate();
-        _days = new DayDirectory(options?.Directory
-            ?? DayDirectory.DefaultDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)));
+        _days = new DayDirectory(
+            options?.Directory ?? DayDirectory.DefaultDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)),
+            options?.DamagedDay ?? WhiteListFlatFileDamagedDay.Keep,
+            telemetry?.Logger ?? NullOpenUrzednikLogger.Instance);
     }
 
     /// <summary>The days' directory and files; tests reach its paths and its delete through it.</summary>
@@ -73,23 +86,34 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDispo
     }
 
     /// <inheritdoc/>
-    /// <remarks>It checks that the day's file is there, so a day another process deleted or replaced is noticed here.</remarks>
-    /// <exception cref="ObjectDisposedException">The store was disposed.</exception>
-    /// <exception cref="IOException">The day's file can't be read or mapped.</exception>
-    /// <exception cref="UnauthorizedAccessException">The process may not read the day's file.</exception>
+    /// <remarks>
+    /// It checks that the day's file is there, so a day another process deleted or replaced is noticed here; a replaced file is checked
+    /// in full again. It completes at once when the day is mapped already; the first call of a day maps and checks its file (see the
+    /// class remarks).
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The store was disposed (also while the day's first check runs).</exception>
+    /// <exception cref="IOException">The day's file can't be read or mapped, or a damaged file can't be removed or quarantined (the
+    /// file then stays, and the next call tries again).</exception>
+    /// <exception cref="UnauthorizedAccessException">The process may not read the day's file, or not remove or quarantine a damaged
+    /// one.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> GetDayAsync(DateTime day, CancellationToken cancellationToken = default)
         => cancellationToken.IsCancellationRequested
             ? Task.FromCanceled<OpenUrzednikResult<WhiteListFlatFileDayInfo>>(cancellationToken)
-            : Task.FromResult(_days.GetDay(DateOnly.FromDateTime(day)));
+            : _days.GetDayAsync(DateOnly.FromDateTime(day), cancellationToken);
 
     /// <inheritdoc/>
     /// <remarks>
-    /// It answers from the day's cached mapping when there is one, without checking the file again: a day that another process deleted
-    /// or replaced is noticed by <see cref="GetDayAsync"/>, which the verifier calls before every check.
+    /// It answers from the day's cached mapping when there is one, without checking the file again, and then completes at once: a day
+    /// that another process deleted or replaced is noticed by <see cref="GetDayAsync"/>, which the verifier calls before every check. The
+    /// first call of a day maps and checks its file (see the class remarks).
     /// </remarks>
-    /// <exception cref="ObjectDisposedException">The store was disposed.</exception>
-    /// <exception cref="IOException">The day's file can't be read or mapped.</exception>
-    /// <exception cref="UnauthorizedAccessException">The process may not read the day's file.</exception>
+    /// <exception cref="ObjectDisposedException">The store was disposed (also while the day's first check runs).</exception>
+    /// <exception cref="IOException">The day's file can't be read or mapped, or a damaged file can't be removed or quarantined (the
+    /// file then stays, and the next call tries again).</exception>
+    /// <exception cref="UnauthorizedAccessException">The process may not read the day's file, or not remove or quarantine a damaged
+    /// one.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public Task<OpenUrzednikResult<WhiteListFlatFileMatch>> FindAsync(DateTime day, IReadOnlyList<WhiteListFlatFileHash> hashes,
         CancellationToken cancellationToken = default)
     {
@@ -99,11 +123,14 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDispo
 
         return cancellationToken.IsCancellationRequested
             ? Task.FromCanceled<OpenUrzednikResult<WhiteListFlatFileMatch>>(cancellationToken)
-            : Task.FromResult(_days.Find(DateOnly.FromDateTime(day), hashes));
+            : _days.FindAsync(DateOnly.FromDateTime(day), hashes, cancellationToken);
     }
 
     /// <inheritdoc/>
-    /// <remarks>It also deletes the hidden files of deleted days that the operating system refused to delete before.</remarks>
+    /// <remarks>
+    /// It also deletes the hidden files of deleted days that the operating system refused to delete before. Quarantined files
+    /// (<c>.damaged-…</c>, see <see cref="WhiteListFlatFileDamagedDay.Quarantine"/>) aren't listed, and stay.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">The store was disposed.</exception>
     /// <exception cref="IOException">The directory can't be read.</exception>
     /// <exception cref="UnauthorizedAccessException">The process may not read the directory.</exception>
@@ -122,8 +149,9 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDispo
         => _days.DeleteDayAsync(DateOnly.FromDateTime(day), cancellationToken);
 
     /// <summary>
-    /// Unmaps the days the store holds (a lookup that is running finishes first; one that is just mapping a day throws
-    /// <see cref="ObjectDisposedException"/>) and releases the store. The files stay on disk. Calling it again does nothing.
+    /// Unmaps the days the store holds (a lookup that is running finishes first; one that is just mapping or checking a day throws
+    /// <see cref="ObjectDisposedException"/>, and the day is unmapped when its check ends; a damaged file it found is then left as it is)
+    /// and releases the store. The files stay on disk. Calling it again does nothing.
     /// </summary>
     public void Dispose() => _days.Dispose();
 }

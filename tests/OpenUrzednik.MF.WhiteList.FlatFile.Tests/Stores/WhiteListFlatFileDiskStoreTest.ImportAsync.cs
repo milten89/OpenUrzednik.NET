@@ -29,6 +29,28 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Fact]
+    public async Task ImportAsync_DamagedDayKeptAndRestoredWithItsTimestamp_ChecksTheDayAgain()
+    {
+        // Arrange: a good copy restored over the kept damaged file with its length and last write time (a bit flip changes neither)
+        // looks like the damaged file to the store, until an import of the day forgets the damage.
+        var (active, _) = await MinistryHashesAsync();
+        var good = await StoredMinistryBytesAsync();
+        var (store, _, path) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Keep);
+        ShouldBeDamaged(await store.FindAsync(MinistryDay, [active[0]], Token));
+        var damagedTime = File.GetLastWriteTimeUtc(path);
+        File.WriteAllBytes(path, good);
+        File.SetLastWriteTimeUtc(path, damagedTime);
+        ShouldBeDamaged(await store.FindAsync(MinistryDay, [active[0]], Token));
+
+        // Act
+        var result = await store.ImportAsync(await MinistryAsync(), Token);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        (await store.FindAsync(MinistryDay, [active[0]], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+    }
+
+    [Fact]
     public async Task ImportAsync_DayStored_KeepsItAndLeavesTheWorkingFileToTheDay()
     {
         // Arrange

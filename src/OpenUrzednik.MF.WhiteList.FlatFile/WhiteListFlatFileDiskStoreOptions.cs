@@ -15,13 +15,27 @@ public sealed class WhiteListFlatFileDiskStoreOptions
     public string? Directory { get; set; }
 
     /// <summary>
+    /// What the store does with a stored day file that fails its check, which runs once per process when the store first maps the day:
+    /// <see cref="WhiteListFlatFileDamagedDay.Keep"/> (the default) keeps it, <see cref="WhiteListFlatFileDamagedDay.Remove"/> deletes the
+    /// day and <see cref="WhiteListFlatFileDamagedDay.Quarantine"/> renames the file to a hidden <c>.damaged-…</c> name, which stays in
+    /// the directory until the app deletes it. A kept file answers with the same error until its length or last write time changes; a
+    /// good copy restored with the damaged file's length and last write time is checked again after
+    /// <see cref="WhiteListFlatFileDiskStore.ImportAsync"/> or <see cref="WhiteListFlatFileDiskStore.DeleteDayAsync"/> of the day, or in
+    /// a new store (a restart).
+    /// </summary>
+    public WhiteListFlatFileDamagedDay DamagedDay { get; set; }
+
+    /// <summary>
     /// Checks the values the store would reject, e.g. to fail at startup.
     /// </summary>
     /// <exception cref="ArgumentException"><see cref="Directory"/> is empty or not a rooted path.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="DamagedDay"/> isn't a defined value.</exception>
     public void Validate()
     {
         var directory = Directory;
         if (directory is not null && (string.IsNullOrWhiteSpace(directory) || !Path.IsPathRooted(directory)))
             throw new ArgumentException("Invalid MF White List flat file disk store directory: it must be a rooted path.", nameof(Directory));
+        if (!Enum.IsDefined(DamagedDay))
+            throw new ArgumentOutOfRangeException(nameof(DamagedDay), DamagedDay, "Invalid MF White List flat file disk store damaged-day handling.");
     }
 }

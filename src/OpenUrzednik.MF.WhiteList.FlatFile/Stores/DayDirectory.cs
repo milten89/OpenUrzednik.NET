@@ -1,20 +1,36 @@
 using System.Collections.Concurrent;
 
 using OpenUrzednik.Core;
+using OpenUrzednik.Core.Errors;
+using OpenUrzednik.Core.Telemetry;
+#if !NET
+using OpenUrzednik.Http.Infrastructure;
+#endif
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
 /// <summary>
 /// The days of <see cref="WhiteListFlatFileDiskStore"/> in one directory (ADR-0027): the day files <c>yyyyMMdd.bin</c>, the hidden files of
-/// imports (<c>.import-…</c>) and deleted days (<c>.deleted-…</c>), the leases of the mapped days and the lock of the writes. The public
-/// class checks the arguments and forwards here.
+/// imports (<c>.import-…</c>), deleted days (<c>.deleted-…</c>) and quarantined days (<c>.damaged-…</c>), the leases of the mapped days,
+/// the first mappings in progress and the lock of the writes. The public class checks the arguments and forwards here.
 /// </summary>
-internal sealed class DayDirectory(string directory) : IDisposable
+/// <remarks>
+/// The first lookup of a day in the process maps its file and checks it in full (<see cref="BinaryDayValidator"/>, through the mapping) on
+/// the thread pool, outside the lock of the mappings: concurrent lookups of the day wait for that one check, lookups of other days don't
+/// wait at all. A damaged file is handled as <see cref="WhiteListFlatFileDamagedDay"/> says.
+/// </remarks>
+/// <param name="directory">The directory of the days.</param>
+/// <param name="damagedDay">What to do with a stored file that fails its check.</param>
+/// <param name="logger">The logger of the damaged files.</param>
+internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay damagedDay, IOpenUrzednikLogger logger) : IDisposable
 {
     private const string DayExtension = ".bin";
     private const string ImportPrefix = ".import-";
     private const string TombstonePrefix = ".deleted-";
+    private const string DamagedPrefix = ".damaged-";
+    private const string DayNameFormat = "yyyyMMdd";
 
     // "yyyyMMdd.bin"
     private const int DayNameLength = 12;
@@ -22,6 +38,13 @@ internal sealed class DayDirectory(string directory) : IDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "SemaphoreSlim.Dispose isn't thread-safe and must run only after every other call on it has ended: a write still running when the directory is disposed releases it later. Without AvailableWaitHandle it holds no unmanaged resource, so the garbage collector frees it.")]
     private readonly SemaphoreSlim _writes = new(1, 1);
     private readonly ConcurrentDictionary<int, DayLease> _leases = new();
+
+    // The first mappings in progress, at most one per day; only under the lock of the mappings.
+    private readonly Dictionary<int, DayOpening> _openings = [];
+
+    // The damaged files the store checked, by day: kept where they are (WhiteListFlatFileDamagedDay.Keep), or whose removal or
+    // quarantine failed or is in progress; an import or a delete of the day forgets its entry.
+    private readonly ConcurrentDictionary<int, DamagedFile> _damaged = new();
     private readonly object _opening = new();
     private int _disposed;
 
@@ -37,54 +60,67 @@ internal sealed class DayDirectory(string directory) : IDisposable
     /// </summary>
     internal Action<string, string, bool> MoveFile { get; set; } = static (source, destination, overwrite) => File.Move(source, destination, overwrite);
 
-    /// <summary>Runs after a lookup mapped a day, before it stores the day's lease; tests make it wait there.</summary>
+    /// <summary>Runs after a first mapping of a day mapped its file, before it checks the file; tests make it wait there.</summary>
     internal Action? AfterMapping { get; set; }
+
+    /// <summary>Checks a mapped day file (its stream, the day, the token); tests count the checks or make one wait.</summary>
+    internal Func<Stream, DateOnly, CancellationToken, Task<OpenUrzednikResult<BinaryDayInfo>>> Validate { get; set; } = BinaryDayValidator.ValidateAsync;
 
     /// <summary>The lock of the writes (imports, lists and deletes); tests hold it to make a write wait.</summary>
     internal SemaphoreSlim Writes => _writes;
 
-    /// <summary>The info of a stored day; the file must still be there (another process may have deleted or replaced it).</summary>
-    internal OpenUrzednikResult<WhiteListFlatFileDayInfo> GetDay(DateOnly day)
+    /// <summary>
+    /// The info of a stored day; the file must still be there (another process may have deleted or replaced it). Completes at once when
+    /// the day is mapped already.
+    /// </summary>
+    internal Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> GetDayAsync(DateOnly day, CancellationToken cancellationToken)
     {
         ThrowIfDisposed();
-        var acquired = Acquire(day, verify: true);
-        if (acquired.IsFailure)
-            return OpenUrzednikResult.Failure<WhiteListFlatFileDayInfo>(acquired.Errors);
+        var number = day.DayNumber;
+        var file = new FileInfo(DayPath(day));
+        if (!file.Exists)
+        {
+            RetireLease(number);
+            return Task.FromResult(new OpenUrzednikResult<WhiteListFlatFileDayInfo>(NotFoundError(day)));
+        }
 
-        var lease = acquired.Value;
-        var info = lease.Lookup.Info;
-        lease.Release();
-        return OpenUrzednikResult.Success(info);
+        // The cached mapping of the same file answers here, without an async method's state machine (performance.md).
+        DayLease? lease;
+        if (_leases.TryGetValue(number, out lease))
+        {
+            if (!lease.Maps(file))
+                Retire(number, lease);
+            else if (lease.TryAcquire())
+                return Task.FromResult(Info(lease));
+        }
+
+        return GetDayCoreAsync(day, cancellationToken);
     }
 
-    /// <summary>Looks the candidates up in a stored day, on its cached mapping when there is one.</summary>
-    internal OpenUrzednikResult<WhiteListFlatFileMatch> Find(DateOnly day, IReadOnlyList<WhiteListFlatFileHash> hashes)
+    /// <summary>Looks the candidates up in a stored day, on its cached mapping when there is one (then it completes at once).</summary>
+    internal Task<OpenUrzednikResult<WhiteListFlatFileMatch>> FindAsync(DateOnly day, IReadOnlyList<WhiteListFlatFileHash> hashes,
+        CancellationToken cancellationToken)
     {
         ThrowIfDisposed();
-        var acquired = Acquire(day, verify: false);
-        if (acquired.IsFailure)
-            return OpenUrzednikResult.Failure<WhiteListFlatFileMatch>(acquired.Errors);
 
-        var lease = acquired.Value;
-        try
-        {
-            return lease.Lookup.Find(hashes);
-        }
-        finally
-        {
-            lease.Release();
-        }
+        // The cached mapping answers here, without an async method's state machine (performance.md).
+        DayLease? lease;
+        if (_leases.TryGetValue(day.DayNumber, out lease) && lease.TryAcquire())
+            return Task.FromResult(Find(lease, hashes));
+
+        return FindCoreAsync(day, hashes, cancellationToken);
     }
 
     /// <summary>
-    /// Unmaps the days (a lookup that is running finishes first; one that is mapping a day unmaps it and throws
-    /// <see cref="ObjectDisposedException"/>). Calling it again does nothing.
+    /// Unmaps the days (a lookup that is running finishes first; a first mapping in progress unmaps its day when its check ends, and its
+    /// lookups throw <see cref="ObjectDisposedException"/>, also when the file is damaged or gone: a damaged file is then left as it is).
+    /// Calling it again does nothing.
     /// </summary>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            // Under the lock of the mappings: a lookup mapping a day now sees the flag before it stores the lease, or stored it before.
+            // Under the lock of the mappings: a first mapping now sees the flag before it stores the lease, or stored it before.
             lock (_opening)
             {
                 foreach (var lease in _leases)
@@ -130,9 +166,13 @@ internal sealed class DayDirectory(string directory) : IDisposable
             System.IO.Directory.CreateDirectory(Directory);
             var target = DayPath(date);
 
-            // A day the store has stays: the ministry publishes one file per day, so a second import is the same day again.
+            // A day the store has stays: the ministry publishes one file per day, so a second import is the same day again. A damage
+            // kept for the day is forgotten: a good copy restored with the damaged file's length and last write time is checked again.
             if (File.Exists(target))
+            {
+                ForgetDamage(date.DayNumber);
                 return OpenUrzednikResult.Success();
+            }
 
             var temporary = HiddenPath(ImportPrefix);
             var original = day.CurrentPath;
@@ -178,7 +218,8 @@ internal sealed class DayDirectory(string directory) : IDisposable
         await _writes.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            // Sorted whatever order the file system lists the files in (NTFS sorts names, ext4 doesn't).
+            // Sorted whatever order the file system lists the files in (NTFS sorts names, ext4 doesn't). Quarantined files
+            // (.damaged-…) are neither days nor deleted days: they stay for the app.
             var days = new SortedSet<DateTime>();
             DateOnly day;
             if (System.IO.Directory.Exists(Directory))
@@ -207,20 +248,7 @@ internal sealed class DayDirectory(string directory) : IDisposable
         await _writes.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var tombstone = HiddenPath(TombstonePrefix);
-            try
-            {
-                Rename(DayPath(day), tombstone);
-            }
-            catch (IOException exception) when (IsNotFound(exception))
-            {
-                RetireLease(day.DayNumber);
-                return NotFoundError(day);
-            }
-
-            RetireLease(day.DayNumber);
-            TryDelete(tombstone);
-            return OpenUrzednikResult.Success();
+            return DeleteDay(day);
         }
         finally
         {
@@ -228,64 +256,290 @@ internal sealed class DayDirectory(string directory) : IDisposable
         }
     }
 
-    // A lease of the day's mapping for one lookup: the cached one, or a new mapping. With `verify`, the file must still be there and be
-    // the one the cached lease maps (another process may have deleted or replaced it).
-    private OpenUrzednikResult<DayLease> Acquire(DateOnly day, bool verify)
+    private async Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> GetDayCoreAsync(DateOnly day, CancellationToken cancellationToken)
     {
-        var number = day.DayNumber;
-        DayLease? lease;
-        if (verify)
-        {
-            var file = new FileInfo(DayPath(day));
-            if (!file.Exists)
-            {
-                RetireLease(number);
-                return NotFound(day);
-            }
+        var opened = await OpenAsync(day, cancellationToken).ConfigureAwait(false);
+        if (opened.IsFailure)
+            return OpenUrzednikResult.Failure<WhiteListFlatFileDayInfo>(opened.Errors);
 
-            if (_leases.TryGetValue(number, out lease) && !lease.Maps(file))
-                Retire(number, lease);
+        return Info(opened.Value);
+    }
+
+    private async Task<OpenUrzednikResult<WhiteListFlatFileMatch>> FindCoreAsync(DateOnly day, IReadOnlyList<WhiteListFlatFileHash> hashes,
+        CancellationToken cancellationToken)
+    {
+        var opened = await OpenAsync(day, cancellationToken).ConfigureAwait(false);
+        if (opened.IsFailure)
+            return OpenUrzednikResult.Failure<WhiteListFlatFileMatch>(opened.Errors);
+
+        return Find(opened.Value, hashes);
+    }
+
+    // The day's info from a lease the lookup acquired, which it gives back.
+    private static OpenUrzednikResult<WhiteListFlatFileDayInfo> Info(DayLease lease)
+    {
+        var info = lease.Lookup.Info;
+        lease.Release();
+        return OpenUrzednikResult.Success(info);
+    }
+
+    // Looks the candidates up in a lease the lookup acquired, which it gives back.
+    private static OpenUrzednikResult<WhiteListFlatFileMatch> Find(DayLease lease, IReadOnlyList<WhiteListFlatFileHash> hashes)
+    {
+        try
+        {
+            return lease.Lookup.Find(hashes);
         }
-
-        if (_leases.TryGetValue(number, out lease) && lease.TryAcquire())
-            return new OpenUrzednikResult<DayLease>(lease);
-
-        lock (_opening)
+        finally
         {
-            // Another lookup may have mapped the day meanwhile.
-            if (_leases.TryGetValue(number, out lease) && lease.TryAcquire())
-                return new OpenUrzednikResult<DayLease>(lease);
-
-            OpenUrzednikResult<MappedDayLookup> opened;
-            try
-            {
-                opened = MappedDayLookup.Open(DayPath(day), day);
-            }
-            catch (IOException exception) when (IsNotFound(exception))
-            {
-                return NotFound(day);
-            }
-
-            if (opened.IsFailure)
-                return OpenUrzednikResult.Failure<DayLease>(opened.Errors);
-
-            var lookup = opened.Value;
-            AfterMapping?.Invoke();
-            if (IsDisposed)
-            {
-                lookup.Dispose();
-                throw new ObjectDisposedException(nameof(WhiteListFlatFileDiskStore));
-            }
-
-            lease = new DayLease(lookup, lookup.FileLength, lookup.LastWriteTimeUtc);
-            lease.TryAcquire();
-            _leases[number] = lease;
-            return new OpenUrzednikResult<DayLease>(lease);
+            lease.Release();
         }
     }
 
-    // Retires the day's lease under the lock of the mappings: a lookup that mapped the old file before a delete or import renamed it
-    // stores its lease before this runs, so it is retired too, never left to answer from a day that is gone.
+    // Waits for the day's first mapping: the one in progress, or a new one. A lookup that is cancelled stops waiting; the last one to
+    // stop cancels the mapping, so a cancelled lookup never leaves the day mapped, nor makes another lookup of the day fail.
+    private async Task<OpenUrzednikResult<DayLease>> OpenAsync(DateOnly day, CancellationToken cancellationToken)
+    {
+        var number = day.DayNumber;
+        while (true)
+        {
+            // A damaged file still in place answers with its check's errors, without a second check or log, until another file takes
+            // its place or an import or a delete of the day forgets it: one kept stays, and one whose removal or quarantine failed is
+            // tried again (that failure propagates again).
+            DamagedFile? damaged;
+            if (_damaged.TryGetValue(number, out damaged) && damaged.Identity.IsAt(DayPath(day)))
+            {
+                await HandleDamagedAsync(day, damaged.Identity, cancellationToken).ConfigureAwait(false);
+                return OpenUrzednikResult.Failure<DayLease>(damaged.Errors);
+            }
+
+            DayOpening? opening;
+            lock (_opening)
+            {
+                // Stryker disable once Statement : equivalent, the first mapping checks the flag again once it mapped and checked the day and throws the same ObjectDisposedException, for a good file (its guard unmaps the day), a damaged one (left as it is) or a missing one; this check only spares the mapping in a race with Dispose
+                ThrowIfDisposed();
+
+                // Another lookup may have mapped the day meanwhile.
+                DayLease? cached;
+                if (_leases.TryGetValue(number, out cached) && cached.TryAcquire())
+                    return new OpenUrzednikResult<DayLease>(cached);
+
+                if (!_openings.TryGetValue(number, out opening))
+                {
+                    var started = new DayOpening();
+                    _openings.Add(number, started);
+                    started.Start(Task.Run(() => OpenDayAsync(day, started)));
+
+                    // A mapping every lookup stopped waiting for may still fail: its exception is observed here, not left unobserved.
+                    // Stryker disable once Statement : equivalent, only marks a failure no lookup waits for any more as observed
+                    _ = started.Mapping.ContinueWith(static task => _ = task.Exception, TaskScheduler.Default);
+                    opening = started;
+                }
+
+                opening.Waiters++;
+            }
+
+            OpenUrzednikResult<DayLease> opened;
+            try
+            {
+                opened = await opening.Mapping.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                Leave(number, opening);
+                throw;
+            }
+
+            if (opened.IsFailure || opened.Value.TryAcquire())
+                return opened;
+
+            // A delete or an import of the day retired the new lease before this lookup took it: open the day again.
+        }
+    }
+
+    // A lookup that stopped waiting for a first mapping; the last one cancels it, unless it ended meanwhile. The cancellation runs
+    // outside the lock: its callbacks may resume the mapping on this thread.
+    private void Leave(int number, DayOpening opening)
+    {
+        bool abandoned;
+        lock (_opening)
+            abandoned = --opening.Waiters == 0 && Unregister(number, opening);
+        if (abandoned)
+            opening.Cancel();
+    }
+
+    // A first mapping, on the thread pool: maps and checks the day for every lookup waiting for it, then stores the day's lease, unless
+    // a delete or an import of the day came first (the lookups then open the day again) or the store was disposed (the lookups then
+    // throw, and a damaged file is left as it is). A damaged file is handled as the options say.
+    private async Task<OpenUrzednikResult<DayLease>> OpenDayAsync(DateOnly day, DayOpening opening)
+    {
+        var number = day.DayNumber;
+        try
+        {
+            // Stryker disable once Boolean : equivalent, a first mapping runs on the thread pool (Task.Run), where no SynchronizationContext is captured
+            var opened = await MapAsync(day, opening).ConfigureAwait(false);
+            if (opened.IsFailure)
+            {
+                // Disposed during the check: the lookups throw, as they do for a good file, and a damaged file is left as it is.
+                ThrowIfDisposed();
+                var damaged = opening.Damaged;
+                if (damaged is not null)
+                {
+                    // Stryker disable once Boolean : equivalent, a first mapping runs on the thread pool (Task.Run), where no SynchronizationContext is captured
+                    await DamagedAsync(day, damaged, opening.Token).ConfigureAwait(false);
+                }
+
+                return OpenUrzednikResult.Failure<DayLease>(opened.Errors);
+            }
+
+            using var guard = new DisposeGuard<MappedDayLookup>(opened.Value);
+            lock (_opening)
+            {
+                // Under the lock of the mappings: Dispose either retires this lease or this sees its flag (and the guard unmaps the day).
+                ThrowIfDisposed();
+                var lookup = guard.Value;
+                var lease = new DayLease(lookup, lookup.FileLength, lookup.LastWriteTimeUtc);
+                guard.Release();
+                if (Unregister(number, opening))
+                    _leases[number] = lease;
+                else
+                    lease.Retire();
+                return new OpenUrzednikResult<DayLease>(lease);
+            }
+        }
+        finally
+        {
+            lock (_opening)
+                Unregister(number, opening);
+        }
+    }
+
+    // Maps the day's file and checks it in full, through the mapping; a damaged file's errors and identity go to the opening.
+    private async Task<OpenUrzednikResult<MappedDayLookup>> MapAsync(DateOnly day, DayOpening opening)
+    {
+        var path = DayPath(day);
+        FileIdentity identity;
+        OpenUrzednikResult<MappedDayLookup> opened;
+        try
+        {
+            // The file's identity first: if another process replaces the file in between, the identity is older than the file, so a
+            // damaged replacement is checked again rather than a good one taken for damaged.
+            identity = FileIdentity.Of(new FileInfo(path));
+            opened = MappedDayLookup.Open(path, day);
+        }
+        catch (IOException exception) when (IsNotFound(exception))
+        {
+            return new(NotFoundError(day));
+        }
+
+        IReadOnlyList<OpenUrzednikError> errors;
+        if (opened.IsSuccess)
+        {
+            OpenUrzednikResult<BinaryDayInfo> validated;
+            using (var guard = new DisposeGuard<MappedDayLookup>(opened.Value))
+            {
+                AfterMapping?.Invoke();
+                using (var stream = guard.Value.OpenRead())
+                {
+                    // Stryker disable once Boolean : equivalent, a first mapping runs on the thread pool (Task.Run), where no SynchronizationContext is captured
+                    validated = await Validate(stream, day, opening.Token).ConfigureAwait(false);
+                }
+                if (validated.IsSuccess)
+                {
+                    guard.Release();
+                    return opened;
+                }
+            }
+
+            errors = validated.Errors;
+        }
+        else
+        {
+            errors = opened.Errors;
+        }
+
+        opening.Damaged = new DamagedFile(identity, errors);
+        return OpenUrzednikResult.Failure<MappedDayLookup>(errors);
+    }
+
+    // A stored file that failed its check (unmapped by now): logged in the execution context of the lookup that started the first
+    // mapping, recorded, then kept, removed or quarantined. Each way, the lookups that waited for the check get its errors. It is
+    // recorded before the rename: a rename that fails propagates (ADR-0027) and leaves the file where it was, and the next lookup of the
+    // day tries only the rename again (HandleDamagedAsync), without a new check or log.
+    private async Task DamagedAsync(DateOnly day, DamagedFile damaged, CancellationToken cancellationToken)
+    {
+        logger.Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.StoredDayDamaged, null,
+            "MF White List flat file of {date} in the disk store is damaged: {code}; handled by {damagedDay}",
+            "date", day.ToIso8601String(), "code", damaged.Errors[0].Code, "damagedDay", damagedDay);
+        _damaged[day.DayNumber] = damaged;
+
+        // Stryker disable once Boolean : equivalent, a first mapping runs on the thread pool (Task.Run), where no SynchronizationContext is captured
+        await HandleDamagedAsync(day, damaged.Identity, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Keeps, removes or quarantines a damaged file, if it is still the one that was checked: another process may have replaced it
+    // meanwhile, and the next lookup checks that one. A removed or quarantined file's record goes with its import or delete.
+    private async Task HandleDamagedAsync(DateOnly day, FileIdentity identity, CancellationToken cancellationToken)
+    {
+        if (damagedDay == WhiteListFlatFileDamagedDay.Keep)
+            return;
+
+        await _writes.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (identity.IsAt(DayPath(day)))
+            {
+                if (damagedDay == WhiteListFlatFileDamagedDay.Remove)
+                    _ = DeleteDay(day);
+                else
+                    Quarantine(day);
+            }
+        }
+        finally
+        {
+            _writes.Release();
+        }
+    }
+
+    // Renames the day's file to a hidden name, retires its lease and deletes the file; under the lock of the writes.
+    private OpenUrzednikResult DeleteDay(DateOnly day)
+    {
+        var tombstone = HiddenPath(TombstonePrefix);
+        try
+        {
+            Rename(DayPath(day), tombstone);
+        }
+        catch (IOException exception) when (IsNotFound(exception))
+        {
+            RetireLease(day.DayNumber);
+            return NotFoundError(day);
+        }
+
+        RetireLease(day.DayNumber);
+        TryDelete(tombstone);
+        return OpenUrzednikResult.Success();
+    }
+
+    // Renames a damaged day's file to a hidden .damaged-yyyyMMdd-… name, which the store never lists, reads or deletes; under the lock
+    // of the writes. The day has no lease: its file failed its check.
+    private void Quarantine(DateOnly day)
+    {
+        var quarantined = Directory + Path.DirectorySeparatorChar + DamagedPrefix
+            + day.ToString(DayNameFormat, System.Globalization.CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N") + DayExtension;
+        try
+        {
+            Rename(DayPath(day), quarantined);
+        }
+        catch (IOException exception) when (IsNotFound(exception))
+        {
+            // Another process deleted the day meanwhile: there is nothing to keep.
+        }
+    }
+
+    // Retires the day's lease under the lock of the mappings: a first mapping of the old file in progress no longer stores its lease
+    // (its lookups open the day again), and one that stored it before is retired here, never left to answer from a day that is gone.
+    // A damage recorded for the day is forgotten too: an import or a delete of the day resets it, even for a file restored with the
+    // damaged one's length and last write time.
     private void RetireLease(int number)
     {
         lock (_opening)
@@ -293,8 +547,13 @@ internal sealed class DayDirectory(string directory) : IDisposable
             DayLease? lease;
             if (_leases.TryGetValue(number, out lease))
                 Retire(number, lease);
+            _openings.Remove(number);
+            ForgetDamage(number);
         }
     }
+
+    // Forgets the damage recorded for the day: its next lookup checks the file again.
+    private void ForgetDamage(int number) => _damaged.TryRemove(number, out _);
 
     // Removes this lease (not a newer one of the same day) and gives the store's reference back.
     private void Retire(int number, DayLease lease)
@@ -303,6 +562,10 @@ internal sealed class DayDirectory(string directory) : IDisposable
         ((ICollection<KeyValuePair<int, DayLease>>)_leases).Remove(new KeyValuePair<int, DayLease>(number, lease));
         lease.Retire();
     }
+
+    // Removes this first mapping (not a newer one of the same day) from the ones in progress; under the lock of the mappings.
+    private bool Unregister(int number, DayOpening opening)
+        => ((ICollection<KeyValuePair<int, DayOpening>>)_openings).Remove(new KeyValuePair<int, DayOpening>(number, opening));
 
     // A failed import leaves no file of its own: the day's file goes back where it was, or the store's copy is deleted. The day's own
     // file is never deleted: if it can't go back, it stays under the hidden name, still the day's, and disposing the day deletes it.
@@ -356,12 +619,10 @@ internal sealed class DayDirectory(string directory) : IDisposable
     }
 
     private string DayPath(DateOnly day)
-        => Directory + Path.DirectorySeparatorChar + day.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture) + DayExtension;
+        => Directory + Path.DirectorySeparatorChar + day.ToString(DayNameFormat, System.Globalization.CultureInfo.InvariantCulture) + DayExtension;
 
     private string HiddenPath(string prefix)
         => Directory + Path.DirectorySeparatorChar + prefix + Guid.NewGuid().ToString("N") + DayExtension;
-
-    private static OpenUrzednikResult<DayLease> NotFound(DateOnly day) => new(NotFoundError(day));
 
     private static WhiteListFlatFileDayNotFoundError NotFoundError(DateOnly day)
         => new WhiteListFlatFileDayNotFoundError("The hot store doesn't have the flat file of the requested day.", day.ToPublicDate());
@@ -373,5 +634,51 @@ internal sealed class DayDirectory(string directory) : IDisposable
     {
         if (IsDisposed)
             throw new ObjectDisposedException(nameof(WhiteListFlatFileDiskStore));
+    }
+
+    // The length and last write time of a day file, as when it was checked.
+    private readonly struct FileIdentity(long length, DateTime lastWriteTimeUtc)
+    {
+        // The length first: it throws FileNotFoundException for a file that isn't there (the last write time doesn't).
+        internal static FileIdentity Of(FileInfo file)
+        {
+            var length = file.Length;
+            return new FileIdentity(length, file.LastWriteTimeUtc);
+        }
+
+        // Whether the file at `path` is still the one with this identity.
+        internal bool IsAt(string path)
+        {
+            var file = new FileInfo(path);
+            return file.Exists && file.Length == length && file.LastWriteTimeUtc == lastWriteTimeUtc;
+        }
+    }
+
+    // A damaged file kept where it is, with its check's errors.
+    private sealed class DamagedFile(FileIdentity identity, IReadOnlyList<OpenUrzednikError> errors)
+    {
+        internal FileIdentity Identity { get; } = identity;
+
+        internal IReadOnlyList<OpenUrzednikError> Errors { get; } = errors;
+    }
+
+    // A first mapping of a day in progress, shared by the lookups waiting for it. `Waiters` is changed only under the lock of the
+    // mappings; the last waiter to stop cancels the token. `Damaged` is the damaged file the check found, if it found one.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "The CancellationTokenSource has no timer (no CancelAfter) and no one reads its WaitHandle, so it holds no unmanaged resource; not disposing it lets the last waiter cancel it at any time, even after the mapping ended.")]
+    private sealed class DayOpening
+    {
+        private readonly CancellationTokenSource _cancellation = new();
+
+        internal Task<OpenUrzednikResult<DayLease>> Mapping { get; private set; } = null!;
+
+        internal int Waiters { get; set; }
+
+        internal DamagedFile? Damaged { get; set; }
+
+        internal CancellationToken Token => _cancellation.Token;
+
+        internal void Start(Task<OpenUrzednikResult<DayLease>> mapping) => Mapping = mapping;
+
+        internal void Cancel() => _cancellation.Cancel();
     }
 }
