@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 #if NET
@@ -8,7 +9,7 @@ using System.Runtime.Intrinsics;
 namespace OpenUrzednik.Benchmarks.Alternatives.HashChain;
 
 /// <summary>How many chains one pass of <see cref="Sha512Fused"/> runs side by side.</summary>
-public enum LaneWidth
+internal enum LaneWidth
 {
     /// <summary>One chain in <see cref="ulong"/> registers (every target).</summary>
     Scalar = 1,
@@ -272,6 +273,8 @@ internal static class Sha512Fused
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters",
+        Justification = "The eight SHA-512 working variables stay separate arguments of this inlined hot-path helper: a parameter struct would change the registers and code the benchmark measures.")]
     private static void Finish<TV, TOps>(TOps ops, Span<TV> state, TV a, TV b, TV c, TV d, TV e, TV f, TV g, TV h)
         where TV : unmanaged
         where TOps : struct, ILanes<TV>

@@ -57,6 +57,27 @@ internal sealed class SevenZipLayout
     internal static SevenZipLayout Read(string path)
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096);
+        var header = ReadHeader(file);
+        var main = new Reader(header, 0);
+        main.Expect(Header);
+        var id = main.Byte();
+        if (id == ArchiveProperties)
+            throw new NotSupportedException("Archive properties.");
+        if (id == AdditionalStreamsInfo)
+            throw new NotSupportedException("Additional streams.");
+        if (id != MainStreamsInfo)
+            throw new NotSupportedException("An archive without streams.");
+        var info = ReadStreamsInfo(ref main);
+        var names = ReadNames(ref main, header);
+        var entries = new List<(string, long)>();
+        for (var i = 0; i < info.StreamLengths.Count; i++)
+            entries.Add((i < names.Count ? names[i] : "", info.StreamLengths[i]));
+        return new SevenZipLayout(StartHeaderLength + info.PackPosition, info.PackLength, info.Properties, info.IsLzma2, info.UnpackLength, entries);
+    }
+
+    // The header's bytes, decoded while it is an encoded header.
+    private static byte[] ReadHeader(FileStream file)
+    {
         var start = new byte[StartHeaderLength];
         ReadExactly(file, start, 0, start.Length);
         if (start[0] != '7' || start[1] != 'z')
@@ -73,46 +94,36 @@ internal sealed class SevenZipLayout
             header = Decode(file, streams);
         }
 
-        var main = new Reader(header, 0);
-        main.Expect(Header);
-        var id = main.Byte();
-        if (id == ArchiveProperties)
-            throw new NotSupportedException("Archive properties.");
-        if (id == AdditionalStreamsInfo)
-            throw new NotSupportedException("Additional streams.");
-        if (id != MainStreamsInfo)
-            throw new NotSupportedException("An archive without streams.");
-        var info = ReadStreamsInfo(ref main);
-        var names = new List<string>();
-        id = main.Byte();
-        if (id == FilesInfo)
-        {
-            var count = (int)main.Number();
-            while (true)
-            {
-                var property = main.Byte();
-                if (property == End)
-                    break;
-                var length = (int)main.Number();
-                if (property != Name)
-                {
-                    main.Skip(length);
-                    continue;
-                }
+        return header;
+    }
 
-                main.Expect(0);
-                var text = Encoding.Unicode.GetString(header, main.Position, length - 1);
-                main.Skip(length - 1);
-                names.AddRange(text.Split('\0').Take(count));
+    // The files record's names, in the order of the streams (none when the header has no files record).
+    private static List<string> ReadNames(ref Reader main, byte[] header)
+    {
+        var names = new List<string>();
+        if (main.Byte() != FilesInfo)
+            return names;
+        var count = (int)main.Number();
+        while (true)
+        {
+            var property = main.Byte();
+            if (property == End)
+                break;
+            var length = (int)main.Number();
+            if (property != Name)
+            {
+                main.Skip(length);
+                continue;
             }
 
-            main.Expect(End);
+            main.Expect(0);
+            var text = Encoding.Unicode.GetString(header, main.Position, length - 1);
+            main.Skip(length - 1);
+            names.AddRange(text.Split('\0').Take(count));
         }
 
-        var entries = new List<(string, long)>();
-        for (var i = 0; i < info.StreamLengths.Count; i++)
-            entries.Add((i < names.Count ? names[i] : "", info.StreamLengths[i]));
-        return new SevenZipLayout(StartHeaderLength + info.PackPosition, info.PackLength, info.Properties, info.IsLzma2, info.UnpackLength, entries);
+        main.Expect(End);
+        return names;
     }
 
     /// <summary>The solid block decoded by SharpCompress's <see cref="LzmaStream"/>, straight from the packed stream.</summary>
@@ -134,6 +145,23 @@ internal sealed class SevenZipLayout
     private static StreamsInfo ReadStreamsInfo(ref Reader reader)
     {
         var info = new StreamsInfo();
+        ReadPackInfo(ref reader, info);
+        ReadFolder(ref reader, info);
+        info.StreamLengths.Add(info.UnpackLength);
+        var id = reader.Byte();
+        if (id == SubStreamsInfo)
+        {
+            ReadSubStreams(ref reader, info);
+            id = reader.Byte();
+        }
+
+        if (id != End)
+            throw new InvalidDataException("A streams record without its end.");
+        return info;
+    }
+
+    private static void ReadPackInfo(ref Reader reader, StreamsInfo info)
+    {
         reader.Expect(PackInfo);
         info.PackPosition = (long)reader.Number();
         if (reader.Number() != 1)
@@ -145,15 +173,11 @@ internal sealed class SevenZipLayout
             id = reader.Byte();
         }
 
-        if (id == Crc)
-        {
-            SkipDigests(ref reader, 1);
-            id = reader.Byte();
-        }
+        ExpectEnd(ref reader, id, 1, "A packed-stream record without its end.");
+    }
 
-        if (id != End)
-            throw new InvalidDataException("A packed-stream record without its end.");
-
+    private static void ReadFolder(ref Reader reader, StreamsInfo info)
+    {
         reader.Expect(UnpackInfo);
         reader.Expect(Folder);
         if (reader.Number() != 1)
@@ -166,62 +190,57 @@ internal sealed class SevenZipLayout
             throw new NotSupportedException("A complex coder.");
         var coder = reader.Bytes(flags & 0x0F);
         info.IsLzma2 = coder.Length == 1 && coder[0] == 0x21;
-        if (!info.IsLzma2 && !(coder.Length == 3 && coder[0] == 3 && coder[1] == 1 && coder[2] == 1))
+        if (!info.IsLzma2 && !IsLzma(coder))
             throw new NotSupportedException("A coder other than LZMA or LZMA2.");
         info.Properties = (flags & 0x20) != 0 ? reader.Bytes((int)reader.Number()) : [];
         reader.Expect(CodersUnpackSize);
         info.UnpackLength = (long)reader.Number();
-        id = reader.Byte();
+        ExpectEnd(ref reader, reader.Byte(), 1, "A folder record without its end.");
+    }
+
+    private static bool IsLzma(byte[] coder) => coder.Length == 3 && coder[0] == 3 && coder[1] == 1 && coder[2] == 1;
+
+    // After the sub-streams id: how many streams, the lengths of all but the last, the optional digests and the end.
+    private static void ReadSubStreams(ref Reader reader, StreamsInfo info)
+    {
+        var streams = 1;
+        var id = reader.Byte();
+        if (id == NumUnpackStream)
+        {
+            streams = (int)reader.Number();
+            id = reader.Byte();
+        }
+
+        info.StreamLengths.Clear();
+        long sum = 0;
+        if (id == Size)
+        {
+            for (var i = 0; i < streams - 1; i++)
+            {
+                var length = (long)reader.Number();
+                info.StreamLengths.Add(length);
+                sum += length;
+            }
+
+            id = reader.Byte();
+        }
+
+        info.StreamLengths.Add(info.UnpackLength - sum);
+        ExpectEnd(ref reader, id, streams, "A sub-stream record without its end.");
+    }
+
+    // The record's end, after its optional digests (the first byte already read is <paramref name="id"/>).
+    private static void ExpectEnd(ref Reader reader, int id, int digestCount, string message)
+    {
+        var end = id;
         if (id == Crc)
         {
-            SkipDigests(ref reader, 1);
-            id = reader.Byte();
+            SkipDigests(ref reader, digestCount);
+            end = reader.Byte();
         }
 
-        if (id != End)
-            throw new InvalidDataException("A folder record without its end.");
-
-        info.StreamLengths.Add(info.UnpackLength);
-        id = reader.Byte();
-        if (id == SubStreamsInfo)
-        {
-            var streams = 1;
-            id = reader.Byte();
-            if (id == NumUnpackStream)
-            {
-                streams = (int)reader.Number();
-                id = reader.Byte();
-            }
-
-            info.StreamLengths.Clear();
-            long sum = 0;
-            if (id == Size)
-            {
-                for (var i = 0; i < streams - 1; i++)
-                {
-                    var length = (long)reader.Number();
-                    info.StreamLengths.Add(length);
-                    sum += length;
-                }
-
-                id = reader.Byte();
-            }
-
-            info.StreamLengths.Add(info.UnpackLength - sum);
-            if (id == Crc)
-            {
-                SkipDigests(ref reader, streams);
-                id = reader.Byte();
-            }
-
-            if (id != End)
-                throw new InvalidDataException("A sub-stream record without its end.");
-            id = reader.Byte();
-        }
-
-        if (id != End)
-            throw new InvalidDataException("A streams record without its end.");
-        return info;
+        if (end != End)
+            throw new InvalidDataException(message);
     }
 
     private static void SkipDigests(ref Reader reader, int count)

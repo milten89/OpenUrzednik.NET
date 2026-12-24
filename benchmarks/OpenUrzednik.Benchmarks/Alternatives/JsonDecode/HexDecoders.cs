@@ -3,6 +3,7 @@ using System.Buffers;
 using OpenUrzednik.Benchmarks.Components;
 
 #if NET
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
@@ -99,6 +100,8 @@ internal static class HexDecoders
 
 #if NET
     // Each digit's value (0 to 15); `valid` loses the lanes that aren't hex digits.
+    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters",
+        Justification = "The constant vectors are loop invariants hoisted by the caller and passed in registers: bundling them would change the SIMD code the benchmark measures.")]
     private static Vector128<byte> Nibbles(Vector128<byte> digits, Vector128<byte> zero, Vector128<byte> a, Vector128<byte> nine,
         Vector128<byte> five, Vector128<byte> ten, Vector128<byte> lowerBit, ref Vector128<byte> valid)
     {

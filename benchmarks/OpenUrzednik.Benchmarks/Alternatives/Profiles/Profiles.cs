@@ -2,6 +2,7 @@ using OpenUrzednik.Benchmarks.Alternatives.Archive;
 using OpenUrzednik.Benchmarks.Alternatives.Lookup;
 using OpenUrzednik.Benchmarks.Components;
 using OpenUrzednik.Benchmarks.Data;
+using OpenUrzednik.Benchmarks.Infrastructure;
 using OpenUrzednik.Benchmarks.Stores;
 using OpenUrzednik.Core;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
@@ -49,9 +50,9 @@ public enum RefreshProfile
 /// <summary>Opens each profile's store and runs each profile's refresh.</summary>
 internal static class Profiles
 {
-    internal static readonly ProfileStore[] Stores = (ProfileStore[])Enum.GetValues(typeof(ProfileStore));
+    internal static readonly ProfileStore[] Stores = Compat.EnumValues<ProfileStore>();
 
-    internal static readonly RefreshProfile[] Refreshes = (RefreshProfile[])Enum.GetValues(typeof(RefreshProfile));
+    internal static readonly RefreshProfile[] Refreshes = Compat.EnumValues<RefreshProfile>();
 
     internal static IHashStore Open(ProfileStore store, DataSet data) => store switch
     {

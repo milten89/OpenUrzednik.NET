@@ -49,7 +49,7 @@ public enum LookupMethod
 /// <summary>Opens the lookup alternatives over a data set; every one is an <see cref="IHashStore"/>, so <c>verify</c> checks it as a store.</summary>
 internal static class LookupStores
 {
-    internal static readonly LookupMethod[] All = (LookupMethod[])Enum.GetValues(typeof(LookupMethod));
+    internal static readonly LookupMethod[] All = Compat.EnumValues<LookupMethod>();
 
     internal static IHashStore Open(LookupMethod method, DataSet data) => method switch
     {
@@ -261,7 +261,7 @@ internal sealed unsafe class MappedLookup : IHashStore
         {
             if (key < lowKey || key > highKey)
                 return false;
-            var fraction = (double)(key - lowKey) / ((double)(highKey - lowKey) + 1);
+            var fraction = (key - lowKey) / ((double)(highKey - lowKey) + 1);
             var position = low + (long)(fraction * (high - low + 1));
             if (position > high)
                 position = high;

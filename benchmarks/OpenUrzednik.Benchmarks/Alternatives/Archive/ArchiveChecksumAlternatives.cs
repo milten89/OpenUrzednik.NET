@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Running;
 
 using OpenUrzednik.Benchmarks.Columns;
 using OpenUrzednik.Benchmarks.Data;
@@ -35,6 +34,6 @@ public class ArchiveChecksumAlternatives : ArchiveBenchmark
     [Benchmark]
     public Task PipelinedNoChecksum() => Run(new RefreshOptions(ArchiveSource.SharpCompressArchive, ArchiveChecksum.None, Pipelined: true));
 
-    internal static BenchmarkVolume Volume(DataSet data, BenchmarkCase benchmarkCase)
+    internal static BenchmarkVolume Volume(DataSet data)
         => new(Math.Max(0, DataSet.SizeOf(data.ArchivePath)), data.Hashes, Math.Max(0, DataSet.SizeOf(data.ArchivePath)));
 }

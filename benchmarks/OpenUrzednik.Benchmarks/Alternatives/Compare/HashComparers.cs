@@ -102,8 +102,10 @@ internal sealed class SortCheckResult
     internal int[] PrefixCounts { get; } = new int[BinaryDayFormat.IndexEntries];
 
     internal bool SameAs(SortedHashScanner scanner)
-        => IsSorted == scanner.IsSorted && (IsSorted || FirstUnsortedIndex == scanner.FirstUnsortedIndex) && Count == scanner.Count
+        => IsSorted == scanner.IsSorted && SameFirstUnsorted(scanner) && Count == scanner.Count
             && PrefixCounts.AsSpan().SequenceEqual(scanner.PrefixCounts);
+
+    private bool SameFirstUnsorted(SortedHashScanner scanner) => IsSorted || FirstUnsortedIndex == scanner.FirstUnsortedIndex;
 }
 
 /// <summary>

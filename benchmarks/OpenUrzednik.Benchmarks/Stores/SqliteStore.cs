@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 
@@ -79,6 +80,8 @@ internal sealed class SqliteStore : IHashStore
         private SqliteCommand? _batch;
         private byte[][] _batchValues = [];
 
+        [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities",
+            Justification = "The table is one of two constant identifiers (active, exempt), never user input; an identifier can't be a SQL parameter, the hash is.")]
         internal Lookup(SqliteConnection connection, string table)
         {
             _connection = connection;
@@ -126,6 +129,8 @@ internal sealed class SqliteStore : IHashStore
             _batch?.Dispose();
         }
 
+        [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities",
+            Justification = "The table is one of two constant identifiers (active, exempt) and the parameter names are generated here; the hashes are parameters.")]
         private SqliteCommand Batch(int count)
         {
             if (_batch is not null && _batchValues.Length == count)
@@ -158,6 +163,7 @@ internal static class SqliteImage
     {
         PathUtil.DeleteQuietly(path);
         using var connection = new SqliteConnection(SqliteStore.ConnectionString(path, SqliteOpenMode.ReadWriteCreate));
+#pragma warning disable CA1849 // Microsoft.Data.Sqlite's async connection and transaction methods are synchronous underneath (SQLite has no async I/O), .NET Framework lacks some of them, and ImportBenchmarks times this build: the one-off calls stay the same on every target.
         connection.Open();
         Execute(connection, "PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;");
         Execute(connection, "CREATE TABLE active (h BLOB NOT NULL PRIMARY KEY) WITHOUT ROWID; CREATE TABLE exempt (h BLOB NOT NULL PRIMARY KEY) WITHOUT ROWID;");
@@ -169,8 +175,11 @@ internal static class SqliteImage
         }
 
         connection.Close();
+#pragma warning restore CA1849
     }
 
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities",
+        Justification = "The table is one of two constant identifiers (active, exempt) chosen by this file's callers, never user input; an identifier can't be a SQL parameter.")]
     private static async Task InsertAsync(SqliteConnection connection, SqliteTransaction transaction, DayFile day, WhiteListFlatFileList list, string table)
     {
         using var insert = connection.CreateCommand();
@@ -178,21 +187,29 @@ internal static class SqliteImage
         insert.CommandText = "INSERT INTO " + table + " (h) VALUES ($h)";
         var value = new byte[WhiteListFlatFileHash.Size];
         insert.Parameters.Add("$h", SqliteType.Blob).Value = value;
+#pragma warning disable CA1849 // Prepare is synchronous underneath in Microsoft.Data.Sqlite (PrepareAsync is .NET only), and it runs once per list.
         insert.Prepare();
+#pragma warning restore CA1849
 
         using var reader = day.OpenReader(list);
         var batch = new WhiteListFlatFileHash[4096];
         int read;
         while ((read = await reader.ReadAsync(batch).ConfigureAwait(false)) != 0)
+            InsertBatch(insert, value, batch, read);
+    }
+
+    // One row per statement, as the import benchmark measures it: the per-row calls stay synchronous (an async call per row would add a task each).
+    private static void InsertBatch(SqliteCommand insert, byte[] value, WhiteListFlatFileHash[] batch, int count)
+    {
+        for (var i = 0; i < count; i++)
         {
-            for (var i = 0; i < read; i++)
-            {
-                batch[i].CopyTo(value);
-                insert.ExecuteNonQuery();
-            }
+            batch[i].CopyTo(value);
+            insert.ExecuteNonQuery();
         }
     }
 
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities",
+        Justification = "Only called with this file's constant DDL and PRAGMA statements.")]
     private static void Execute(SqliteConnection connection, string sql)
     {
         using var command = connection.CreateCommand();

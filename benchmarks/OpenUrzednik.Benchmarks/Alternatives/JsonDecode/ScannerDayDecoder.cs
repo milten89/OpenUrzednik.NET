@@ -63,87 +63,145 @@ internal sealed class ScannerDayDecoder
         return new OpenUrzednikResult<BinaryDayInfo>(info);
     }
 
+    private enum Separator
+    {
+        End,
+        Property,
+        Invalid,
+    }
+
+    private enum ScanStep
+    {
+        More,
+        EndHere,
+        EndAfter,
+    }
+
+    // Which sections the root object has had so far.
+    private sealed class Sections
+    {
+        internal bool Header;
+        internal bool Active;
+        internal bool Exempt;
+        internal bool Masks;
+
+        internal bool All => Header && Active && Exempt && Masks;
+    }
+
+    // Which of the header's two properties have been read.
+    private struct HeaderSeen
+    {
+        internal bool Date;
+        internal bool Rounds;
+    }
+
+    // Where the scan of one value stands, across buffer refills.
+    private struct ValueScan
+    {
+        internal int Depth;
+        internal bool InString;
+        internal bool Escaped;
+        internal bool Started;
+    }
+
     private static bool IsWhitespace(byte value) => value is (byte)' ' or (byte)'\n' or (byte)'\r' or (byte)'\t';
 
     private async Task<bool> RunAsync(CancellationToken cancellationToken)
     {
-        bool seenHeader = false, seenActive = false, seenExempt = false, seenMasks = false;
+        var seen = new Sections();
         if (await PeekAsync(cancellationToken).ConfigureAwait(false) != '{')
             return Invalid("The flat file's JSON isn't an object.");
         _position++;
         var first = true;
         while (true)
         {
-            var next = await PeekAsync(cancellationToken).ConfigureAwait(false);
-            if (next == '}' && first)
-            {
-                _position++;
+            var separator = ReadSeparator(await PeekAsync(cancellationToken).ConfigureAwait(false), first);
+            if (separator == Separator.End)
                 break;
-            }
-
-            if (!first)
-            {
-                if (next == '}')
-                {
-                    _position++;
-                    break;
-                }
-
-                if (next != ',')
-                    return Invalid("The flat file's JSON has no comma between two properties.");
-                _position++;
-            }
+            if (separator == Separator.Invalid)
+                return false;
 
             first = false;
             var name = await ReadNameAsync(cancellationToken).ConfigureAwait(false);
-            if (name is null)
+            if (name is null || !await ReadPropertyAsync(name, seen, cancellationToken).ConfigureAwait(false))
                 return false;
-
-            switch (name)
-            {
-                case "naglowek":
-                    if (!Once(ref seenHeader))
-                        return Invalid("The flat file's JSON has two headers.");
-                    var header = await CaptureAsync(capture: true, cancellationToken).ConfigureAwait(false);
-                    if (header is null || !ReadHeader(header))
-                        return false;
-                    break;
-                case "skrotyPodatnikowCzynnych":
-                    if (!Once(ref seenActive))
-                        return Invalid("The flat file's JSON has two active lists.");
-                    _writer.BeginActive();
-                    if (!await ReadListAsync(_writer.Active, WhiteListFlatFileList.Active, cancellationToken).ConfigureAwait(false))
-                        return false;
-                    break;
-                case "skrotyPodatnikowZwolnionych":
-                    if (!Once(ref seenExempt))
-                        return Invalid("The flat file's JSON has two exempt lists.");
-                    _writer.BeginExempt();
-                    if (!await ReadListAsync(_writer.Exempt, WhiteListFlatFileList.Exempt, cancellationToken).ConfigureAwait(false))
-                        return false;
-                    break;
-                case "maski":
-                    if (!Once(ref seenMasks))
-                        return Invalid("The flat file's JSON has two lists of masks.");
-                    var masks = await CaptureAsync(capture: true, cancellationToken).ConfigureAwait(false);
-                    if (masks is null || !ReadMasks(masks))
-                        return false;
-                    break;
-                default:
-                    if (await CaptureAsync(capture: false, cancellationToken).ConfigureAwait(false) is null)
-                        return false;
-                    break;
-            }
         }
 
         if (await PeekAsync(cancellationToken).ConfigureAwait(false) != -1)
             return Invalid("The flat file's JSON has something after its root object.");
-        if (!seenHeader || !seenActive || !seenExempt || !seenMasks)
-            return Invalid("The flat file's JSON lacks its header, a list of hashes or the masks.");
-        return true;
+        return seen.All || Invalid("The flat file's JSON lacks its header, a list of hashes or the masks.");
     }
 
+    // What comes before a property: the object's end, a property (after a comma unless it's the first), or an error (already recorded).
+    private Separator ReadSeparator(int next, bool first)
+    {
+        if (next == '}')
+        {
+            _position++;
+            return Separator.End;
+        }
+
+        if (first)
+            return Separator.Property;
+        if (next != ',')
+        {
+            Invalid("The flat file's JSON has no comma between two properties.");
+            return Separator.Invalid;
+        }
+
+        _position++;
+        return Separator.Property;
+    }
+
+    private Task<bool> ReadPropertyAsync(string name, Sections seen, CancellationToken cancellationToken) => name switch
+    {
+        "naglowek" => ReadHeaderPropertyAsync(seen, cancellationToken),
+        "skrotyPodatnikowCzynnych" => ReadActivePropertyAsync(seen, cancellationToken),
+        "skrotyPodatnikowZwolnionych" => ReadExemptPropertyAsync(seen, cancellationToken),
+        "maski" => ReadMasksPropertyAsync(seen, cancellationToken),
+        _ => SkipPropertyAsync(cancellationToken),
+    };
+
+    private async Task<bool> ReadHeaderPropertyAsync(Sections seen, CancellationToken cancellationToken)
+    {
+        if (!Once(ref seen.Header))
+            return Invalid("The flat file's JSON has two headers.");
+        var header = await CaptureAsync(capture: true, cancellationToken).ConfigureAwait(false);
+        return header is not null && ReadHeader(header);
+    }
+
+    private async Task<bool> ReadActivePropertyAsync(Sections seen, CancellationToken cancellationToken)
+    {
+        if (!Once(ref seen.Active))
+            return Invalid("The flat file's JSON has two active lists.");
+        _writer.BeginActive();
+        return await ReadListAsync(_writer.Active, WhiteListFlatFileList.Active, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<bool> ReadExemptPropertyAsync(Sections seen, CancellationToken cancellationToken)
+    {
+        if (!Once(ref seen.Exempt))
+            return Invalid("The flat file's JSON has two exempt lists.");
+        _writer.BeginExempt();
+        return await ReadListAsync(_writer.Exempt, WhiteListFlatFileList.Exempt, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<bool> ReadMasksPropertyAsync(Sections seen, CancellationToken cancellationToken)
+    {
+        if (!Once(ref seen.Masks))
+            return Invalid("The flat file's JSON has two lists of masks.");
+        var masks = await CaptureAsync(capture: true, cancellationToken).ConfigureAwait(false);
+        return masks is not null && ReadMasks(masks);
+    }
+
+    private async Task<bool> SkipPropertyAsync(CancellationToken cancellationToken)
+        => await CaptureAsync(capture: false, cancellationToken).ConfigureAwait(false) is not null;
+
     // The list's items, decoded straight from the buffer: whitespace, '"' + 128 digits + '"', whitespace, ',' or ']'.
+    [SuppressMessage("Major Code Smell", "S3776:Cognitive Complexity of methods should not be too high",
+        Justification = "The hand-unrolled scan of the list's items is the code this prototype measures: splitting its loops into calls would change the generated code and the numbers.")]
+    [SuppressMessage("Major Code Smell", "S134:Control flow statements should not be nested too deeply", Justification = "The same hot loop: see S3776 above.")]
+    [SuppressMessage("Maintainability", "MA0051:Method is too long", Justification = "The same hot loop: see S3776 above.")]
     private async Task<bool> ReadListAsync(SortedHashScanner scanner, WhiteListFlatFileList list, CancellationToken cancellationToken)
     {
         if (await PeekAsync(cancellationToken).ConfigureAwait(false) != '[')
@@ -269,82 +327,79 @@ internal sealed class ScannerDayDecoder
         }
 
         using var copy = capture ? new MemoryStream() : null;
-        var depth = 0;
-        var inString = false;
-        var escaped = false;
-        var started = false;
+        var scan = new ValueScan();
         while (true)
         {
             var from = _position;
-            var position = _position;
-            var ended = false;
-            for (; position < _end; position++)
-            {
-                var value = _buffer[position];
-                if (inString)
-                {
-                    if (escaped)
-                        escaped = false;
-                    else if (value == '\\')
-                        escaped = true;
-                    else if (value == '"')
-                        inString = false;
-                    if (!inString && depth == 0)
-                    {
-                        position++;
-                        ended = true;
-                        break;
-                    }
-
-                    continue;
-                }
-
-                if (value is (byte)'{' or (byte)'[')
-                {
-                    depth++;
-                }
-                else if (value is (byte)'}' or (byte)']')
-                {
-                    if (depth == 0)
-                    {
-                        // A scalar value ends at its container's closing bracket.
-                        ended = true;
-                        break;
-                    }
-
-                    depth--;
-                    if (depth == 0)
-                    {
-                        position++;
-                        ended = true;
-                        break;
-                    }
-                }
-                else if (value == '"')
-                {
-                    inString = true;
-                }
-                else if (depth == 0 && started && (value == ',' || IsWhitespace(value)))
-                {
-                    ended = true;
-                    break;
-                }
-
-                started = true;
-            }
-
-            copy?.Write(_buffer, from, position - from);
+            var (position, ended) = ScanValue(ref scan);
+            if (copy is not null)
+                await copy.WriteAsync(_buffer.AsMemory(from, position - from), cancellationToken).ConfigureAwait(false);
             _position = position;
             if (ended)
                 return copy?.ToArray() ?? [];
             if (!await FillAsync(cancellationToken).ConfigureAwait(false))
             {
-                if (depth == 0 && !inString && started)
+                if (scan.Depth == 0 && !scan.InString && scan.Started)
                     return copy?.ToArray() ?? [];
                 Invalid("The flat file's JSON ends inside a value.");
                 return null;
             }
         }
+    }
+
+    // Scans from the position to the end of the value or of the buffer: where it stopped, and whether the value ended there.
+    private (int Position, bool Ended) ScanValue(ref ValueScan scan)
+    {
+        for (var position = _position; position < _end; position++)
+        {
+            var value = _buffer[position];
+            var step = scan.InString ? StepInString(ref scan, value) : StepOutsideString(ref scan, value);
+            if (step == ScanStep.EndHere)
+                return (position, true);
+            if (step == ScanStep.EndAfter)
+                return (position + 1, true);
+        }
+
+        return (_end, false);
+    }
+
+    private static ScanStep StepInString(ref ValueScan scan, byte value)
+    {
+        if (scan.Escaped)
+            scan.Escaped = false;
+        else if (value == '\\')
+            scan.Escaped = true;
+        else if (value == '"')
+            scan.InString = false;
+        return !scan.InString && scan.Depth == 0 ? ScanStep.EndAfter : ScanStep.More;
+    }
+
+    private static ScanStep StepOutsideString(ref ValueScan scan, byte value)
+    {
+        if (value is (byte)'{' or (byte)'[')
+        {
+            scan.Depth++;
+        }
+        else if (value is (byte)'}' or (byte)']')
+        {
+            // A scalar value ends at its container's closing bracket.
+            if (scan.Depth == 0)
+                return ScanStep.EndHere;
+            scan.Depth--;
+            if (scan.Depth == 0)
+                return ScanStep.EndAfter;
+        }
+        else if (value == '"')
+        {
+            scan.InString = true;
+        }
+        else if (scan.Depth == 0 && scan.Started && (value == ',' || IsWhitespace(value)))
+        {
+            return ScanStep.EndHere;
+        }
+
+        scan.Started = true;
+        return ScanStep.More;
     }
 
     private bool ReadHeader(byte[] header)
@@ -354,44 +409,14 @@ internal sealed class ScannerDayDecoder
             var reader = new Utf8JsonReader(header);
             if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
                 return Invalid("The flat file's JSON has no single header object.");
-            bool seenDate = false, seenRounds = false;
+            var seen = new HeaderSeen();
             while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
             {
-                var isDate = reader.ValueTextEquals("dataGenerowaniaDanych"u8);
-                var isRounds = reader.ValueTextEquals("liczbaTransformacji"u8);
-                reader.Read();
-                if (isDate)
-                {
-                    if (!Once(ref seenDate) || reader.TokenType != JsonTokenType.String || reader.ValueSpan.Length != 8
-                        || !DayDate.TryParseDigits(reader.ValueSpan, out var number) || !DayDate.TryFromNumber(number, out _date))
-                    {
-                        return Invalid("The flat file's JSON header has no single valid date.");
-                    }
-
-                    if (_date.DayNumber != _expectedDate.DayNumber)
-                    {
-                        _error = new WhiteListFlatFileDateMismatchError("The flat file holds another day than the one requested.",
-                            _expectedDate.ToPublicDate(), _date.ToPublicDate());
-                        return false;
-                    }
-                }
-                else if (isRounds)
-                {
-                    var valid = reader.TokenType == JsonTokenType.Number ? reader.TryGetInt32(out _transformationCount)
-                        : reader.TokenType == JsonTokenType.String && DayDate.TryParseDigits(reader.ValueSpan, out _transformationCount);
-                    if (!Once(ref seenRounds) || !valid || _transformationCount < FlatFileLimits.MinTransformationCount
-                        || _transformationCount > FlatFileLimits.MaxTransformationCount)
-                    {
-                        return Invalid("The flat file's JSON header has no single valid number of rounds.");
-                    }
-                }
-                else
-                {
-                    reader.Skip();
-                }
+                if (!ReadHeaderProperty(ref reader, ref seen))
+                    return false;
             }
 
-            return (seenDate && seenRounds) || Invalid("The flat file's JSON header lacks the date or the number of rounds.");
+            return (seen.Date && seen.Rounds) || Invalid("The flat file's JSON header lacks the date or the number of rounds.");
         }
         catch (JsonException exception)
         {
@@ -399,6 +424,45 @@ internal sealed class ScannerDayDecoder
             return false;
         }
     }
+
+    // One header property, the reader at its name: the date and the rounds are checked, any other property is skipped.
+    private bool ReadHeaderProperty(ref Utf8JsonReader reader, ref HeaderSeen seen)
+    {
+        var isDate = reader.ValueTextEquals("dataGenerowaniaDanych"u8);
+        var isRounds = reader.ValueTextEquals("liczbaTransformacji"u8);
+        reader.Read();
+        if (isDate)
+            return ReadHeaderDate(ref reader, ref seen.Date);
+        if (isRounds)
+            return ReadHeaderRounds(ref reader, ref seen.Rounds);
+        reader.Skip();
+        return true;
+    }
+
+    private bool ReadHeaderDate(ref Utf8JsonReader reader, ref bool seenDate)
+    {
+        if (!Once(ref seenDate) || !IsEightCharacterString(ref reader) || !DayDate.TryParseDigits(reader.ValueSpan, out var number) || !DayDate.TryFromNumber(number, out _date))
+            return Invalid("The flat file's JSON header has no single valid date.");
+        if (_date.DayNumber == _expectedDate.DayNumber)
+            return true;
+        _error = new WhiteListFlatFileDateMismatchError("The flat file holds another day than the one requested.",
+            _expectedDate.ToPublicDate(), _date.ToPublicDate());
+        return false;
+    }
+
+    private static bool IsEightCharacterString(ref Utf8JsonReader reader) => reader.TokenType == JsonTokenType.String && reader.ValueSpan.Length == 8;
+
+    private bool ReadHeaderRounds(ref Utf8JsonReader reader, ref bool seenRounds)
+    {
+        var valid = reader.TokenType == JsonTokenType.Number ? reader.TryGetInt32(out _transformationCount)
+            : reader.TokenType == JsonTokenType.String && DayDate.TryParseDigits(reader.ValueSpan, out _transformationCount);
+        if (!Once(ref seenRounds) || !valid || !RoundsInRange())
+            return Invalid("The flat file's JSON header has no single valid number of rounds.");
+        return true;
+    }
+
+    private bool RoundsInRange()
+        => _transformationCount >= FlatFileLimits.MinTransformationCount && _transformationCount <= FlatFileLimits.MaxTransformationCount;
 
     private bool ReadMasks(byte[] masks)
     {
