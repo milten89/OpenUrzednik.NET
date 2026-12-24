@@ -66,8 +66,8 @@ internal static class SevenZip
         var error = process.StandardError.ReadToEnd();
         process.WaitForExit();
         if (process.ExitCode != 0)
-            throw new InvalidOperationException($"7-Zip failed with exit code {process.ExitCode}: {error}{output.Result}");
+            throw new InvalidOperationException(FormattableString.Invariant($"7-Zip failed with exit code {process.ExitCode}: {error}{output.Result}"));
     }
 
-    private static string Quote(string argument) => argument.IndexOf(' ') >= 0 ? "\"" + argument + "\"" : argument;
+    private static string Quote(string argument) => argument.ContainsChar(' ') ? "\"" + argument + "\"" : argument;
 }

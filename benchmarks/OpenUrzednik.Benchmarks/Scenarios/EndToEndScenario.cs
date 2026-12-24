@@ -42,30 +42,8 @@ internal static class EndToEndScenario
 
             for (var run = 1; run <= runs; run++)
             {
-                using var child = SelfProcess.Start(["scenario", ScenarioCommand.ChildCommand, "--source", name]);
-                child.StandardInput.Close();
-                string? result = null;
-                string? line;
-                while ((line = child.StandardOutput.ReadLine()) is not null)
-                {
-                    if (line.StartsWith("RESULT ", StringComparison.Ordinal))
-                        result = line;
-                    else
-                        Console.Error.WriteLine("  child: " + line);
-                }
-
-                child.WaitForExit();
-                if (child.ExitCode != 0 || result is null)
-                {
+                if (!await RunOnceAsync(name, run).ConfigureAwait(false))
                     failed = 1;
-                    Console.WriteLine($"| {Label(name)} | {run} | FAILED (exit code {child.ExitCode}) | | | | | | |");
-                    continue;
-                }
-
-                var values = SelfProcess.Values(result);
-                Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "| {0} | {1} | {2:N0} | {3} | {4} | {5} | {6} | {7} | {8} |",
-                    Label(name), run, SelfProcess.Number(values, "wallMs"), Mb(values, "peakWs"), Mb(values, "managedPeak"),
-                    Mb(values, "allocated"), Mb(values, "dirPeak"), Mb(values, "freeDrop"), Mb(values, "dayFile")));
             }
         }
 
@@ -74,6 +52,35 @@ internal static class EndToEndScenario
         Console.WriteLine("GC.GetTotalAllocatedBytes on .NET (n/a on .NET Framework). The free-space drop is the volume's, so other processes' writes count too.");
         Console.WriteLine();
         return failed;
+    }
+
+    // One fresh child process and its table row; false when the child failed.
+    private static async Task<bool> RunOnceAsync(string name, int run)
+    {
+        using var child = SelfProcess.Start(["scenario", ScenarioCommand.ChildCommand, "--source", name]);
+        child.StandardInput.Close();
+        string? result = null;
+        string? line;
+        while ((line = await child.StandardOutput.ReadLineAsync().ConfigureAwait(false)) is not null)
+        {
+            if (line.StartsWith("RESULT ", StringComparison.Ordinal))
+                result = line;
+            else
+                await Console.Error.WriteLineAsync("  child: " + line).ConfigureAwait(false);
+        }
+
+        await Compat.WaitForExitAsync(child).ConfigureAwait(false);
+        if (child.ExitCode != 0 || result is null)
+        {
+            Console.WriteLine(FormattableString.Invariant($"| {Label(name)} | {run} | FAILED (exit code {child.ExitCode}) | | | | | | |"));
+            return false;
+        }
+
+        var values = SelfProcess.Values(result);
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "| {0} | {1} | {2:N0} | {3} | {4} | {5} | {6} | {7} | {8} |",
+            Label(name), run, SelfProcess.Number(values, "wallMs"), Mb(values, "peakWs"), Mb(values, "managedPeak"),
+            Mb(values, "allocated"), Mb(values, "dirPeak"), Mb(values, "freeDrop"), Mb(values, "dayFile")));
+        return true;
     }
 
     /// <summary>One measured run, in a process of its own; prints one <c>RESULT</c> line.</summary>
@@ -85,9 +92,11 @@ internal static class EndToEndScenario
         using var http = new HttpClient();
         var client = new WhiteListFlatFileDownloadClient(http, new WhiteListFlatFileOptions { WorkDirectory = work });
 
+#pragma warning disable S1215 // The scenario measures the child's managed heap and allocations: a full collection first gives every run the same clean baseline.
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
+#pragma warning restore S1215
         using var sampler = new Sampler(work, root);
         var allocatedBefore = Allocated();
         var stopwatch = Stopwatch.StartNew();
