@@ -78,7 +78,8 @@ Run them in order; on Windows, add the net472 test run.
 dotnet build OpenUrzednik.slnx -p:TreatWarningsAsErrors=true
 dotnet test OpenUrzednik.slnx -f net10.0
 dotnet test OpenUrzednik.slnx -f net472            # Windows only
-dotnet format OpenUrzednik.slnx --verify-no-changes
+dotnet format whitespace OpenUrzednik.slnx --verify-no-changes
+dotnet format style OpenUrzednik.slnx --verify-no-changes
 rm -rf artifacts/release
 dotnet pack OpenUrzednik.Packages.slnf -c Release -o artifacts/release \
   -p:ContinuousIntegrationBuild=true -p:PublicRelease=true

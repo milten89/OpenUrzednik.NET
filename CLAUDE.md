@@ -21,7 +21,8 @@ dotnet build OpenUrzednik.slnx
 dotnet test OpenUrzednik.slnx                    # all TFMs; locally only installed runtimes work
 dotnet test OpenUrzednik.slnx -f net10.0         # fastest local loop
 dotnet test tests/OpenUrzednik.Nbp.Tests --filter-class "*NbpGoldPriceClientTest"
-dotnet format OpenUrzednik.slnx --verify-no-changes   # CI fails if this reports changes
+dotnet format whitespace OpenUrzednik.slnx --verify-no-changes   # with `dotnet format style`: CI fails if either reports changes
+uv run .github/scripts/codeql_local.py                          # CI's CodeQL analysis locally; fails on an unsuppressed result (check.py --full runs it)
 dotnet pack OpenUrzednik.Packages.slnf -c Release    # runs package validation, as CI does
 dotnet test tests/OpenUrzednik.IntegrationTests --explicit on   # also hits the real NBP API
 dotnet tool restore                                             # once: Stryker.NET (local tool)
@@ -45,9 +46,9 @@ C# `latest`, nullable enabled, file-scoped namespaces, `_camelCase` private fiel
 
 ## Done checklist
 
-Before you say a task is done, run `uv run .github/scripts/check.py` and report its summary. It builds with `TreatWarningsAsErrors` (every warning fails, as in CI; the NuGet audit warnings stay warnings), runs the net10.0 and net8.0 tests, `dotnet format --verify-no-changes`, `package_guard.py`, the agent-config checker and the pack (package validation fails it when the builds of a package differ).
+Before you say a task is done, run `uv run .github/scripts/check.py` and report its summary. It builds with `TreatWarningsAsErrors` (every warning fails, as in CI; the NuGet audit warnings stay warnings), runs the net10.0 and net8.0 tests, `dotnet format whitespace` and `dotnet format style` with `--verify-no-changes`, `package_guard.py`, the agent-config checker and the pack (package validation fails it when the builds of a package differ).
 - `--fast` (build, tests and format on net10.0) is the inner loop.
-- `--full` adds net472 (Windows), the Native AOT smoke app, the edge tests (Linux or WSL 2), zizmor's workflow audit (needs `uvx`) and the mutation shards the branch's committed changes affect: use it when the change touches a target, packaging, a script or a workflow, or strict mutation code.
+- `--full` adds net472 (Windows), the Native AOT smoke app, the edge tests (Linux or WSL 2), zizmor's workflow audit (needs `uvx`), CodeQL (ADR-0030) and the mutation shards the branch's committed changes affect: use it when the change touches a target, packaging, a script or a workflow, or strict mutation code.
 - A step the machine can't run (another OS, a runtime that isn't installed) shows as SKIP: say so in the report, CI runs it.
 - Claude Code enforces this through hooks (`.claude/hooks/checks.py`, `.claude/settings.json`): ending a turn with changed build inputs runs `--fast`, opening a PR runs the default tier, and `dotnet format` without `--verify-no-changes` is denied. A tree that already passed isn't checked again (`check.py` records each pass). Other agents and people: `uv run .github/scripts/install-hooks.py` adds a pre-push hook that runs `--fast`.
 
@@ -66,6 +67,7 @@ Each line is a summary; the rule file it links holds the details.
 - Public classes not designed for inheritance are `sealed`; no breaking change within a major; never add a compatibility suppression beyond what ADR-0029 allows ([`compatibility.md`](.claude/rules/compatibility.md)).
 - `CancellationToken cancellationToken = default` is the last parameter of every async method; one public method per operation ([`client-api.md`](.claude/rules/client-api.md), ADR-0026).
 - Banned APIs (RS0030, `src/BannedSymbols.txt`) fail the build; never add a symbol exemption to make a build pass ([`code-conventions.md`](.claude/rules/code-conventions.md)).
+- Every analyzer warning fails the build; fix it, or suppress it at the place with its reason (`[SuppressMessage(…, Justification = "…")]`, `#pragma warning disable ID // reason` + restore, `// codeql[<id>] reason` above a CodeQL-only result); never turn a rule off for a project or folder ([`code-conventions.md`](.claude/rules/code-conventions.md), ADR-0030).
 - Tests against the real API use `[ManualFact]`/`[ManualTheory]` and never run in default CI (checked by `TestConventionsTest`; [`testing.md`](.claude/rules/testing.md)).
 - Look APIs up instead of relying on memory: .NET and other Microsoft APIs on Microsoft Learn (the `microsoft-learn` server in `.mcp.json`, or learn.microsoft.com), including the "Applies to" list for netstandard2.0 and .NET Framework; library APIs with Context7 (the `context7` server) for the version in `Directory.Packages.props`; a provider's API with `/verify-api`.
 
