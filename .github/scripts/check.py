@@ -23,7 +23,8 @@ Tiers:
   --fast   build OpenUrzednik.slnx for net10.0 with TreatWarningsAsErrors (every analyzer: CA, IDE, IDISP, Sonar, Meziantou,
            StyleCop), run its tests (the unit and architecture tests; explicit tests against real APIs don't run), then
            dotnet format whitespace and dotnet format style with --verify-no-changes.
-  default  everything in --fast, plus package_guard.py, the agent-config checker (agent_config_check.py), the pack of
+  default  everything in --fast, plus package_guard.py, analyzer_globalconfig.py --check (the root .globalconfig lists exactly
+           the rules of the pinned opt-in analyzers), the agent-config checker (agent_config_check.py), the pack of
            OpenUrzednik.Packages.slnf (package validation, which builds every target, netstandard2.0 included) and build and
            tests for net8.0.
   --full   everything in the default tier, plus the net472 tests (Windows only, built per test project as CI does, with
@@ -125,6 +126,10 @@ def build_steps(base: str) -> list[Step]:
         Step("format", "fast", [["dotnet", "format", "whitespace", "OpenUrzednik.slnx", "--verify-no-changes"],
                                 ["dotnet", "format", "style", "OpenUrzednik.slnx", "--verify-no-changes"]], needs="build net10.0"),
         Step("package_guard", "default", [[py, "-I", ".github/scripts/package_guard.py"]]),
+        # The opt-in analyzers' rule list against the pinned versions (ADR-0030); it reads the restored packages, so SKIP
+        # (exit 3) when they aren't there.
+        Step("analyzer globalconfig", "default", [[py, "-I", ".github/scripts/analyzer_globalconfig.py", "--check"]], skip_code=3,
+             skip_reason="the pinned analyzer packages aren't restored (build.yml checks it after its restore)"),
         # The checker needs PyYAML: uv provides it from the script's metadata; without uv, the python3 running this needs it.
         Step("agent config", "default", [[*(["uv", "run"] if shutil.which("uv") else [py, "-I"]), ".github/scripts/agent_config_check.py",
                                           "--root", ".", "--profile", "project", "--strict"]]),
