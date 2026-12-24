@@ -37,7 +37,7 @@ Chosen option: "Analyzers in the build for every rule they can check, the rest f
 
 * Microsoft's .NET analyzers: `AnalysisMode` `All` in the root `Directory.Build.props` (it was Recommended in `src/`).
 * IDE rules that catch defects rather than taste, as warnings (`EnforceCodeStyleInBuild` was already on): IDE0004, IDE0035, IDE0045, IDE0051, IDE0052, IDE0059, IDE0060, IDE0080, IDE0082, IDE0100, IDE0110, IDE0240, IDE0241, IDE0280. IDE0046 and IDE0057 stay off: their fixes (nested conditional returns, range indexers) read worse and IDE0057 isn't available on netstandard2.0.
-* Three analyzer packages, opt-in: every rule is off (`.globalconfig`, generated from each package's rule list) and `.editorconfig` turns on the chosen ones.
+* Three analyzer packages, opt-in: every rule is off (`.globalconfig`) and `.editorconfig` turns on the chosen ones. `.github/scripts/analyzer_globalconfig.py` generates `.globalconfig` from the rule IDs in the analyzer assemblies of the versions `Directory.Packages.props` pins (read from the NuGet global packages folder), and its `--check` fails when the committed file doesn't list exactly those rules: in CI right after the restore (`build.yml`, before the build runs a new rule at its default severity) and in `check.py`'s default tier. A version update (Dependabot) therefore fails until someone runs the script, commits the file and decides about each new rule.
   * SonarAnalyzer.CSharp: S107, S108, S127, S134, S1067, S1117, S1215, S1244, S1696, S1764, S1858, S2178, S2184, S2190, S2445, S2681, S2696, S3237, S3776, S3981, with Sonar's default thresholds (S3776 15, S134 3, S107 7, S1067 3). Its licence, the Sonar Source-Available License v1, allows use as a build tool; the maintainer accepted it on 24.12.2026.
   * Meziantou.Analyzer: MA0009, MA0051 (60 lines, 40 statements), MA0076, MA0077, MA0150, MA0166, MA0167, MA0191. MA0039 and MA0049, errors by default, are off with the rest.
   * StyleCop.Analyzers: SA0002 and SA1404 (a `[SuppressMessage]` needs a `Justification`) everywhere; the documentation rules SA1604, SA1606, SA1611, SA1614, SA1615, SA1616, SA1618 and SA1622 only in `src/` (`src/.editorconfig`), for publicly visible API (`stylecop.json`: `documentExposedElements` true, internal and private elements false). CS1591 owns "missing XML comment", so SA1600 stays off.
@@ -79,7 +79,7 @@ Chosen option: "Analyzers in the build for every rule they can check, the rest f
 * Good, because CI's `format` job no longer runs the analyzers a second time.
 * Good, because the local run uses CI's bundle, build mode and queries, so a PR's alerts are known before it opens.
 * Bad, because every build runs more analyzers, so a full build takes longer.
-* Bad, because a package update can add rules that `.globalconfig` doesn't list yet; they keep their own default severity until the file is regenerated, and a new default warning fails the build at once, which shows it.
+* Bad, because a package update that adds rules fails CI until `.globalconfig` is regenerated (`analyzer_globalconfig.py`); the failure names the new rule IDs, and each one gets a decision instead of running unnoticed at its default severity.
 * Bad, because the first `check.py --full` downloads the CodeQL bundle (about 600 MB) and the database and analysis add minutes to `--full`.
 * Bad, because SonarAnalyzer.CSharp isn't open source; replacing it later means finding owners for its rules.
 * Bad, because the local run can still differ from CI's in a few results: without a build, the extractor resolves types by itself (the netstandard2.0 `DateOnly` alias, the SDK it downloads), and CI runs on Linux. CI's alerts are still read after a PR opens.
@@ -90,6 +90,7 @@ Chosen option: "Analyzers in the build for every rule they can check, the rest f
 * `PragmaSuppressionTest` in `tests/OpenUrzednik.Architecture.Tests` fails on a `#pragma warning disable` without rule IDs, without a reason on its line, or without a matching restore later in the file, in `src/`, `tests/`, `samples/` and `benchmarks/`.
 * `check.py --full` fails on an unsuppressed CodeQL result; the edge tests (`tests/Scripts/edge-tests.sh`, section R) cover the step.
 * `package_guard.py` and package validation check that no package depends on an analyzer.
+* `analyzer_globalconfig.py --check` (`build.yml` after the restore, `check.py`'s default tier) fails when `.globalconfig` doesn't list exactly the rules of the pinned analyzer versions; the edge tests (section S) cover the script and the step.
 * The `reviewer` agent flags a new area exception, a suppression without a reason, and a CodeQL query left without an owner or a filter.
 
 ## Pros and Cons of the Options
@@ -119,3 +120,7 @@ Chosen option: "Analyzers in the build for every rule they can check, the rest f
 
 * The probe of the analyzers against CodeQL's queries and the classification of the alerts CodeQL raised before this record were done for PR #507.
 * Sonar Source-Available License v1: <https://www.sonarsource.com/license/ssal/>.
+
+### Corrections before release
+
+* 2026-12-25 · #507 · `.globalconfig` is generated and checked by `.github/scripts/analyzer_globalconfig.py` (in the repository, with `--check` in `build.yml` and `check.py`) instead of a one-off script: a version update that adds rules now fails with their IDs. Its first run added 26 IDs the hand-generated file lacked: MA0216, from Meziantou's `roslyn5.9` assembly, which an SDK with Roslyn 5.9 or later loads, so there it kept its default severity, and 25 IDs that SonarAnalyzer.CSharp's assembly names but none of its C# analyzers reports (setting them to none changes nothing).
