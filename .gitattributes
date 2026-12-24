@@ -12,6 +12,7 @@
 *.toml text eol=lf
 *.py text eol=lf
 *.editorconfig text eol=lf
+*.globalconfig text eol=lf
 *.sln text eol=crlf
 *.png binary
 *.jpg binary
