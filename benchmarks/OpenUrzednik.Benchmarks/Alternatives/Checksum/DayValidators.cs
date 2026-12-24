@@ -1,6 +1,7 @@
 using System.IO.Hashing;
 using System.Security.Cryptography;
 
+using OpenUrzednik.Benchmarks.Infrastructure;
 using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 
@@ -40,7 +41,9 @@ internal sealed class DayCheck
     internal bool Checked { get; set; }
 
     // What the package's validator accepts: SHA-256 that matches, sorted lists, valid indexes and masks.
-    internal bool IsValid => ChecksumMatches && (!Checked || (Active.IsSorted && Exempt.IsSorted && IndexesValid && MasksValid));
+    internal bool IsValid => ChecksumMatches && (!Checked || ChecksPass);
+
+    private bool ChecksPass => Active.IsSorted && Exempt.IsSorted && IndexesValid && MasksValid;
 }
 
 /// <summary>
@@ -67,12 +70,7 @@ internal static class DayValidators
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
         var header = new byte[BinaryDayFormat.HeaderLength];
-        await ReadFullAsync(file, header, header.Length).ConfigureAwait(false);
-        if (BinaryDayHeader.TryRead(header, out var read) is { } field)
-            throw new InvalidDataException("The binary day file's header is invalid: " + field);
-        var layout = read.Layout;
-        if (file.Length != layout.FileLength)
-            throw new InvalidDataException("The binary day file's length doesn't match its header.");
+        var read = await ReadHeaderAsync(file, header).ConfigureAwait(false);
 
         var result = new DayCheck { Checked = check };
         using var hasher = Hasher.Create(checksum);
@@ -86,7 +84,7 @@ internal static class DayValidators
             while (remaining != 0)
             {
                 // An index is checked whole, so it's one chunk.
-                var chunk = (int)Math.Min(remaining, region is Region.ActiveIndex or Region.ExemptIndex ? BinaryDayFormat.IndexLength : bufferLength);
+                var chunk = (int)Math.Min(remaining, IsIndex(region) ? BinaryDayFormat.IndexLength : bufferLength);
                 var buffer = buffers[turn];
                 turn ^= 1;
                 await ReadFullAsync(file, buffer, chunk).ConfigureAwait(false);
@@ -95,15 +93,13 @@ internal static class DayValidators
                     // The previous chunk's work ends before this chunk's starts: the checksum and the scanners see the chunks in order, and
                     // the buffer read next (the previous chunk's) is free.
                     await pending.ConfigureAwait(false);
-                    var hashTask = hasher is null ? Task.CompletedTask : Task.Run(() => hasher.Append(buffer, chunk));
-                    var checkTask = check ? Task.Run(() => Check(result, region, buffer, chunk, expectedIndex)) : Task.CompletedTask;
-                    pending = Task.WhenAll(hashTask, checkTask);
+#pragma warning disable CA2025 // The pending task is awaited (before the next chunk and again after the loop) while the hasher, which is disposed at the method's end, is still alive.
+                    pending = StartChunkWork(hasher, check, result, region, buffer, chunk, expectedIndex);
+#pragma warning restore CA2025
                 }
                 else
                 {
-                    hasher?.Append(buffer, chunk);
-                    if (check)
-                        Check(result, region, buffer, chunk, expectedIndex);
+                    RunChunkWork(hasher, check, result, region, buffer, chunk, expectedIndex);
                 }
 
                 remaining -= chunk;
@@ -111,6 +107,41 @@ internal static class DayValidators
         }
 
         await pending.ConfigureAwait(false);
+        FinishChecksum(result, hasher, header, checksum);
+        return result;
+    }
+
+    private static bool IsIndex(Region region) => region is Region.ActiveIndex or Region.ExemptIndex;
+
+    // The header is read and checked as the package does; returns it parsed.
+    private static async Task<BinaryDayHeader> ReadHeaderAsync(FileStream file, byte[] header)
+    {
+        await ReadFullAsync(file, header, header.Length).ConfigureAwait(false);
+        if (BinaryDayHeader.TryRead(header, out var read) is { } field)
+            throw new InvalidDataException("The binary day file's header is invalid: " + field);
+        if (file.Length != read.Layout.FileLength)
+            throw new InvalidDataException("The binary day file's length doesn't match its header.");
+        return read;
+    }
+
+    // One chunk's checksum and checks, each on a thread of its own.
+    private static Task StartChunkWork(Hasher? hasher, bool check, DayCheck result, Region region, byte[] buffer, int chunk, byte[] expectedIndex)
+    {
+        var hashTask = hasher is null ? Task.CompletedTask : Task.Run(() => hasher.Append(buffer, chunk));
+        var checkTask = check ? Task.Run(() => Check(result, region, buffer, chunk, expectedIndex)) : Task.CompletedTask;
+        return Task.WhenAll(hashTask, checkTask);
+    }
+
+    // One chunk's checksum and checks, on the caller's thread.
+    private static void RunChunkWork(Hasher? hasher, bool check, DayCheck result, Region region, byte[] buffer, int chunk, byte[] expectedIndex)
+    {
+        hasher?.Append(buffer, chunk);
+        if (check)
+            Check(result, region, buffer, chunk, expectedIndex);
+    }
+
+    private static void FinishChecksum(DayCheck result, Hasher? hasher, byte[] header, DayChecksum checksum)
+    {
         if (hasher is not null)
         {
             hasher.Append(header, BinaryDayFormat.ChecksumOffset);
@@ -120,7 +151,6 @@ internal static class DayValidators
         // Format v1 stores SHA-256 only; another checksum is computed for its cost, as a changed format would store it.
         result.ChecksumMatches = checksum != DayChecksum.Sha256
             || header.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength).SequenceEqual(result.Checksum);
-        return result;
     }
 
     /// <summary>The checksum of format v1's bytes (<c>[4096, end)</c> and the header's first 96 bytes) from the whole file in memory.</summary>
@@ -132,11 +162,9 @@ internal static class DayValidators
         switch (checksum)
         {
             case DayChecksum.Sha256:
-                using (var sha = SHA256.Create())
-                    return sha.ComputeHash(bytes);
+                return Compat.Sha256(bytes);
             case DayChecksum.Sha512:
-                using (var sha = SHA512.Create())
-                    return sha.ComputeHash(bytes);
+                return Compat.Sha512(bytes);
             case DayChecksum.XxHash128:
                 return XxHash128.Hash(bytes);
             default:

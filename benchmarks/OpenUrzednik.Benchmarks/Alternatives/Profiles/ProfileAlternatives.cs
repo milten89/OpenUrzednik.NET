@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Running;
 
 using OpenUrzednik.Benchmarks.Alternatives.Archive;
 using OpenUrzednik.Benchmarks.Alternatives.Lookup;
@@ -76,7 +75,7 @@ public class ProfileLookupAlternatives : DataBenchmark
     [Benchmark(OperationsPerInvoke = Lookups)]
     public int SpeedManagedArray() => Run();
 
-    internal static BenchmarkVolume Volume(DataSet data, BenchmarkCase benchmarkCase) => new(0, 0, DataSet.SizeOf(data.BinaryPath));
+    internal static BenchmarkVolume Volume(DataSet data) => new(0, 0, DataSet.SizeOf(data.BinaryPath));
 
     private void Open(ProfileStore store)
     {
@@ -131,6 +130,6 @@ public class ProfileRefreshAlternatives : ArchiveBenchmark
     [Benchmark]
     public Task Speed() => RunTask(Profiles.RefreshAsync(RefreshProfile.Speed, Data, Output, Work));
 
-    internal static BenchmarkVolume Volume(DataSet data, BenchmarkCase benchmarkCase)
+    internal static BenchmarkVolume Volume(DataSet data)
         => new(Math.Max(0, DataSet.SizeOf(data.ArchivePath)), data.Hashes, Math.Max(0, DataSet.SizeOf(data.ArchivePath)));
 }

@@ -35,7 +35,7 @@ internal static unsafe class PageHints
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
             var range = new MemoryRange { Address = address, Length = (nuint)length };
-            return PrefetchVirtualMemory((IntPtr)(-1), 1, &range, 0);
+            return PrefetchVirtualMemory(new IntPtr(-1), 1, &range, 0);
         }
 
         return RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && Madvise(address, (nuint)length, MadviseWillNeed) == 0;
@@ -50,9 +50,11 @@ internal static unsafe class PageHints
         return sum;
     }
 
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("libc", EntryPoint = "madvise", SetLastError = true)]
     private static extern int Madvise(byte* address, nuint length, int advice);
 
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool PrefetchVirtualMemory(IntPtr process, nuint count, MemoryRange* ranges, uint flags);

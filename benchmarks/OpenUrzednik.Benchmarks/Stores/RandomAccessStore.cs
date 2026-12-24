@@ -102,7 +102,7 @@ internal sealed unsafe class RandomAccessStore : IHashStore
 #endif
     }
 
-    private static long AlignDown(long value) => value & ~(long)(Alignment - 1);
+    private static long AlignDown(long value) => value & ~(Alignment - 1);
 
     private static int AlignUp(int value) => (value + Alignment - 1) & ~(Alignment - 1);
 

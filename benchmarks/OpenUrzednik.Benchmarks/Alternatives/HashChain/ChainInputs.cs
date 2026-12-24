@@ -65,7 +65,7 @@ internal static class ChainInputs
     }
 
     /// <summary>A made-up account at <paramref name="bank"/> (the benchmarks' virtual account).</summary>
-    internal static string AccountAt(string bank) => "61" + bank + BenchmarkAccount.Substring(10);
+    internal static string AccountAt(string bank) => Compat.ConcatFrom("61" + bank, BenchmarkAccount, 10);
 
     /// <summary>The test pairs file, or null when there is none.</summary>
     internal static string? PairsPath()
@@ -111,7 +111,7 @@ internal static class ChainInputs
             Strings(root, "maski").ToList());
     }
 
-    private static IEnumerable<string> Strings(JsonElement root, string name)
+    private static List<string> Strings(JsonElement root, string name)
     {
         using var elements = root.GetProperty(name).EnumerateArray();
         return elements.Select(static element => element.GetString()!).ToList();

@@ -46,8 +46,10 @@ internal sealed class LibraryStore : IHashStore
         using (var file = File.OpenRead(data.BinaryPath))
         {
             var client = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = PathUtil.Join(directory, "work") });
+#pragma warning disable CA2025 // GetResult() blocks until each task has finished, so none outlives the file or the opened day; the analyzer only knows await.
             using var opened = client.OpenBinaryAsync(day, file).GetAwaiter().GetResult().EnsureSuccess();
             store.ImportAsync(opened).GetAwaiter().GetResult().EnsureSuccess();
+#pragma warning restore CA2025
         }
 
         var size = kind == StoreKind.LibraryDisk ? DataSet.SizeOf(data.BinaryPath) : data.ListBytes;
