@@ -209,20 +209,13 @@ internal sealed class RestRequestExecutor
         TagStatusCode(traceSpan, response);
 
         if (!response.IsSuccessStatusCode)
-            return await MapErrorResponseAsync(response, requestUri, messagePath, displayUri, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
+            return await MapErrorResponseAsync(response, requestUri, displayUri, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
 
-        var logger = _telemetry.Logger;
         try
         {
             // .NET Framework leaves Content null when there is no body; ReadJsonAsync handles that.
             var dto = await response.Content.ReadJsonAsync(typeInfo, requestToken).ConfigureAwait(false);
-            if (dto is not null)
-                return OpenUrzednikResult.Success(dto);
-
-            logger.Log(OpenUrzednikLogLevel.Error, RestLogEvents.EmptyResponse, null, "{provider} returned an empty response for {path}", "provider", _profile.Name, "path", messagePath);
-            traceSpan.SetTag("error.type", SerializationError.ErrorCode);
-            traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Empty response");
-            return OpenUrzednikResult.Failure<TDto>(new SerializationError($"{_profile.DisplayName} returned an empty response for {messagePath}."));
+            return dto is not null ? OpenUrzednikResult.Success(dto) : EmptyResponseFailure<TDto>(messagePath, traceSpan);
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -231,11 +224,7 @@ internal sealed class RestRequestExecutor
         }
         catch (JsonException ex)
         {
-            logger.Log(OpenUrzednikLogLevel.Error, RestLogEvents.DeserializationFailed, ex, "Failed to deserialize {provider} response from {path}", "provider", _profile.Name, "path", messagePath);
-            traceSpan.RecordException(ex);
-            traceSpan.SetTag("error.type", SerializationError.ErrorCode);
-            traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Deserialization failed");
-            return OpenUrzednikResult.Failure<TDto>(new SerializationError($"Error when deserializing response from {messagePath}", ex));
+            return DeserializationFailure<TDto>(messagePath, traceSpan, ex);
         }
         catch (HttpRequestException ex)
         {
@@ -356,7 +345,7 @@ internal sealed class RestRequestExecutor
 
         // As in GetAsync: nothing is written to the destination before the status is known.
         if (!response.IsSuccessStatusCode)
-            return await MapErrorResponseAsync(response, requestUri, messagePath, displayUri, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
+            return await MapErrorResponseAsync(response, requestUri, displayUri, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
 
         // .NET Framework leaves Content null when there is no body: no declared length, and ReadBodyStreamAsync reads it as empty.
         var content = response.Content;
@@ -455,7 +444,7 @@ internal sealed class RestRequestExecutor
             "provider", _profile.Name, "path", messagePath, "limit", maxLength);
         traceSpan.SetTag("error.type", SerializationError.ErrorCode);
         traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Body exceeds limit");
-        return new SerializationError($"{_profile.DisplayName} response from {messagePath} exceeds the limit of {maxLength} bytes.");
+        return new SerializationError(string.Create(CultureInfo.InvariantCulture, $"{_profile.DisplayName} response from {messagePath} exceeds the limit of {maxLength} bytes."));
     }
 
     // Whether the response says the resource accepts byte ranges (Accept-Ranges: bytes; range units are case-insensitive, RFC 9110).
@@ -586,7 +575,7 @@ internal sealed class RestRequestExecutor
         var error = new RequestTimeoutError(
             timeout is null
                 ? $"{_profile.DisplayName} request to {messagePath} timed out."
-                : $"{_profile.DisplayName} did not respond to {messagePath} within {timeout}.",
+                : string.Create(CultureInfo.InvariantCulture, $"{_profile.DisplayName} did not respond to {messagePath} within {timeout}."),
             timeout, exception);
         traceSpan.RecordException(exception);
         traceSpan.SetTag("error.type", error.Code);
@@ -614,7 +603,7 @@ internal sealed class RestRequestExecutor
         return error;
     }
 
-    private async Task<OpenUrzednikResult> MapErrorResponseAsync(HttpResponseMessage response, Uri requestUri, string messagePath, string? displayUri, IOpenUrzednikSpan traceSpan, CancellationToken requestToken, CancellationToken cancellationToken)
+    private async Task<OpenUrzednikResult> MapErrorResponseAsync(HttpResponseMessage response, Uri requestUri, string? displayUri, IOpenUrzednikSpan traceSpan, CancellationToken requestToken, CancellationToken cancellationToken)
     {
         // The URI the executor sent, not the response's RequestUri: a DelegatingHandler may add a secret to it (an API key in the query).
         var path = displayUri ?? RedactUri(requestUri);
@@ -645,8 +634,25 @@ internal sealed class RestRequestExecutor
         return result;
     }
 
-    // readMessageAsync is null when a 400's server message must be left out.
+    // readMessageAsync is null when a 400's server message must be left out. Only a 400 reads the body; the other statuses map
+    // synchronously.
     private async Task<OpenUrzednikResult> MapDefaultErrorAsync(HttpResponseMessage response, string path, TimeSpan? delay, IOpenUrzednikSpan traceSpan, Func<Task<string?>>? readMessageAsync)
+    {
+        if (response.StatusCode != HttpStatusCode.BadRequest)
+            return MapStatusError(response, path, delay, traceSpan);
+
+        var serverMessage = readMessageAsync is null ? null : await readMessageAsync().ConfigureAwait(false);
+        _telemetry.Logger.Log(OpenUrzednikLogLevel.Warning, RestLogEvents.BadRequest, null, "{provider} rejected the request to {path}", "provider", _profile.Name, "path", path);
+        traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Bad request");
+        var displayName = _profile.DisplayName;
+        return new HttpBadRequestError(
+            serverMessage is null
+                ? $"{displayName} rejected the request to {path}."
+                : $"{displayName} rejected the request to {path}: {serverMessage}",
+            response.StatusCode);
+    }
+
+    private OpenUrzednikResult MapStatusError(HttpResponseMessage response, string path, TimeSpan? delay, IOpenUrzednikSpan traceSpan)
     {
         var statusCode = (int)response.StatusCode;
         var logger = _telemetry.Logger;
@@ -674,43 +680,49 @@ internal sealed class RestRequestExecutor
                     traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Rate limited");
                     return new HttpRateLimitExceededError("Too many requests.", delay, response.StatusCode);
                 }
-            case HttpStatusCode.BadRequest:
-                {
-                    var serverMessage = readMessageAsync is null ? null : await readMessageAsync().ConfigureAwait(false);
-                    logger.Log(OpenUrzednikLogLevel.Warning, RestLogEvents.BadRequest, null, "{provider} rejected the request to {path}", "provider", name, "path", path);
-                    traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Bad request");
-                    return new HttpBadRequestError(
-                        serverMessage is null
-                            ? $"{displayName} rejected the request to {path}."
-                            : $"{displayName} rejected the request to {path}: {serverMessage}",
-                        response.StatusCode);
-                }
             case HttpStatusCode.RequestTimeout:
                 {
                     logger.Log(OpenUrzednikLogLevel.Warning, RestLogEvents.RequestTimeoutStatus, null, "{provider} timed out on {path} with status {status}", "provider", name, "path", path, "status", statusCode);
                     traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Timeout");
-                    return new HttpRequestTimeoutError($"{displayName} timed out on {path} with status {statusCode}.", response.StatusCode);
+                    return new HttpRequestTimeoutError(string.Create(CultureInfo.InvariantCulture, $"{displayName} timed out on {path} with status {statusCode}."), response.StatusCode);
                 }
             case HttpStatusCode.Unauthorized:
             case HttpStatusCode.Forbidden:
                 {
                     logger.Log(OpenUrzednikLogLevel.Warning, RestLogEvents.Unauthorized, null, "{provider} denied access to {path} with status {status}", "provider", name, "path", path, "status", statusCode);
                     traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Unauthorized");
-                    return new HttpUnauthorizedError($"{displayName} denied access to {path} with status {statusCode}.", response.StatusCode);
+                    return new HttpUnauthorizedError(string.Create(CultureInfo.InvariantCulture, $"{displayName} denied access to {path} with status {statusCode}."), response.StatusCode);
                 }
             case >= HttpStatusCode.InternalServerError:
                 {
                     logger.Log(OpenUrzednikLogLevel.Warning, RestLogEvents.ServiceUnavailable, null, "{provider} is unavailable, status {status}", "provider", name, "status", statusCode);
                     traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Service unavailable");
-                    return new HttpServiceUnavailableError($"{displayName} is unavailable, status {statusCode}.", response.StatusCode);
+                    return new HttpServiceUnavailableError(string.Create(CultureInfo.InvariantCulture, $"{displayName} is unavailable, status {statusCode}."), response.StatusCode);
                 }
             default:
                 {
                     logger.Log(OpenUrzednikLogLevel.Warning, RestLogEvents.UnexpectedStatus, null, "{provider} returned unexpected status {status}", "provider", name, "status", statusCode);
                     traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Unexpected status");
-                    return new HttpUnknownError($"{displayName} returned unexpected status {statusCode}.", response.StatusCode);
+                    return new HttpUnknownError(string.Create(CultureInfo.InvariantCulture, $"{displayName} returned unexpected status {statusCode}."), response.StatusCode);
                 }
         }
+    }
+
+    private OpenUrzednikResult<TDto> EmptyResponseFailure<TDto>(string messagePath, IOpenUrzednikSpan traceSpan)
+    {
+        _telemetry.Logger.Log(OpenUrzednikLogLevel.Error, RestLogEvents.EmptyResponse, null, "{provider} returned an empty response for {path}", "provider", _profile.Name, "path", messagePath);
+        traceSpan.SetTag("error.type", SerializationError.ErrorCode);
+        traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Empty response");
+        return OpenUrzednikResult.Failure<TDto>(new SerializationError($"{_profile.DisplayName} returned an empty response for {messagePath}."));
+    }
+
+    private OpenUrzednikResult<TDto> DeserializationFailure<TDto>(string messagePath, IOpenUrzednikSpan traceSpan, JsonException exception)
+    {
+        _telemetry.Logger.Log(OpenUrzednikLogLevel.Error, RestLogEvents.DeserializationFailed, exception, "Failed to deserialize {provider} response from {path}", "provider", _profile.Name, "path", messagePath);
+        traceSpan.RecordException(exception);
+        traceSpan.SetTag("error.type", SerializationError.ErrorCode);
+        traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Deserialization failed");
+        return OpenUrzednikResult.Failure<TDto>(new SerializationError($"Error when deserializing response from {messagePath}", exception));
     }
 
     /// <summary>
@@ -777,7 +789,13 @@ internal sealed class RestRequestExecutor
             return null;
         }
 
-        // A cut between the two halves of a surrogate pair would leave invalid UTF-16, which a JSON parser rejects.
+        return ToServerMessage(buffer, length);
+    }
+
+    // The trimmed text read, or null when it is empty. A cut between the two halves of a surrogate pair would leave invalid UTF-16,
+    // which a JSON parser rejects, so a trailing high surrogate of a full buffer is dropped.
+    private static string? ToServerMessage(char[] buffer, int length)
+    {
         if (length == buffer.Length && char.IsHighSurrogate(buffer[length - 1]))
             length--;
 

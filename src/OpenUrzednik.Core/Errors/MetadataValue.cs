@@ -51,7 +51,12 @@ internal static class MetadataValue
     {
         switch (value)
         {
-            case null or string or bool or int or long or double:
+            case null:
+            case string:
+            case bool:
+            case int:
+            case long:
+            case double:
                 converted = value;
                 return true;
             case byte number:
@@ -75,6 +80,16 @@ internal static class MetadataValue
             case float number:
                 converted = (double)number;
                 return true;
+            default:
+                return TryConvertNonNumber(value, out converted);
+        }
+    }
+
+    // The values TryConvert(object) doesn't take as numbers, in the same order of checks.
+    private static bool TryConvertNonNumber(object value, out object? converted)
+    {
+        switch (value)
+        {
             // Exact: a JSON number is read as a double in most languages, which would round a decimal with many digits.
             case decimal number:
                 converted = number.ToString(CultureInfo.InvariantCulture);
@@ -145,22 +160,26 @@ internal static class MetadataValue
         if (days != 0)
             text.Append(days.ToString(CultureInfo.InvariantCulture)).Append('D');
         if (hours != 0 || minutes != 0 || seconds != 0 || fraction != 0)
-        {
-            text.Append('T');
-            if (hours != 0)
-                text.Append(hours.ToString(CultureInfo.InvariantCulture)).Append('H');
-            if (minutes != 0)
-                text.Append(minutes.ToString(CultureInfo.InvariantCulture)).Append('M');
-            if (seconds != 0 || fraction != 0)
-            {
-                text.Append(seconds.ToString(CultureInfo.InvariantCulture));
-                if (fraction != 0)
-                    text.Append('.').Append(fraction.ToString("D7", CultureInfo.InvariantCulture).TrimEnd('0'));
-                text.Append('S');
-            }
-        }
+            AppendTime(text, hours, minutes, seconds, fraction);
 
         return text.ToString();
+    }
+
+    // The time part of an ISO 8601 duration: "T", then the hours, minutes and seconds that aren't zero.
+    private static void AppendTime(StringBuilder text, ulong hours, ulong minutes, ulong seconds, ulong fraction)
+    {
+        text.Append('T');
+        if (hours != 0)
+            text.Append(hours.ToString(CultureInfo.InvariantCulture)).Append('H');
+        if (minutes != 0)
+            text.Append(minutes.ToString(CultureInfo.InvariantCulture)).Append('M');
+        if (seconds != 0 || fraction != 0)
+        {
+            text.Append(seconds.ToString(CultureInfo.InvariantCulture));
+            if (fraction != 0)
+                text.Append('.').Append(fraction.ToString("D7", CultureInfo.InvariantCulture).TrimEnd('0'));
+            text.Append('S');
+        }
     }
 
     // A date (midnight, no time zone: the library's public dates, ADR-0005) is "yyyy-MM-dd"; any other value keeps its time, and its
@@ -184,10 +203,15 @@ internal static class MetadataValue
     // arrays have no form, and neither do nested arrays (so a self-referencing array ends here too).
     private static bool TryConvertArray(Array array, out object? converted)
     {
-        if (array is string[] or bool[] or int[] or long[] or double[])
+        switch (array)
         {
-            converted = array;
-            return true;
+            case string[]:
+            case bool[]:
+            case int[]:
+            case long[]:
+            case double[]:
+                converted = array;
+                return true;
         }
 
         converted = null;

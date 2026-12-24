@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization.Metadata;
 
 using OpenUrzednik.Core;
@@ -43,6 +44,7 @@ internal sealed class WhiteListRequestPipeline
     /// <param name="typeInfo">Source-generated metadata of the payload.</param>
     /// <param name="map">Maps the payload to the public model; it throws <see cref="InvalidPayloadException"/> for data the model can't take.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
+    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "The one internal entry point of every client method (22 calls); each argument is a per-call value, and a parameter object would add a copy or an allocation per request (performance.md) without hiding any of them.")]
     internal async Task<OpenUrzednikResult<TModel>> GetAsync<TDto, TModel>(IOpenUrzednikSpan traceSpan, string operation, OpenUrzednikResult validation,
         Func<string> path, string displayPath, JsonTypeInfo<TDto> typeInfo, Func<TDto, TModel> map, CancellationToken cancellationToken)
     {
@@ -77,6 +79,7 @@ internal sealed class WhiteListRequestPipeline
     /// <param name="map">Maps the payload to the public model, or to the failure of the answer; it throws <see cref="InvalidPayloadException"/>
     /// for data the model can't take.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
+    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "The one internal entry point of every client method (22 calls); each argument is a per-call value, and a parameter object would add a copy or an allocation per request (performance.md) without hiding any of them.")]
     internal async Task<OpenUrzednikResult<TModel>> GetAnswerAsync<TDto, TModel>(IOpenUrzednikSpan traceSpan, string operation,
         OpenUrzednikResult validation, Func<string> path, string displayPath, JsonTypeInfo<TDto> typeInfo, Func<TDto, OpenUrzednikResult<TModel>> map,
         CancellationToken cancellationToken)
@@ -161,4 +164,6 @@ internal sealed class WhiteListRequestPipeline
 /// <summary>
 /// Thrown by mappers when a deserialized MF White List payload is missing data the model needs. Its message names the field, never a value.
 /// </summary>
+[SuppressMessage("Design", "CA1064:Exceptions should be public", Justification = "Internal on purpose: the request pipeline catches it and returns a SerializationError (ADR-0002), so it never leaves the package.")]
+[SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Internal, created only by the mappers with a message that names the missing field; the other constructors would never be called.")]
 internal sealed class InvalidPayloadException(string message) : Exception(message);

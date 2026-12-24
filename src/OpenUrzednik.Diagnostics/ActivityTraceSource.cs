@@ -47,6 +47,7 @@ public sealed class ActivityTraceSource : IOpenUrzednikTraceSource
     /// The source lives as long as the process, as <see cref="ActivitySource"/>s usually do.
     /// </summary>
     /// <param name="name">The source name, e.g. <c>OpenUrzednik.Nbp</c>.</param>
+    /// <returns>The one adapter of the source named <paramref name="name"/>; every call with that name returns the same instance.</returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="name"/> is empty or white space.</exception>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="name"/> is null.</exception>
     public static ActivityTraceSource GetShared(string name)

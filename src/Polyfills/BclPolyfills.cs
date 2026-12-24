@@ -8,6 +8,10 @@ internal static class StringPolyfill
 {
     internal static bool EndsWith(this string value, char c) => value.Length != 0 && value[value.Length - 1] == c;
 
+    // .NET's string.IndexOf(char, StringComparison): a char search is ordinal unless a culture or case rule is asked for.
+    internal static int IndexOf(this string value, char c, StringComparison comparisonType)
+        => comparisonType == StringComparison.Ordinal ? value.IndexOf(c) : value.IndexOf(c.ToString(), comparisonType);
+
     extension(string)
     {
         /// <summary><c>string.Create(IFormatProvider, ref DefaultInterpolatedStringHandler)</c>; the interpolation becomes a <see cref="FormattableString"/> here.</summary>

@@ -218,28 +218,33 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
         await _writes.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            // Sorted whatever order the file system lists the files in (NTFS sorts names, ext4 doesn't). Quarantined files
-            // (.damaged-…) are neither days nor deleted days: they stay for the app.
-            var days = new SortedSet<DateTime>();
-            DateOnly day;
-            if (System.IO.Directory.Exists(Directory))
-            {
-                foreach (var path in System.IO.Directory.EnumerateFiles(Directory))
-                {
-                    var name = Path.GetFileName(path);
-                    if (name.StartsWith(TombstonePrefix, StringComparison.Ordinal) && name.EndsWith(DayExtension, StringComparison.Ordinal))
-                        TryDelete(path);
-                    else if (TryParseDayName(name, out day))
-                        days.Add(day.ToPublicDate());
-                }
-            }
-
-            return OpenUrzednikResult.Success<IReadOnlyList<DateTime>>(new List<DateTime>(days));
+            return OpenUrzednikResult.Success<IReadOnlyList<DateTime>>(ListDays());
         }
         finally
         {
             _writes.Release();
         }
+    }
+
+    // Under the lock of the writes. Sorted whatever order the file system lists the files in (NTFS sorts names, ext4 doesn't).
+    // Quarantined files (.damaged-…) are neither days nor deleted days: they stay for the app.
+    private List<DateTime> ListDays()
+    {
+        var days = new SortedSet<DateTime>();
+        DateOnly day;
+        if (System.IO.Directory.Exists(Directory))
+        {
+            foreach (var path in System.IO.Directory.EnumerateFiles(Directory))
+            {
+                var name = Path.GetFileName(path);
+                if (name.StartsWith(TombstonePrefix, StringComparison.Ordinal) && name.EndsWith(DayExtension, StringComparison.Ordinal))
+                    TryDelete(path);
+                else if (TryParseDayName(name, out day))
+                    days.Add(day.ToPublicDate());
+            }
+        }
+
+        return new List<DateTime>(days);
     }
 
     internal async Task<OpenUrzednikResult> DeleteDayAsync(DateOnly day, CancellationToken cancellationToken)
@@ -630,11 +635,7 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
     /// <summary>Whether the store was disposed.</summary>
     internal bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
-    internal void ThrowIfDisposed()
-    {
-        if (IsDisposed)
-            throw new ObjectDisposedException(nameof(WhiteListFlatFileDiskStore));
-    }
+    internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(IsDisposed, typeof(WhiteListFlatFileDiskStore));
 
     // The length and last write time of a day file, as when it was checked.
     private readonly struct FileIdentity(long length, DateTime lastWriteTimeUtc)
@@ -669,6 +670,7 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
     {
         private readonly CancellationTokenSource _cancellation = new();
 
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "MA0191:Do not use the null-forgiving operator", Justification = "Two-phase start: the mapping task refers to this opening, so it can't be a constructor argument; the one caller calls Start right after the constructor, under the mappings' lock, before any other lookup can see the opening.")]
         internal Task<OpenUrzednikResult<DayLease>> Mapping { get; private set; } = null!;
 
         internal int Waiters { get; set; }

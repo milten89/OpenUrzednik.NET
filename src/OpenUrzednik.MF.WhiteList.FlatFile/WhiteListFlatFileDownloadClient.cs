@@ -52,7 +52,7 @@ public sealed class WhiteListFlatFileDownloadClient
     /// <exception cref="ArgumentNullException"><paramref name="httpClient"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The <see cref="HttpClient.BaseAddress"/> is invalid (see <see cref="WhiteListFlatFileOptions.DownloadUrl"/>).</exception>
     public WhiteListFlatFileDownloadClient(HttpClient httpClient)
-        : this(httpClient, options: null) { }
+        : this(httpClient, options: null, timeProvider: null) { }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WhiteListFlatFileDownloadClient"/> class.

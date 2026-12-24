@@ -36,11 +36,15 @@ internal static class SevenZipStartHeader
         return header.StartsWith(Signature)
             && header[6] == 0
             && BinaryPrimitives.ReadUInt32LittleEndian(header.Slice(8)) == Crc32(header.Slice(12, 20))
-            && nextHeaderSize != 0
-            && nextHeaderSize <= MaxNextHeaderSize
-            && nextHeaderSize <= after
-            && nextHeaderOffset <= after - nextHeaderSize;
+            && IsNextHeaderInside(nextHeaderOffset, nextHeaderSize, after);
     }
+
+    // A next header of at most MaxNextHeaderSize bytes, not empty, that ends within the `after` bytes after the start header.
+    private static bool IsNextHeaderInside(ulong offset, ulong size, ulong after)
+        => size != 0
+            && size <= MaxNextHeaderSize
+            && size <= after
+            && offset <= after - size;
 
     /// <summary>Where the next header starts in the archive; for a header <see cref="IsValid"/> accepted.</summary>
     internal static long NextHeaderStart(ReadOnlySpan<byte> header) => Length + (long)BinaryPrimitives.ReadUInt64LittleEndian(header.Slice(12));

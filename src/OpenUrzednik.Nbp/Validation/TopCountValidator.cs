@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Validation;
 using OpenUrzednik.Nbp.Table;
@@ -32,6 +34,6 @@ internal sealed class TopCountValidator(string propertyName, int value, int max 
     {
         return Value >= 1 && Value <= max
             ? OpenUrzednikResult.Success()
-            : GetValidationErrorResult($"'{PropertyName}' should be between 1 and {max}.");
+            : GetValidationErrorResult(string.Create(CultureInfo.InvariantCulture, $"'{PropertyName}' should be between 1 and {max}."));
     }
 }

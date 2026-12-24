@@ -96,6 +96,7 @@ internal static class WhiteListErrorMapping
     /// (<c>10:15:30 736-812-54-16</c>) doesn't keep it from being masked. Not masked: an identifier whose own separators mix styles, or are anything else
     /// (a tab, a narrow no-break space); the API sends identifiers as plain digits.
     /// </summary>
+    [SuppressMessage("Critical Code Smell", "S3776:Cognitive Complexity of methods should not be too high", Justification = "One loop with no inner skip or helper keeps the run state in locals, so that mutation testing has no equivalent mutant here (ADR-0028, see the comment in the loop); splitting it would pass that state by ref on every character.")]
     internal static string MaskIdentifiers(string text)
     {
         char[]? masked = null;
@@ -191,12 +192,13 @@ internal static class WhiteListErrorMapping
         if (length == 1)
             return IsUpperCaseLetter(code[0]) ? code : null;
 
-        if (length == CodePrefix.Length + 3 && code.StartsWith(CodePrefix, StringComparison.Ordinal)
-            && IsDigit(code[3]) && IsDigit(code[4]) && IsDigit(code[5]))
-            return code;
-
-        return null;
+        return length == CodePrefix.Length + 3 && code.StartsWith(CodePrefix, StringComparison.Ordinal) && HasDigitsAfterPrefix(code)
+            ? code
+            : null;
     }
+
+    // The three characters after "WL-" of a code of that length are ASCII digits.
+    private static bool HasDigitsAfterPrefix(string code) => IsDigit(code[3]) && IsDigit(code[4]) && IsDigit(code[5]);
 
     // ASCII digits only: the API sends identifiers as ASCII.
     private static bool IsDigit(char value) => (uint)(value - '0') <= 9;
@@ -227,7 +229,7 @@ internal static class WhiteListErrorMapping
 
         var buffer = new byte[MaxCodeBodyBytes + 1];
         var length = 0;
-        var stream = Stream.Null;
+        Stream stream;
         try
         {
             // .NET honours the token in the stream only when the content does; WaitAsync bounds the wait either way.

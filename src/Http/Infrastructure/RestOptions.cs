@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace OpenUrzednik.Http.Infrastructure;
 
 /// <summary>
@@ -66,7 +68,7 @@ internal static class RestOptions
     internal static void ValidateTimeout(TimeSpan? timeout, string displayName, string paramName)
     {
         if (!IsValidTimeout(timeout))
-            throw new ArgumentException($"Invalid {displayName} timeout: {timeout}. It must be positive and at most {int.MaxValue} ms, or Timeout.InfiniteTimeSpan.", paramName);
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"Invalid {displayName} timeout: {timeout}. It must be positive and at most {int.MaxValue} ms, or Timeout.InfiniteTimeSpan."), paramName);
     }
 
     /// <summary>

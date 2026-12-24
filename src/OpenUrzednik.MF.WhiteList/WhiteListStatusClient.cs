@@ -24,7 +24,7 @@ public sealed class WhiteListStatusClient : IWhiteListStatusClient
     /// <exception cref="ArgumentNullException"><paramref name="httpClient"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The <see cref="HttpClient.BaseAddress"/> is invalid (see <see cref="WhiteListOptions.ApiUrl"/>).</exception>
     public WhiteListStatusClient(HttpClient httpClient)
-        : this(httpClient, options: null) { }
+        : this(httpClient, options: null, timeProvider: null) { }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WhiteListStatusClient"/> class.

@@ -6,10 +6,39 @@ using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.TestCommon.Extensions;
 
+using Shouldly;
+
 namespace OpenUrzednik.Core.Tests.Telemetry;
 
 public partial class IOpenUrzednikSpanExtensionsTest
 {
+    [Fact]
+    public void RecordErrors_NullSpan_ThrowsArgumentNullException()
+    {
+        // Arrange
+        IReadOnlyList<OpenUrzednikError> errors = [];
+
+        // Act
+        var exception = Should.Throw<ArgumentNullException>(() => ((IOpenUrzednikSpan)null!).RecordErrors(errors));
+
+        // Assert
+        exception.ParamName.ShouldBe("span");
+    }
+
+    [Fact]
+    public void RecordErrors_NullListOnASpanNotRecording_ThrowsArgumentNullException()
+    {
+        // Arrange
+        var span = Substitute.For<IOpenUrzednikSpan>();
+        span.IsRecording.Returns(false);
+
+        // Act
+        var exception = Should.Throw<ArgumentNullException>(() => span.RecordErrors(null!));
+
+        // Assert
+        exception.ParamName.ShouldBe("errors");
+    }
+
     [Fact]
     public void RecordErrors_WhenNotRecording_DoesNothing()
     {
