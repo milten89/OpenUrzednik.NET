@@ -33,7 +33,7 @@ internal static class PublicSurface
     private static IEnumerable<MethodInfo> HiddenImplementations(Type type, bool typeIsVisible)
         => type.GetInterfaces().Where(i => i.IsVisible).SelectMany(i => type.GetInterfaceMap(i).TargetMethods)
             .Where(method => method.DeclaringType == type)
-            .Where(method => typeIsVisible ? method.IsPrivate && method.Name.IndexOf('.') >= 0 : !IsAccessor(method))
+            .Where(method => typeIsVisible ? method.IsPrivate && method.Name.Contains('.', StringComparison.Ordinal) : !IsAccessor(method))
             .Distinct();
 
     /// <summary>The interfaces of <paramref name="type"/> an app can see.</summary>
@@ -57,10 +57,15 @@ internal static class PublicSurface
     public static bool IsAsyncType(Type type)
     {
         var definition = type.IsGenericType ? type.GetGenericTypeDefinition() : type;
-        return definition.FullName is "System.Threading.Tasks.Task" or "System.Threading.Tasks.Task`1"
-            or "System.Threading.Tasks.ValueTask" or "System.Threading.Tasks.ValueTask`1"
-            or "System.Collections.Generic.IAsyncEnumerable`1";
+        return definition.FullName is { } name && AsyncTypeNames.Contains(name);
     }
+
+    private static readonly HashSet<string> AsyncTypeNames =
+    [
+        "System.Threading.Tasks.Task", "System.Threading.Tasks.Task`1",
+        "System.Threading.Tasks.ValueTask", "System.Threading.Tasks.ValueTask`1",
+        "System.Collections.Generic.IAsyncEnumerable`1",
+    ];
 
     public static string Describe(MethodBase method)
         => $"{method.DeclaringType!.FullName}.{method.Name}({string.Join(", ", method.GetParameters().Select(p => p.ParameterType.Name))})";
@@ -90,5 +95,5 @@ internal static class PublicSurface
     // Property and event accessors are special names; operators (op_…) are too, but they're methods an app calls.
     private static bool IsAccessor(MethodInfo method) => method.IsSpecialName && !method.Name.StartsWith("op_", StringComparison.Ordinal);
 
-    private static bool IsGenerated(MemberInfo member) => member.Name.StartsWith("<", StringComparison.Ordinal);
+    private static bool IsGenerated(MemberInfo member) => member.Name.StartsWith('<');
 }

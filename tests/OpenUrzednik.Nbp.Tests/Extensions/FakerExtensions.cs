@@ -4,7 +4,7 @@ using OpenUrzednik.Nbp.Validation;
 
 namespace OpenUrzednik.Nbp.Tests.Extensions;
 
-public static class FakerExtensions
+internal static class FakerExtensions
 {
     // DateOnly is DateTime on .NET Framework (ADR-0005), where Bogus has no BetweenDateOnly.
     private static DateOnly Between(Date date, DateOnly from, DateOnly to)

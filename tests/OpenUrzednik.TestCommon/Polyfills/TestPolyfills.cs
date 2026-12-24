@@ -17,11 +17,5 @@ public static class TestPolyfills
     {
         public static string Json => "application/json";
     }
-
-    public static Task CancelAsync(this CancellationTokenSource source)
-    {
-        source.Cancel();
-        return Task.CompletedTask;
-    }
 }
 #endif

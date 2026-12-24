@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
@@ -38,6 +40,7 @@ public sealed class WhiteListFlatFileMatchTest
     }
 
     [Fact]
+    [SuppressMessage("Reliability", "CA1508:Avoid dead conditional code", Justification = "The test calls Equals with null on purpose.")]
     public void Equals_ObjectOfAnotherType_IsFalse()
     {
         // Act & Assert

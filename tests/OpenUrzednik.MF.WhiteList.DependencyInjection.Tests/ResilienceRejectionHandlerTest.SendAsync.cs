@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using OpenUrzednik.Http.Infrastructure;
 using OpenUrzednik.TestCommon;
 
@@ -12,6 +14,7 @@ namespace OpenUrzednik.MF.WhiteList.DependencyInjection.Tests;
 
 public sealed partial class ResilienceRejectionHandlerTest
 {
+    [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The task completes before the instance is disposed: the test awaits it, or it has already completed.")]
     [Fact]
     public async Task SendAsync_InnerSucceeds_ReturnsResponse()
     {
@@ -27,6 +30,7 @@ public sealed partial class ResilienceRejectionHandlerTest
         result.ShouldBeSameAs(response);
     }
 
+    [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The task completes before the instance is disposed: the test awaits it, or it has already completed.")]
     [Fact]
     public async Task SendAsync_CallerHasSynchronizationContext_DoesNotResumeOnIt()
     {

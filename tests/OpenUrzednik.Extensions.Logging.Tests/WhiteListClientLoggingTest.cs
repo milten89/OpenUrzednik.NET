@@ -59,7 +59,7 @@ public sealed class WhiteListClientLoggingTest
         entry.EventId.Name.ShouldBe(nameof(WhiteListLogEvents.NotOnList));
         entry.Message.ShouldBe("MF White List API has no entity on the list for SearchByNipAsync");
         entry.State.ShouldBe([new("operation", "SearchByNipAsync"), new("{OriginalFormat}", "MF White List API has no entity on the list for {operation}")]);
-        logger.Entries.ShouldAllBe(e => !e.Message.Contains("68125") && e.State.All(item => !$"{item.Value}".Contains("68125")));
+        logger.Entries.ShouldAllBe(e => !e.Message.Contains("68125") && e.State.All(item => !$"{item.Value}".Contains("68125", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed class WhiteListClientLoggingTest
         using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent(
-                """{"result":{"entries":[{"identifier":"{id}","error":{"message":"Nieprawidłowy NIP {id}.","code":"WL-115"}}],"requestDateTime":"21-11-2026 08:48:50","requestId":"r5wrK-99b0ck2"}}""".Replace("{id}", Nip),
+                """{"result":{"entries":[{"identifier":"{id}","error":{"message":"Nieprawidłowy NIP {id}.","code":"WL-115"}}],"requestDateTime":"21-11-2026 08:48:50","requestId":"r5wrK-99b0ck2"}}""".Replace("{id}", Nip, StringComparison.Ordinal),
                 Encoding.UTF8, "application/json"),
         }));
 
@@ -101,7 +101,7 @@ public sealed class WhiteListClientLoggingTest
         entry.Level.ShouldBe(LogLevel.Debug);
         entry.Message.ShouldBe("MF White List API answered SearchByNipsAsync with 0 entries not on the list and 1 rejected");
         logger.Entries.ShouldNotContain(e => e.Level >= LogLevel.Warning);
-        logger.Entries.ShouldAllBe(e => !e.Message.Contains("68125") && e.State.All(item => !$"{item.Value}".Contains("68125")));
+        logger.Entries.ShouldAllBe(e => !e.Message.Contains("68125") && e.State.All(item => !$"{item.Value}".Contains("68125", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public sealed class WhiteListClientLoggingTest
 
         // Assert
         logger.Entries.ShouldContain(e => e.Level == LogLevel.Warning && e.EventId.Id == WhiteListLogEvents.ErrorResponse);
-        logger.Entries.ShouldAllBe(e => !e.Message.Contains("68125") && e.State.All(item => !$"{item.Value}".Contains("68125")));
+        logger.Entries.ShouldAllBe(e => !e.Message.Contains("68125") && e.State.All(item => !$"{item.Value}".Contains("68125", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -155,6 +155,6 @@ public sealed class WhiteListClientLoggingTest
         // Assert
         logger.Entries.ShouldContain(e => e.Level == LogLevel.Warning && e.EventId.Id == WhiteListLogEvents.ErrorResponse);
         logger.Entries.ShouldAllBe(e => !e.Message.Contains("37281") && !e.Message.Contains("10901")
-            && e.State.All(item => !$"{item.Value}".Contains("37281") && !$"{item.Value}".Contains("10901")));
+            && e.State.All(item => !$"{item.Value}".Contains("37281", StringComparison.Ordinal) && !$"{item.Value}".Contains("10901", StringComparison.Ordinal)));
     }
 }

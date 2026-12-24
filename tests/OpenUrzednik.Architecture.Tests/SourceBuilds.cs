@@ -3,6 +3,8 @@ using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.Architecture.Tests;
 
 /// <summary>
@@ -31,7 +33,7 @@ internal static class SourceBuilds
     /// which every build reads.
     /// </summary>
     public static SyntaxTree[] Parse(string text)
-        => Regex.IsMatch(text, @"^[ \t]*#[ \t]*if\b", RegexOptions.Multiline)
+        => Regex.IsMatch(text, @"^[ \t]*#[ \t]*if\b", RegexOptions.Multiline, RegexTimeouts.Default)
             ? Options.Value.Select(options => CSharpSyntaxTree.ParseText(text, options)).ToArray()
             : [CSharpSyntaxTree.ParseText(text, Options.Value[0])];
 
@@ -39,12 +41,12 @@ internal static class SourceBuilds
     {
         yield return ["NETSTANDARD", "NETSTANDARD2_0", .. OrGreater("NETSTANDARD", ["1_0", "1_1", "1_2", "1_3", "1_4", "1_5", "1_6", "2_0"])];
         yield return ["NETFRAMEWORK", "NET472", .. OrGreater("NET", ["20", "30", "35", "40", "45", "451", "452", "46", "461", "462", "47", "471", "472"])];
-        var targets = Regex.Match(RepositoryFiles.Read("Directory.Build.props"), @"<TargetFrameworks>(?<targets>[^<]+)</TargetFrameworks>").Groups["targets"].Value;
-        foreach (var major in Regex.Matches(targets, @"\bnet(?<major>\d+)\.0\b").Cast<Match>().Select(match => int.Parse(match.Groups["major"].Value, System.Globalization.CultureInfo.InvariantCulture)))
+        var targets = Regex.Match(RepositoryFiles.Read("Directory.Build.props"), @"<TargetFrameworks>(?<targets>[^<]+)</TargetFrameworks>", RegexOptions.None, RegexTimeouts.Default).Groups["targets"].Value;
+        foreach (var major in Regex.Matches(targets, @"\bnet(?<major>\d+)\.0\b", RegexOptions.None, RegexTimeouts.Default).Cast<Match>().Select(match => int.Parse(match.Groups["major"].Value, System.Globalization.CultureInfo.InvariantCulture)))
         {
-            yield return ["NET", "NETCOREAPP", $"NET{major}_0",
+            yield return ["NET", "NETCOREAPP", Invariant($"NET{major}_0"),
                 .. OrGreater("NETCOREAPP", ["1_0", "1_1", "2_0", "2_1", "2_2", "3_0", "3_1"]),
-                .. OrGreater("NET", Enumerable.Range(5, major - 4).Select(version => $"{version}_0"))];
+                .. OrGreater("NET", Enumerable.Range(5, major - 4).Select(version => Invariant($"{version}_0")))];
         }
     }
 

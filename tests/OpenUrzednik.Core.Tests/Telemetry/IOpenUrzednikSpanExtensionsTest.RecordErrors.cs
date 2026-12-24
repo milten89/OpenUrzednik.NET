@@ -8,6 +8,8 @@ using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.Core.Tests.Telemetry;
 
 public partial class IOpenUrzednikSpanExtensionsTest
@@ -96,7 +98,7 @@ public partial class IOpenUrzednikSpanExtensionsTest
         span.Received(1).SetTag(Arg.Any<string>(), Arg.Any<string>());
         span.Received(1).SetTag("error.type", errors[0].Code);
         span.Received(errorCount).AddEvent(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>());
-        span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, $"{errorCount} errors occurred");
+        span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, Invariant($"{errorCount} errors occurred"));
         foreach (var error in errors)
         {
             _ = error.Received(1).Code;

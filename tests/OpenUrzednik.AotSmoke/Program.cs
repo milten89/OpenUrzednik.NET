@@ -1,6 +1,7 @@
 // Native AOT smoke test (#118): runs the published libraries as native code, offline. A stub handler answers with bodies
 // captured from the real NBP and MF White List APIs; each check prints PASS or FAIL, and any failure makes the exit code 1.
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Reflection;
 
@@ -18,6 +19,10 @@ using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.Nbp;
 using OpenUrzednik.Nbp.Table;
 using OpenUrzednik.Transport.Http;
+
+using static System.FormattableString;
+
+[assembly: SuppressMessage("Major Code Smell", "S3776:Cognitive Complexity of methods should not be too high", Justification = "The smoke app is one flat list of independent checks: each && in a check counts, so the score is the length of the file, not its nesting.")]
 
 var failures = 0;
 
@@ -151,10 +156,9 @@ using (var httpClient = new HttpClient(new FixtureHandler()))
 {
     var whiteList = new WhiteListClient(httpClient);
     var byNip = await whiteList.SearchByNipAsync("3245174504", whiteListDate);
-    Check("mf white list: a NIP search maps the subject and the proof",
-        byNip.IsSuccess && byNip.Value.Subject.Name == "Nazwa Firmy 1" && byNip.Value.Subject.VatStatus == VatStatus.Active
-            && byNip.Value.RequestId == "EftiD-99alll1" && byNip.Value.RequestDateTime.Offset == TimeSpan.FromHours(1),
-        Describe(byNip));
+    var byNipSubjectMatches = byNip.IsSuccess && byNip.Value.Subject.Name == "Nazwa Firmy 1" && byNip.Value.Subject.VatStatus == VatStatus.Active;
+    var byNipProofMatches = byNip.IsSuccess && byNip.Value.RequestId == "EftiD-99alll1" && byNip.Value.RequestDateTime.Offset == TimeSpan.FromHours(1);
+    Check("mf white list: a NIP search maps the subject and the proof", byNipSubjectMatches && byNipProofMatches, Describe(byNip));
     var byAccount = await whiteList.SearchByBankAccountAsync("10101010100038252231000000", whiteListDate);
     Check("mf white list: an account search maps the subjects and the proof",
         byAccount.IsSuccess && byAccount.Value.Subjects is [{ Nip: "5260250274", HasVirtualAccounts: true }] && byAccount.Value.RequestId == "R43vM-99alln9",
@@ -323,7 +327,7 @@ lock (operations)
 lock (spans)
     Check("tracing: spans reach the OpenUrzednik.Nbp source", spans.Contains("nbp.gold.latest"), string.Join(", ", spans));
 
-Console.WriteLine(failures == 0 ? "All checks passed." : $"{failures} check(s) failed.");
+Console.WriteLine(failures == 0 ? "All checks passed." : Invariant($"{failures} check(s) failed."));
 return failures == 0 ? 0 : 1;
 
 internal sealed record LogEntry(EventId EventId, string Message, IReadOnlyList<string> StateKeys);

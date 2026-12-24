@@ -6,6 +6,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.Architecture.Tests;
 
 // ADR-0025 and .claude/rules/telemetry.md: IOpenUrzednikLogger calls use constant message templates, never interpolation, and a Debug or
@@ -101,11 +103,11 @@ public class LoggingTest
 
         // Act
         var unknown = Sources.Value
-            .SelectMany(source => Regex.Matches(source.Text, @"^[ \t]*#[ \t]*(?:if|elif)\b(?<condition>[^\r\n]*)", RegexOptions.Multiline)
+            .SelectMany(source => Regex.Matches(source.Text, @"^[ \t]*#[ \t]*(?:if|elif)\b(?<condition>[^\r\n]*)", RegexOptions.Multiline, RegexTimeouts.Default)
                 .Cast<Match>()
                 .SelectMany(directive => Regex.Matches(directive.Groups["condition"].Value, @"[A-Za-z_]\w*").Cast<Match>()
                     .Where(symbol => symbol.Value is not ("true" or "false") && !known.Contains(symbol.Value))
-                    .Select(symbol => $"{source.Path}:{LineOf(source.Text, directive.Index)}: {symbol.Value}")))
+                    .Select(symbol => Invariant($"{source.Path}:{LineOf(source.Text, directive.Index)}: {symbol.Value}"))))
             .Distinct()
             .ToList();
 
@@ -228,9 +230,12 @@ public class LoggingTest
 
     private static bool IsEarlyExit(StatementSyntax statement, LogCall call)
         => statement is IfStatementSyntax { Else: null } early
-           && Unwrap(early.Condition) is PrefixUnaryExpressionSyntax not && not.IsKind(SyntaxKind.LogicalNotExpression)
-           && Unwrap(not.Operand) is InvocationExpressionSyntax invocation && IsEnabledCall(invocation, call)
+           && IsNegatedEnabledCall(early.Condition, call)
            && IsExit(early.Statement);
+
+    private static bool IsNegatedEnabledCall(ExpressionSyntax condition, LogCall call)
+        => Unwrap(condition) is PrefixUnaryExpressionSyntax not && not.IsKind(SyntaxKind.LogicalNotExpression)
+           && Unwrap(not.Operand) is InvocationExpressionSyntax invocation && IsEnabledCall(invocation, call);
 
     private static bool IsExit(StatementSyntax statement)
         => statement switch
@@ -259,12 +264,12 @@ public class LoggingTest
             .ToList();
         return new DirectoryInfo(RepositoryFiles.PathOf("src")).EnumerateFiles("*.cs", SearchOption.AllDirectories)
             .Select(file => (file, path: RepositoryFiles.Relative(file)))
-            .Where(source => !source.path.Contains("/obj/") && !source.path.Contains("/bin/"))
+            .Where(source => !source.path.Contains("/obj/", StringComparison.Ordinal) && !source.path.Contains("/bin/", StringComparison.Ordinal))
             .Select(source =>
             {
                 var text = File.ReadAllText(source.file.FullName);
                 // Without #if every build reads the same tree.
-                var options = Regex.IsMatch(text, @"^[ \t]*#[ \t]*if\b", RegexOptions.Multiline) ? views : views.Take(1);
+                var options = Regex.IsMatch(text, @"^[ \t]*#[ \t]*if\b", RegexOptions.Multiline, RegexTimeouts.Default) ? views : views.Take(1);
                 return new SourceFile(source.path, text, options.Select(view => CSharpSyntaxTree.ParseText(text, view)).ToArray());
             })
             .ToList();
@@ -275,7 +280,7 @@ public class LoggingTest
     private sealed record LogCall(string Path, InvocationExpressionSyntax Invocation, string? Level, string? Receiver, ExpressionSyntax? Template)
     {
         public string Describe()
-            => $"{Path}:{Invocation.GetLocation().GetLineSpan().StartLinePosition.Line + 1}: {Invocation.ToString().Split('\n')[0].Trim()}";
+            => Invariant($"{Path}:{Invocation.GetLocation().GetLineSpan().StartLinePosition.Line + 1}: {Invocation.ToString().Split('\n')[0].Trim()}");
     }
 
     /// <summary>
@@ -331,7 +336,7 @@ public class LoggingTest
                 yield return $"{ns}.{typeName}";
             yield return typeName;
             foreach (var @using in use.SyntaxTree.GetRoot().DescendantNodes().OfType<UsingDirectiveSyntax>().Where(u => u.Alias is null && u.Name is not null))
-                yield return $"{@using.Name}.{typeName}";
+                yield return Invariant($"{@using.Name}.{typeName}");
         }
 
         private static string FullName(BaseTypeDeclarationSyntax type)

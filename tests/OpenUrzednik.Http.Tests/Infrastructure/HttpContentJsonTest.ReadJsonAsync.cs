@@ -10,6 +10,8 @@ namespace OpenUrzednik.Http.Tests.Infrastructure;
 
 public partial class HttpContentJsonTest
 {
+    private static readonly int[] Numbers = [1, 2, 3];
+
     private static readonly JsonTypeInfo<int[]> TypeInfo =
         (JsonTypeInfo<int[]>)new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() }.GetTypeInfo(typeof(int[]));
 
@@ -17,7 +19,7 @@ public partial class HttpContentJsonTest
     public async Task ReadJsonAsync_JsonContent_ReturnsValue()
     {
         // Arrange
-        using var content = JsonContent.Create(new[] { 1, 2, 3 }, TypeInfo);
+        using var content = JsonContent.Create(Numbers, TypeInfo);
 
         // Act
         var value = await content.ReadJsonAsync(TypeInfo, TestContext.Current.CancellationToken);

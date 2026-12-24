@@ -7,6 +7,8 @@ using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.Nbp.Tests.Validation;
 
 public class TopCountValidatorTest
@@ -103,7 +105,7 @@ public class TopCountValidatorTest
 
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<int>>()
-            .Message.ShouldBe($"'{PropertyName}' should be between 1 and {max}.");
+            .Message.ShouldBe(Invariant($"'{PropertyName}' should be between 1 and {max}."));
     }
 
     [Theory]

@@ -10,6 +10,8 @@ namespace OpenUrzednik.Architecture.Tests;
 // trimmed, mutated or checked, and nothing else fails. Projects are compared by name: the file name without .csproj.
 public class ProjectListsTest
 {
+    private static readonly string[] RepositoryFolders = ["src", "tests", "samples", "benchmarks"];
+
     private static readonly Lazy<XDocument> AotSmoke = new(() => XDocument.Parse(RepositoryFiles.Read("tests/OpenUrzednik.AotSmoke/OpenUrzednik.AotSmoke.csproj")));
 
     private static readonly Lazy<List<string>> SrcProjects = new(() => RepositoryFiles.Projects("src").Select(Name).OrderBy(n => n, StringComparer.Ordinal).ToList());
@@ -76,7 +78,7 @@ public class ProjectListsTest
             .ToHashSet(StringComparer.Ordinal);
 
         // Act
-        var missing = new[] { "src", "tests", "samples", "benchmarks" }
+        var missing = RepositoryFolders
             .SelectMany(RepositoryFiles.Projects)
             .Select(RepositoryFiles.Relative)
             .Where(path => !listed.Contains(path))
@@ -153,11 +155,11 @@ public class ProjectListsTest
     private static Regex GlobRegex(string glob)
     {
         var pattern = Regex.Escape(glob)
-            .Replace(@"\*\*/", "(?:.*/)?")
-            .Replace(@"\*\*", ".*")
-            .Replace(@"\*", "[^/]*")
-            .Replace(@"\?", "[^/]");
-        return new Regex("^" + pattern + "$", RegexOptions.CultureInvariant);
+            .Replace(@"\*\*/", "(?:.*/)?", StringComparison.Ordinal)
+            .Replace(@"\*\*", ".*", StringComparison.Ordinal)
+            .Replace(@"\*", "[^/]*", StringComparison.Ordinal)
+            .Replace(@"\?", "[^/]", StringComparison.Ordinal);
+        return new Regex("^" + pattern + "$", RegexOptions.CultureInvariant, RegexTimeouts.Default);
     }
 
     // ADR-0008: a pre-release is built when a package input changes, and its version height counts the same inputs. version.json
@@ -194,7 +196,7 @@ public class ProjectListsTest
             yield break;
         foreach (var line in lines.Skip(start + 1))
         {
-            var match = Regex.Match(line, @"^[ \t]*-[ \t]+['""]?(?<path>[^'""#]+?)['""]?[ \t]*(#.*)?$");
+            var match = Regex.Match(line, @"^[ \t]*-[ \t]+['""]?(?<path>[^'""#]+?)['""]?[ \t]*(#.*)?$", RegexOptions.None, RegexTimeouts.Default);
             if (!match.Success)
                 yield break;
             yield return match.Groups["path"].Value;
@@ -212,7 +214,7 @@ public class ProjectListsTest
         var indent = Indent(lines[start]);
         foreach (var line in lines.Skip(start + 1))
         {
-            if (line.Trim().Length > 0 && !line.TrimStart().StartsWith("#", StringComparison.Ordinal) && Indent(line) <= indent)
+            if (line.Trim().Length > 0 && !line.TrimStart().StartsWith('#') && Indent(line) <= indent)
                 yield break;
             yield return line;
         }

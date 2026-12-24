@@ -7,6 +7,7 @@ using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
+using static System.FormattableString;
 using static OpenUrzednik.MF.WhiteList.FlatFile.Tests.FlatFileSamples;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
@@ -32,7 +33,7 @@ public sealed partial class BinaryDayValidatorTest
                 () => validate = BinaryDayValidator.ValidateAsync(stream, SampleDay, TestContext.Current.CancellationToken));
 
             // Assert
-            posts.ShouldBe(0, $"read {yieldAt}");
+            posts.ShouldBe(0, Invariant($"read {yieldAt}"));
             (await validate!).IsSuccess.ShouldBeTrue();
         }
     }

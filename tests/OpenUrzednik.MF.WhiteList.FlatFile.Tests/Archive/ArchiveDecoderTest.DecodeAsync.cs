@@ -12,6 +12,8 @@ using SharpCompress.Common;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Archive;
 
 public sealed partial class ArchiveDecoderTest
@@ -216,7 +218,7 @@ public sealed partial class ArchiveDecoderTest
     {
         // Arrange: a file the decoder didn't write.
         using var directory = new TempDirectory();
-        File.WriteAllText(directory.File("day.bin"), "someone else's");
+        await File.WriteAllTextAsync(directory.File("day.bin"), "someone else's", TestContext.Current.CancellationToken);
         using var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
 
         // Act
@@ -224,7 +226,7 @@ public sealed partial class ArchiveDecoderTest
             TestContext.Current.CancellationToken));
 
         // Assert
-        File.ReadAllText(directory.File("day.bin")).ShouldBe("someone else's");
+        (await File.ReadAllTextAsync(directory.File("day.bin"), TestContext.Current.CancellationToken)).ShouldBe("someone else's");
     }
 
     [Theory]
@@ -426,7 +428,7 @@ public sealed partial class ArchiveDecoderTest
             var parts = change.Split('=', '^');
             var position = int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
             var value = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
-            archive[position] = (byte)(change.Contains('=') ? value : archive[position] ^ value);
+            archive[position] = (byte)(change.Contains('=', StringComparison.Ordinal) ? value : archive[position] ^ value);
         }
 
         ArchiveFixtures.FixCrcs(archive);
@@ -439,6 +441,7 @@ public sealed partial class ArchiveDecoderTest
         ShouldFailToRead(result, directory, UnreadableMessage).Exception.ShouldBeOfType(exception);
     }
 
+    [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The task completes before the instance is disposed: the test awaits it, or it has already completed.")]
     [Fact]
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP013:Await in using", Justification = "The lambda's task completes before the using ends: the test awaits it first.")]
     public async Task DecodeAsync_RandomlyDamaged_ReturnsAnErrorOrThePinnedExceptions()
@@ -470,7 +473,7 @@ public sealed partial class ArchiveDecoderTest
 
             // Act
             var decode = Task.Run(() => DecodeAsync(archive, directory), TestContext.Current.CancellationToken);
-            (await Task.WhenAny(decode, Task.Delay(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken))).ShouldBe(decode, $"run {run}");
+            (await Task.WhenAny(decode, Task.Delay(TimeSpan.FromSeconds(30), TimeProvider.System, TestContext.Current.CancellationToken))).ShouldBe(decode, Invariant($"run {run}"));
             var result = await decode;
 
             // Assert
@@ -485,12 +488,12 @@ public sealed partial class ArchiveDecoderTest
             if (error is SerializationError { Exception: { } exception } && exception is not SharpCompressException
                 && exception is not System.Text.Json.JsonException)
             {
-                PinnedExceptions.ShouldContain(exception.GetType(), $"run {run}");
+                PinnedExceptions.ShouldContain(exception.GetType(), Invariant($"run {run}"));
             }
             else
             {
                 error.ShouldBeAssignableTo<OpenUrzednik.Core.Errors.OpenUrzednikError>();
-                (error is SerializationError or IntegrityCheckFailedError).ShouldBeTrue($"run {run}: {error.GetType()}");
+                (error is SerializationError or IntegrityCheckFailedError).ShouldBeTrue(Invariant($"run {run}: {error.GetType()}"));
             }
         }
     }

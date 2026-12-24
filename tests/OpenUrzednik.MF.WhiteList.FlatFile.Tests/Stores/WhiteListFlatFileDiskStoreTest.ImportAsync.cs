@@ -42,7 +42,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var (store, _, path) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Keep);
         ShouldBeDamaged(await store.FindAsync(MinistryDay, [active[0]], Token));
         var damagedTime = File.GetLastWriteTimeUtc(path);
-        File.WriteAllBytes(path, good);
+        await File.WriteAllBytesAsync(path, good, Token);
         File.SetLastWriteTimeUtc(path, damagedTime);
         ShouldBeDamaged(await store.FindAsync(MinistryDay, [active[0]], Token));
 
@@ -61,7 +61,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var faker = NewFaker();
         var first = Hashes(faker, 1);
         var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(first, []));
-        var stored = File.ReadAllBytes(directory.File("20261212.bin"));
+        var stored = await File.ReadAllBytesAsync(directory.File("20261212.bin"), Token);
         var moves = new List<string>();
         var move = store.Days.MoveFile;
         store.Days.MoveFile = (source, destination, overwrite) =>
@@ -79,7 +79,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         result.IsSuccess.ShouldBeTrue();
         moves.ShouldBeEmpty();
         Names(directory).ShouldBe(["20261212.bin"]);
-        File.ReadAllBytes(directory.File("20261212.bin")).ShouldBe(stored);
+        (await File.ReadAllBytesAsync(directory.File("20261212.bin"), Token)).ShouldBe(stored);
         day.CurrentPath.ShouldBe(workingFile);
         File.Exists(workingFile).ShouldBeTrue();
         (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
@@ -149,7 +149,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         // Arrange
         using var parent = new TempDirectory();
         var path = parent.File("store");
-        File.WriteAllBytes(path, [1]);
+        await File.WriteAllBytesAsync(path, [1], Token);
         using var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = path });
         using var day = await MinistryAsync();
         var workingFile = day.CurrentPath;
@@ -198,7 +198,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
 
         // Assert: their file stays, no file of the import is left, and the day keeps its working file.
         result.IsSuccess.ShouldBeTrue();
-        File.ReadAllBytes(directory.File("20191121.bin")).ShouldBe(theirs);
+        (await File.ReadAllBytesAsync(directory.File("20191121.bin"), Token)).ShouldBe(theirs);
         Names(directory).ShouldBe(["20191121.bin"]);
         deleted.ShouldBeEmpty();
         day.CurrentPath.ShouldBe(workingFile);
@@ -311,7 +311,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         // Assert: their day stays, and the day's own file is never deleted by the store.
         result.IsSuccess.ShouldBeTrue();
         deleted.ShouldBeEmpty();
-        File.ReadAllBytes(directory.File("20191121.bin")).ShouldBe(theirs);
+        (await File.ReadAllBytesAsync(directory.File("20191121.bin"), Token)).ShouldBe(theirs);
         File.Exists(day.CurrentPath).ShouldBeTrue();
         Path.GetFileName(day.CurrentPath).ShouldStartWith(".import-");
     }

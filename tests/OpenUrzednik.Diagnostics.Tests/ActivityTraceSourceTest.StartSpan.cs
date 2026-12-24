@@ -83,6 +83,7 @@ public sealed partial class ActivityTraceSourceTest
         using (sut.StartSpan("nbp.gold.latest"))
         using (sut.StartSpan("nbp.http.get"))
         {
+            // Both spans start and stop right here.
         }
 
         // Assert

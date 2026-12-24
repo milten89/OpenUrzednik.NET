@@ -53,7 +53,7 @@ public sealed partial class WhiteListFlatFileVerifierTest
     {
         // Arrange: a day whose active list holds the mask candidate of a valid account, as the ministry's day holds those of its test pairs.
         var day = FlatFileSamples.SampleDay.ToPublicDate();
-        var candidate = StoreDays.ReferenceChain("20261212" + LeakNip + "XX10901014" + LeakAccount.Substring(10), 7);
+        var candidate = StoreDays.ReferenceChain(string.Concat("20261212" + LeakNip + "XX10901014", LeakAccount.AsSpan(10)), 7);
         IWhiteListFlatFileStore store = kind == "disk" ? DiskStore() : new WhiteListFlatFileMemoryStore();
         using (var synthetic = await StoreDays.SyntheticAsync(_work, [candidate], [], rounds: 7, masks: ["XX10205561YYYYXXXXXXXXXXXX", "XX10901014YYYYYYYYYYYYYYYY"]))
             (await store.ImportAsync(synthetic, Token)).IsSuccess.ShouldBeTrue();
@@ -296,7 +296,7 @@ public sealed partial class WhiteListFlatFileVerifierTest
             _ => SubstituteStore(),
         };
         var sut = CreateSut(store, telemetry, telemetry);
-        var account = outcome == "invalid" ? LeakAccount.Substring(0, 25) + "X" : LeakAccount;
+        var account = outcome == "invalid" ? string.Concat(LeakAccount.AsSpan(0, 25), "X") : LeakAccount;
 
         // Act
         var result = await sut.CheckNipBankAccountAsync(LeakNip, account, Day, Token);

@@ -15,6 +15,7 @@ public sealed partial class NbpExchangeRateTableClientWireMockTest : IDisposable
     {
         var handler = new HttpClientHandler
         {
+            CheckCertificateRevocationList = true,
             ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
         };
         // A plain HttpClient: the base URL and timeout go to the client, the HttpClient isn't configured.

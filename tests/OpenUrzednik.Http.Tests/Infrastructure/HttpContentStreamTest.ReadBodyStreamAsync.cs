@@ -18,7 +18,7 @@ public partial class HttpContentStreamTest
 
         // Assert
         await stream.CopyToAsync(copy, 81920, TestContext.Current.CancellationToken);
-        copy.ToArray().ShouldBe([(byte)1, (byte)2, (byte)3]);
+        copy.ToArray().ShouldBe([1, 2, 3]);
     }
 
     [Fact]

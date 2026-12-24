@@ -39,6 +39,7 @@ public sealed class WhiteListStatusClientWireMockTest : IDisposable
     {
         var handler = new HttpClientHandler
         {
+            CheckCertificateRevocationList = true,
             ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
         };
         // A plain HttpClient: the host root and timeout go to the client, the HttpClient isn't configured.
@@ -140,7 +141,7 @@ public sealed class WhiteListStatusClientWireMockTest : IDisposable
     public async Task GetVatStatusByNipAsync_Returns200WithAnUnknownCode_ReturnsSerializationError()
     {
         // Arrange: the captured answer with a code the contract doesn't list
-        _server.GivenBody(Path, Day, WhiteListFixtures.Load("status-nip-active.json").Replace("\"C\"", "\"Q\""));
+        _server.GivenBody(Path, Day, WhiteListFixtures.Load("status-nip-active.json").Replace("\"C\"", "\"Q\"", StringComparison.Ordinal));
 
         // Act
         var result = await StatusAsync(CreateSut());

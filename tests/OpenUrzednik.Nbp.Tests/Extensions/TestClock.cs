@@ -2,7 +2,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace OpenUrzednik.Nbp.Tests.Extensions;
 
-public static class TestClock
+internal static class TestClock
 {
     /// <summary>
     /// A clock far after every date the fakers generate (they stop at 2030), so random dates are never "in the future".

@@ -18,7 +18,7 @@ public sealed partial class BinaryDayValidatorTest
         using var directory = new TempDirectory();
         var path = directory.File("day.bin");
         await DecodeAsync(MinistryJson(active, exempt, masks: Masks(masks)), path);
-        return File.ReadAllBytes(path);
+        return await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
     }
 
     private static async Task<byte[]> FileAsync(Faker faker, int active = 5, int exempt = 3)
@@ -33,11 +33,10 @@ public sealed partial class BinaryDayValidatorTest
     // A file changed after it was written gets a new SHA-256, so the check after the checksum sees the change.
     private static void RewriteChecksum(byte[] file)
     {
-        using var sha = SHA256.Create();
         var data = new byte[file.Length - BinaryDayFormat.HeaderLength + BinaryDayFormat.ChecksumOffset];
         Array.Copy(file, BinaryDayFormat.HeaderLength, data, 0, file.Length - BinaryDayFormat.HeaderLength);
         Array.Copy(file, 0, data, file.Length - BinaryDayFormat.HeaderLength, BinaryDayFormat.ChecksumOffset);
-        sha.ComputeHash(data).CopyTo(file, BinaryDayFormat.ChecksumOffset);
+        SHA256.HashData(data).CopyTo(file, BinaryDayFormat.ChecksumOffset);
     }
 
     private static long ReadInt64(byte[] file, int offset) => BinaryPrimitives.ReadInt64LittleEndian(file.AsSpan(offset));

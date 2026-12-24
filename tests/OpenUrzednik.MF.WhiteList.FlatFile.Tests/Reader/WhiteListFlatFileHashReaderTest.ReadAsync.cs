@@ -223,13 +223,14 @@ public sealed partial class WhiteListFlatFileHashReaderTest
         using var stream = new TrickleStream(file, 1000);
         using var reader = Reader(stream, 2);
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
+        await cancellation.CancelAsync();
 
         // Act & Assert
         await Should.ThrowAsync<OperationCanceledException>(async () => await reader.ReadAsync(new WhiteListFlatFileHash[1], cancellation.Token));
         reader.Position.ShouldBe(0);
     }
 
+    [SuppressMessage("Reliability", "CA2012:Use ValueTasks correctly", Justification = "The call throws before it returns a ValueTask: there is nothing to await.")]
     [Fact]
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
     public async Task ReadAsync_Disposed_ThrowsObjectDisposedException()
@@ -249,6 +250,7 @@ public sealed partial class WhiteListFlatFileHashReaderTest
         Should.Throw<ObjectDisposedException>(() => reader.ReadAsync(new WhiteListFlatFileHash[1], TestContext.Current.CancellationToken));
     }
 
+    [SuppressMessage("Reliability", "CA2012:Use ValueTasks correctly", Justification = "The call throws before it returns a ValueTask: there is nothing to await.")]
     [Fact]
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
     public void ReadAsync_DisposedBeforeAnyRead_ThrowsObjectDisposedException()

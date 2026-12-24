@@ -23,6 +23,8 @@ public static class MetadataRule
         }
     }
 
-    private static bool IsAllowed(object? value)
-        => value is null or string or bool or int or long or double or string[] or bool[] or int[] or long[] or double[];
+    private static readonly HashSet<Type> AllowedTypes =
+        [typeof(string), typeof(bool), typeof(int), typeof(long), typeof(double), typeof(string[]), typeof(bool[]), typeof(int[]), typeof(long[]), typeof(double[])];
+
+    private static bool IsAllowed(object? value) => value is null || AllowedTypes.Contains(value.GetType());
 }

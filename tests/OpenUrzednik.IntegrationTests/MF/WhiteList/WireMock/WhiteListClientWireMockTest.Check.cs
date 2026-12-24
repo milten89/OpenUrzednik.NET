@@ -24,7 +24,7 @@ public sealed partial class WhiteListClientWireMockTest
 
     private static string CheckDisplayPath(string kind) => $"/api/check/{kind}/{{{kind}}}/bank-account/{{account}}";
 
-    private Task<OpenUrzednikResult<AccountCheckResult>> CheckAsync(WhiteListClient sut, string kind, DateTime? date = null)
+    private static Task<OpenUrzednikResult<AccountCheckResult>> CheckAsync(WhiteListClient sut, string kind, DateTime? date = null)
         => kind == "nip"
             ? sut.CheckNipBankAccountAsync("PL 736-812-54-16", "PL61 1090 1014 0000 0712 1981 2874", date ?? Date, TestContext.Current.CancellationToken)
             : sut.CheckRegonBankAccountAsync("593-728-162", "PL61 1090 1014 0000 0712 1981 2874", date ?? Date, TestContext.Current.CancellationToken);
@@ -54,7 +54,7 @@ public sealed partial class WhiteListClientWireMockTest
     public async Task CheckBankAccountAsync_Returns200WithAnUnknownVerdict_ReturnsSerializationError(string kind)
     {
         // Arrange: the captured answer with a verdict the contract doesn't list
-        _server.GivenBody(CheckPath(kind), Day, WhiteListFixtures.Load("check-nip-assigned.json").Replace("\"TAK\"", "\"MOZE\""));
+        _server.GivenBody(CheckPath(kind), Day, WhiteListFixtures.Load("check-nip-assigned.json").Replace("\"TAK\"", "\"MOZE\"", StringComparison.Ordinal));
 
         // Act
         var result = await CheckAsync(CreateSut(), kind);

@@ -45,10 +45,9 @@ internal static class StoreDays
     /// </summary>
     internal static byte[] ReferenceChain(string message, int rounds)
     {
-        using var sha = SHA512.Create();
-        var digest = sha.ComputeHash(Encoding.ASCII.GetBytes(message));
+        var digest = SHA512.HashData(Encoding.ASCII.GetBytes(message));
         for (var round = 1; round < rounds; round++)
-            digest = sha.ComputeHash(Encoding.ASCII.GetBytes(Hex(digest)));
+            digest = SHA512.HashData(Encoding.ASCII.GetBytes(Hex(digest)));
         return digest;
     }
 

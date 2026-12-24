@@ -8,6 +8,7 @@ using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
+using static System.FormattableString;
 using static OpenUrzednik.MF.WhiteList.FlatFile.Tests.FlatFileSamples;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
@@ -37,7 +38,7 @@ public sealed class ArrayDayLookupTest
 #pragma warning restore IDISP003
 
             // Assert
-            posts.ShouldBe(0, $"read {yieldAt}");
+            posts.ShouldBe(0, Invariant($"read {yieldAt}"));
             using var lookup = await read!;
             lookup.Find([StoreDays.Hash(exempt[1])]).Value.ShouldBe(WhiteListFlatFileMatch.Exempt(0));
         }
@@ -58,7 +59,7 @@ public sealed class ArrayDayLookupTest
 
         // Assert
         foreach (var index in new[] { 0, 65_535, 65_536, 69_999 })
-            lookup.Find([StoreDays.Hash(active[index])]).Value.ShouldBe(WhiteListFlatFileMatch.Active(0), $"hash {index}");
+            lookup.Find([StoreDays.Hash(active[index])]).Value.ShouldBe(WhiteListFlatFileMatch.Active(0), Invariant($"hash {index}"));
     }
 
     [Fact]
@@ -75,6 +76,7 @@ public sealed class ArrayDayLookupTest
             () => ArrayDayLookup.ReadAsync(Info(3, 0), activeReader, exemptReader, TestContext.Current.CancellationToken));
     }
 
+    [SuppressMessage("Reliability", "CA2012:Use ValueTasks correctly", Justification = "The call throws before it returns a ValueTask: there is nothing to await.")]
     [Fact]
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP011:Don't return disposed instance", Justification = "The factory returns the reader before the using ends; the test checks that ReadAsync disposes it.")]
     public async Task ReadAsync_ExemptReaderCantBeOpened_ClosesTheActiveReader()

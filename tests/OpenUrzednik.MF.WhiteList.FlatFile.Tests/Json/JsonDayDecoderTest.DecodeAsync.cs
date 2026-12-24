@@ -122,7 +122,7 @@ public sealed partial class JsonDayDecoderTest
     {
         // Arrange
         var hash = HashOf((0, 0xAB), (63, 0xCD));
-        var json = MinistryJson([], []).Replace("\"skrotyPodatnikowCzynnych\":[]", "\"skrotyPodatnikowCzynnych\":[\"" + Hex(hash).ToUpperInvariant() + "\"]");
+        var json = MinistryJson([], []).Replace("\"skrotyPodatnikowCzynnych\":[]", "\"skrotyPodatnikowCzynnych\":[\"" + Hex(hash).ToUpperInvariant() + "\"]", StringComparison.Ordinal);
         using var directory = new TempDirectory();
 
         // Act
@@ -543,7 +543,7 @@ public sealed partial class JsonDayDecoderTest
         using var directory = new TempDirectory();
         using var stream = Stream(MinistryJson([], []));
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
+        await cancellation.CancelAsync();
 
         // Act & Assert
         await Should.ThrowAsync<OperationCanceledException>(() => JsonDayDecoder.DecodeAsync(stream, directory.File("day.bin"), SampleDay, cancellation.Token));
@@ -555,11 +555,11 @@ public sealed partial class JsonDayDecoderTest
     {
         // Arrange
         using var directory = new TempDirectory();
-        File.WriteAllText(directory.File("day.bin"), "kept");
+        await File.WriteAllTextAsync(directory.File("day.bin"), "kept", TestContext.Current.CancellationToken);
         using var stream = Stream(MinistryJson([], []));
 
         // Act & Assert
         await Should.ThrowAsync<IOException>(() => JsonDayDecoder.DecodeAsync(stream, directory.File("day.bin"), SampleDay, TestContext.Current.CancellationToken));
-        File.ReadAllText(directory.File("day.bin")).ShouldBe("kept");
+        (await File.ReadAllTextAsync(directory.File("day.bin"), TestContext.Current.CancellationToken)).ShouldBe("kept");
     }
 }

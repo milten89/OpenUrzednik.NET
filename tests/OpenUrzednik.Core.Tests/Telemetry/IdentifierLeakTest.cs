@@ -149,7 +149,7 @@ public class IdentifierLeakTest
     }
 
     // Two validation errors: EnsureSuccess throws one exception whose message names the first, and lists both in Errors.
-    private static Exception MultiErrorException()
+    private static OpenUrzednikValidationException MultiErrorException()
         => Should.Throw<OpenUrzednikValidationException>(() =>
             OpenUrzednikResult.Failure([new ValidationError("First.", "rule", "a", null), new ValidationError<string>("Second.", "nip", "nip", Nip)]).EnsureSuccess());
 
