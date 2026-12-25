@@ -5,8 +5,9 @@
 // (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/Int32Tests.cs: rows of
 // Parse_Valid_TestData and Parse_Invalid_TestData as Parse_Span_Valid and Parse_Span_Invalid run them, and
 // TryParse_InvalidNumberStyle_ThrowsArgumentException). The polyfill parses with .NET Framework's int.TryParse(string, …), as
-// dotnet/runtime's own downlevel copy does, so the rows are those in the styles .NET Framework has (no BinaryNumber, no exponent for
-// integers). On net472 they run src/OpenUrzednik.MF.WhiteList.FlatFile/Polyfills/Int32Polyfills.cs, on .NET the BCL's member.
+// dotnet/runtime's own downlevel copy does, so the rows are those in the styles .NET Framework has (no BinaryNumber). On net472 they
+// run src/OpenUrzednik.MF.WhiteList.FlatFile/Polyfills/Int32Polyfills.cs, on .NET the BCL's member. TryParse_EntryName_ReturnsTheDate
+// is the project's own: the archive entry name the decoder parses.
 using System.Globalization;
 
 using Shouldly;
@@ -55,7 +56,13 @@ public partial class Int32PolyfillsTest
         { "123123", NumberStyles.AllowCurrencySymbol, new NumberFormatInfo() { CurrencySymbol = "123" }, 123 },
         { "3.00", NumberStyles.Number, CultureInfo.InvariantCulture, 3 },
         { "3.0000000000", NumberStyles.Number, CultureInfo.InvariantCulture, 3 },
-        { "20261225", NumberStyles.None, CultureInfo.InvariantCulture, 20261225 },
+        { "1E2", NumberStyles.AllowExponent, null, 100 },
+        { "1E+2", NumberStyles.AllowExponent, null, 100 },
+        { "1e2", NumberStyles.AllowExponent, null, 100 },
+        { "1E0", NumberStyles.AllowExponent, null, 1 },
+        { "(1E2)", NumberStyles.AllowExponent | NumberStyles.AllowParentheses, null, -100 },
+        { "-1E2", NumberStyles.AllowExponent | NumberStyles.AllowLeadingSign, null, -100 },
+        { "1E|2", NumberStyles.AllowExponent, new NumberFormatInfo() { PositiveSign = "|" }, 100 },
     };
 
     public static TheoryData<string, NumberStyles, IFormatProvider?> InvalidSpans => new()
@@ -94,6 +101,10 @@ public partial class Int32PolyfillsTest
         { "2147483648", NumberStyles.Integer, null },
         { "-2147483649", NumberStyles.Integer, null },
         { "100000000", NumberStyles.HexNumber, null },
+        { "65E", NumberStyles.AllowExponent, null },
+        { "65E10", NumberStyles.AllowExponent, null },
+        { "65E+10", NumberStyles.AllowExponent, null },
+        { "65E-1", NumberStyles.AllowExponent, null },
     };
 
     [Theory]
@@ -118,6 +129,18 @@ public partial class Int32PolyfillsTest
         // Assert
         parsed.ShouldBeFalse();
         result.ShouldBe(0);
+    }
+
+    // The project's own row, not runtime's: the date an archive entry's name carries (yyyyMMdd), parsed as the decoder parses it.
+    [Fact]
+    public void TryParse_EntryName_ReturnsTheDate()
+    {
+        // Act
+        var parsed = int.TryParse("20261225".AsSpan(), NumberStyles.None, CultureInfo.InvariantCulture, out var result);
+
+        // Assert
+        parsed.ShouldBeTrue();
+        result.ShouldBe(20261225);
     }
 
     [Theory]
