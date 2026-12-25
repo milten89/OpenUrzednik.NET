@@ -16,10 +16,11 @@ var gold = new NbpGoldPriceClient(httpClient);
 var rates = new NbpCurrencyExchangeRateClient(httpClient);
 var tables = new NbpExchangeRateTableClient(httpClient);
 
+#pragma warning disable MA0076 // CurrentCulture is InvariantCulture (line 10)
 // 1. Check the result: expected failures (no data, timeouts, HTTP errors) come back as errors, not exceptions.
 var latestGold = await gold.GetLatestAsync();
 if (latestGold.IsSuccess)
-    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Gold, 1 g: {latestGold.Value.Price} PLN ({latestGold.Value.Date:yyyy-MM-dd})"));
+    Console.WriteLine($"Gold, 1 g: {latestGold.Value.Price} PLN ({latestGold.Value.Date:yyyy-MM-dd})");
 else
     Console.WriteLine($"Gold price unavailable: {latestGold.Errors[0].Message}");
 
@@ -33,14 +34,15 @@ Console.WriteLine(usd.Match(
 var tableC = await tables.GetBuySellLatestAsync();
 if (tableC.TryGetValue(out var table))
 {
-    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Table {table.TableId}, traded {table.TradingDate:yyyy-MM-dd}:"));
+    Console.WriteLine($"Table {table.TableId}, traded {table.TradingDate:yyyy-MM-dd}:");
     foreach (var rate in table.Rates.Take(3))
-        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {rate.CurrencyCode}: bid {rate.Bid}, ask {rate.Ask}"));
+        Console.WriteLine($"  {rate.CurrencyCode}: bid {rate.Bid}, ask {rate.Ask}");
 }
 else
 {
     Console.WriteLine($"Table C unavailable: {tableC.Errors[0].Message}");
 }
+#pragma warning restore MA0076
 
 // 4. Invalid input is checked before any request is sent: the result holds a ValidationError.
 var invalid = await rates.GetTopCountAsync("USD", 0);
