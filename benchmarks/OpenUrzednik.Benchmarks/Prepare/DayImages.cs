@@ -62,7 +62,7 @@ internal static class DayImages
         Step(log, "Brotli image", stopwatch, brotli);
 #else
         PathUtil.DeleteQuietly(brotli);
-        log.WriteLine("  Brotli image: skipped (no BrotliStream on .NET Framework; prepare on .NET to build it)");
+        await log.WriteLineAsync("  Brotli image: skipped (no BrotliStream on .NET Framework; prepare on .NET to build it)").ConfigureAwait(false);
 #endif
     }
 

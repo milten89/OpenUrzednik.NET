@@ -72,10 +72,12 @@ public sealed class DayLeaseTest
         var lease = new DayLease(lookup, 10, LastWrite);
 
         // Act
-        var acquired = lease.TryAcquire() && lease.TryAcquire();
+        var first = lease.TryAcquire();
+        var second = lease.TryAcquire();
 
         // Assert
-        acquired.ShouldBeTrue();
+        first.ShouldBeTrue();
+        second.ShouldBeTrue();
         lease.Release();
         lease.Release();
         lookup.Disposals.ShouldBe(0);
