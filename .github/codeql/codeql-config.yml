@@ -19,7 +19,6 @@ query-filters:
       id:
         - cs/call-to-gc                       # S1215
         - cs/call-to-object-tostring          # MA0150
-        - cs/call-to-obsolete-method          # CS0618
         - cs/catch-nullreferenceexception     # S1696
         - cs/catch-of-all-exceptions          # CA1031
         - cs/comparison-of-identical-expressions  # S1764
@@ -51,6 +50,3 @@ query-filters:
       id:
         - cs/linq/missed-where                # a foreach with an if: the library avoids LINQ on per-item paths (performance.md)
         - cs/linq/missed-select               # the same
-        - cs/path-combine                     # Path.Combine with an absolute second part is never built from input here
-        - cs/unmanaged-code                   # the flat-file package's memory mapping and SafeHandles are reviewed P/Invoke
-        - cs/call-to-unmanaged-code           # the same

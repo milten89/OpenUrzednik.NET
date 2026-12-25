@@ -16,6 +16,7 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     private static readonly DateTime Date = new(2026, 11, 2);
 
     // A body captured from the API (tests/OpenUrzednik.IntegrationTests/MF/WhiteList/Fixtures), linked into this project.
+    // codeql[cs/path-combine] The parts after AppContext.BaseDirectory are a constant folder and file name, neither rooted.
     private static readonly string SearchNipJson = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "search-nip.json"));
 
     // Registers the clients with a stub primary handler, so no request leaves the test.

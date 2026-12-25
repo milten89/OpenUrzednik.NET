@@ -174,6 +174,7 @@ internal static class ArchiveRefresh
     private static async Task<(OpenUrzednikResult<BinaryDayInfo> Result, byte[]? Hash)> DecodeSeparatePassAsync(
         Stream entry, string outputPath, DateOnly day, RefreshOptions options, string workDirectory)
     {
+        // codeql[cs/path-combine] The second part is outputPath's file name (Path.GetFileName) with an extension added, never a rooted path.
         var jsonPath = Path.Combine(workDirectory, Path.GetFileName(outputPath) + ".json");
         try
         {
@@ -439,7 +440,6 @@ internal static class ArchiveRefresh
                 if (read != 0)
                     return read;
 #if NET
-                // codeql[cs/dispose-not-called-on-throw] _entry is a field of this stream: when a read or MoveToNextEntry throws, Dispose(bool) disposes the entry still open.
                 await _entry.DisposeAsync().ConfigureAwait(false);
 #else
                 // codeql[cs/dispose-not-called-on-throw] _entry is a field of this stream: when a read or MoveToNextEntry throws, Dispose(bool) disposes the entry still open.
