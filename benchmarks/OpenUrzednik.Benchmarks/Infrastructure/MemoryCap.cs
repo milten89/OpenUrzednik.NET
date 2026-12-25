@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace OpenUrzednik.Benchmarks.Infrastructure;
 
@@ -58,7 +59,7 @@ internal static class MemoryCap
             return CappedChild.Started(SelfProcess.Start(arguments), null, "none", null);
 
         var bytes = megabytes * 1024 * 1024;
-        if (Path.DirectorySeparatorChar == '\\')
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
             var process = SelfProcess.Start(arguments);
             JobObject? job = null;
@@ -309,7 +310,7 @@ internal sealed class CappedChild : IDisposable
             foreach (var line in File.ReadAllLines(_cgroup + "/memory.events"))
             {
                 if (line.StartsWith("oom_kill ", StringComparison.Ordinal))
-                    return Compat.ParseInt64From(line, 9, NumberStyles.None);
+                    return long.Parse(line.AsSpan(9), NumberStyles.None, CultureInfo.InvariantCulture);
             }
         }
         catch (IOException)

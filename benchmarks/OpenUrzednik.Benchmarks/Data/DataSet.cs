@@ -185,7 +185,7 @@ internal sealed class DataSet
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var line in File.ReadAllLines(path))
         {
-            var separator = line.IndexOfOrdinal('=');
+            var separator = line.IndexOf('=', StringComparison.Ordinal);
             if (separator > 0)
                 values[line.Substring(0, separator)] = line.Substring(separator + 1);
         }

@@ -192,10 +192,10 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
         await CheckAsync("archive checksum (SHA-512 of the JSON against .sha512sum)", async () =>
         {
             var expected = new byte[64];
-            Expect(Sha512Sum.TryParse(await Compat.ReadAllBytesAsync(data.ChecksumPath).ConfigureAwait(false), expected), "the .sha512sum entry holds no checksum");
+            Expect(Sha512Sum.TryParse(await File.ReadAllBytesAsync(data.ChecksumPath).ConfigureAwait(false), expected), "the .sha512sum entry holds no checksum");
             using var sha = SHA512.Create();
             using var json = new FileStream(data.JsonPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
-            Expect((await Compat.ComputeHashAsync(sha, json).ConfigureAwait(false)).AsSpan().SequenceEqual(expected), "the JSON doesn't match its .sha512sum");
+            Expect((await sha.ComputeHashAsync(json).ConfigureAwait(false)).AsSpan().SequenceEqual(expected), "the JSON doesn't match its .sha512sum");
             return "match";
         }).ConfigureAwait(false);
     }
@@ -346,7 +346,7 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
         {
             var payloadPath = DownloadPayloadPath(data);
             var expected = Sha256Of(payloadPath);
-            using var server = new LocalFileServer(await Compat.ReadAllBytesAsync(payloadPath).ConfigureAwait(false));
+            using var server = new LocalFileServer(await File.ReadAllBytesAsync(payloadPath).ConfigureAwait(false));
             using var http = new HttpClient();
             var executor = Downloads.CreateExecutor(http, server.BaseAddress);
             foreach (var method in new[] { DownloadMethod.Executor, DownloadMethod.HttpClient16KiB, DownloadMethod.HttpClient80KiB, DownloadMethod.HttpClient256KiB })

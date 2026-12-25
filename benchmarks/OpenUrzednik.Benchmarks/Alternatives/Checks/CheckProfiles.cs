@@ -1,7 +1,6 @@
 using OpenUrzednik.Benchmarks.Alternatives.HashChain;
 using OpenUrzednik.Benchmarks.Alternatives.MaskCandidates;
 using OpenUrzednik.Benchmarks.Alternatives.Profiles;
-using OpenUrzednik.Benchmarks.Infrastructure;
 using OpenUrzednik.Benchmarks.Verification;
 
 namespace OpenUrzednik.Benchmarks.Alternatives.Checks;
@@ -25,7 +24,7 @@ public enum CheckProfile
 /// <summary>The chains and the store of each <see cref="CheckProfile"/>, on this runtime and hardware.</summary>
 internal static class CheckProfiles
 {
-    internal static readonly CheckProfile[] All = Compat.EnumValues<CheckProfile>();
+    internal static readonly CheckProfile[] All = Enum.GetValues<CheckProfile>();
 
     /// <summary>The chain strategy (a name without spaces, for the child's STATS line, and the function).</summary>
     internal static (string Name, Action<byte[], int, byte[]> Chains) Chains(CheckProfile profile)

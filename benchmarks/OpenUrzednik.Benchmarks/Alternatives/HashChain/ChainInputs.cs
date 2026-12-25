@@ -65,7 +65,7 @@ internal static class ChainInputs
     }
 
     /// <summary>A made-up account at <paramref name="bank"/> (the benchmarks' virtual account).</summary>
-    internal static string AccountAt(string bank) => Compat.ConcatFrom("61" + bank, BenchmarkAccount, 10);
+    internal static string AccountAt(string bank) => string.Concat("61" + bank, BenchmarkAccount.AsSpan(10));
 
     /// <summary>The test pairs file, or null when there is none.</summary>
     internal static string? PairsPath()

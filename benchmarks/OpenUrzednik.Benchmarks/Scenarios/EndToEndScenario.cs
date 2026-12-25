@@ -69,7 +69,7 @@ internal static class EndToEndScenario
                 await Console.Error.WriteLineAsync("  child: " + line).ConfigureAwait(false);
         }
 
-        await Compat.WaitForExitAsync(child).ConfigureAwait(false);
+        await child.WaitForExitAsync().ConfigureAwait(false);
         if (child.ExitCode != 0 || result is null)
         {
             Console.WriteLine(FormattableString.Invariant($"| {Label(name)} | {run} | FAILED (exit code {child.ExitCode}) | | | | | | |"));

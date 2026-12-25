@@ -49,7 +49,7 @@ internal static class PrepareCommand
 
         var stopwatch = Stopwatch.StartNew();
         var sha512 = SyntheticDay.WriteJson(jsonPath, seed, scale, out var activeCount, out var exemptCount);
-        await Compat.WriteAllTextAsync(jsonPath + ".sha512sum", SyntheticDay.ChecksumLine(sha512, jsonName), new UTF8Encoding(false)).ConfigureAwait(false);
+        await File.WriteAllTextAsync(jsonPath + ".sha512sum", SyntheticDay.ChecksumLine(sha512, jsonName), new UTF8Encoding(false)).ConfigureAwait(false);
         Step("JSON", stopwatch, jsonPath);
 
         var archiveName = dayName + ".7z";

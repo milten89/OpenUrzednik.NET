@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 
 using OpenUrzednik.Benchmarks.Alternatives;
 using OpenUrzednik.Benchmarks.Alternatives.Archive;
@@ -77,7 +78,7 @@ internal sealed partial class Verifier
     // The JSON scanner, the day file validators and the writers.
     private async Task CheckScannerAlternativesAsync(DayFile day, string work)
     {
-        foreach (HexDecoderKind hex in Compat.EnumValues<HexDecoderKind>())
+        foreach (HexDecoderKind hex in Enum.GetValues<HexDecoderKind>())
         {
             if (hex == HexDecoderKind.Simd && !RunsOnAttribute.CanRunHere(Runs.Net))
                 continue;
@@ -211,7 +212,7 @@ internal sealed partial class Verifier
         var reference = new byte[maxCount * 64];
         for (var i = 0; i < maxCount; i++)
         {
-            var account = Compat.ConcatPrefix(ChainInputs.BenchmarkAccount, 24, i.ToString("D2", CultureInfo.InvariantCulture));
+            var account = string.Concat(ChainInputs.BenchmarkAccount.AsSpan(0, 24), i.ToString("D2", CultureInfo.InvariantCulture));
             ChainInputs.Message("20261214", ChainInputs.BenchmarkNip, account).CopyTo(messages, i * ChainInputs.MessageLength);
             HashChains.Baseline(messages.AsSpan(i * ChainInputs.MessageLength, ChainInputs.MessageLength), fewRounds, reference.AsSpan(i * 64, 64));
         }
@@ -393,7 +394,7 @@ internal sealed partial class Verifier
     // copies (two hashes swapped, a digit that isn't hex, a list cut short): both fail, with the same kind of error.
     private static async Task<string?> CheckScannerOnFixtureAsync(string fixture, string work)
     {
-        var text = await Compat.ReadAllTextAsync(fixture).ConfigureAwait(false);
+        var text = await File.ReadAllTextAsync(fixture).ConfigureAwait(false);
         var first = text.IndexOf("\"3ee8177a", StringComparison.Ordinal);
         var second = text.IndexOf("\"42a381ec", StringComparison.Ordinal);
         Expect(first > 0 && second > first, "the test JSON doesn't start its active list as expected");
@@ -422,7 +423,7 @@ internal sealed partial class Verifier
         OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.Binary.BinaryDayInfo> expected;
         using (var stream = new MemoryStream(bytes))
             expected = await JsonDayDecoder.DecodeAsync(stream, expectedPath, day, CancellationToken.None).ConfigureAwait(false);
-        foreach (HexDecoderKind hex in Compat.EnumValues<HexDecoderKind>())
+        foreach (HexDecoderKind hex in Enum.GetValues<HexDecoderKind>())
         {
             OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.Binary.BinaryDayInfo> actual;
             using (var stream = new MemoryStream(bytes))
@@ -450,7 +451,7 @@ internal sealed partial class Verifier
     // active neighbours swapped the active list's check fails at the package scanner's index.
     private static async Task<string?> CheckDayValidatorsAsync(DayFile day, string work)
     {
-        var bytes = await Compat.ReadAllBytesAsync(day.Path).ConfigureAwait(false);
+        var bytes = await File.ReadAllBytesAsync(day.Path).ConfigureAwait(false);
         var runs = await CheckValidatorsAcceptAsync(day, bytes).ConfigureAwait(false);
         var damaged = Path.Join(work, "damaged-day.bin");
         try
@@ -471,7 +472,7 @@ internal sealed partial class Verifier
     {
         var expectedActive = SortChecks.Scanner(day.ReadListBytes(WhiteListFlatFileList.Active));
         var runs = 0;
-        foreach (DayChecksum checksum in Compat.EnumValues<DayChecksum>())
+        foreach (DayChecksum checksum in Enum.GetValues<DayChecksum>())
         {
             var reference = DayValidators.Reference(bytes, checksum);
             foreach (var parallel in new[] { false, true })
@@ -508,7 +509,7 @@ internal sealed partial class Verifier
     {
         var flipped = (byte[])bytes.Clone();
         flipped[day.ListOffset(WhiteListFlatFileList.Exempt) + (day.ExemptCount / 2 * WhiteListFlatFileHash.Size) + 7] ^= 1;
-        await Compat.WriteAllBytesAsync(damaged, flipped).ConfigureAwait(false);
+        await File.WriteAllBytesAsync(damaged, flipped).ConfigureAwait(false);
         using (var file = new FileStream(damaged, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous))
         {
             var package = await BinaryDayValidator.ValidateAsync(file, day.Header.Date, CancellationToken.None).ConfigureAwait(false);
@@ -531,7 +532,7 @@ internal sealed partial class Verifier
         var offset = (int)day.ListOffset(WhiteListFlatFileList.Active) + (at * size);
         Buffer.BlockCopy(bytes, offset, swapped, offset + size, size);
         Buffer.BlockCopy(bytes, offset + size, swapped, offset, size);
-        await Compat.WriteAllBytesAsync(damaged, swapped).ConfigureAwait(false);
+        await File.WriteAllBytesAsync(damaged, swapped).ConfigureAwait(false);
         foreach (var parallel in new[] { false, true })
         {
             var result = await DayValidators.RunAsync(damaged, DayChecksum.None, check: true, parallel, DayValidators.DefaultBuffer).ConfigureAwait(false);
@@ -560,7 +561,7 @@ internal sealed partial class Verifier
         var active = day.ReadListBytes(WhiteListFlatFileList.Active);
         var exempt = day.ReadListBytes(WhiteListFlatFileList.Exempt);
         var modes = 0;
-        foreach (WriterMode mode in Compat.EnumValues<WriterMode>())
+        foreach (WriterMode mode in Enum.GetValues<WriterMode>())
         {
             if (mode == WriterMode.Preallocated && !RunsOnAttribute.CanRunHere(Runs.Net))
                 continue;
@@ -633,15 +634,15 @@ internal sealed partial class Verifier
         Directory.CreateDirectory(folder);
         PathUtil.EmptyDirectory(folder);
         const string name = "20191121.json";
-        var json = await Compat.ReadAllBytesAsync(testJson).ConfigureAwait(false);
-        await Compat.WriteAllBytesAsync(Path.Join(folder, name), json).ConfigureAwait(false);
+        var json = await File.ReadAllBytesAsync(testJson).ConfigureAwait(false);
+        await File.WriteAllBytesAsync(Path.Join(folder, name), json).ConfigureAwait(false);
         var day = new DateOnly(2019, 11, 21);
-        var right = LowerHex.ToString(Compat.Sha512(json));
+        var right = Convert.ToHexStringLower(SHA512.HashData(json));
         var cases = 0;
         foreach (var wrong in new[] { false, true })
         {
             var digest = wrong ? new string('0', 128) : right;
-            await Compat.WriteAllTextAsync(Path.Join(folder, name + ".sha512sum"), digest + "  " + name + "\n").ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Join(folder, name + ".sha512sum"), digest + "  " + name + "\n").ConfigureAwait(false);
             SevenZip.Create(sevenZip, folder, "test.7z", name, name + ".sha512sum");
             var archive = Path.Join(folder, "test.7z");
             var expected = Path.Join(folder, "expected.bin");
