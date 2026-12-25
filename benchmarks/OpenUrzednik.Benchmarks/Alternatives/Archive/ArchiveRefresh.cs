@@ -156,7 +156,7 @@ internal static class ArchiveRefresh
         File.Delete(outputPath);
         return new OpenUrzednikResult<BinaryDayInfo>(new WhiteListFlatFileChecksumMismatchError(
             "The flat file's JSON doesn't match the checksum in its .sha512sum entry.", "SHA-512",
-            LowerHex.ToString(expected ?? []), LowerHex.ToString(actual ?? [])));
+            Convert.ToHexStringLower(expected ?? []), Convert.ToHexStringLower(actual ?? [])));
     }
 
     // The SHA-512 inline on the decoder's reads.

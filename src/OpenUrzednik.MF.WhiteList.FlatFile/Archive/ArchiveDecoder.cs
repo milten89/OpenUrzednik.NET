@@ -160,7 +160,7 @@ internal static class ArchiveDecoder
             if (!actual.AsSpan().SequenceEqual(expected))
             {
                 return new(new WhiteListFlatFileChecksumMismatchError("The flat file's JSON doesn't match the checksum in its .sha512sum entry.",
-                    "SHA-512", LowerHex.ToString(expected), LowerHex.ToString(actual)));
+                    "SHA-512", Convert.ToHexStringLower(expected), Convert.ToHexStringLower(actual)));
             }
 
             succeeded = true;

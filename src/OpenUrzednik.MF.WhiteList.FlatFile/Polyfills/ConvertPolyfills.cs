@@ -6,7 +6,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <summary>
 /// <c>Convert.FromHexString(ReadOnlySpan&lt;byte&gt;, Span&lt;byte&gt;, out int, out int)</c> came in .NET 10: this member gives
 /// netstandard2.0 and net8.0 the same signature, so the decoder's call site needs no <c>#if</c>. Like .NET's, it accepts upper- and
-/// lowercase hex digits.
+/// lowercase hex digits. <c>Convert.ToHexStringLower(ReadOnlySpan&lt;byte&gt;)</c> came in .NET 9: the checksum errors' hex (error paths
+/// only) has the same call site on every target.
 /// </summary>
 internal static class ConvertPolyfills
 {
@@ -34,7 +35,25 @@ internal static class ConvertPolyfills
                 return OperationStatus.Done;
             return FromHexDigit(utf8Source[bytesConsumed]) < 0 ? OperationStatus.InvalidData : OperationStatus.NeedMoreData;
         }
+
+#if !NET9_0_OR_GREATER
+        internal static string ToHexStringLower(ReadOnlySpan<byte> bytes)
+        {
+            var chars = new char[bytes.Length * 2];
+            for (var i = 0; i < bytes.Length; i++)
+            {
+                chars[2 * i] = ToLowerHexDigit(bytes[i] / 16);
+                chars[(2 * i) + 1] = ToLowerHexDigit(bytes[i] % 16);
+            }
+
+            return new string(chars);
+        }
+#endif
     }
+
+#if !NET9_0_OR_GREATER
+    private static char ToLowerHexDigit(int value) => (char)(value < 10 ? '0' + value : 'a' + value - 10);
+#endif
 
     private static int FromHexDigit(byte c)
     {
