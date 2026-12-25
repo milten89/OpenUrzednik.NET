@@ -5,8 +5,9 @@
 // ConfigureAwait_TimeoutOrCanceled_Throws and ConfigureAwait_NoCancellationOrTimeoutOccurs_Success (there with a timeout of a day as
 // well), ported from dotnet/runtime (TaskAwaiterTests.cs). ConfigureAwait_InvalidTimeout_Throws has no token-only row. The tests after
 // them are the project's own: the source task's fault or cancellation reaching the caller while the wait is pending (the polyfill's
-// continuation, .NET's completion action), and, without NET only, the observation of a later fault of the abandoned task (HttpPolyfills.cs,
-// http.md), which .NET's WaitAsync doesn't do.
+// continuation, .NET's completion action), and, without NET only, the release of the token registration when the task completes first (as
+// .NET's Cleanup does) and the observation of a later fault of the abandoned task (HttpPolyfills.cs, http.md), which .NET's WaitAsync
+// doesn't do.
 using Shouldly;
 
 #if !NET
@@ -43,7 +44,8 @@ public partial class HttpPolyfillsTest
 
         // Assert
         completedEarly.ShouldBeFalse();
-        await Should.ThrowAsync<TaskCanceledException>(() => task);
+        var exception = await Should.ThrowAsync<TaskCanceledException>(() => task);
+        exception.CancellationToken.ShouldBe(cts.Token);
         tcs.Task.IsCompleted.ShouldBeFalse();
     }
 
@@ -170,6 +172,38 @@ public partial class HttpPolyfillsTest
             lock (reported)
                 return reported.Contains(ControlMessage);
         }
+    }
+
+    // The project's own: when the task completes first, the wait unregisters from the token (CancellationPromise's Dispose of its
+    // registration, as .NET's Cleanup does), so a long-lived token doesn't keep the wait alive.
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S1215:\"GC.Collect\" should not be called", Justification = "Only a collection shows whether the token still holds the wait.")]
+    public void WaitAsync_TaskCompletesFirst_ReleasesTheTokenRegistration()
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource();
+
+        // Act
+        var wait = CompleteBeforeTheToken(cts.Token);
+        for (var attempt = 0; attempt < 5 && wait.IsAlive; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        // Assert
+        wait.IsAlive.ShouldBeFalse("the token's registration still holds the completed wait");
+        GC.KeepAlive(cts);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CompleteBeforeTheToken(CancellationToken cancellationToken)
+    {
+        var tcs = new TaskCompletionSource<int>();
+        var wait = WaitAsync(tcs.Task, cancellationToken);
+        tcs.SetResult(42);
+        wait.Result.ShouldBe(42);
+        return new WeakReference(wait);
     }
 
     // Not inlined, so no local of the test keeps the tasks alive.

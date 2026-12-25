@@ -45,11 +45,13 @@ internal static class HttpPolyfills
     // own (never a pooled one, which a later renter would share with the abandoned read) and copied once the read completes.
     internal static ValueTask<int> ReadAsync(this StreamReader reader, Memory<char> buffer, CancellationToken cancellationToken)
     {
-        // .NET's StreamReader.ReadAsync(Memory<char>, CancellationToken): a closed reader throws, then a cancelled token cancels before
-        // the read starts. .NET's check reads a private _disposed flag; the public sign of a closed reader is the null BaseStream that
-        // .NET Framework's StreamReader leaves (the same check its ReadAsync(char[], int, int) makes, so a token that isn't cancelled
-        // gets it there). A reader opened with leaveOpen keeps its stream, and modern .NET keeps it in every case: such a closed reader
-        // with a cancelled token cancels here instead of throwing.
+        // .NET's StreamReader.ReadAsync(Memory<char>, CancellationToken): a closed reader throws, then a read still in progress throws
+        // (CheckAsyncTaskInProgress), then a cancelled token cancels before the read starts. .NET's checks read private fields; the public
+        // sign of a closed reader is the null BaseStream that .NET Framework's StreamReader leaves (the same check its ReadAsync(char[],
+        // int, int) makes, with the in-progress one, so a token that isn't cancelled gets both there). A reader opened with leaveOpen
+        // keeps its stream, and modern .NET keeps it in every case: such a closed reader with a cancelled token cancels here instead of
+        // throwing. The in-progress check has no public sign: after a read the token abandoned, a cancelled token gives a canceled task
+        // here, where .NET throws InvalidOperationException.
         if (cancellationToken.IsCancellationRequested)
         {
             if (reader.BaseStream is null)
@@ -185,18 +187,9 @@ internal static class HttpPolyfills
                 _registration.Dispose();
         }
 
+        // The token of a canceled task, which Task keeps internal: TaskCanceledException's constructor reads it, without a throw.
         private static CancellationToken GetCancellationToken(Task<TResult> canceledTask)
-        {
-            try
-            {
-                canceledTask.GetAwaiter().GetResult();
-                return default;
-            }
-            catch (OperationCanceledException exception)
-            {
-                return exception.CancellationToken;
-            }
-        }
+            => new TaskCanceledException(canceledTask).CancellationToken;
     }
 
     // The values of dotnet/runtime (src/libraries/System.Net.Primitives/src/System/Net/
