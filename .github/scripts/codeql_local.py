@@ -14,7 +14,7 @@ What it does:
   3. Creates a C# database there without a build (build mode none, as CI) with .github/codeql/codeql-config.yml, the
      configuration CI uses: the security-and-quality suite, AlertSuppression.ql and the query filters.
   4. Analyzes it to artifacts/codeql/csharp.sarif and lists every result. A result is suppressed when a
-     `// codeql[<query id>] <reason>` comment sits on the line above it (or on its line); any other result fails.
+     `// codeql[<query id>] <reason>` comment starts the line above it; any other result fails.
 
 The cache holds the defaults.json per codeql-action commit, the extracted bundle per bundle version and the NuGet packages
 the extractor restores; it is outside the repository: $CODEQL_LOCAL_CACHE, else %LOCALAPPDATA%\\OpenUrzednik\\codeql on
