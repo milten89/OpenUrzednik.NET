@@ -50,6 +50,20 @@ jobs:
         config-file: ./.github/codeql/codeql-config.yml
 
     - name: Perform CodeQL Analysis
+      id: analyze
       uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
         category: "/language:${{ matrix.language }}"
+        output: sarif-results
+
+    # Code scanning ignores the SARIF suppressions of the `// codeql[<id>] <reason>` comments, so this step dismisses
+    # each open alert whose result is suppressed in source and reopens one it dismissed whose comment is gone (ADR-0030).
+    # It runs only on develop, after the maintainer reviewed the comment in the PR: a dismissal applies to every branch.
+    - name: Dismiss the alerts suppressed in source
+      if: matrix.language == 'csharp' && github.ref == 'refs/heads/develop'
+      uses: advanced-security/dismiss-alerts@a18f986bdb40edba0dd7a74382c15d4a3d50a1c8 # v2.0.3
+      with:
+        sarif-id: ${{ steps.analyze.outputs.sarif-id }}
+        sarif-file: sarif-results/${{ matrix.language }}.sarif
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
