@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <PackageReference Include="Bogus" />
+    <!-- ILoggerProvider (RecordingLoggerProvider), for the tests of what IHttpClientFactory and the DI packages log. -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="NSubstitute" />
     <PackageReference Include="Shouldly" />
