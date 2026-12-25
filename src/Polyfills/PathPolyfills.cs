@@ -124,7 +124,7 @@ static class PathPolyfills
             HasSeparator(third, fourth) ? third : third + Separator,
             fourth);
 
-    private static string Separator => Path.DirectorySeparatorChar.ToString();
+    private static readonly string Separator = Path.DirectorySeparatorChar.ToString();
 
     private static bool HasSeparator(string left, string right) => IsDirectorySeparator(left[left.Length - 1]) || IsDirectorySeparator(right[0]);
 
