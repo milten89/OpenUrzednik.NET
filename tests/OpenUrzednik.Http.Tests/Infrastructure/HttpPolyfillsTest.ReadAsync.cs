@@ -110,4 +110,32 @@ public partial class HttpPolyfillsTest
         // Act & Assert
         await Should.ThrowAsync<OperationCanceledException>(async () => await ReadAsync(reader, new char[10], new CancellationToken(true)));
     }
+
+    // .NET's StreamReader.ReadAsync(Memory<char>, CancellationToken) checks for a closed reader before the token. The polyfill sees a
+    // closed reader only where .NET Framework nulls its stream (HttpPolyfills.cs): on a modern runtime without NET (the netstandard-branch
+    // tests) the token cancels first.
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The closed reader is the case under test.")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The reader must be closed before the call under test.")]
+    public async Task ReadAsync_ClosedStreamReaderWithCancelledToken_ThrowsObjectDisposed()
+    {
+        // Arrange
+        var reader = new StreamReader(new MemoryStream("hello"u8.ToArray()));
+        reader.Dispose();
+
+        // Act
+        var exception = await Should.ThrowAsync<Exception>(async () => await ReadAsync(reader, new char[10], new CancellationToken(true)));
+
+        // Assert
+        if (ClosedReaderVisible)
+            exception.ShouldBeOfType<ObjectDisposedException>();
+        else
+            exception.ShouldBeAssignableTo<OperationCanceledException>();
+    }
+
+#if NET
+    private static bool ClosedReaderVisible => true;
+#else
+    private static bool ClosedReaderVisible => System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription.StartsWith(".NET Framework", StringComparison.Ordinal);
+#endif
 }

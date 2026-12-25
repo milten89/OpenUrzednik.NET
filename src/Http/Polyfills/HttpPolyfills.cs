@@ -5,15 +5,18 @@
 // Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/IO/StreamReader.cs
 // Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Net.Primitives/src/System/Net/HttpStatusCode.cs
 // Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Net.Mail/src/System/Net/Mime/MediaTypeNames.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Task_T.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Task.cs
 // Parts are ported from dotnet/runtime: string.Concat(ReadOnlySpan<char>,
 // ReadOnlySpan<char>) (src/libraries/System.Private.CoreLib/src/System/String.Manipulation.cs, with a char array in place of
 // FastAllocateString), Stream.WriteAsync(ReadOnlyMemory<byte>, CancellationToken) (dotnet/runtime's own downlevel copy,
 // src/libraries/Common/src/Polyfills/StreamMemoryPolyfills.cs), the fallback for a buffer that no array backs (the same file) and
 // StreamReader.ReadAsync(Memory<char>, CancellationToken)'s check of a cancelled token (src/libraries/System.Private.CoreLib/src/System/
 // IO/StreamReader.cs). Limited on purpose: the reads also wait through WaitAsync (see the summary below), which .NET's don't.
-// Task<TResult>.WaitAsync(CancellationToken) is Microsoft.Bcl.TimeProvider's downlevel implementation, which the REST providers
-// reference on netstandard2.0 (ADR-0024). tests/OpenUrzednik.Http.Tests/Infrastructure/HttpPolyfillsTest.*.cs runs .NET's tests of
-// these members on them.
+// Task<TResult>.WaitAsync(CancellationToken) is .NET's own (src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Task_T.cs
+// and Task.cs's CancellationPromise, without the timer an infinite timeout doesn't need), on public APIs, and it also observes a later
+// fault of the task it abandons (see CancellationPromise below). tests/OpenUrzednik.Http.Tests/Infrastructure/HttpPolyfillsTest.*.cs
+// runs .NET's tests of these members on them.
 #if !NET
 using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
@@ -42,9 +45,18 @@ internal static class HttpPolyfills
     // own (never a pooled one, which a later renter would share with the abandoned read) and copied once the read completes.
     internal static ValueTask<int> ReadAsync(this StreamReader reader, Memory<char> buffer, CancellationToken cancellationToken)
     {
-        // .NET's StreamReader.ReadAsync(Memory<char>, CancellationToken): a cancelled token cancels before the read starts.
+        // .NET's StreamReader.ReadAsync(Memory<char>, CancellationToken): a closed reader throws, then a cancelled token cancels before
+        // the read starts. .NET's check reads a private _disposed flag; the public sign of a closed reader is the null BaseStream that
+        // .NET Framework's StreamReader leaves (the same check its ReadAsync(char[], int, int) makes, so a token that isn't cancelled
+        // gets it there). A reader opened with leaveOpen keeps its stream, and modern .NET keeps it in every case: such a closed reader
+        // with a cancelled token cancels here instead of throwing.
         if (cancellationToken.IsCancellationRequested)
+        {
+            if (reader.BaseStream is null)
+                throw new ObjectDisposedException(reader.GetType().Name, "Cannot read from a closed TextReader.");
+
             return new ValueTask<int>(Task.FromCanceled<int>(cancellationToken));
+        }
 
         if (MemoryMarshal.TryGetArray<char>(buffer, out var segment))
             return new ValueTask<int>(reader.ReadAsync(segment.Array!, segment.Offset, segment.Count).WaitAsync(cancellationToken));
@@ -99,8 +111,93 @@ internal static class HttpPolyfills
         }
     }
 
+    // Task<TResult>.WaitAsync(CancellationToken): .NET's WaitAsync(uint, TimeProvider, CancellationToken) with an infinite timeout
+    // (src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Task_T.cs), so no timer.
     internal static Task<T> WaitAsync<T>(this Task<T> task, CancellationToken cancellationToken)
-        => TimeProviderTaskExtensions.WaitAsync(task, Timeout.InfiniteTimeSpan, TimeProvider.System, cancellationToken);
+    {
+        if (task.IsCompleted || !cancellationToken.CanBeCanceled)
+            return task;
+
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled<T>(cancellationToken);
+
+        return new CancellationPromise<T>(task, cancellationToken).Task;
+    }
+
+    /// <summary>
+    /// .NET's <c>Task.CancellationPromise&lt;TResult&gt;</c> (src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Task.cs)
+    /// without the timer, on public APIs: a <see cref="TaskCompletionSource{TResult}"/> in place of the promise task, a
+    /// <c>ContinueWith</c> in place of the internal completion action, and <see cref="CancellationToken.Register(Action{object?}, object?)"/>
+    /// in place of <c>UnsafeRegister</c>, which netstandard2.0 lacks.
+    /// </summary>
+    /// <remarks>
+    /// One difference on purpose: when the token wins, .NET removes its completion action from the source task (the internal
+    /// <c>RemoveContinuation</c>), so a later fault of the abandoned task goes unobserved. Here the continuation stays and reads the fault
+    /// (<see cref="Task.Exception"/> marks it observed), because an abandoned .NET Framework body read faults once its response is
+    /// disposed, and that must not reach <see cref="TaskScheduler.UnobservedTaskException"/> (http.md). It costs nothing extra: it is the
+    /// continuation that completes the promise. A cancelled source passes on its token through the exception it throws, as .NET passes on
+    /// the source's cancellation; the exception itself is a new one.
+    /// </remarks>
+    private sealed class CancellationPromise<TResult> : TaskCompletionSource<TResult>
+    {
+        private readonly CancellationToken _token;
+        private readonly CancellationTokenRegistration _registration;
+
+        internal CancellationPromise(Task<TResult> source, CancellationToken token)
+        {
+            _token = token;
+
+            // Register with the target task.
+            _ = source.ContinueWith(static (completingTask, state) => ((CancellationPromise<TResult>)state!).Invoke(completingTask), this,
+                CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+
+            // Register with the cancellation token.
+            _registration = token.Register(static state =>
+            {
+                var thisRef = (CancellationPromise<TResult>)state!;
+                thisRef.TrySetCanceled(thisRef._token);
+            }, this);
+
+            // If the task completed before the registration, the continuation found no registration to dispose: dispose it here.
+            // Unregistration is idempotent and thread-safe.
+            if (Task.IsCompleted)
+                _registration.Dispose();
+        }
+
+        private void Invoke(Task<TResult> completingTask)
+        {
+            bool set;
+            switch (completingTask.Status)
+            {
+                case TaskStatus.Canceled:
+                    set = TrySetCanceled(GetCancellationToken(completingTask));
+                    break;
+                case TaskStatus.Faulted:
+                    // Reading Exception observes the fault even when the token already completed the promise.
+                    set = TrySetException(completingTask.Exception!.InnerExceptions);
+                    break;
+                default:
+                    set = TrySetResult(completingTask.Result);
+                    break;
+            }
+
+            if (set)
+                _registration.Dispose();
+        }
+
+        private static CancellationToken GetCancellationToken(Task<TResult> canceledTask)
+        {
+            try
+            {
+                canceledTask.GetAwaiter().GetResult();
+                return default;
+            }
+            catch (OperationCanceledException exception)
+            {
+                return exception.CancellationToken;
+            }
+        }
+    }
 
     // The values of dotnet/runtime (src/libraries/System.Net.Primitives/src/System/Net/
     // HttpStatusCode.cs: TooManyRequests = 429; src/libraries/System.Net.Mail/src/System/Net/Mime/MediaTypeNames.cs: Json). .NET declares
