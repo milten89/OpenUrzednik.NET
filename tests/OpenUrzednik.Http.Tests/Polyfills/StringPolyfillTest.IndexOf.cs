@@ -3,7 +3,10 @@
 // Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.Runtime.Tests/System/StringTests.cs
 // .NET's tests of string.IndexOf(char, StringComparison), ported from dotnet/runtime
 // (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/StringTests.cs: IndexOf_SingleLetter_StringComparison, the rows
-// that search the whole string: the polyfill has no startIndex or count overload).
+// that search the whole string: the polyfill has no startIndex or count overload; the string.IndexOf(char, StringComparison) asserts of
+// IndexOf_TurkishI_{Turkish,Invariant,EnglishUS}Culture_Char, IndexOf_EquivalentDiacritics_{EnglishUS,Invariant}Culture_Char and
+// IndexOf_CyrillicE_{EnglishUS,Invariant}Culture_Char, without their span asserts, which test MemoryExtensions.IndexOf, and their
+// token-less s.IndexOf(char), which netstandard2.0 has; and IndexOf_Invalid_Char).
 using OpenUrzednik.TestCommon;
 
 using Shouldly;
@@ -70,6 +73,66 @@ public partial class StringPolyfillTest
 
         // Act
         var index = s.IndexOf(target, comparisonType);
+
+        // Assert
+        index.ShouldBe(expected);
+    }
+
+    // The culture tests' asserts: culture name ("" is the invariant culture), string, char, comparison, expected index.
+    public static TheoryData<string, string, char, StringComparison, int> IndexOfInCulture => new()
+    {
+        // IndexOf_TurkishI_TurkishCulture_Char
+        { "tr-TR", "Turkish I \u0131s TROUBL\u0130NG!", '\u0130', StringComparison.CurrentCulture, 19 },
+        { "tr-TR", "Turkish I \u0131s TROUBL\u0130NG!", '\u0130', StringComparison.CurrentCultureIgnoreCase, 4 },
+        { "tr-TR", "Turkish I \u0131s TROUBL\u0130NG!", '\u0130', StringComparison.Ordinal, 19 },
+        { "tr-TR", "Turkish I \u0131s TROUBL\u0130NG!", '\u0130', StringComparison.OrdinalIgnoreCase, 19 },
+        { "tr-TR", "Turkish I \u0131s TROUBL\u0130NG!", '\u0131', StringComparison.CurrentCulture, 10 },
+        { "tr-TR", "Turkish I \u0131s TROUBL\u0130NG!", '\u0131', StringComparison.CurrentCultureIgnoreCase, 8 },
+        { "tr-TR", "Turkish I \u0131s TROUBL\u0130NG!", '\u0131', StringComparison.Ordinal, 10 },
+        { "tr-TR", "Turkish I \u0131s TROUBL\u0130NG!", '\u0131', StringComparison.OrdinalIgnoreCase, 10 },
+
+        // IndexOf_TurkishI_InvariantCulture_Char
+        { "", "Turkish I \u0131s TROUBL\u0130NG!", '\u0130', StringComparison.CurrentCulture, 19 },
+        { "", "Turkish I \u0131s TROUBL\u0130NG!", '\u0130', StringComparison.CurrentCultureIgnoreCase, 19 },
+        { "", "Turkish I \u0131s TROUBL\u0130NG!", '\u0131', StringComparison.CurrentCulture, 10 },
+        { "", "Turkish I \u0131s TROUBL\u0130NG!", '\u0131', StringComparison.CurrentCultureIgnoreCase, 10 },
+
+        // IndexOf_TurkishI_EnglishUSCulture_Char
+        { "en-US", "Turkish I \u0131s TROUBL\u0130NG!", '\u0130', StringComparison.CurrentCulture, 19 },
+        { "en-US", "Turkish I \u0131s TROUBL\u0130NG!", '\u0130', StringComparison.CurrentCultureIgnoreCase, 19 },
+        { "en-US", "Turkish I \u0131s TROUBL\u0130NG!", '\u0131', StringComparison.CurrentCulture, 10 },
+        { "en-US", "Turkish I \u0131s TROUBL\u0130NG!", '\u0131', StringComparison.CurrentCultureIgnoreCase, 10 },
+
+        // IndexOf_EquivalentDiacritics_EnglishUSCulture_Char
+        { "en-US", "Exhibit a\u0300\u00C0", '\u00C0', StringComparison.CurrentCulture, 10 },
+        { "en-US", "Exhibit a\u0300\u00C0", '\u00C0', StringComparison.CurrentCultureIgnoreCase, 8 },
+        { "en-US", "Exhibit a\u0300\u00C0", '\u00C0', StringComparison.Ordinal, 10 },
+        { "en-US", "Exhibit a\u0300\u00C0", '\u00C0', StringComparison.OrdinalIgnoreCase, 10 },
+
+        // IndexOf_EquivalentDiacritics_InvariantCulture_Char (8 where globalization isn't invariant, as here)
+        { "", "Exhibit a\u0300\u00C0", '\u00C0', StringComparison.CurrentCulture, 10 },
+        { "", "Exhibit a\u0300\u00C0", '\u00C0', StringComparison.CurrentCultureIgnoreCase, 8 },
+
+        // IndexOf_CyrillicE_EnglishUSCulture_Char
+        { "en-US", "Foo\u0400Bar", '\u0400', StringComparison.CurrentCulture, 3 },
+        { "en-US", "Foo\u0400Bar", '\u0400', StringComparison.CurrentCultureIgnoreCase, 3 },
+        { "en-US", "Foo\u0400Bar", '\u0400', StringComparison.Ordinal, 3 },
+        { "en-US", "Foo\u0400Bar", '\u0400', StringComparison.OrdinalIgnoreCase, 3 },
+
+        // IndexOf_CyrillicE_InvariantCulture_Char
+        { "", "Foo\u0400Bar", '\u0400', StringComparison.CurrentCulture, 3 },
+        { "", "Foo\u0400Bar", '\u0400', StringComparison.CurrentCultureIgnoreCase, 3 },
+    };
+
+    [Theory]
+    [MemberData(nameof(IndexOfInCulture))]
+    public void IndexOf_CharInCulture_FindsTheFirstMatch(string cultureName, string s, char value, StringComparison comparisonType, int expected)
+    {
+        // Arrange
+        using var culture = new CultureScope(cultureName);
+
+        // Act
+        var index = s.IndexOf(value, comparisonType);
 
         // Assert
         index.ShouldBe(expected);
