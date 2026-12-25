@@ -42,7 +42,7 @@ Save every long output to a file in the scratchpad and grep it; never sleep whil
 1. `dotnet build OpenUrzednik.slnx -p:TreatWarningsAsErrors=true`: every target, zero warnings.
 2. `uv run .github/scripts/check.py`: every step passes (run `--full` when the change touches a target, packaging, a script or a workflow).
 3. `dotnet test tests/<project> -f net472` for every test project your change affects (`check.py`'s default tier runs net10.0 and net8.0 only).
-4. The mutation shards your branch affects: `uv run tests/Mutation/run.py --changed-since <base> --all`, in a separate detached worktree of your commit, so no build replaces assemblies while a shard runs. A shard takes 10 minutes at most.
+4. The mutation shards your branch affects, unless the brief says the delegating session runs the `mutation-runner` agent on your commit instead: follow `.claude/agents/mutation-runner.md` (a detached worktree of your commit, so no build replaces assemblies while a shard runs; `uv run tests/Mutation/run.py --changed-since <base> --all`; each undetected mutant triaged with `/stryker`), and kill every real gap with a test before you report. A shard takes 10 minutes at most.
 
 A step your machine can't run (another OS, a missing runtime) is a SKIP: say so; CI runs it.
 

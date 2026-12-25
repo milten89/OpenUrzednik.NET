@@ -21,5 +21,5 @@ The rest of each area's rules are in [`.claude/rules/`](.claude/rules/). Claude 
 | [`testing.md`](.claude/rules/testing.md) | `tests/**`, `src/**/*.cs` |
 
 - Procedures (starting an issue, adding or changing a client method, checking the live API, writing an ADR, prose style): `.claude/skills/*/SKILL.md`.
-- Code review: [`.claude/agents/reviewer.md`](.claude/agents/reviewer.md). Delegated implementation: [`.claude/agents/implementer.md`](.claude/agents/implementer.md).
+- Code review: [`.claude/agents/reviewer.md`](.claude/agents/reviewer.md). Delegated implementation: [`.claude/agents/implementer.md`](.claude/agents/implementer.md). Mutation runs and their triage: [`.claude/agents/mutation-runner.md`](.claude/agents/mutation-runner.md).
 - Binding architecture decisions: [`docs/adr/`](docs/adr/README.md).
