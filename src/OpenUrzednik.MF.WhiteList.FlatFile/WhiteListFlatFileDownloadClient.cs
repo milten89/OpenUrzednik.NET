@@ -280,25 +280,24 @@ public sealed class WhiteListFlatFileDownloadClient
         traceSpan.SetTagIfRecording("mf_white_list_flat_file.date", day, static d => d.ToIso8601String());
 
         var path = WorkFilePath(day, DayFileExtension);
-        OpenUrzednikResult<BinaryDayInfo> validated;
         var kept = false;
         try
         {
-            using (var file = CreateWorkFile(path, FileOptions.None))
+            // Closed when the try block ends, before the finally block can delete it; the day only keeps the path. The result is
+            // returned from inside the block, so no local is assigned in it (/stryker section 5: removing the block stays compilable).
+            using var file = CreateWorkFile(path, FileOptions.None);
+            var length = await CopyAsync(source, file, MaxBinaryLength, cancellationToken).ConfigureAwait(false);
+            if (length < 0)
             {
-                var length = await CopyAsync(source, file, MaxBinaryLength, cancellationToken).ConfigureAwait(false);
-                if (length < 0)
-                {
-                    return operation.Complete(Rejected(nameof(OpenBinaryAsync), [new SerializationError("The flat file's binary day file is longer than the limit.")],
-                        day, traceSpan));
-                }
-
-                traceSpan.SetTag("mf_white_list_flat_file.file_length", length);
-                file.Position = 0;
-                validated = await BinaryDayValidator.ValidateAsync(file, day, cancellationToken).ConfigureAwait(false);
+                return operation.Complete(Rejected(nameof(OpenBinaryAsync), [new SerializationError("The flat file's binary day file is longer than the limit.")],
+                    day, traceSpan));
             }
 
+            traceSpan.SetTag("mf_white_list_flat_file.file_length", length);
+            file.Position = 0;
+            var validated = await BinaryDayValidator.ValidateAsync(file, day, cancellationToken).ConfigureAwait(false);
             kept = validated.IsSuccess;
+            return operation.Complete(ToDay(nameof(OpenBinaryAsync), validated, path, day, traceSpan));
         }
         finally
         {
@@ -306,8 +305,6 @@ public sealed class WhiteListFlatFileDownloadClient
             if (!kept)
                 ArchiveDecoder.DeleteOutput(path);
         }
-
-        return operation.Complete(ToDay(nameof(OpenBinaryAsync), validated, path, day, traceSpan));
     }
 
     // The archive's decoder writes the working file and deletes it itself when the archive fails a check (ArchiveDecoder). The written
@@ -329,24 +326,21 @@ public sealed class WhiteListFlatFileDownloadClient
     // Checks the working file the decoder wrote; a failed check, an I/O failure or the caller's cancellation deletes it.
     private async Task<OpenUrzednikResult<BinaryDayInfo>> ValidateWrittenAsync(string path, DateOnly day, CancellationToken cancellationToken)
     {
-        OpenUrzednikResult<BinaryDayInfo> validated;
         var kept = false;
         try
         {
-            using (var file = OpenWorkFile(path))
-            {
-                validated = await BinaryDayValidator.ValidateAsync(file, day, cancellationToken).ConfigureAwait(false);
-            }
-
+            // Closed when the try block ends, before the finally block can delete it; returned from inside the block, as in
+            // OpenBinaryCoreAsync, so removing the block stays compilable (/stryker section 5).
+            using var file = OpenWorkFile(path);
+            var validated = await BinaryDayValidator.ValidateAsync(file, day, cancellationToken).ConfigureAwait(false);
             kept = validated.IsSuccess;
+            return validated;
         }
         finally
         {
             if (!kept)
                 ArchiveDecoder.DeleteOutput(path);
         }
-
-        return validated;
     }
 
     private OpenUrzednikResult<WhiteListFlatFileDay> ToDay(string operation, OpenUrzednikResult<BinaryDayInfo> checkedFile, string path, DateOnly day,
