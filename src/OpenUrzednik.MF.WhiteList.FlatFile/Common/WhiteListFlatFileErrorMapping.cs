@@ -30,8 +30,6 @@ internal static class WhiteListFlatFileErrorMapping
     private const int DateLength = 8;
     private const int NameLength = DateLength + 3;
 
-    private const HttpStatusCode TooManyRequests = (HttpStatusCode)429;
-
     private static readonly Task<OpenUrzednikError?> DefaultMapping = Task.FromResult<OpenUrzednikError?>(null);
 
     /// <summary>
@@ -45,7 +43,7 @@ internal static class WhiteListFlatFileErrorMapping
         if (statusCode == HttpStatusCode.NotFound)
             return Task.FromResult(MapNotFound(context, timeProvider));
 
-        if (statusCode == TooManyRequests)
+        if (statusCode == HttpStatusCode.TooManyRequests)
         {
             // The ministry documents no Retry-After; downloads over the limit are blocked until about midnight (point 7, ADR-0023).
             var retryAfter = context.RetryAfter;

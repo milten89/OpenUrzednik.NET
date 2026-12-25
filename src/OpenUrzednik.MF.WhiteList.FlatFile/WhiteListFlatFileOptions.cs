@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 using OpenUrzednik.Http.Infrastructure;
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
@@ -13,8 +14,6 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <remarks>Minor versions may add options; each new one is optional and keeps today's behaviour when unset (ADR-0029).</remarks>
 public sealed class WhiteListFlatFileOptions
 {
-    private const string DisplayName = "MF White List flat file";
-
     /// <summary>
     /// The directory of the ministry's daily flat files, used when <see cref="DownloadUrl"/> isn't set. The archive of a day is
     /// <c>YYYYMMDD.7z</c> under it.
@@ -69,22 +68,22 @@ public sealed class WhiteListFlatFileOptions
         // Locals and `is not null`, not pattern variables, so that mutation testing checks the calls: see RestOptions (ADR-0028).
         var downloadUrl = DownloadUrl;
         if (downloadUrl is not null)
-            RestOptions.ParseBaseUrl(downloadUrl, DisplayName, nameof(DownloadUrl));
+            RestOptions.ParseBaseUrl(downloadUrl, WhiteListFlatFileConnection.DisplayName, nameof(DownloadUrl));
 
         var workDirectory = WorkDirectory;
         if (workDirectory is not null && (string.IsNullOrWhiteSpace(workDirectory) || !Path.IsPathRooted(workDirectory)))
-            throw new ArgumentException($"Invalid {DisplayName} work directory: it must be a rooted path.", nameof(WorkDirectory));
+            throw new ArgumentException($"Invalid {WhiteListFlatFileConnection.DisplayName} work directory: it must be a rooted path.", nameof(WorkDirectory));
 
-        RestOptions.ValidateTimeout(Timeout, DisplayName, nameof(Timeout));
+        RestOptions.ValidateTimeout(Timeout, WhiteListFlatFileConnection.DisplayName, nameof(Timeout));
 
         if (HotCacheMaxDays < 1)
             throw new ArgumentException(
-                $"Invalid {DisplayName} hot cache size: {HotCacheMaxDays.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 day.",
+                $"Invalid {WhiteListFlatFileConnection.DisplayName} hot cache size: {HotCacheMaxDays.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 day.",
                 nameof(HotCacheMaxDays));
 
         if (ColdCacheMaxFiles < 0)
             throw new ArgumentException(
-                $"Invalid {DisplayName} cold cache size: {ColdCacheMaxFiles.ToString(CultureInfo.InvariantCulture)}. It must be 0 (cache off) or more.",
+                $"Invalid {WhiteListFlatFileConnection.DisplayName} cold cache size: {ColdCacheMaxFiles.ToString(CultureInfo.InvariantCulture)}. It must be 0 (cache off) or more.",
                 nameof(ColdCacheMaxFiles));
     }
 }

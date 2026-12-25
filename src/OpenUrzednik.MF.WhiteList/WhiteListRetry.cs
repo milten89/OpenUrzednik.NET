@@ -34,7 +34,6 @@ namespace OpenUrzednik.MF.WhiteList;
 /// </example>
 public static class WhiteListRetry
 {
-    private const int RequestTimeout = 408;
     private const int FirstOtherServerError = 501;
     private const int LastServerError = 599;
 
@@ -54,7 +53,7 @@ public static class WhiteListRetry
         if (status == (int)HttpStatusCode.BadRequest || status == (int)HttpStatusCode.InternalServerError)
             return new ValueTask<bool>(ShouldRetryByCodeAsync(response, status, cancellationToken));
 
-        return new ValueTask<bool>(status == RequestTimeout || status is >= FirstOtherServerError and <= LastServerError);
+        return new ValueTask<bool>(status == (int)HttpStatusCode.RequestTimeout || status is >= FirstOtherServerError and <= LastServerError);
     }
 
     // A 400 is retried for the two "repeat the query" codes, a 500 for any code but the historical-status one.

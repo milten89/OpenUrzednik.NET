@@ -42,8 +42,6 @@ internal static class WhiteListErrorMapping
     // No separator: not one that joins an identifier's digits, or none seen yet in the run.
     private const char NoSeparator = '\0';
 
-    private const HttpStatusCode TooManyRequests = (HttpStatusCode)429;
-
     /// <summary>
     /// Maps a non-success response; <see langword="null"/> for a status the table doesn't name (the shared default mapping applies).
     /// </summary>
@@ -52,7 +50,7 @@ internal static class WhiteListErrorMapping
     internal static async Task<OpenUrzednikError?> MapAsync(ErrorResponseContext context, TimeProvider timeProvider)
     {
         var statusCode = context.StatusCode;
-        if (statusCode != HttpStatusCode.BadRequest && statusCode != TooManyRequests && statusCode < HttpStatusCode.InternalServerError)
+        if (statusCode != HttpStatusCode.BadRequest && statusCode != HttpStatusCode.TooManyRequests && statusCode < HttpStatusCode.InternalServerError)
             return null;
 
         var body = Parse(await context.ReadMessageAsync().ConfigureAwait(false));
@@ -60,7 +58,7 @@ internal static class WhiteListErrorMapping
         var detail = Detail(code, body?.Message);
         var path = context.RequestPath;
 
-        if (statusCode == TooManyRequests)
+        if (statusCode == HttpStatusCode.TooManyRequests)
         {
             // The ministry documents no Retry-After; an IP over the limit "may" be blocked until midnight (ADR-0023).
             var retryAfter = context.RetryAfter ?? WarsawCalendar.UntilNextMidnight(timeProvider);
