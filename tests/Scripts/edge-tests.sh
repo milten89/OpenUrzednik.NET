@@ -776,7 +776,7 @@ expect "N16 check: a new file in an ignored folder keeps the pass" 0 "fast tier 
 d=$(n12 codeql)
 expect "N17 check: --full runs the local CodeQL step" 0 "PASS  codeql " nfull "$d"
 echo 'raise SystemExit(3)' > "$d/.github/scripts/codeql_local.py"
-expect "N17b check: the CodeQL step's exit 3 (no bundle) is a SKIP with the reason, not a failure" 0 "SKIP  codeql +the CodeQL bundle couldn't be downloaded" nfull "$d"
+expect "N17b check: the CodeQL step's exit 3 (no bundle) is a SKIP with the reason, not a failure" 0 "SKIP  codeql +the network is unreachable, so the CodeQL bundle couldn't be downloaded" nfull "$d"
 echo 'raise SystemExit(1)' > "$d/.github/scripts/codeql_local.py"
 expect "N17c check: an unsuppressed CodeQL result (exit 1) fails the step" 1 "FAIL  codeql .*exit code 1" nfull "$d"
 echo 'print("stub")' > "$d/.github/scripts/codeql_local.py"
@@ -965,6 +965,32 @@ expect "R2b codeql: ... with the way to suppress it" 1 "codeql\[<query id>\] <re
 expect "R3 codeql: a re-run over an existing database and copy gives the same result" 0 "0 unsuppressed, 1 suppressed" rrun "$d" RSARIF="$work/r-suppressed.sarif"
 expect "R4 codeql: a failing database create fails the step" 1 "FAIL: exit code 5" rrun "$d" RSARIF="$work/r-open.sarif" RCREATEFAIL=1
 expect "R5 codeql: offline with an empty cache is exit 3 (SKIP), not a failure" 3 "SKIP: the CodeQL bundle is unavailable" rrun "$d" CODEQL_LOCAL_CLI= CODEQL_LOCAL_CACHE="$work/r empty cache"
+# A local HTTP server that answers every GET with the status named by the path's first segment (/404/...), and a defaults.json body.
+cat > "$work/rserver.py" <<'PY'
+import http.server, sys
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b'{"bundleVersion": "codeql-bundle-v9.9.9"}'
+        self.send_response(int(self.path.split("/")[1]))
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *args):
+        pass
+server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+open(sys.argv[1], "w").write(str(server.server_address[1]))
+server.serve_forever()
+PY
+rm -f "$work/rport"; python3 -I -B "$work/rserver.py" "$work/rport" & rserver=$!
+for _ in $(seq 50); do [ -s "$work/rport" ] && break; sleep 0.1; done
+rhost="http://127.0.0.1:$(cat "$work/rport" 2>/dev/null)"
+expect "R5b codeql: an HTTP 404 (a missing asset) fails, it isn't SKIP" 1 "FAIL: .*HTTP 404" rrun "$d" CODEQL_LOCAL_CLI= CODEQL_LOCAL_CACHE="$work/r 404 cache" CODEQL_LOCAL_RAW_BASE="$rhost/404"
+expect "R5c codeql: an HTTP 5xx fails" 1 "FAIL: .*HTTP 503" rrun "$d" CODEQL_LOCAL_CLI= CODEQL_LOCAL_CACHE="$work/r 503 cache" CODEQL_LOCAL_RAW_BASE="$rhost/503"
+mkdir -p "$work/r part cache/defaults-$rsha.json.part"
+expect "R5d codeql: a download that can't be written to the cache fails" 1 "FAIL: can't download .*defaults-$rsha.json.part" rrun "$d" CODEQL_LOCAL_CLI= CODEQL_LOCAL_CACHE="$work/r part cache" CODEQL_LOCAL_RAW_BASE="$rhost/200"
+echo 'a file' > "$work/r file cache"
+expect "R5e codeql: a cache path that can't be a folder fails" 1 "FAIL: .*r file cache" rrun "$d" CODEQL_LOCAL_CLI= CODEQL_LOCAL_CACHE="$work/r file cache"
+kill "$rserver" 2>/dev/null; wait "$rserver" 2>/dev/null
 # A cache that already holds the defaults and a (stub) bundle for this OS: no download is needed.
 case "$(uname -s)" in Linux) rplat=linux64 ;; Darwin) rplat=osx64 ;; *) rplat=win64 ;; esac
 mkdir -p "$work/r full cache/codeql-bundle-v9.9.9/$rplat/codeql"
@@ -1039,6 +1065,16 @@ d=$(s nofolder)
 expect "S7 globalconfig: a missing packages folder is exit 3 (SKIP)" 3 "SKIP: SonarAnalyzer.CSharp 10.1.0.1 isn't in .*nowhere" python3 -I -B "$d/.github/scripts/analyzer_globalconfig.py" --packages "$work/nowhere" --check
 expect "S7b globalconfig: ... and writes nothing" 0 "" test ! -e "$d/.globalconfig"
 expect "S7c globalconfig: NUGET_PACKAGES is the default folder" 0 "lists exactly|Wrote" env NUGET_PACKAGES="$d packages" python3 -I -B "$d/.github/scripts/analyzer_globalconfig.py"
+# A stub dotnet: `nuget locals global-packages --list` prints $SDOTNET_FOLDER as NuGet does, or fails when it is unset.
+mkdir -p "$work/sbin"
+cat > "$work/sbin/dotnet" <<'STUB'
+#!/usr/bin/env bash
+[ "$*" = "nuget locals global-packages --list" ] && [ -n "${SDOTNET_FOLDER:-}" ] || exit 1
+echo "global-packages: $SDOTNET_FOLDER/"
+STUB
+chmod +x "$work/sbin/dotnet"
+expect "S7d globalconfig: without NUGET_PACKAGES, the folder dotnet nuget locals names" 0 "lists exactly|Wrote" env -u NUGET_PACKAGES PATH="$work/sbin:$PATH" SDOTNET_FOLDER="$d packages" python3 -I -B "$d/.github/scripts/analyzer_globalconfig.py"
+expect "S7e globalconfig: ... and ~/.nuget/packages when dotnet doesn't answer" 3 "SKIP: SonarAnalyzer.CSharp 10.1.0.1 isn't in .*s home/\.nuget/packages" env -u NUGET_PACKAGES -u SDOTNET_FOLDER PATH="$work/sbin:$PATH" HOME="$work/s home" python3 -I -B "$d/.github/scripts/analyzer_globalconfig.py" --check
 d=$(s notdll); printf 'not an assembly' > "$d packages/stylecop.analyzers/1.2.0-beta.1/analyzers/dotnet/cs/StyleCop.Analyzers.dll"
 expect "S8 globalconfig: a file that isn't a .NET assembly fails with its path" 1 "StyleCop.Analyzers.dll: not a .NET assembly" srun "$d"
 d=$(s noids); sdll "$d packages/sonaranalyzer.csharp/10.1.0.1/analyzers/SonarAnalyzer.CSharp.dll" "no rule here"

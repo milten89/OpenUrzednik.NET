@@ -23,16 +23,22 @@ executable to use instead of the bundle (the bundle isn't downloaded then). $COD
 $CODEQL_LOCAL_RELEASE_BASE replace https://raw.githubusercontent.com and https://github.com (the edge tests use them).
 
 Exit codes: 0 no unsuppressed result, 1 an unsuppressed result or a failed step, 2 a usage error, 3 the bundle can't be
-downloaded (offline) or this OS has no bundle: check.py shows the step as SKIP, and CI's CodeQL job still runs.
+downloaded because the network is unreachable (offline: no DNS, no route, a refused, reset or timed-out connection) or this
+OS has no bundle: check.py shows the step as SKIP, and CI's CodeQL job still runs. Any other download failure is exit 1: an
+HTTP error status (a missing asset is a 404), a TLS failure, a full disk or a cache folder that can't be written.
 """
 
 from __future__ import annotations
 
+import errno
+import http.client
 import json
 import os
 import platform as platform_module
 import re
 import shutil
+import socket
+import ssl
 import subprocess
 import sys
 import tarfile
@@ -85,7 +91,27 @@ def bundle_platform() -> str | None:
 
 
 class Unavailable(Exception):
-    """A download that failed for a reason outside the repository (no network, a missing release asset)."""
+    """The machine is offline or can't reach the host (the step is SKIP); every other failure is a RuntimeError (FAIL)."""
+
+
+# OSErrors that mean the network can't be reached, not that the request or the local disk is wrong.
+OFFLINE_ERRNOS = {errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN, errno.EHOSTDOWN}
+
+
+def offline(error: BaseException) -> bool:
+    if isinstance(error, ssl.SSLError):  # an OSError too, but the host answered
+        return False
+    if isinstance(error, (socket.gaierror, ConnectionError, TimeoutError, http.client.IncompleteRead)):
+        return True
+    return isinstance(error, OSError) and error.errno in OFFLINE_ERRNOS
+
+
+def discard(path: Path) -> None:
+    """Removes a partial download; one that can't be removed is left (the error being reported says why)."""
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def download(url: str, target: Path) -> None:
@@ -94,9 +120,20 @@ def download(url: str, target: Path) -> None:
     try:
         with urllib.request.urlopen(url, timeout=TIMEOUT) as response, open(temp, "wb") as file:
             shutil.copyfileobj(response, file, length=1 << 20)
-    except (urllib.error.URLError, OSError, ValueError) as error:
-        temp.unlink(missing_ok=True)
-        raise Unavailable(f"{url}: {error}") from error
+    except urllib.error.HTTPError as error:  # the host answered with an error status: a missing asset, a server failure
+        discard(temp)
+        raise RuntimeError(f"{url}: HTTP {error.code} {error.reason}") from error
+    except urllib.error.URLError as error:  # no answer: the reason says why
+        discard(temp)
+        if isinstance(error.reason, BaseException) and offline(error.reason):
+            raise Unavailable(f"{url}: {error.reason}") from error
+        raise RuntimeError(f"{url}: {error.reason}") from error
+    except (OSError, http.client.HTTPException, ValueError) as error:
+        # The transfer broke (offline), or the cache can't be written (a full disk, no permission), or the URL is malformed.
+        discard(temp)
+        if offline(error):
+            raise Unavailable(f"{url}: {error}") from error
+        raise RuntimeError(f"can't download {url} to {temp}: {error}") from error
     temp.replace(target)
 
 
@@ -231,7 +268,7 @@ def main(argv: list[str]) -> int:
     except Unavailable as error:
         log(f"SKIP: the CodeQL bundle is unavailable ({error}); CI's CodeQL job still runs")
         return SKIP
-    except RuntimeError as error:
+    except (RuntimeError, OSError) as error:  # OSError: the cache or the output folder can't be created or written
         log(f"FAIL: {error}")
         return 1
     log(f"timings: bundle {prepared - started:.0f}s, database {created - prepared:.0f}s, analysis {analyzed - created:.0f}s")

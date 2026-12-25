@@ -33,7 +33,7 @@ Tiers:
            .github/workflows/scripts.yml> --offline .github/`; SKIP without uvx), CI's CodeQL analysis of the C# code
            (.github/scripts/codeql_local.py: the pinned bundle, cached outside the repository, the shared
            .github/codeql/codeql-config.yml; fails on any result without a `// codeql[<id>] <reason>` suppression, SKIP when
-           the bundle can't be downloaded) and tests/Mutation/run.py --changed-since
+           the network is unreachable; another download failure fails it) and tests/Mutation/run.py --changed-since
            <base> --all (the shards the committed changes affect; with uncommitted changes, the summary says they weren't
            selected).
 
@@ -145,7 +145,7 @@ def build_steps(base: str) -> list[Step]:
              skip_reason="needs Linux or macOS: run `bash tests/Scripts/edge-tests.sh` in WSL 2"),
         zizmor_step(),
         Step("codeql", "full", [[py, "-I", ".github/scripts/codeql_local.py"]], skip_code=3,
-             skip_reason="the CodeQL bundle couldn't be downloaded (offline?) or this OS has none: CI's CodeQL job runs"),
+             skip_reason="the network is unreachable, so the CodeQL bundle couldn't be downloaded, or this OS has none: CI's CodeQL job runs"),
         Step("mutation (changed shards)", "full", [[py, "-I", "tests/Mutation/run.py", "--changed-since", base, "--all"]], warn_if_dirty=True),
     ]
 
