@@ -19,7 +19,8 @@ public partial class ConvertPolyfillsTest
     private static byte[] RandomBytes(int length)
     {
         var bytes = new byte[length];
-        new Random(length).NextBytes(bytes);
+        using var random = System.Security.Cryptography.RandomNumberGenerator.Create();
+        random.GetBytes(bytes);
         return bytes;
     }
 }

@@ -4,7 +4,7 @@
 // (src/libraries/System.Runtime/tests/System.Runtime.Extensions.Tests/System/Convert.FromHexString.cs: the UTF-8 parts of
 // KnownByteSequence, CompleteValueRange, InvalidInputString_FormatException_Or_FalseResult, ZeroLength, TooShortDestination,
 // TooLongDestination, ExactDestination, ExactDestination_TrailingCharacter and NeedMoreData_OrFormatException; the random data of the
-// last two comes from a seeded Random here).
+// last two comes from RandomNumberGenerator, as there).
 using System.Buffers;
 using System.Text;
 
@@ -47,10 +47,10 @@ public partial class ConvertPolyfillsTest
         for (var i = 0; i < values.Length; i++)
         {
             values[i] = (byte)i;
-            hex.Append(i.ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
+            hex.Append(i.ToString(lowercase ? "x2" : "X2", System.Globalization.CultureInfo.InvariantCulture));
         }
 
-        var utf8 = Encoding.UTF8.GetBytes(lowercase ? hex.ToString().ToLowerInvariant() : hex.ToString());
+        var utf8 = Encoding.UTF8.GetBytes(hex.ToString());
         var destination = new byte[256];
 
         // Act

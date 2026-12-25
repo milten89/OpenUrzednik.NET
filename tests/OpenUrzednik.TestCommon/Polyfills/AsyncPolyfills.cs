@@ -57,15 +57,17 @@ namespace System.IO
     {
         extension(File)
         {
+            [Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "ReadAllBytesCoreAsync owns the stream and disposes it.")]
+            [Diagnostics.CodeAnalysis.SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "ReadAllBytesCoreAsync owns the stream and disposes it.")]
             public static Task<byte[]> ReadAllBytesAsync(string path, CancellationToken cancellationToken = default)
             {
                 if (cancellationToken.IsCancellationRequested)
                     return Task.FromCanceled<byte[]>(cancellationToken);
 
-                // .NET's OpenHandle: an invalid path or a missing file throws here, before a task exists.
-#pragma warning disable CA2000, IDISP001 // ReadAllBytesCoreAsync owns the stream and disposes it.
+                // .NET's OpenHandle: its argument check (FileStreamHelpers.ValidateArguments), then an invalid path or a missing file
+                // throws here, before a task exists.
+                ArgumentException.ThrowIfNullOrEmpty(path);
                 var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
-#pragma warning restore CA2000, IDISP001
                 return ReadAllBytesCoreAsync(stream, cancellationToken);
             }
 
@@ -95,11 +97,10 @@ namespace System.IO
             }
         }
 
+        [Diagnostics.CodeAnalysis.SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "ReadAllBytesAsync opened the stream for this method and handed it over.")]
         private static async Task<byte[]> ReadAllBytesCoreAsync(FileStream stream, CancellationToken cancellationToken)
         {
-#pragma warning disable IDISP007 // ReadAllBytesAsync opened the stream for this method and handed it over.
             using (stream)
-#pragma warning restore IDISP007
             {
                 using var bytes = new MemoryStream();
                 await stream.CopyToAsync(bytes, 81920, cancellationToken).ConfigureAwait(false);

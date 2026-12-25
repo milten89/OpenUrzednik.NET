@@ -1,4 +1,8 @@
-#if !NET
+using System.Net;
+
+#if NET
+using System.Net.Mime;
+#else
 using OpenUrzednik.Http.Infrastructure;
 #endif
 
@@ -21,6 +25,10 @@ public partial class HttpPolyfillsTest
     private static Task<Stream> ReadAsStreamAsync(HttpContent content, CancellationToken cancellationToken) => content.ReadAsStreamAsync(cancellationToken);
 
     private static string Concat(ReadOnlySpan<char> str0, ReadOnlySpan<char> str1) => string.Concat(str0, str1);
+
+    private static HttpStatusCode TooManyRequests => HttpStatusCode.TooManyRequests;
+
+    private static string Json => MediaTypeNames.Application.Json;
 #else
     private static ValueTask<int> ReadAsync(Stream stream, Memory<byte> buffer, CancellationToken cancellationToken) => HttpPolyfills.ReadAsync(stream, buffer, cancellationToken);
 
@@ -33,5 +41,10 @@ public partial class HttpPolyfillsTest
     private static Task<Stream> ReadAsStreamAsync(HttpContent content, CancellationToken cancellationToken) => HttpPolyfills.ReadAsStreamAsync(content, cancellationToken);
 
     private static string Concat(ReadOnlySpan<char> str0, ReadOnlySpan<char> str1) => HttpPolyfills.Concat(str0, str1);
+
+    // C# 14 compiles a static extension property into a get_ method of its class, the name to call it by.
+    private static HttpStatusCode TooManyRequests => HttpPolyfills.get_TooManyRequests();
+
+    private static string Json => HttpPolyfills.get_Json();
 #endif
 }
