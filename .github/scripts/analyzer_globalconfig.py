@@ -10,7 +10,8 @@ Usage (from anywhere in the repository):
     uv run .github/scripts/analyzer_globalconfig.py --check    # fail when .globalconfig isn't what this script writes
     python3 .github/scripts/analyzer_globalconfig.py --check   # CI (build.yml, the net10.0 job, after the restore)
 Option: --packages <folder> reads the packages from that folder instead of the NuGet global packages folder
-(NUGET_PACKAGES, or ~/.nuget/packages).
+(NUGET_PACKAGES; else the folder `dotnet nuget locals global-packages --list` names, which follows a NuGet.Config's
+globalPackagesFolder; else ~/.nuget/packages when dotnet isn't there or doesn't answer).
 
 It takes each package's version from Directory.Packages.props, reads the C# analyzer assemblies of that version in the NuGet
 global packages folder (every .dll under analyzers/, without vb/ folders and satellite .resources.dll files; Meziantou's
@@ -32,6 +33,7 @@ from __future__ import annotations
 import os
 import re
 import struct
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -93,7 +95,24 @@ def packages_folder(argument: str | None) -> Path:
         return Path(argument)
     if os.environ.get("NUGET_PACKAGES"):
         return Path(os.environ["NUGET_PACKAGES"])
-    return Path.home() / ".nuget" / "packages"
+    return dotnet_packages_folder() or Path.home() / ".nuget" / "packages"
+
+
+def dotnet_packages_folder() -> Path | None:
+    """The global packages folder as NuGet resolves it (a NuGet.Config can move it); None when dotnet can't tell."""
+    try:
+        result = subprocess.run(["dotnet", "nuget", "locals", "global-packages", "--list"], capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    # One line: `global-packages: <path>` (the label isn't translated).
+    for line in result.stdout.splitlines():
+        label, separator, value = line.strip().partition(":")
+        if separator and label.strip() == "global-packages" and value.strip():
+            return Path(value.strip())
+    return None
 
 
 def analyzer_assemblies(package: Path) -> list[Path]:
