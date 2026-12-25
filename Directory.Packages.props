@@ -39,6 +39,9 @@
     <PackageVersion Include="Polly.Core" Version="8.8.1" />
     <!-- The 7z reader of OpenUrzednik.MF.WhiteList.FlatFile only (ADR-0024). Still 0.x: its minors break its API, so a minor raise is deliberate and checked against its release notes; Dependabot proposes patches only. -->
     <PackageVersion Include="SharpCompress" Version="0.50.12" />
+    <!-- The checksums of OpenUrzednik.MF.WhiteList.FlatFile only (ADR-0027), also used by the benchmarks: the 10.0 line, which has
+         builds for net8.0 and net10.0 (11.x has no net8.0 build); Dependabot proposes patches only. -->
+    <PackageVersion Include="System.IO.Hashing" Version="10.0.16" />
   </ItemGroup>
 
   <!-- net8.0 only (ADR-0024): the 8.0.x line, so a .NET 8 app stays on Microsoft.Extensions 8.x. Kept apart from the rows
@@ -55,8 +58,6 @@
          net8.0 and .NET Framework. -->
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
-    <!-- benchmarks/ only (#464): XxHash128 as a candidate checksum of the binary day file. -->
-    <PackageVersion Include="System.IO.Hashing" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />

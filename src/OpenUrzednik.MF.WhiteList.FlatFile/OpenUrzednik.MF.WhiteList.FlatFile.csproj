@@ -9,7 +9,7 @@
     <IsPackable>false</IsPackable>
     <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
     <!-- The packages approved for this provider variant (src/Directory.Build.targets checks the list): SharpCompress, the 7z reader
-         (ADR-0024), and System.IO.Hashing, the checksums: the binary day file's and the 7z start header's CRC-32 (ADR-0027). -->
+         (ADR-0024), and System.IO.Hashing, the checksums: the binary day file's XXH128 (#486) and the 7z start header's CRC-32 (ADR-0027). -->
     <OpenUrzednikAllowedPackageReferences>SharpCompress;System.IO.Hashing</OpenUrzednikAllowedPackageReferences>
     <!-- The disk store reads a mapped day file through a pointer (approved by the maintainer on 23.12.2026, ADR-0027): all pointer
          code is in Stores/MappedView.cs, which bounds-checks every offset against the file's length before it makes a span. -->
