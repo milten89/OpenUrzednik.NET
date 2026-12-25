@@ -87,7 +87,7 @@ internal sealed class JobObject : IDisposable
         if (_workingSetInJob)
             return;
 
-        // codeql[cs/call-to-unmanaged-code] The Windows Job Object API that caps the child's memory (#464) has no managed equivalent.
+        // codeql[cs/call-to-unmanaged-code] The per-process fallback when the job refuses the working-set limit: the hard working-set maximum (QUOTA_LIMITS_HARDWS_MAX_ENABLE) has no managed API.
         if (SetProcessWorkingSetSizeEx(process.Handle, (nuint)MinimumWorkingSet, (nuint)bytes, HardWorkingSetMinDisable | HardWorkingSetMaxEnable))
         {
             mechanism += ", working set ≤ " + (bytes / (1024 * 1024)).ToString(CultureInfo.InvariantCulture) + " MiB (SetProcessWorkingSetSizeEx on the child, QUOTA_LIMITS_HARDWS_MAX_ENABLE)";
@@ -163,13 +163,13 @@ internal sealed class JobObject : IDisposable
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    // codeql[cs/unmanaged-code] A kernel32 declaration of the Job Object API (no managed equivalent), loaded from System32 only.
+    // codeql[cs/unmanaged-code] A kernel32 declaration of the per-process fallback: the hard working-set maximum (QUOTA_LIMITS_HARDWS_MAX_ENABLE) has no managed API; loaded from System32 only.
     private static extern bool SetProcessWorkingSetSizeEx(IntPtr process, nuint minimum, nuint maximum, uint flags);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    // codeql[cs/unmanaged-code] A kernel32 declaration of the Job Object API (no managed equivalent), loaded from System32 only.
+    // codeql[cs/unmanaged-code] The kernel32 call that releases the raw job handle from CreateJobObjectW; loaded from System32 only.
     private static extern bool CloseHandle(IntPtr handle);
 
     // JOBOBJECT_BASIC_LIMIT_INFORMATION (winnt.h); sequential layout pads it as C does.
