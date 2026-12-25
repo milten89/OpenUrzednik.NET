@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// Ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Private.CoreLib/src/System/IO/Path.cs:
-// the string overloads of Path.Join and JoinInternal), with string.Concat and StringBuilder in place of the span APIs netstandard2.0
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/IO/Path.cs
+// The string overloads of Path.Join and JoinInternal, with string.Concat and StringBuilder in place of the span APIs netstandard2.0
 // lacks. tests/OpenUrzednik.Core.Tests/Polyfills/PathPolyfillsTest.Join.cs runs .NET's own Path.Join test data on it.
 #if !NET
 #if OPEN_URZEDNIK_LINKED_POLYFILL

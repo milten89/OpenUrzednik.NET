@@ -16,7 +16,7 @@ The rest of each area's rules are in [`.claude/rules/`](.claude/rules/). Claude 
 | [`http.md`](.claude/rules/http.md) | `src/**/*.cs`, `tests/**/*.cs` |
 | [`packaging-and-ci.md`](.claude/rules/packaging-and-ci.md) | `.github/**`, `.claude/hooks/**`, `tests/Scripts/**`, `tests/Mutation/**`, `.claude/skills/prepare-release/scripts/**`, `version.json`, `OpenUrzednik.Packages.slnf`, `OpenUrzednik.slnx`, `src/**/*.csproj`, `assets/branding/**` |
 | [`performance.md`](.claude/rules/performance.md) | `src/**/*.cs`, `benchmarks/**/*.cs` |
-| [`target-frameworks.md`](.claude/rules/target-frameworks.md) | `src/**`, `tests/**`, `**/*.props`, `**/*.targets`, `version.json`, `global.json` |
+| [`target-frameworks.md`](.claude/rules/target-frameworks.md) | `src/**`, `tests/**`, `benchmarks/**`, `samples/**`, `**/*.props`, `**/*.targets`, `version.json`, `global.json` |
 | [`telemetry.md`](.claude/rules/telemetry.md) | `src/**/*.cs`, `tests/**/*.cs` |
 | [`testing.md`](.claude/rules/testing.md) | `tests/**`, `src/**/*.cs` |
 
