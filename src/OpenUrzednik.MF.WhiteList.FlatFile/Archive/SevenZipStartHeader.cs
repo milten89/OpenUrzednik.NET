@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Hashing;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 
@@ -18,8 +19,6 @@ internal static class SevenZipStartHeader
 
     internal const ulong MaxNextHeaderSize = 64 * 1024;
 
-    private const uint CrcPolynomial = 0xEDB88320;
-
     private static ReadOnlySpan<byte> Signature => [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
 
     /// <summary>
@@ -35,7 +34,7 @@ internal static class SevenZipStartHeader
         var nextHeaderSize = BinaryPrimitives.ReadUInt64LittleEndian(header.Slice(20));
         return header.StartsWith(Signature)
             && header[6] == 0
-            && BinaryPrimitives.ReadUInt32LittleEndian(header.Slice(8)) == Crc32(header.Slice(12, 20))
+            && BinaryPrimitives.ReadUInt32LittleEndian(header.Slice(8)) == Crc32.HashToUInt32(header.Slice(12, 20))
             && IsNextHeaderInside(nextHeaderOffset, nextHeaderSize, after);
     }
 
@@ -51,19 +50,4 @@ internal static class SevenZipStartHeader
 
     /// <summary>The next header's size, 1 to <see cref="MaxNextHeaderSize"/>; for a header <see cref="IsValid"/> accepted.</summary>
     internal static int NextHeaderSize(ReadOnlySpan<byte> header) => (int)BinaryPrimitives.ReadUInt64LittleEndian(header.Slice(20));
-
-    // The CRC-32 of 7z (and ZIP), bit by bit: it runs once per archive over 20 bytes, so it needs no table. A division, not a shift:
-    // on a uint, >>> is the same as >>, an equivalent mutant (ADR-0028).
-    internal static uint Crc32(ReadOnlySpan<byte> data)
-    {
-        var crc = uint.MaxValue;
-        foreach (var b in data)
-        {
-            crc ^= b;
-            for (var bit = 0; bit < 8; bit++)
-                crc = (crc / 2) ^ (CrcPolynomial & (0u - (crc & 1)));
-        }
-
-        return ~crc;
-    }
 }
