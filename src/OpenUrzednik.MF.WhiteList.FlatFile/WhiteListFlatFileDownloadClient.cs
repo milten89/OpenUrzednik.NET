@@ -32,8 +32,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 public sealed class WhiteListFlatFileDownloadClient
 {
     private const string ArchiveExtension = WhiteListFlatFileErrorMapping.ArchiveExtension;
-    private const string DayFileExtension = ".bin";
-    private const string FileDateFormat = "yyyyMMdd";
+    private const string DayFileExtension = BinaryDayFormat.FileExtension;
+    private const string FileDateFormat = DayDate.Format;
 
     // As the shared HTTP layer's download buffer: large enough for the 7z reader's reads, small enough to stay off the large object heap.
     private const int BufferSize = 81_920;

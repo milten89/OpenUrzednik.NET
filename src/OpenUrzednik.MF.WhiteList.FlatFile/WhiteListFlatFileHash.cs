@@ -21,6 +21,9 @@ public readonly struct WhiteListFlatFileHash : IEquatable<WhiteListFlatFileHash>
     /// <summary>The size of a hash in bytes.</summary>
     public const int Size = 64;
 
+    /// <summary>The length of a hash in hex, as the ministry's lists and a hash chain's rounds write it: two digits per byte.</summary>
+    internal const int HexLength = Size * 2;
+
     // The bytes as eight big-endian integers, so comparing the fields in order compares the bytes in order on every platform.
     private readonly ulong _h0;
     private readonly ulong _h1;

@@ -40,8 +40,7 @@ internal static class ArchiveDecoder
     private const string ChecksumExtension = ".sha512sum";
 
     // "yyyymmdd.json"
-    private const int DateLength = 8;
-    private const int JsonNameLength = DateLength + 5;
+    private const int JsonNameLength = DayDate.Length + 5;
 
     private const string EntriesMessage = "The flat file's archive doesn't hold exactly the day's JSON and its .sha512sum.";
 
@@ -269,7 +268,7 @@ internal static class ArchiveDecoder
             return false;
 
         // The parse in its own statement: inside the condition, a mutant that skips it leaves number unassigned (/stryker section 5).
-        var parsed = int.TryParse(key.AsSpan(0, DateLength), NumberStyles.None, CultureInfo.InvariantCulture, out var number);
+        var parsed = int.TryParse(key.AsSpan(0, DayDate.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var number);
         return parsed && DayDate.TryFromNumber(number, out day);
     }
 

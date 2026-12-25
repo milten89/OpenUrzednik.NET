@@ -27,8 +27,7 @@ internal static class WhiteListFlatFileErrorMapping
     internal const string ArchiveExtension = ".7z";
 
     // "yyyyMMdd.7z"
-    private const int DateLength = 8;
-    private const int NameLength = DateLength + 3;
+    private const int NameLength = DayDate.Length + 3;
 
     private static readonly Task<OpenUrzednikError?> DefaultMapping = Task.FromResult<OpenUrzednikError?>(null);
 
@@ -89,7 +88,7 @@ internal static class WhiteListFlatFileErrorMapping
             return false;
 
         // The parse in its own statement: inside the condition, a mutant that skips it leaves number unassigned (/stryker section 5).
-        var parsed = int.TryParse(path.AsSpan(length - NameLength, DateLength), NumberStyles.None, CultureInfo.InvariantCulture, out var number);
+        var parsed = int.TryParse(path.AsSpan(length - NameLength, DayDate.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var number);
         return parsed && DayDate.TryFromNumber(number, out day);
     }
 }

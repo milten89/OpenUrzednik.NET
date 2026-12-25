@@ -57,6 +57,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 /// </remarks>
 internal static class BinaryDayFormat
 {
+    /// <summary>The extension of a binary day file, in the store and in the download client's work directory.</summary>
+    internal const string FileExtension = ".bin";
+
     internal const int HeaderLength = 4096;
 
     /// <summary>The active list starts right after the header.</summary>
