@@ -25,6 +25,15 @@
     <Compile Include="../../src/Polyfills/ThrowHelpers.cs" Link="Polyfills/ThrowHelpers.cs" />
   </ItemGroup>
 
+  <!-- Path.Join on .NET Framework for every test project (Path.Combine is banned, BannedSymbols.Repository.txt): public here, in
+       namespace OpenUrzednik (see the file). -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net472'">
+    <DefineConstants>$(DefineConstants);OPEN_URZEDNIK_LINKED_POLYFILL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
+    <Compile Include="../../src/Polyfills/PathPolyfills.cs" Link="Polyfills/PathPolyfills.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\OpenUrzednik.Core\OpenUrzednik.Core.csproj" />
   </ItemGroup>

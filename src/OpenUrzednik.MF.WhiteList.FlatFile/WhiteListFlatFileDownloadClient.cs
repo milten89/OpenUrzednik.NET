@@ -178,10 +178,8 @@ public sealed class WhiteListFlatFileDownloadClient
     /// The default work directory, under the user's local application data, never the temp folder (ADR-0027):
     /// <c>&lt;LocalApplicationData&gt;/OpenUrzednik/MF.WhiteList.FlatFile/work</c>.
     /// </summary>
-    // Concatenation, not Path.Combine (CodeQL cs/path-combine); the segments are constants.
     internal static string DefaultWorkDirectory(string localApplicationData)
-        => localApplicationData + Path.DirectorySeparatorChar + "OpenUrzednik" + Path.DirectorySeparatorChar + "MF.WhiteList.FlatFile"
-            + Path.DirectorySeparatorChar + "work";
+        => Path.Join(localApplicationData, "OpenUrzednik", "MF.WhiteList.FlatFile", "work");
 
     /// <summary>
     /// Copies <paramref name="source"/> to its end into <paramref name="destination"/>, at most <paramref name="maxLength"/> bytes.
@@ -393,6 +391,6 @@ public sealed class WhiteListFlatFileDownloadClient
     {
         var directory = WorkDirectory;
         Directory.CreateDirectory(directory);
-        return directory + Path.DirectorySeparatorChar + day.ToString(FileDateFormat, CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N") + extension;
+        return Path.Join(directory, day.ToString(FileDateFormat, CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N") + extension);
     }
 }

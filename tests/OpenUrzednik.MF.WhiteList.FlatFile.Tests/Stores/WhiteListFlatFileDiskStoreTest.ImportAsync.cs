@@ -110,7 +110,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     {
         // Arrange
         using var parent = new TempDirectory();
-        var path = parent.File("a") + Path.DirectorySeparatorChar + "b";
+        var path = Path.Join(parent.File("a"), "b");
         using var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = path });
 
         // Act
@@ -118,7 +118,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
-        File.Exists(path + Path.DirectorySeparatorChar + "20191121.bin").ShouldBeTrue();
+        File.Exists(Path.Join(path, "20191121.bin")).ShouldBeTrue();
     }
 
     [Fact]

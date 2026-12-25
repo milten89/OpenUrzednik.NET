@@ -83,7 +83,7 @@ internal sealed partial class Verifier
                 continue;
             await CheckAsync("#464 JSON -> binary day file, scanner with " + hex + " hex", async () =>
             {
-                var output = PathUtil.Join(work, "scanner-" + hex + ".bin");
+                var output = Path.Join(work, "scanner-" + hex + ".bin");
                 using (var json = new FileStream(data.JsonPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan))
                     CheckDay(await ScannerDayDecoder.DecodeAsync(json, output, data.Day, 256 * 1024, hex, CancellationToken.None).ConfigureAwait(false), data, "the scanner");
                 CheckSameFile(data.BinaryPath, output, "the scanner's output");
@@ -134,7 +134,7 @@ internal sealed partial class Verifier
         {
             await CheckAsync("#464 7z -> day file: " + name, async () =>
             {
-                var output = PathUtil.Join(work, "archive.bin");
+                var output = Path.Join(work, "archive.bin");
                 PathUtil.DeleteQuietly(output);
                 CheckDay(await ArchiveRefresh.RunAsync(data.ArchivePath, output, data.Day, options, work).ConfigureAwait(false), data, name);
                 CheckSameFile(data.BinaryPath, output, name);
@@ -147,7 +147,7 @@ internal sealed partial class Verifier
         {
             await CheckAsync("#464 refresh profile " + profile, async () =>
             {
-                var output = PathUtil.Join(work, "profile.bin");
+                var output = Path.Join(work, "profile.bin");
                 PathUtil.DeleteQuietly(output);
                 CheckDay(await Profiles.RefreshAsync(profile, data, output, work).ConfigureAwait(false), data, profile.ToString());
                 CheckSameFile(data.BinaryPath, output, profile.ToString());
@@ -417,8 +417,8 @@ internal sealed partial class Verifier
     private static async Task CheckFixtureCaseAsync(string name, byte[] bytes, Type? error, string work)
     {
         var day = new DateOnly(2019, 11, 21);
-        var expectedPath = PathUtil.Join(work, "fixture-expected.bin");
-        var actualPath = PathUtil.Join(work, "fixture-scanner.bin");
+        var expectedPath = Path.Join(work, "fixture-expected.bin");
+        var actualPath = Path.Join(work, "fixture-scanner.bin");
         OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.Binary.BinaryDayInfo> expected;
         using (var stream = new MemoryStream(bytes))
             expected = await JsonDayDecoder.DecodeAsync(stream, expectedPath, day, CancellationToken.None).ConfigureAwait(false);
@@ -452,7 +452,7 @@ internal sealed partial class Verifier
     {
         var bytes = await Compat.ReadAllBytesAsync(day.Path).ConfigureAwait(false);
         var runs = await CheckValidatorsAcceptAsync(day, bytes).ConfigureAwait(false);
-        var damaged = PathUtil.Join(work, "damaged-day.bin");
+        var damaged = Path.Join(work, "damaged-day.bin");
         try
         {
             await CheckFlippedByteAsync(day, bytes, damaged).ConfigureAwait(false);
@@ -566,7 +566,7 @@ internal sealed partial class Verifier
                 continue;
             foreach (var block in new[] { 1 << 20, 4 << 20 })
             {
-                var output = PathUtil.Join(work, "writer-" + mode + ".bin");
+                var output = Path.Join(work, "writer-" + mode + ".bin");
                 PathUtil.DeleteQuietly(output);
                 var info = await WriterAlternatives.WriteAsync(output, mode, block, active, exempt, day, DataSet.SizeOf(data.JsonPath)).ConfigureAwait(false);
                 Expect(info.ActiveCount == day.ActiveCount && info.ExemptCount == day.ExemptCount, "the " + mode + " writer returned other counts");
@@ -605,7 +605,7 @@ internal sealed partial class Verifier
         var cases = 0;
         foreach (var (variant, options) in ArchiveVariants())
         {
-            var output = PathUtil.Join(folder, "actual.bin");
+            var output = Path.Join(folder, "actual.bin");
             var result = await ArchiveRefresh.RunAsync(archive, output, day, options, folder).ConfigureAwait(false);
             if (wrong)
             {
@@ -629,22 +629,22 @@ internal sealed partial class Verifier
     // mismatch and leave no day file; with the right .sha512sum, every variant writes the package's file.
     private static async Task<string?> CheckWrongChecksumAsync(string sevenZip, string testJson, string work)
     {
-        var folder = PathUtil.Join(work, "wrong-checksum");
+        var folder = Path.Join(work, "wrong-checksum");
         Directory.CreateDirectory(folder);
         PathUtil.EmptyDirectory(folder);
         const string name = "20191121.json";
         var json = await Compat.ReadAllBytesAsync(testJson).ConfigureAwait(false);
-        await Compat.WriteAllBytesAsync(PathUtil.Join(folder, name), json).ConfigureAwait(false);
+        await Compat.WriteAllBytesAsync(Path.Join(folder, name), json).ConfigureAwait(false);
         var day = new DateOnly(2019, 11, 21);
         var right = LowerHex.ToString(Compat.Sha512(json));
         var cases = 0;
         foreach (var wrong in new[] { false, true })
         {
             var digest = wrong ? new string('0', 128) : right;
-            await Compat.WriteAllTextAsync(PathUtil.Join(folder, name + ".sha512sum"), digest + "  " + name + "\n").ConfigureAwait(false);
+            await Compat.WriteAllTextAsync(Path.Join(folder, name + ".sha512sum"), digest + "  " + name + "\n").ConfigureAwait(false);
             SevenZip.Create(sevenZip, folder, "test.7z", name, name + ".sha512sum");
-            var archive = PathUtil.Join(folder, "test.7z");
-            var expected = PathUtil.Join(folder, "expected.bin");
+            var archive = Path.Join(folder, "test.7z");
+            var expected = Path.Join(folder, "expected.bin");
             var package = await Components.ArchiveReading.StreamAsync(archive, expected, day).ConfigureAwait(false);
             Expect(wrong ? package.IsFailure && package.Errors[0] is WhiteListFlatFileChecksumMismatchError : package.IsSuccess,
                 "the package's decoder " + (wrong ? "accepts a wrong" : "rejects the right") + " .sha512sum");

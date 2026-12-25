@@ -7,6 +7,5 @@ namespace OpenUrzednik.MF.WhiteList.Tests;
 internal static class WhiteListFixtures
 {
     public static string Load(string name)
-        // codeql[cs/path-combine] Every part after AppContext.BaseDirectory is a constant folder name or a fixture name the tests pass as a literal; none is rooted.
-        => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
+        => File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", name));
 }

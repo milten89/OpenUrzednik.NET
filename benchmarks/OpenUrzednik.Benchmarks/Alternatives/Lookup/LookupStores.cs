@@ -388,7 +388,7 @@ internal sealed unsafe class EytzingerLookup : IHashStore
 
     public long SizeInBytes => _file.Length;
 
-    internal static string ImagePath(DataSet data) => PathUtil.Join(data.Directory, "alternatives", "day-eytzinger.bin");
+    internal static string ImagePath(DataSet data) => Path.Join(data.Directory, "alternatives", "day-eytzinger.bin");
 
     public WhiteListFlatFileList Find(in WhiteListFlatFileHash hash)
     {

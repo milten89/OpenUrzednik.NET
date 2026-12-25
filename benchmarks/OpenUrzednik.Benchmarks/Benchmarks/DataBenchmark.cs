@@ -38,5 +38,5 @@ public abstract class DataBenchmark
     }
 
     /// <summary>A file name in the work folder not used yet in this process.</summary>
-    private protected string NextWorkFile(string extension) => PathUtil.Join(Work, "f" + (++_sequence).ToString(System.Globalization.CultureInfo.InvariantCulture) + extension);
+    private protected string NextWorkFile(string extension) => Path.Join(Work, "f" + (++_sequence).ToString(System.Globalization.CultureInfo.InvariantCulture) + extension);
 }

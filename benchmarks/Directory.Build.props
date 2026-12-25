@@ -28,6 +28,10 @@
     <WarningLevel>10</WarningLevel>
   </PropertyGroup>
 
+  <PropertyGroup Condition="$(TargetFramework.StartsWith('net4'))">
+    <DefineConstants>$(DefineConstants);OPEN_URZEDNIK_LINKED_POLYFILL</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup Condition="$(TargetFramework.StartsWith('net4'))">
     <Using Include="System.DateTime" Alias="DateOnly" />
     <!-- Part of .NET, but a separate assembly and not an implicit using on .NET Framework. -->
@@ -35,6 +39,11 @@
     <Using Include="System.Net.Http" />
     <Compile Include="$(MSBuildThisFileDirectory)../src/Polyfills/CompilerAttributes.cs" Link="Polyfills/CompilerAttributes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)../src/Polyfills/NullableAttributes.cs" Link="Polyfills/NullableAttributes.cs" />
+    <!-- Path.Join (Path.Combine is banned, BannedSymbols.Repository.txt), in namespace OpenUrzednik (see the file). Its C# 14
+         extension block compiles to public nested types that CA1515 reports without a source location, which the [benchmarks/**.cs]
+         section of the root .editorconfig can't reach: Benchmarks.globalconfig repeats that section's CA1515 exception (ADR-0030). -->
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)Benchmarks.globalconfig" />
+    <Compile Include="$(MSBuildThisFileDirectory)../src/Polyfills/PathPolyfills.cs" Link="Polyfills/PathPolyfills.cs" />
   </ItemGroup>
 
 </Project>

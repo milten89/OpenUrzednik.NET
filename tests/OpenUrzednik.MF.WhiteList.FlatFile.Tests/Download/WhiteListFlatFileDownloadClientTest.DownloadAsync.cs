@@ -286,7 +286,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         var handler = new OpenUrzednik.TestCommon.StubHttpMessageHandler(Archive("valid.7z"));
         var httpClient = new HttpClient(handler);
         _httpClients.Add(httpClient);
-        var workDirectory = _directory.File("nested") + Path.DirectorySeparatorChar + "work";
+        var workDirectory = Path.Join(_directory.File("nested"), "work");
         var sut = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = workDirectory },
             new Microsoft.Extensions.Time.Testing.FakeTimeProvider(Now));
 

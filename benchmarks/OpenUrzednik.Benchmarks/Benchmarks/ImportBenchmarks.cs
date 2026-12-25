@@ -68,7 +68,7 @@ public class ImportBenchmarks : DataBenchmark
         if (Target == ImportTarget.DiskCopy && Environment.GetEnvironmentVariable(CopyDirectoryVariable) is { Length: > 0 } copyDirectory)
         {
             Directory.CreateDirectory(copyDirectory);
-            _target = Infrastructure.PathUtil.Join(copyDirectory, "oun-bench-" + Guid.NewGuid().ToString("N") + ".bin");
+            _target = Path.Join(copyDirectory, "oun-bench-" + Guid.NewGuid().ToString("N") + ".bin");
         }
 
         if (Target == ImportTarget.DiskRename)

@@ -78,4 +78,11 @@
     <!-- StyleCop's settings: which elements its documentation rules check (src/.editorconfig turns them on for src/ only). -->
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)stylecop.json" Link="stylecop.json" Visible="false" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- APIs no project may use (RS0030; BannedSymbols.Repository.txt), in every project; src/Directory.Build.props adds the list of
+         library code. Build-only: never a dependency of a package (on the build-only list in src/Directory.Build.targets). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Repository.txt" Visible="false" />
+  </ItemGroup>
 </Project>

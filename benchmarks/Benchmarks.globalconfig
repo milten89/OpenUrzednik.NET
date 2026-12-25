@@ -1,0 +1,6 @@
+is_global = true
+
+# The [benchmarks/**.cs] exception of the root .editorconfig for the diagnostics it can't reach: CA1515 without a source location,
+# reported for the public nested types C# 14 generates for the extension block of the Path.Join polyfill (src/Polyfills/PathPolyfills.cs)
+# on the .NET Framework targets. BenchmarkDotNet runs only public benchmark classes, their public [Params] enums and config types (ADR-0030).
+dotnet_diagnostic.CA1515.severity = none

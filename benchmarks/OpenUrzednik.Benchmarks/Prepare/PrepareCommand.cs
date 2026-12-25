@@ -43,7 +43,7 @@ internal static class PrepareCommand
         DataSet.DeleteManifest(directory);
         var dayName = SyntheticDay.Day.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var jsonName = dayName + ".json";
-        var jsonPath = PathUtil.Join(directory, jsonName);
+        var jsonPath = Path.Join(directory, jsonName);
         Console.WriteLine(FormattableString.Invariant($"Preparing the synthetic day in {directory} (seed {seed}, scale {scale})"));
         var total = Stopwatch.StartNew();
 
@@ -56,14 +56,14 @@ internal static class PrepareCommand
         var sevenZip = SevenZip.Find();
         if (sevenZip is null)
         {
-            PathUtil.DeleteQuietly(PathUtil.Join(directory, archiveName));
+            PathUtil.DeleteQuietly(Path.Join(directory, archiveName));
             Console.WriteLine("  7z archive: skipped, 7-Zip not found (set OUN_BENCH_7Z or put 7z on PATH); the 7z benchmarks will say so");
         }
         else
         {
             stopwatch.Restart();
             SevenZip.Create(sevenZip, directory, archiveName, jsonName, jsonName + ".sha512sum");
-            Step("7z archive (" + string.Join(" ", SevenZip.Switches) + ")", stopwatch, PathUtil.Join(directory, archiveName));
+            Step("7z archive (" + string.Join(" ", SevenZip.Switches) + ")", stopwatch, Path.Join(directory, archiveName));
         }
 
         stopwatch.Restart();
@@ -108,7 +108,7 @@ internal static class PrepareCommand
         }
 
         DataSet.DeleteManifest(directory);
-        var archivePath = PathUtil.Join(directory, dayName + ".7z");
+        var archivePath = Path.Join(directory, dayName + ".7z");
         var url = DownloadUrl + dayName + ".7z";
         var total = Stopwatch.StartNew();
         var stopwatch = Stopwatch.StartNew();
@@ -133,7 +133,7 @@ internal static class PrepareCommand
 
         stopwatch.Restart();
         ExtractEntries(archivePath, directory, dayName + ".json");
-        Step("JSON and .sha512sum (SharpCompress)", stopwatch, PathUtil.Join(directory, dayName + ".json"));
+        Step("JSON and .sha512sum (SharpCompress)", stopwatch, Path.Join(directory, dayName + ".json"));
 
         stopwatch.Restart();
         var info = await OpenArchiveAsync(archivePath, directory, day).ConfigureAwait(false);
@@ -222,7 +222,7 @@ internal static class PrepareCommand
                 throw new InvalidOperationException($"The archive holds an unexpected entry: {key}");
 
             using var entry = reader.OpenEntryStream();
-            using var output = new FileStream(PathUtil.Join(directory, key), FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20);
+            using var output = new FileStream(Path.Join(directory, key), FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20);
             entry.CopyTo(output, 1 << 20);
             written++;
         }
@@ -234,7 +234,7 @@ internal static class PrepareCommand
     // The package's own path from a kept archive to a checked day file; the day's working file is moved out before the day is disposed.
     private static async Task<WhiteListFlatFileDayInfo> OpenArchiveAsync(string archivePath, string directory, DateOnly day)
     {
-        var work = PathUtil.Join(directory, "work", "prepare");
+        var work = Path.Join(directory, "work", "prepare");
         Directory.CreateDirectory(work);
         PathUtil.EmptyDirectory(work);
         using var http = new HttpClient();

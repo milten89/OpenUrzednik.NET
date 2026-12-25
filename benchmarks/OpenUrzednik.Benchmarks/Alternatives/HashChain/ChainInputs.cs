@@ -73,7 +73,7 @@ internal static class ChainInputs
         var configured = Environment.GetEnvironmentVariable(PairsVariable);
         if (!string.IsNullOrWhiteSpace(configured))
             return File.Exists(configured) ? Path.GetFullPath(configured) : null;
-        var cached = PathUtil.Join(DataSet.CacheRoot, "dane_testowe.txt");
+        var cached = Path.Join(DataSet.CacheRoot, "dane_testowe.txt");
         return File.Exists(cached) ? cached : null;
     }
 
@@ -97,7 +97,7 @@ internal static class ChainInputs
         var root = PathUtil.FindRepositoryRoot(AppContext.BaseDirectory) ?? PathUtil.FindRepositoryRoot(Directory.GetCurrentDirectory());
         if (root is null)
             return null;
-        var path = PathUtil.Join(root, "tests", PathUtil.Join("OpenUrzednik.MF.WhiteList.FlatFile.Tests", "Fixtures", "20191121.json"));
+        var path = Path.Join(root, "tests", Path.Join("OpenUrzednik.MF.WhiteList.FlatFile.Tests", "Fixtures", "20191121.json"));
         return File.Exists(path) ? path : null;
     }
 

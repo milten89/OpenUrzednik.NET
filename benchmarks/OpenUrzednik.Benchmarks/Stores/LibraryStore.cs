@@ -36,16 +36,16 @@ internal sealed class LibraryStore : IHashStore
     /// <see cref="StoreKind.LibraryMemory"/>) in a folder of its own under the data set's work folder.</summary>
     internal static LibraryStore Load(StoreKind kind, DataSet data)
     {
-        var directory = PathUtil.Join(data.WorkDirectory, "library-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Join(data.WorkDirectory, "library-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var day = new DateTime(data.Day.Year, data.Day.Month, data.Day.Day);
         IWhiteListFlatFileStore store = kind == StoreKind.LibraryDisk
-            ? new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = PathUtil.Join(directory, "hot") })
+            ? new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = Path.Join(directory, "hot") })
             : new WhiteListFlatFileMemoryStore();
         using (var httpClient = new HttpClient())
         using (var file = File.OpenRead(data.BinaryPath))
         {
-            var client = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = PathUtil.Join(directory, "work") });
+            var client = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = Path.Join(directory, "work") });
 #pragma warning disable CA2025 // GetResult() blocks until each task has finished, so none outlives the file or the opened day; the analyzer only knows await.
             using var opened = client.OpenBinaryAsync(day, file).GetAwaiter().GetResult().EnsureSuccess();
             store.ImportAsync(opened).GetAwaiter().GetResult().EnsureSuccess();

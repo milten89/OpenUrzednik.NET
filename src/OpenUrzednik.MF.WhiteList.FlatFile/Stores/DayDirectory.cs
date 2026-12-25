@@ -133,8 +133,7 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
 
     /// <summary>The default directory of the days under <paramref name="localApplicationData"/>.</summary>
     internal static string DefaultDirectory(string localApplicationData)
-        => localApplicationData + Path.DirectorySeparatorChar + "OpenUrzednik" + Path.DirectorySeparatorChar + "MF.WhiteList.FlatFile"
-            + Path.DirectorySeparatorChar + "hot";
+        => Path.Join(localApplicationData, "OpenUrzednik", "MF.WhiteList.FlatFile", "hot");
 
     /// <summary>The day a file name <c>yyyyMMdd.bin</c> holds.</summary>
     internal static bool TryParseDayName(string name, out DateOnly day)
@@ -529,8 +528,8 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
     // of the writes. The day has no lease: its file failed its check.
     private void Quarantine(DateOnly day)
     {
-        var quarantined = Directory + Path.DirectorySeparatorChar + DamagedPrefix
-            + day.ToString(DayNameFormat, System.Globalization.CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N") + DayExtension;
+        var quarantined = Path.Join(
+            Directory, DamagedPrefix + day.ToString(DayNameFormat, System.Globalization.CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N") + DayExtension);
         try
         {
             Rename(DayPath(day), quarantined);
@@ -624,10 +623,10 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
     }
 
     private string DayPath(DateOnly day)
-        => Directory + Path.DirectorySeparatorChar + day.ToString(DayNameFormat, System.Globalization.CultureInfo.InvariantCulture) + DayExtension;
+        => Path.Join(Directory, day.ToString(DayNameFormat, System.Globalization.CultureInfo.InvariantCulture) + DayExtension);
 
     private string HiddenPath(string prefix)
-        => Directory + Path.DirectorySeparatorChar + prefix + Guid.NewGuid().ToString("N") + DayExtension;
+        => Path.Join(Directory, prefix + Guid.NewGuid().ToString("N") + DayExtension);
 
     private static WhiteListFlatFileDayNotFoundError NotFoundError(DateOnly day)
         => new WhiteListFlatFileDayNotFoundError("The hot store doesn't have the flat file of the requested day.", day.ToPublicDate());

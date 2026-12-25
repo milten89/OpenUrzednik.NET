@@ -25,7 +25,7 @@ internal static class SevenZip
         {
             foreach (var name in new[] { "7z", "7zz", "7za" })
             {
-                var candidate = PathUtil.Join(directory.Trim('"'), windows ? name + ".exe" : name);
+                var candidate = Path.Join(directory.Trim('"'), windows ? name + ".exe" : name);
                 if (File.Exists(candidate))
                     return candidate;
             }
@@ -34,7 +34,7 @@ internal static class SevenZip
         if (windows)
         {
             var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            var installed = PathUtil.Join(programFiles, "7-Zip", "7z.exe");
+            var installed = Path.Join(programFiles, "7-Zip", "7z.exe");
             if (File.Exists(installed))
                 return installed;
         }
@@ -45,7 +45,7 @@ internal static class SevenZip
     /// <summary>Creates <paramref name="archiveName"/> in <paramref name="directory"/> from files there, in the given order.</summary>
     internal static void Create(string sevenZip, string directory, string archiveName, params string[] entries)
     {
-        PathUtil.DeleteQuietly(PathUtil.Join(directory, archiveName));
+        PathUtil.DeleteQuietly(Path.Join(directory, archiveName));
         var start = new ProcessStartInfo(sevenZip)
         {
             WorkingDirectory = directory,

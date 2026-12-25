@@ -1,0 +1,10 @@
+# APIs no project in the repository may use (RS0030, Microsoft.CodeAnalysis.BannedApiAnalyzers, root Directory.Build.props).
+# src/BannedSymbols.txt adds the ones library code must not use.
+
+# Path.Combine drops every earlier part when a later one is rooted; Path.Join keeps them (src/Polyfills/PathPolyfills.cs on
+# .NET Framework and netstandard2.0).
+M:System.IO.Path.Combine(System.String,System.String);Use Path.Join: Path.Combine drops the earlier parts when a later one is rooted
+M:System.IO.Path.Combine(System.String,System.String,System.String);Use Path.Join: Path.Combine drops the earlier parts when a later one is rooted
+M:System.IO.Path.Combine(System.String,System.String,System.String,System.String);Use Path.Join: Path.Combine drops the earlier parts when a later one is rooted
+M:System.IO.Path.Combine(System.String[]);Use Path.Join: Path.Combine drops the earlier parts when a later one is rooted
+M:System.IO.Path.Combine(System.ReadOnlySpan{System.String});Use Path.Join: Path.Combine drops the earlier parts when a later one is rooted
