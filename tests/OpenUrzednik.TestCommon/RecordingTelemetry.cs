@@ -61,6 +61,7 @@ public sealed class RecordingTelemetry : IOpenUrzednikLogger, IOpenUrzednikTrace
     public void Log(OpenUrzednikLogLevel level, OpenUrzednikEventId eventId, Exception? exception, string messageTemplate,
         IReadOnlyList<KeyValuePair<string, object?>> properties)
     {
+        ArgumentNullException.ThrowIfNull(properties);
         var place = Invariant($"log {level} {eventId.Id} {eventId.Name}");
         Add($"{place}: template", messageTemplate);
         foreach (var property in properties)

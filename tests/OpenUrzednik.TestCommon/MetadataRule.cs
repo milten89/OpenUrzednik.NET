@@ -17,6 +17,7 @@ public static class MetadataRule
 
     public static void ShouldFollowTheMetadataRule(this OpenUrzednikError error)
     {
+        ArgumentNullException.ThrowIfNull(error);
         foreach (var entry in error.Metadata.Where(entry => Array.IndexOf(OneZeroExceptions, entry.Key) < 0))
         {
             IsAllowed(entry.Value).ShouldBeTrue($"{error.GetType().Name}.Metadata[\"{entry.Key}\"] is a {entry.Value?.GetType().Name}");
