@@ -34,7 +34,6 @@ query-filters:
         - cs/misleading-indentation           # S2681
         - cs/missed-readonly-modifier         # IDE0044
         - cs/non-short-circuit                # S2178
-        - cs/path-combine                     # RS0030: Path.Combine is banned in every project (BannedSymbols.Repository.txt)
         - cs/rethrown-exception-variable      # CA2200
         - cs/self-assignment                  # CS1717
         - cs/static-field-written-by-instance # S2696

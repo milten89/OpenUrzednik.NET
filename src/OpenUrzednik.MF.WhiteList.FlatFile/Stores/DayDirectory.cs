@@ -132,8 +132,12 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
     }
 
     /// <summary>The default directory of the days under <paramref name="localApplicationData"/>.</summary>
+    /// <exception cref="InvalidOperationException"><paramref name="localApplicationData"/> is empty: the machine has no such folder.</exception>
     internal static string DefaultDirectory(string localApplicationData)
-        => Path.Join(localApplicationData, "OpenUrzednik", "MF.WhiteList.FlatFile", "hot");
+        => localApplicationData.Length == 0
+            ? throw new InvalidOperationException(
+                "The local application data folder isn't known on this machine; set WhiteListFlatFileDiskStoreOptions.Directory.")
+            : Path.Join(localApplicationData, "OpenUrzednik", "MF.WhiteList.FlatFile", "hot");
 
     /// <summary>The day a file name <c>yyyyMMdd.bin</c> holds.</summary>
     internal static bool TryParseDayName(string name, out DateOnly day)

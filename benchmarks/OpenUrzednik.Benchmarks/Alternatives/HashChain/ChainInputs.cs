@@ -97,7 +97,7 @@ internal static class ChainInputs
         var root = PathUtil.FindRepositoryRoot(AppContext.BaseDirectory) ?? PathUtil.FindRepositoryRoot(Directory.GetCurrentDirectory());
         if (root is null)
             return null;
-        var path = Path.Join(root, "tests", Path.Join("OpenUrzednik.MF.WhiteList.FlatFile.Tests", "Fixtures", "20191121.json"));
+        var path = Path.Join(root, "tests", "OpenUrzednik.MF.WhiteList.FlatFile.Tests", "Fixtures", "20191121.json");
         return File.Exists(path) ? path : null;
     }
 

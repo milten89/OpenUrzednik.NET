@@ -43,7 +43,8 @@ internal static class SourceBuilds
         yield return ["NETSTANDARD", "NETSTANDARD2_0", .. OrGreater("NETSTANDARD", ["1_0", "1_1", "1_2", "1_3", "1_4", "1_5", "1_6", "2_0"])];
         string[] net472 = ["NETFRAMEWORK", "NET472", .. OrGreater("NET", ["20", "30", "35", "40", "45", "451", "452", "46", "461", "462", "47", "471", "472"])];
         yield return net472;
-        // TestCommon's net472 build, which links src/Polyfills/PathPolyfills.cs as its public copy for the test projects.
+        // TestCommon's net472 build (and the benchmarks' net4* builds, which define the same symbol), which link
+        // src/Polyfills/PathPolyfills.cs as the test projects' and the benchmarks' copy.
         yield return [.. net472, "OPEN_URZEDNIK_LINKED_POLYFILL"];
         var targets = Regex.Match(RepositoryFiles.Read("Directory.Build.props"), @"<TargetFrameworks>(?<targets>[^<]+)</TargetFrameworks>", RegexOptions.None, RegexTimeouts.Default).Groups["targets"].Value;
         foreach (var major in Regex.Matches(targets, @"\bnet(?<major>\d+)\.0\b", RegexOptions.None, RegexTimeouts.Default).Cast<Match>().Select(match => int.Parse(match.Groups["major"].Value, System.Globalization.CultureInfo.InvariantCulture)))
