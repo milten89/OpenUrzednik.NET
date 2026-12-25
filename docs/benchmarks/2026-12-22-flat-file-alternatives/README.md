@@ -11,6 +11,7 @@ The spike measures only. The maintainer accepted the profiles and every winner o
 - Linux: Ubuntu 26.04.1 LTS under WSL 2 on the same machine (24 logical processors, 15 GB RAM, cgroup v2), .NET 10.0.16 and .NET 8.0.34, for the scenarios only.
 - Data: the real day 2026-12-14, as in the [#362 run](../2026-12-14-flat-file-storage/README.md): `20261214.7z` (249.7 MB), 3,349,272 active and 349,067 exempt hashes, 1,510 masks, 5,000 rounds; the JSON 503.0 MB, the binary day file 237.3 MB. The data set stays in the local cache and isn't committed.
 - Code: branch `feature/464-flat-file-alternatives` on `develop` at `6736d15`, with #464's prototypes. Before the runs, `verify --alternatives` passed with nothing skipped on .NET 10 (real and synthetic day), .NET 8 and .NET Framework (synthetic day): every prototype gives the package's bytes, hits and misses, and the hash chains match the ministry's 17 test pairs.
+- Later code: since #507 the archive prototypes (`Alternatives/Archive/ArchiveRefresh.cs` and `ChunkPipeline.cs`) and the local file server of the download benchmark read and write through the `Memory<byte>` overloads of `Stream.ReadAsync` and `WriteAsync` (CA1835, CA1844) instead of the `byte[]` ones. A new run of the archive benchmarks isn't directly comparable with the numbers of 22.12.2026. The JSON scanner prototype (`ScannerDayDecoder`) still copies a captured value with the synchronous `MemoryStream.Write`, as in these runs.
 
 ## Files
 
