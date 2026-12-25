@@ -332,8 +332,9 @@ internal sealed class ScannerDayDecoder
         {
             var from = _position;
             var (position, ended) = ScanValue(ref scan);
-            if (copy is not null)
-                await copy.WriteAsync(_buffer.AsMemory(from, position - from), cancellationToken).ConfigureAwait(false);
+#pragma warning disable CA1849 // A MemoryStream's Write only copies in memory, as before #507: WriteAsync would add a ValueTask per refill to the prototype this benchmark measures, not asynchrony.
+            copy?.Write(_buffer, from, position - from);
+#pragma warning restore CA1849
             _position = position;
             if (ended)
                 return copy?.ToArray() ?? [];
