@@ -7,14 +7,20 @@ namespace System.Threading
     {
         extension(Task)
         {
-            public static async Task Delay(TimeSpan delay, TimeProvider timeProvider, CancellationToken cancellationToken = default)
+            // As on .NET, a null time provider throws at once, not in the returned task.
+            public static Task Delay(TimeSpan delay, TimeProvider timeProvider, CancellationToken cancellationToken = default)
             {
                 ArgumentNullException.ThrowIfNull(timeProvider);
-                var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                using var timer = timeProvider.CreateTimer(_ => completion.TrySetResult(true), null, delay, Timeout.InfiniteTimeSpan);
-                using var registration = cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
-                await completion.Task.ConfigureAwait(false);
+                return DelayCoreAsync(delay, timeProvider, cancellationToken);
             }
+        }
+
+        private static async Task DelayCoreAsync(TimeSpan delay, TimeProvider timeProvider, CancellationToken cancellationToken)
+        {
+            var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var timer = timeProvider.CreateTimer(_ => completion.TrySetResult(true), null, delay, Timeout.InfiniteTimeSpan);
+            using var registration = cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
+            await completion.Task.ConfigureAwait(false);
         }
 
         public static Task CancelAsync(this CancellationTokenSource source)
