@@ -140,9 +140,12 @@ public class PolyfillSourcesTest
     [Fact]
     public void SystemNamespace_OutsidePolyfills_IsNotDeclared()
     {
+        // Arrange
+        var polyfills = Polyfills.Value.Select(file => file.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         // Act
         var violations = Folders.SelectMany(SourceFiles)
-            .Where(file => file.Directory!.Name != "Polyfills" && SystemNamespace.IsMatch(File.ReadAllText(file.FullName)))
+            .Where(file => !polyfills.Contains(file.FullName) && SystemNamespace.IsMatch(File.ReadAllText(file.FullName)))
             .Select(RepositoryFiles.Relative)
             .ToList();
 
@@ -199,10 +202,11 @@ public class PolyfillSourcesTest
             .Select(type => type.Identifier.ValueText)
             .Distinct(StringComparer.Ordinal);
 
-    // Whether the test project compiles the files of a Polyfills folder: the folder is inside a project the test project references
-    // (itself included, transitively; a project compiles its own folder), or a Compile item of such a project, of a .props it imports
-    // or of a Directory.Build.props above it names the folder (a file in it, *.cs in it, or **\*.cs in a folder above it). Read from
-    // the XML, so conditions and Exclude are ignored: a project counts if any of its builds compiles a file of the folder.
+    // Whether the files of a Polyfills folder are compiled into a project the test project references (itself included, transitively,
+    // through ProjectReferences of the project file and of the files it imports): the folder is inside such a project (a project
+    // compiles its own folder), or a Compile item of the project, of a file it imports or of a Directory.Build.props/.targets above it
+    // names the folder (a file in it, a wildcard in it, or **\*.cs in a folder above it). Read from the XML, so conditions and Exclude
+    // are ignored: a project counts if any of its builds compiles a file of the folder.
     private static bool Compiles(FileInfo testProject, string polyfillFolder)
     {
         var folder = Normalize(RepositoryFiles.PathOf(polyfillFolder));
@@ -224,18 +228,21 @@ public class PolyfillSourcesTest
 
             var projectDirectory = Path.GetDirectoryName(project)!;
             compiled.Add((projectDirectory, true));
-            foreach (var include in Items(project, "ProjectReference"))
-                pending.Push(Normalize(Path.Join(projectDirectory, include)));
-
             var imported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var file in ProjectFiles(project, imported))
+            {
+                foreach (var reference in Items(file, "ProjectReference").Select(include => ItemPath(include, file, projectDirectory)).OfType<string>())
+                    pending.Push(Normalize(reference));
+
                 compiled.AddRange(Items(file, "Compile").Select(include => CompiledFolder(include, file, projectDirectory)));
+            }
         }
 
         return compiled;
     }
 
-    // The project file, the Directory.Build.props files above it up to the repository root, and the .props they import, recursively.
+    // The project file, the Directory.Build.props and .targets files above it up to the repository root, and the files they import,
+    // recursively.
     private static IEnumerable<string> ProjectFiles(string project, HashSet<string> seen)
     {
         var pending = new Stack<string>([project, .. DirectoryBuildProps(project)]);
@@ -260,9 +267,12 @@ public class PolyfillSourcesTest
         var root = Normalize(RepositoryFiles.Root.FullName);
         for (var directory = Path.GetDirectoryName(project); directory is not null && directory.StartsWith(root, StringComparison.OrdinalIgnoreCase); directory = Path.GetDirectoryName(directory))
         {
-            var props = Path.Join(directory, "Directory.Build.props");
-            if (File.Exists(props))
-                yield return props;
+            foreach (var name in new[] { "Directory.Build.props", "Directory.Build.targets" })
+            {
+                var file = Path.Join(directory, name);
+                if (File.Exists(file))
+                    yield return file;
+            }
         }
     }
 
@@ -274,13 +284,25 @@ public class PolyfillSourcesTest
             .SelectMany(include => include.Split(';'))
             .Where(include => include.Length != 0);
 
-    // A Compile item's folder: $(MSBuildThisFileDirectory) is the declaring file's folder; any other relative path is the project's.
+    // An item's path: $(MSBuildThisFileDirectory) is the declaring file's folder; any other relative path is the project's. Null when
+    // another property is left in it.
+    private static string? ItemPath(string include, string declaringFile, string projectDirectory)
+    {
+        var path = ResolveThisFileDirectory(include, declaringFile);
+        if (path.Contains("$(", StringComparison.Ordinal))
+            return null;
+
+        path = path.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+        return Path.IsPathRooted(path) ? path : Path.Join(projectDirectory, path);
+    }
+
+    // A Compile item's folder: the folder of the part before its first wildcard (Polyfills\Path*.cs is Polyfills), recursive with **.
     private static (string Folder, bool Recursive) CompiledFolder(string include, string declaringFile, string projectDirectory)
     {
         var path = ResolveThisFileDirectory(include, declaringFile).Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
         var wildcard = path.IndexOfAny(Wildcard);
         var recursive = path.Contains("**", StringComparison.Ordinal);
-        var directory = wildcard >= 0 ? path.Substring(0, wildcard) : Path.GetDirectoryName(path) ?? string.Empty;
+        var directory = Path.GetDirectoryName(wildcard >= 0 ? path.Substring(0, wildcard) : path) ?? string.Empty;
         var full = Path.IsPathRooted(directory) ? directory : Path.Join(projectDirectory, directory);
         return (Normalize(full), recursive);
     }
