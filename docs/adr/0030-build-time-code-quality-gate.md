@@ -64,7 +64,7 @@ Chosen option: "Analyzers in the build for every rule they can check, the rest f
 
 * `[SuppressMessage("<Category>", "<ID>:<Title>", Justification = "<reason>")]` on the narrowest member (SA1404 fails one without a justification), or
 * `#pragma warning disable <ID> // <reason>` and a matching `#pragma warning restore <ID>` in the same file, around the fewest lines.
-* A CodeQL-only finding that is wrong for this code gets `// codeql[<query id>] <reason>` on the line above it.
+* A CodeQL-only finding that is wrong for this code gets `// codeql[<query id>] <reason>` on a line of its own above it.
 * A rule is never turned off for a project or folder to make a build pass; the area exceptions above are the complete list.
 
 **CodeQL.** `.github/codeql/codeql-config.yml` is the one configuration, used by the `CodeQL Advanced` workflow (`config-file:`) and by `check.py --full`: the `security-and-quality` suite, `AlertSuppression.ql` (reads the `// codeql[…]` comments into the SARIF `suppressions`), and query filters that exclude each query an analyzer above owns (named next to it) and two that are noise here (`cs/linq/missed-where`, `cs/linq/missed-select`: the library avoids LINQ on per-item paths). The security queries all stay, and so do the P/Invoke, `Path.Combine` and obsolete-call queries: a result that is wrong for its code gets a `// codeql[…]` comment there.
@@ -88,7 +88,7 @@ Chosen option: "Analyzers in the build for every rule they can check, the rest f
 ### Confirmation
 
 * The build with `TreatWarningsAsErrors` (`check.py`, CI's `ContinuousIntegrationBuild`) fails on any analyzer warning.
-* `PragmaSuppressionTest` in `tests/OpenUrzednik.Architecture.Tests` fails on a `#pragma warning disable` without rule IDs, without a reason on its line, or without a matching restore later in the file, on a `// codeql[<id>]` comment without a query or a reason, and on an `[assembly: SuppressMessage(...)]` without a `Target` (it would silence the rule in the whole project), in `src/`, `tests/`, `samples/` and `benchmarks/`.
+* `PragmaSuppressionTest` in `tests/OpenUrzednik.Architecture.Tests` fails on a `#pragma warning disable` without rule IDs, without a reason on its line, or without a matching restore later in the file, on a `// codeql[<id>]` comment without a query or a reason or that doesn't start its line (CodeQL applies it only then, to the next line), on every `lgtm` suppression comment (CodeQL still reads them, but only the codeql form is allowed), and on an `[assembly: SuppressMessage(...)]` without a `Target` (it would silence the rule in the whole project), in `src/`, `tests/`, `samples/` and `benchmarks/`.
 * `check.py --full` fails on an unsuppressed CodeQL result; the edge tests (`tests/Scripts/edge-tests.sh`, section R) cover the step.
 * `CheckPackageReferenceAllowList` in `src/Directory.Build.targets` fails the build of a `src/` project whose analyzer reference isn't build-only (`PrivateAssets="all"`) and named in `OpenUrzednikBuildOnlyPackageReferences`, so no package depends on an analyzer.
 * `analyzer_globalconfig.py --check` (`build.yml` after the restore, `check.py`'s default tier) fails when `.globalconfig` doesn't list exactly the rules of the pinned analyzer versions; the edge tests (section S) cover the script and the step.

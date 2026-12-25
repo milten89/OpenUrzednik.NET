@@ -8,7 +8,7 @@ queries:
 
 packs:
   csharp:
-    # Reads `// codeql[cs/<query-id>] reason` comments (on the line above the result, or on it) into the SARIF
+    # Reads `// codeql[cs/<query-id>] reason` comments (on a line of their own, above the result) into the SARIF
     # `suppressions` of the result, so a justified CodeQL-only finding passes the local step.
     - codeql/csharp-queries:AlertSuppression.ql
 
