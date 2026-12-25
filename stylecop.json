@@ -6,7 +6,7 @@
       "documentInternalElements": false,
       "documentPrivateElements": false,
       "documentPrivateFields": false,
-      "documentInterfaces": true
+      "documentInterfaces": false
     }
   }
 }

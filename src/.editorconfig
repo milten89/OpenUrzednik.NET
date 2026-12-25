@@ -9,7 +9,7 @@ dotnet_diagnostic.CA2016.severity = warning   # pass the CancellationToken on to
 dotnet_diagnostic.CA1068.severity = warning   # CancellationToken is the last parameter (.claude/rules/client-api.md)
 
 # Complete XML docs of the public API (ADR-0030): StyleCop's documentation rules, for the elements visible outside the assembly
-# (stylecop.json: documentExposedElements, documentInterfaces; internal and private elements aren't checked). CS1591 owns
+# (stylecop.json: documentExposedElements; internal and private elements, internal interfaces included, aren't checked). CS1591 owns
 # "no doc comment at all" (so SA1600 stays off), and CS1572/CS1573 a <param> tag that names no parameter or misses one when
 # others are there.
 dotnet_diagnostic.SA1604.severity = warning   # documentation has a <summary>
