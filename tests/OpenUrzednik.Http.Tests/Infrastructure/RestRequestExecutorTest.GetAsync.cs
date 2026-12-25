@@ -887,7 +887,7 @@ public partial class RestRequestExecutorTest
         await CreateConnection(httpClient, telemetryProvider, _timeProvider).GetAsync(relativePath, TypeInfo, TestContext.Current.CancellationToken);
 
         // Assert
-        span.Received(1).SetTag("http.request.method", "GET");
+        span.Received(1).SetTag("http.request.method", HttpMethod.Get.Method);
         span.Received(1).SetTag("server.address", httpClient.BaseAddress!.Host);
         span.Received(1).SetTag<object>("server.port", 443);
         span.Received(1).SetTag("url.path", httpClient.BaseAddress!.AbsolutePath.TrimEnd('/') + relativePath);
@@ -968,7 +968,7 @@ public partial class RestRequestExecutorTest
         result.IsSuccess.ShouldBeTrue();
         span.DidNotReceive().SetTag("url.path", Arg.Any<string>());
         span.DidNotReceive().SetTag("http.response.status_code", Arg.Any<int>());
-        span.Received(1).SetTag("http.request.method", "GET");
+        span.Received(1).SetTag("http.request.method", HttpMethod.Get.Method);
     }
 
     [Fact]
@@ -1299,7 +1299,7 @@ public partial class RestRequestExecutorTest
         span.IsRecording.Returns(true);
         ErrorResponseContext? received = null;
         string? body = null;
-        var custom = new HttpBadRequestError("Custom.", (HttpStatusCode)422);
+        var custom = new HttpBadRequestError("Custom.", HttpStatusCode.UnprocessableEntity);
 
         // Act
         var result = await CreateConnectionWithOverride(httpClient, async context =>
@@ -1924,7 +1924,7 @@ public partial class RestRequestExecutorTest
                 // The server echoes the identifier, as some APIs do.
                 return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("Invalid NIP " + Identifier) };
             case "429":
-                var rateLimited = new HttpResponseMessage((HttpStatusCode)429);
+                var rateLimited = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
                 rateLimited.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(5));
                 return rateLimited;
             case "empty":

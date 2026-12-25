@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using Microsoft.Extensions.Logging;
@@ -28,7 +29,7 @@ public sealed class WhiteListStatusClientLoggingTest
         {
             Content = new StringContent(
                 $$$$"""{"result":{"subject":{"nip":"{{{{Nip}}}}","status":"{{{{status}}}} {{{{Nip}}}}","statusCode":"{{{{statusCode}}}}","statusVat":null,"requestedDate":"02-11-2026","responseDateTime":"21-11-2026 19:58:34","requestId":"MdAhc-99b3aea"}}}""",
-                Encoding.UTF8, "application/json"),
+                Encoding.UTF8, MediaTypeNames.Application.Json),
         };
 
     private static void ShouldNotCarryTheNip(RecordingLogger logger)
@@ -114,7 +115,7 @@ public sealed class WhiteListStatusClientLoggingTest
         var logger = new RecordingLogger();
         using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.BadRequest)
         {
-            Content = new StringContent($$"""{"message":"Nieprawidłowy {{Nip}}.","code":"WL-115"}""", Encoding.UTF8, "application/json"),
+            Content = new StringContent($$"""{"message":"Nieprawidłowy {{Nip}}.","code":"WL-115"}""", Encoding.UTF8, MediaTypeNames.Application.Json),
         }));
 
         // Act

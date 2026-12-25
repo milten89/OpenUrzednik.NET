@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Mime;
 
 using Shouldly;
 
@@ -31,7 +32,7 @@ internal static class WhiteListWireMockServerExtensions
         => server.Given(Request.Create().WithPath(path).WithParam("date", date).UsingGet())
             .RespondWith(Response.Create()
                 .WithStatusCode(statusCode)
-                .WithHeader("Content-Type", "application/json")
+                .WithHeader("Content-Type", MediaTypeNames.Application.Json)
                 .WithBody(body));
 
     /// <summary>Answers a GET of <paramref name="path"/> whatever its query (e.g. one without a date) with a fixture as JSON.</summary>
@@ -39,7 +40,7 @@ internal static class WhiteListWireMockServerExtensions
         => server.Given(Request.Create().WithPath(path).UsingGet())
             .RespondWith(Response.Create()
                 .WithStatusCode(statusCode)
-                .WithHeader("Content-Type", "application/json")
+                .WithHeader("Content-Type", MediaTypeNames.Application.Json)
                 .WithBody(WhiteListFixtures.Load(fixture)));
 
     /// <summary>Answers with a status and no body.</summary>
@@ -51,7 +52,7 @@ internal static class WhiteListWireMockServerExtensions
         => server.Given(Request.Create().WithPath(path).UsingGet())
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.TooManyRequests)
-                .WithHeader("Content-Type", "application/json")
+                .WithHeader("Content-Type", MediaTypeNames.Application.Json)
                 .WithHeader("Retry-After", retryAfter)
                 .WithBody(WhiteListFixtures.Load("error-429-wl-191.from-error-table.json")));
 
@@ -60,14 +61,19 @@ internal static class WhiteListWireMockServerExtensions
         => server.Given(Request.Create().WithPath(path).UsingGet())
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.OK)
-                .WithHeader("Content-Type", "application/json")
+                .WithHeader("Content-Type", MediaTypeNames.Application.Json)
                 .WithBody(WhiteListFixtures.Load("search-nip.json"))
                 .WithDelay(SlowResponseDelay));
 
     public static void ShouldHaveReceivedGet(this WireMockServer server, string path, string date)
-        => server.LogEntries.ShouldContain(e =>
-            e.RequestMessage!.Method == "GET" &&
+    {
+        // Locals: an expression tree can't hold the .NET Framework polyfill's extension property (CS9296).
+        var get = HttpMethod.Get.Method;
+        var json = MediaTypeNames.Application.Json;
+        server.LogEntries.ShouldContain(e =>
+            e.RequestMessage!.Method == get &&
             e.RequestMessage.Path == path &&
             e.RequestMessage.Query!["date"].Contains(date) &&
-            e.RequestMessage.Headers!["Accept"].Contains("application/json"));
+            e.RequestMessage.Headers!["Accept"].Contains(json));
+    }
 }

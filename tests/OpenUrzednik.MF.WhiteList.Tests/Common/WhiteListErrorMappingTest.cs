@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using Microsoft.Extensions.Time.Testing;
@@ -46,7 +47,7 @@ public sealed partial class WhiteListErrorMappingTest : IDisposable
     {
         var response = new HttpResponseMessage(statusCode);
         if (body is not null)
-            response.Content = new StringContent(body, Encoding.UTF8, "application/json");
+            response.Content = new StringContent(body, Encoding.UTF8, MediaTypeNames.Application.Json);
         return response;
     }
 

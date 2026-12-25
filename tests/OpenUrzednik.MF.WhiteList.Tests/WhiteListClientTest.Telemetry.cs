@@ -162,7 +162,7 @@ public sealed partial class WhiteListClientTest
             }
         });
         listener.Start();
-        using var httpClient = new HttpClient(new StubHttpMessageHandler(Fixture((HttpStatusCode)429, "error-429-wl-191.from-error-table.json")));
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(Fixture(HttpStatusCode.TooManyRequests, "error-429-wl-191.from-error-table.json")));
         var sut = new WhiteListClient(httpClient, new WhiteListOptions { ApiUrl = $"https://{host}/" },
             new Microsoft.Extensions.Time.Testing.FakeTimeProvider(Now));
 

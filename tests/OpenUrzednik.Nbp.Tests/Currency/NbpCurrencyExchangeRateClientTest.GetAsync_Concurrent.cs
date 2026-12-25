@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using OpenUrzednik.Nbp.Tests.Extensions;
@@ -30,7 +31,7 @@ public partial class NbpCurrencyExchangeRateClientTest
             await Task.Yield();
 
             var json = $$"""{"table":"A","currency":"waluta {{code}}","code":"{{code}}","rates":[{"no":"1/A/NBP/2024","effectiveDate":"{{segments[segments.Length - 1]}}","mid":{{mid.ToString(CultureInfo.InvariantCulture)}}}]}""";
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, MediaTypeNames.Application.Json) };
         });
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://nbp.example.com/api/") };
         var sut = new NbpCurrencyExchangeRateClient(httpClient, null, TestClock.FarFuture());

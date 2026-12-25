@@ -251,7 +251,7 @@ public sealed partial class WhiteListClientTest
     public async Task SearchByNipsAsync_DailyLimit_ReturnsRateLimitErrorWithTheRouteTemplate()
     {
         // Arrange
-        var sut = CreateSut(Fixture((HttpStatusCode)429, "error-429-wl-191.from-error-table.json"), out _);
+        var sut = CreateSut(Fixture(HttpStatusCode.TooManyRequests, "error-429-wl-191.from-error-table.json"), out _);
 
         // Act
         var result = await sut.SearchByNipsAsync(FourNips, Date, TestContext.Current.CancellationToken);

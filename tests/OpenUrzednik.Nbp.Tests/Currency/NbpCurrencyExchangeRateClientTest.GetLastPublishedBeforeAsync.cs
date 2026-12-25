@@ -116,7 +116,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         var result = await sut.GetLastPublishedBeforeAsync(currency, new DateOnly(2026, 10, 5), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<string>>().Metadata["name"].ShouldBe("currency");
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<string>>().Metadata[ValidationError.NameMetadataKey].ShouldBe("currency");
         handler.Request.ShouldBeNull();
     }
 
@@ -153,7 +153,7 @@ public partial class NbpCurrencyExchangeRateClientTest
 
         // Assert
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<DateTime>>();
-        error.Metadata["name"].ShouldBe("date");
+        error.Metadata[ValidationError.NameMetadataKey].ShouldBe("date");
         error.Message.ShouldBe("'date' should be later than 2002-01-02.");
         handler.Request.ShouldBeNull();
     }

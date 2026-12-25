@@ -9,12 +9,9 @@ using Microsoft.Extensions.Time.Testing;
 #endif
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
-using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Http.Infrastructure;
 using OpenUrzednik.MF.WhiteList.Common;
-#if NET
 using OpenUrzednik.TestCommon;
-#endif
 
 using Shouldly;
 
@@ -31,7 +28,7 @@ public sealed partial class WhiteListRequestPipelineTest
     {
         // Arrange
         var metrics = new RecordingMetrics();
-        var sut = CreateSut(Json((HttpStatusCode)429, """{"message":"Limit zapytań został wyczerpany.","code":"WL-191"}"""), out _,
+        var sut = CreateSut(Json(HttpStatusCode.TooManyRequests, """{"message":"Limit zapytań został wyczerpany.","code":"WL-191"}"""), out _,
             new ClientTelemetry(metrics: metrics));
 
         // Act
@@ -111,18 +108,5 @@ public sealed partial class WhiteListRequestPipelineTest
         using var operation = sut.StartOperation(OperationName);
         return operation.Complete(await sut.GetAsync(operation.Span, "SearchNip", OpenUrzednikResult.Success(), () => RelativePath, DisplayPath,
             WhiteListJsonContext.Default.ErrorDto, dto => dto.Code, TestContext.Current.CancellationToken));
-    }
-
-    // Copies each measurement when it is recorded (a measurement is valid only during Record).
-    private sealed class RecordingMetrics : IOpenUrzednikMetrics
-    {
-        private readonly List<(string Name, Dictionary<string, object?> Tags)> _recorded = [];
-
-        public IReadOnlyList<(string Name, Dictionary<string, object?> Tags)> Recorded => _recorded;
-
-        public bool IsEnabled(string measurementName) => true;
-
-        public void Record(IOpenUrzednikMeasurement measurement)
-            => _recorded.Add((measurement.Name, measurement.Tags.ToDictionary(tag => tag.Key, tag => tag.Value)));
     }
 }

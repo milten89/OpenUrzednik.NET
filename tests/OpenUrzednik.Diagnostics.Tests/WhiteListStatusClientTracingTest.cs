@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using Microsoft.Extensions.Time.Testing;
@@ -29,7 +30,7 @@ public sealed class WhiteListStatusClientTracingTest : IDisposable
         => new(httpClient, null, Clock, new OpenUrzednikTelemetry { TraceSource = new ActivityTraceSource(_recorder.Source), Metrics = metrics });
 
     private static HttpResponseMessage Json(HttpStatusCode statusCode, string body)
-        => new(statusCode) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        => new(statusCode) { Content = new StringContent(body, Encoding.UTF8, MediaTypeNames.Application.Json) };
 
     private IEnumerable<string> AllTagsAndEvents()
         => _recorder.Stopped.SelectMany(activity => activity.TagObjects.Select(tag => $"{tag.Value}")
@@ -105,7 +106,7 @@ public sealed class WhiteListStatusClientTracingTest : IDisposable
     {
         // Arrange
         using var httpClient = new HttpClient(new StubHttpMessageHandler(
-            Json((HttpStatusCode)429, """{"message":"Limit żądań dla tego adresu IP został na dziś wyczerpany.","code":"WL-191"}""")));
+            Json(HttpStatusCode.TooManyRequests, """{"message":"Limit żądań dla tego adresu IP został na dziś wyczerpany.","code":"WL-191"}""")));
 
         // Act
         var result = await CreateSut(httpClient).GetVatStatusByNipAsync(Nip, Date, TestContext.Current.CancellationToken);

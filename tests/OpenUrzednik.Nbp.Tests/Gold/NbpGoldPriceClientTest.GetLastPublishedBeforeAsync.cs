@@ -98,8 +98,8 @@ public partial class NbpGoldPriceClientTest
 
         // Assert
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<DateTime>>();
-        error.Metadata["name"].ShouldBe("date");
-        error.Metadata["value"].ShouldBe(date.ToIso8601String());
+        error.Metadata[ValidationError.NameMetadataKey].ShouldBe("date");
+        error.Metadata[ValidationError.ValueMetadataKey].ShouldBe(date.ToIso8601String());
         error.Value.ShouldBe(date.ToPublicDate());
         error.Message.ShouldBe("'date' should be later than 2013-01-02.");
         handler.Request.ShouldBeNull();

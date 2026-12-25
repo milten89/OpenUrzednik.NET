@@ -1,3 +1,5 @@
+using System.Net.Mime;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Logging;
 using Microsoft.Extensions.Logging;
@@ -187,7 +189,7 @@ public partial class DisplayPathHttpClientLoggingTest
         using var recorder = new RecordingLoggerProvider();
         using var answer = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
-            Content = new StringContent("{\"name\":\"n\"}", System.Text.Encoding.UTF8, "application/json"),
+            Content = new StringContent("{\"name\":\"n\"}", System.Text.Encoding.UTF8, MediaTypeNames.Application.Json),
         };
         using var handler = CreateOkHandler();
         using var provider = BuildProvider(handler, recorder, (_, builder) => builder.AddHttpMessageHandler(() => new AnsweringHandler(answer)));

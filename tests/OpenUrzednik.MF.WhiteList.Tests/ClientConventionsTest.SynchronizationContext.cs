@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Mime;
 using System.Reflection;
 using System.Text;
 
@@ -39,7 +40,7 @@ public sealed partial class ClientConventionsTest
         using var httpClient = new HttpClient(new AsyncResponseHandler(() => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent("""{"result":{"subject":null,"subjects":[],"accountAssigned":"NIE","entries":[{"identifier":"0","subjects":[]}],"requestDateTime":"20-11-2026 22:44:25","requestId":"rd9zq-99alll1"}}""",
-                Encoding.UTF8, "application/json"),
+                Encoding.UTF8, MediaTypeNames.Application.Json),
         }));
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 20, 11, 0, 0, TimeSpan.Zero));
         var client = new WhiteListClient(httpClient, null, clock);

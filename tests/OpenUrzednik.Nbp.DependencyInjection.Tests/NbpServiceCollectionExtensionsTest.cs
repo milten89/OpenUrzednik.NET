@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -60,5 +61,5 @@ public sealed partial class NbpServiceCollectionExtensionsTest
 
 
     private static HttpResponseMessage Json(string body)
-        => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, MediaTypeNames.Application.Json) };
 }

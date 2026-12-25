@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using Microsoft.Extensions.Time.Testing;
@@ -57,7 +58,7 @@ public sealed partial class WhiteListStatusClientTest : IDisposable
         => CreateSut(response, out handler, telemetry, telemetry);
 
     private static HttpResponseMessage Json(HttpStatusCode statusCode, string body)
-        => new(statusCode) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        => new(statusCode) { Content = new StringContent(body, Encoding.UTF8, MediaTypeNames.Application.Json) };
 
     private static HttpResponseMessage Fixture(string name)
         => Json(HttpStatusCode.OK, WhiteListFixtures.Load(name));

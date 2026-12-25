@@ -90,11 +90,11 @@ using (var httpClient = new HttpClient(new FixtureHandler()))
     var invalid = await rates.GetTopCountAsync("USD", 0);
     Check("validation: returned as ValidationError", invalid.IsFailure && invalid.Errors[0] is ValidationError, Describe(invalid));
     Check("validation: a top count is ValidationError<int> with its value in Metadata",
-        invalid.IsFailure && invalid.Errors[0] is ValidationError<int> { Value: 0 } && Equals(invalid.Errors[0].Metadata["value"], 0), Describe(invalid));
+        invalid.IsFailure && invalid.Errors[0] is ValidationError<int> { Value: 0 } && Equals(invalid.Errors[0].Metadata[ValidationError.ValueMetadataKey], 0), Describe(invalid));
     var reversed = await new NbpGoldPriceClient(httpClient).GetAsync(new DateTime(2026, 2, 2), new DateTime(2026, 1, 5));
     Check("validation: a reversed range is RangeValidationError<DateTime> with ISO 8601 bounds in Metadata",
         reversed.IsFailure && reversed.Errors[0] is RangeValidationError<DateTime> { StartName: "from", EndName: "to" }
-            && Equals(reversed.Errors[0].Metadata["start"], "2026-02-02") && Equals(reversed.Errors[0].Metadata["end"], "2026-01-05"), Describe(reversed));
+            && Equals(reversed.Errors[0].Metadata[RangeValidationError.StartMetadataKey], "2026-02-02") && Equals(reversed.Errors[0].Metadata[RangeValidationError.EndMetadataKey], "2026-01-05"), Describe(reversed));
     Check("logging: entries with an event id, a message and structured state",
         logs.Entries.Any(e => e.EventId.Id != 0 && e.Message.Length > 0 && e.StateKeys.Contains("{OriginalFormat}")),
         string.Join("; ", logs.Entries.Select(e => $"{e.EventId} {e.Message}")));
@@ -127,12 +127,12 @@ using (var httpClient = new HttpClient(new FixtureHandler(HttpStatusCode.OK, bod
 }
 
 // Metadata forms under Native AOT: ISO 8601 durations from Core's formatter, the HTTP status as an int (ADR-0021).
-var rateLimited = new HttpRateLimitExceededError("Too many requests.", TimeSpan.FromSeconds(90), (HttpStatusCode)429);
+var rateLimited = new HttpRateLimitExceededError("Too many requests.", TimeSpan.FromSeconds(90), HttpStatusCode.TooManyRequests);
 var timedOut = new RequestTimeoutError("Timed out.", TimeSpan.FromMilliseconds(500));
 Check("metadata: durations are ISO 8601 and the HTTP status an int",
-    Equals(rateLimited.Metadata["retryAfterDuration"], "PT1M30S") && Equals(rateLimited.Metadata["statusCode"], 429)
-        && Equals(timedOut.Metadata["timeout"], "PT0.5S"),
-    $"{rateLimited.Metadata["retryAfterDuration"]} {rateLimited.Metadata["statusCode"]} {timedOut.Metadata["timeout"]}");
+    Equals(rateLimited.Metadata[RateLimitExceededError.RetryAfterDurationMetadataKey], "PT1M30S") && Equals(rateLimited.Metadata[HttpStatusExtensions.StatusCodeMetadataKey], 429)
+        && Equals(timedOut.Metadata[RequestTimeoutError.TimeoutMetadataKey], "PT0.5S"),
+    $"{rateLimited.Metadata[RateLimitExceededError.RetryAfterDurationMetadataKey]} {rateLimited.Metadata[HttpStatusExtensions.StatusCodeMetadataKey]} {timedOut.Metadata[RequestTimeoutError.TimeoutMetadataKey]}");
 
 // MF White List (ADR-0023): its public error types built directly and read as an app would, through the provider's detail interface,
 // the HTTP status accessor and Metadata; then the client's searches, offline.
@@ -141,8 +141,8 @@ Check("mf white list: a 400 with WL-115 is WhiteListBadRequestError with its cod
     whiteListBadRequest is BadRequestError and IWhiteListErrorCode { WhiteListCode: "WL-115" }
         && whiteListBadRequest.GetHttpStatus() == HttpStatusCode.BadRequest
         && Equals(whiteListBadRequest.Metadata[WhiteListErrorMetadata.WhiteListCodeMetadataKey], "WL-115")
-        && Equals(whiteListBadRequest.Metadata["statusCode"], 400),
-    $"{whiteListBadRequest.Metadata[WhiteListErrorMetadata.WhiteListCodeMetadataKey]} {whiteListBadRequest.Metadata["statusCode"]}");
+        && Equals(whiteListBadRequest.Metadata[HttpStatusExtensions.StatusCodeMetadataKey], 400),
+    $"{whiteListBadRequest.Metadata[WhiteListErrorMetadata.WhiteListCodeMetadataKey]} {whiteListBadRequest.Metadata[HttpStatusExtensions.StatusCodeMetadataKey]}");
 var whiteListNotFound = new WhiteListNotFoundError("Not on the list.", "Ab12c-3d4ef5g", new DateTimeOffset(2026, 11, 8, 14, 5, 9, TimeSpan.FromHours(1)));
 Check("mf white list: the proof of a check is in Metadata, the time as ISO 8601 with the offset",
     whiteListNotFound is NotFoundError

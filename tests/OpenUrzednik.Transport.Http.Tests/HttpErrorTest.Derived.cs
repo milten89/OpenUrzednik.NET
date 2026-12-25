@@ -21,7 +21,7 @@ public partial class HttpErrorTest
         { new ProviderUnauthorizedError(HttpStatusCode.Forbidden), typeof(HttpUnauthorizedError), UnauthorizedError.ErrorCode, HttpStatusCode.Forbidden },
         { new ProviderNotFoundError(HttpStatusCode.NotFound), typeof(HttpNotFoundError), NotFoundError.ErrorCode, HttpStatusCode.NotFound },
         { new ProviderRequestTimeoutError(HttpStatusCode.RequestTimeout), typeof(HttpRequestTimeoutError), RequestTimeoutError.ErrorCode, HttpStatusCode.RequestTimeout },
-        { new ProviderRateLimitExceededError((HttpStatusCode)429), typeof(HttpRateLimitExceededError), RateLimitExceededError.ErrorCode, (HttpStatusCode)429 },
+        { new ProviderRateLimitExceededError(HttpStatusCode.TooManyRequests), typeof(HttpRateLimitExceededError), RateLimitExceededError.ErrorCode, HttpStatusCode.TooManyRequests },
         { new ProviderServiceUnavailableError(HttpStatusCode.BadGateway), typeof(HttpServiceUnavailableError), ServiceUnavailableError.ErrorCode, HttpStatusCode.BadGateway },
         { new ProviderUnknownError((HttpStatusCode)418), typeof(HttpUnknownError), UnknownError.ErrorCode, (HttpStatusCode)418 },
     };
@@ -32,7 +32,7 @@ public partial class HttpErrorTest
         { new ProviderUnauthorizedError(HttpStatusCode.Forbidden), HttpStatusCode.Forbidden },
         { new ProviderNotFoundError(HttpStatusCode.NotFound), HttpStatusCode.NotFound },
         { new ProviderRequestTimeoutError(HttpStatusCode.RequestTimeout), HttpStatusCode.RequestTimeout },
-        { new ProviderRateLimitExceededError((HttpStatusCode)429), (HttpStatusCode)429 },
+        { new ProviderRateLimitExceededError(HttpStatusCode.TooManyRequests), HttpStatusCode.TooManyRequests },
         { new ProviderServiceUnavailableError(HttpStatusCode.BadGateway), HttpStatusCode.BadGateway },
         { new ProviderUnknownError((HttpStatusCode)418), (HttpStatusCode)418 },
     };
@@ -43,7 +43,7 @@ public partial class HttpErrorTest
         { new ProviderUnauthorizedError(HttpStatusCode.Forbidden), typeof(UnauthorizedException) },
         { new ProviderNotFoundError(HttpStatusCode.NotFound), typeof(NotFoundException) },
         { new ProviderRequestTimeoutError(HttpStatusCode.RequestTimeout), typeof(RequestTimeoutException) },
-        { new ProviderRateLimitExceededError((HttpStatusCode)429), typeof(RateLimitExceededException) },
+        { new ProviderRateLimitExceededError(HttpStatusCode.TooManyRequests), typeof(RateLimitExceededException) },
         { new ProviderServiceUnavailableError(HttpStatusCode.BadGateway), typeof(ServiceUnavailableException) },
         { new ProviderUnknownError((HttpStatusCode)418), typeof(UnknownException) },
     };
@@ -94,7 +94,7 @@ public partial class HttpErrorTest
     public void Metadata_DerivedRateLimit_KeepsTheConditionsKeys()
     {
         // Act
-        var metadata = new ProviderRateLimitExceededError((HttpStatusCode)429).Metadata;
+        var metadata = new ProviderRateLimitExceededError(HttpStatusCode.TooManyRequests).Metadata;
 
         // Assert
 #pragma warning disable CS0618 // the obsolete 1.0 key is still written until 2.0 (ADR-0021)

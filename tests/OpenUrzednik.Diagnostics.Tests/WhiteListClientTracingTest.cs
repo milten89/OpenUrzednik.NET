@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using Microsoft.Extensions.Time.Testing;
@@ -29,7 +30,7 @@ public sealed class WhiteListClientTracingTest : IDisposable
         => new(httpClient, null, Clock, new OpenUrzednikTelemetry { TraceSource = new ActivityTraceSource(_recorder.Source) });
 
     private static HttpResponseMessage Json(HttpStatusCode statusCode, string body)
-        => new(statusCode) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        => new(statusCode) { Content = new StringContent(body, Encoding.UTF8, MediaTypeNames.Application.Json) };
 
     [Fact]
     public async Task SearchByNipAsync_NotOnTheList_RecordsOperationAndHttpActivitiesWithoutTheNip()
@@ -65,7 +66,7 @@ public sealed class WhiteListClientTracingTest : IDisposable
     {
         // Arrange
         using var httpClient = new HttpClient(new StubHttpMessageHandler(
-            Json((HttpStatusCode)429, """{"message":"Limit żądań dla tego adresu IP został na dziś wyczerpany.","code":"WL-191"}""")));
+            Json(HttpStatusCode.TooManyRequests, """{"message":"Limit żądań dla tego adresu IP został na dziś wyczerpany.","code":"WL-191"}""")));
 
         // Act
         var result = await CreateSut(httpClient).SearchByBankAccountAsync(BankAccount, Date, TestContext.Current.CancellationToken);
@@ -139,7 +140,7 @@ public sealed class WhiteListClientTracingTest : IDisposable
     {
         // Arrange
         using var httpClient = new HttpClient(new StubHttpMessageHandler(
-            Json((HttpStatusCode)429, """{"message":"Limit żądań dla tego adresu IP został na dziś wyczerpany.","code":"WL-191"}""")));
+            Json(HttpStatusCode.TooManyRequests, """{"message":"Limit żądań dla tego adresu IP został na dziś wyczerpany.","code":"WL-191"}""")));
 
         // Act
         var result = await CreateSut(httpClient).CheckRegonBankAccountAsync("593728162", BankAccount, Date, TestContext.Current.CancellationToken);

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using Microsoft.Extensions.Logging;
@@ -81,7 +82,7 @@ public sealed class NbpClientLogTraceCorrelationTest : IDisposable
     public async Task GetLatestAsync_EmptyArray_LogsInsideOperationSpan()
     {
         // Arrange
-        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]", Encoding.UTF8, "application/json") };
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]", Encoding.UTF8, MediaTypeNames.Application.Json) };
         using var httpClient = new HttpClient(new StubHttpMessageHandler(response));
 
         // Act

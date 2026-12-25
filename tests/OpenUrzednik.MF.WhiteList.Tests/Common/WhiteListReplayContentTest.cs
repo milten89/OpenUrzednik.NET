@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Http.Headers;
+using System.Net.Mime;
 using System.Text;
 
 using OpenUrzednik.MF.WhiteList.Common;
@@ -64,7 +65,7 @@ public sealed class WhiteListReplayContentTest
     private static (WhiteListReplayContent Content, TrackingStream RestStream, OriginalContent Original) Create(string prefix = Prefix, string rest = Rest, int prefixLength = -1)
     {
         var original = new OriginalContent();
-        original.Headers.ContentType = new MediaTypeHeaderValue("text/html") { CharSet = "utf-8" };
+        original.Headers.ContentType = new MediaTypeHeaderValue(MediaTypeNames.Text.Html) { CharSet = "utf-8" };
         original.Headers.TryAddWithoutValidation("X-Test", "kept");
         var restStream = new TrackingStream(Encoding.UTF8.GetBytes(rest));
         // The prefix array may hold more bytes than the ones read, as the filter's buffer does.

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using Microsoft.Extensions.Time.Testing;
@@ -37,7 +38,7 @@ public sealed partial class WhiteListRequestPipelineTest : IDisposable
     }
 
     private static HttpResponseMessage Json(HttpStatusCode statusCode, string body)
-        => new(statusCode) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        => new(statusCode) { Content = new StringContent(body, Encoding.UTF8, MediaTypeNames.Application.Json) };
 
     private static IOpenUrzednikSpan CreateRecordingSpan()
     {

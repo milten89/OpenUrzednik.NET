@@ -1,5 +1,6 @@
 #if NET
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using Microsoft.Extensions.Time.Testing;
@@ -36,7 +37,7 @@ public partial class WhiteListDateOnlyExtensionsTest
         var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 11, 22, 12, 0, 0, TimeSpan.Zero));
         var body = $$"""{"message":"Nieprawidłowe dane {{LeakNip}} {{LeakRegon}} {{LeakBankAccount}}.","code":"WL-115"}""";
         using var httpClient = new HttpClient(new StubHttpMessageHandler(
-            new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(body, Encoding.UTF8, "application/json") }));
+            new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(body, Encoding.UTF8, MediaTypeNames.Application.Json) }));
         IWhiteListClient client = new WhiteListClient(httpClient, null, timeProvider, options);
         IWhiteListStatusClient statusClient = new WhiteListStatusClient(httpClient, null, timeProvider, options);
         var date = new DateOnly(2026, 11, 2);

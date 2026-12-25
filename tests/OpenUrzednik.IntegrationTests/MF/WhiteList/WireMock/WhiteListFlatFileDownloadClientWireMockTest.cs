@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Mime;
 
 using Microsoft.Extensions.Time.Testing;
 
@@ -75,7 +76,7 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
     {
         var response = Response.Create().WithStatusCode(statusCode);
         if (body is not null)
-            response = response.WithHeader("Content-Type", "text/plain").WithBody(body);
+            response = response.WithHeader("Content-Type", MediaTypeNames.Text.Plain).WithBody(body);
         _server.Given(Request.Create().WithPath(path).UsingGet()).RespondWith(response);
     }
 
@@ -103,7 +104,7 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
         day.TransformationCount.ShouldBe(5000);
         WorkFiles().ShouldHaveSingleItem().ShouldEndWith(".bin");
         var entry = _server.LogEntries.ShouldHaveSingleItem();
-        entry.RequestMessage!.Method.ShouldBe("GET");
+        entry.RequestMessage!.Method.ShouldBe(HttpMethod.Get.Method);
         entry.RequestMessage.Path.ShouldBe("/plikplaski/20191121.7z");
         entry.RequestMessage.Headers!["Accept"].ShouldContain("*/*");
     }

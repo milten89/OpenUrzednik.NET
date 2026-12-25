@@ -1,5 +1,6 @@
 #if NET
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -20,7 +21,7 @@ public sealed class WhiteListRetryResilienceTest
     private static readonly string SearchNipJson = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "search-nip.json"));
 
     private static HttpResponseMessage Response(HttpStatusCode statusCode, string body)
-        => new(statusCode) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        => new(statusCode) { Content = new StringContent(body, Encoding.UTF8, MediaTypeNames.Application.Json) };
 
     private static string Error(string code) => $$"""{"message":"Komunikat","code":"{{code}}"}""";
 

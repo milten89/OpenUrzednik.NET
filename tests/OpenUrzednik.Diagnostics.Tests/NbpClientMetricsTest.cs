@@ -1,5 +1,6 @@
 using System.Net;
 #if NET
+using System.Net.Mime;
 using System.Text;
 #endif
 
@@ -46,7 +47,7 @@ public sealed class NbpClientMetricsTest : IDisposable
         // Arrange
         var sut = CreateSut(new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent("""[{"data":"2026-10-02","cena":517.55}]""", Encoding.UTF8, "application/json"),
+            Content = new StringContent("""[{"data":"2026-10-02","cena":517.55}]""", Encoding.UTF8, MediaTypeNames.Application.Json),
         });
 
         // Act

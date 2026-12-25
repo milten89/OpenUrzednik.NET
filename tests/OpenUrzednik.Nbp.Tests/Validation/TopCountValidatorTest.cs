@@ -72,9 +72,9 @@ public class TopCountValidatorTest
         // Assert
         result.IsFailure.ShouldBeTrue();
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<int>>();
-        error.Metadata["ruleName"].ShouldBe(RuleName);
-        error.Metadata["name"].ShouldBe(PropertyName);
-        error.Metadata["value"].ShouldBe(value);
+        error.Metadata[ValidationError.RuleNameMetadataKey].ShouldBe(RuleName);
+        error.Metadata[ValidationError.NameMetadataKey].ShouldBe(PropertyName);
+        error.Metadata[ValidationError.ValueMetadataKey].ShouldBe(value);
     }
 
     [Theory]

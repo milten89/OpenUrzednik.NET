@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using Microsoft.Extensions.Time.Testing;
@@ -26,7 +27,7 @@ public sealed class WhiteListClientMetricsTest : IDisposable
     public void Dispose() => _recorder.Dispose();
 
     private static HttpResponseMessage Json(HttpStatusCode statusCode, string body)
-        => new(statusCode) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        => new(statusCode) { Content = new StringContent(body, Encoding.UTF8, MediaTypeNames.Application.Json) };
 
     private RecordedMeasurement[] Own()
         => _recorder.Measurements.Where(m => m.Tags.Any(tag => tag.Key == "server.address" && Equals(tag.Value, _host))).ToArray();
@@ -37,7 +38,7 @@ public sealed class WhiteListClientMetricsTest : IDisposable
     {
         // Arrange
         using var httpClient = new HttpClient(new StubHttpMessageHandler(
-            Json((HttpStatusCode)429, """{"message":"Limit żądań dla tego adresu IP został na dziś wyczerpany.","code":"WL-191"}""")));
+            Json(HttpStatusCode.TooManyRequests, """{"message":"Limit żądań dla tego adresu IP został na dziś wyczerpany.","code":"WL-191"}""")));
         var sut = new WhiteListClient(httpClient, new WhiteListOptions { ApiUrl = $"https://{_host}/" }, Clock);
 
         // Act
