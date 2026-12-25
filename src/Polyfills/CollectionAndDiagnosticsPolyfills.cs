@@ -20,18 +20,11 @@ namespace System.Collections.ObjectModel
             public static ReadOnlyDictionary<TKey, TValue> Empty => EmptyDictionary<TKey, TValue>.Instance;
         }
 
-        // A sealed holder of static state rather than a static class: it has no behaviour of its own to test (PolyfillSourcesTest
-        // asks a test file of every static polyfill class; ReadOnlyDictionaryPolyfillTest.Empty covers it), and CA1052 accepts a
-        // sealed holder.
-        [Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1812:Avoid uninstantiated internal classes", Justification = "A holder of one static instance per closed type, never instantiated by design.")]
-        private sealed class EmptyDictionary<TKey, TValue>
+        // One instance per closed type, as .NET's static ReadOnlyDictionary<TKey, TValue>.Empty property keeps it.
+        private static class EmptyDictionary<TKey, TValue>
             where TKey : notnull
         {
             internal static readonly ReadOnlyDictionary<TKey, TValue> Instance = new(new Dictionary<TKey, TValue>());
-
-            private EmptyDictionary()
-            {
-            }
         }
     }
 }

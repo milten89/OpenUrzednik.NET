@@ -11,9 +11,10 @@ namespace OpenUrzednik.Architecture.Tests;
 // .claude/rules/target-frameworks.md: a polyfill is .NET's own code, ported from dotnet/runtime at a pinned commit, with .NET's
 // own tests for the member. Every C# file in a folder named Polyfills (src/, samples/, benchmarks/, and the helpers of tests/,
 // such as TestCommon/Polyfills) keeps the .NET Foundation's MIT header and names each runtime file it was ported from on a
-// line "// Source: dotnet/runtime@<commit> <path>". Each static class with members it declares (attribute classes and member-less
-// marker types, whose declarations are copied without behaviour, excepted) has a test file under tests/ named after it ("<Class>Test…"), which keeps the same header
-// and names the runtime test file its data comes from, or says why runtime has none ("// No dotnet/runtime tests: <reason>").
+// line "// Source: dotnet/runtime@<commit> <path>". Each top-level static class with members it declares (attribute classes and
+// member-less marker types, copied without behaviour, excepted; a nested helper is tested through its class) has a test file
+// under tests/ named after it ("<Class>Test…"), which keeps the same header and names the runtime test file its data comes from,
+// or says why runtime has none ("// No dotnet/runtime tests: <reason>").
 // THIRD-PARTY-NOTICES.md carries the license. Checked as text and syntax, with no compilation.
 public class PolyfillSourcesTest
 {
@@ -107,12 +108,12 @@ public class PolyfillSourcesTest
     private static bool HasLicenseHeader(FileInfo file)
         => File.ReadLines(file.FullName).Take(LicenseHeader.Length).SequenceEqual(LicenseHeader, StringComparer.Ordinal);
 
-    // The static classes with members a polyfill file declares: attribute classes aren't static, and a marker type such as
-    // IsExternalInit has no members (read once per #if build, so both branches count).
+    // The top-level static classes with members a polyfill file declares: attribute classes aren't static, a marker type such as
+    // IsExternalInit has no members, and a nested holder is tested through its class (read once per #if build, so both branches count).
     private static IEnumerable<string> BehaviourClasses(FileInfo file)
         => SourceBuilds.Parse(File.ReadAllText(file.FullName))
             .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>())
-            .Where(type => type.Modifiers.Any(SyntaxKind.StaticKeyword) && type.Members.Count != 0)
+            .Where(type => type.Parent is not TypeDeclarationSyntax && type.Modifiers.Any(SyntaxKind.StaticKeyword) && type.Members.Count != 0)
             .Select(type => type.Identifier.ValueText)
             .Distinct(StringComparer.Ordinal);
 }
