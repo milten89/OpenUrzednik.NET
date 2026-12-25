@@ -42,6 +42,7 @@ internal sealed class JobObject : IDisposable
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP004:Don't ignore created IDisposable", Justification = "The guard owns the new job until Release hands it to the caller.")]
     internal static JobObject Create(long bytes, out string mechanism)
     {
+        // codeql[cs/call-to-unmanaged-code] The Windows Job Object API that caps the child's memory (#464) has no managed equivalent.
         var handle = CreateJobObjectW(IntPtr.Zero, null);
         if (handle == IntPtr.Zero)
             throw new InvalidOperationException("CreateJobObject failed: error " + Describe(Marshal.GetLastWin32Error()));
@@ -50,6 +51,7 @@ internal sealed class JobObject : IDisposable
         var job = guard.Value;
         var megabytes = (bytes / (1024 * 1024)).ToString(CultureInfo.InvariantCulture) + " MiB";
         var info = Limits(bytes, LimitProcessMemory | LimitKillOnJobClose | LimitWorkingSet);
+        // codeql[cs/call-to-unmanaged-code] The Windows Job Object API that caps the child's memory (#464) has no managed equivalent.
         if (SetInformationJobObject(handle, JobObjectExtendedLimitInformation, ref info, (uint)Marshal.SizeOf<ExtendedLimitInformation>()))
         {
             job._workingSetInJob = true;
@@ -60,6 +62,7 @@ internal sealed class JobObject : IDisposable
 
         var refused = Marshal.GetLastWin32Error();
         info = Limits(bytes, LimitProcessMemory | LimitKillOnJobClose);
+        // codeql[cs/call-to-unmanaged-code] The Windows Job Object API that caps the child's memory (#464) has no managed equivalent.
         if (!SetInformationJobObject(handle, JobObjectExtendedLimitInformation, ref info, (uint)Marshal.SizeOf<ExtendedLimitInformation>()))
         {
             var error = Marshal.GetLastWin32Error();
@@ -78,11 +81,13 @@ internal sealed class JobObject : IDisposable
     /// </summary>
     internal void Assign(Process process, long bytes, ref string mechanism)
     {
+        // codeql[cs/call-to-unmanaged-code] The Windows Job Object API that caps the child's memory (#464) has no managed equivalent.
         if (!AssignProcessToJobObject(_handle, process.Handle))
             throw new InvalidOperationException("AssignProcessToJobObject failed: error " + Describe(Marshal.GetLastWin32Error()));
         if (_workingSetInJob)
             return;
 
+        // codeql[cs/call-to-unmanaged-code] The Windows Job Object API that caps the child's memory (#464) has no managed equivalent.
         if (SetProcessWorkingSetSizeEx(process.Handle, (nuint)MinimumWorkingSet, (nuint)bytes, HardWorkingSetMinDisable | HardWorkingSetMaxEnable))
         {
             mechanism += ", working set ≤ " + (bytes / (1024 * 1024)).ToString(CultureInfo.InvariantCulture) + " MiB (SetProcessWorkingSetSizeEx on the child, QUOTA_LIMITS_HARDWS_MAX_ENABLE)";
@@ -105,6 +110,7 @@ internal sealed class JobObject : IDisposable
 
     /// <summary>The peak commit of any process ever in the job (<c>PeakProcessMemoryUsed</c>), or -1.</summary>
     internal long PeakProcessCommit()
+        // codeql[cs/call-to-unmanaged-code] The Windows Job Object API that caps the child's memory (#464) has no managed equivalent.
         => QueryInformationJobObject(_handle, JobObjectExtendedLimitInformation, out var info, (uint)Marshal.SizeOf<ExtendedLimitInformation>(), IntPtr.Zero)
             ? (long)info.PeakProcessMemoryUsed
             : -1;
@@ -113,6 +119,7 @@ internal sealed class JobObject : IDisposable
     {
         if (_handle == IntPtr.Zero)
             return;
+        // codeql[cs/call-to-unmanaged-code] The job's handle is a raw handle from CreateJobObjectW, and CloseHandle is the only way to release it.
         CloseHandle(_handle);
         _handle = IntPtr.Zero;
     }
@@ -132,31 +139,37 @@ internal sealed class JobObject : IDisposable
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    // codeql[cs/unmanaged-code] A kernel32 declaration of the Job Object API (no managed equivalent), loaded from System32 only.
     private static extern IntPtr CreateJobObjectW(IntPtr jobAttributes, string? name);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
+    // codeql[cs/unmanaged-code] A kernel32 declaration of the Job Object API (no managed equivalent), loaded from System32 only.
     private static extern bool SetInformationJobObject(IntPtr job, int informationClass, ref ExtendedLimitInformation information, uint length);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
+    // codeql[cs/unmanaged-code] A kernel32 declaration of the Job Object API (no managed equivalent), loaded from System32 only.
     private static extern bool QueryInformationJobObject(IntPtr job, int informationClass, out ExtendedLimitInformation information, uint length, IntPtr returnLength);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
+    // codeql[cs/unmanaged-code] A kernel32 declaration of the Job Object API (no managed equivalent), loaded from System32 only.
     private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
+    // codeql[cs/unmanaged-code] A kernel32 declaration of the Job Object API (no managed equivalent), loaded from System32 only.
     private static extern bool SetProcessWorkingSetSizeEx(IntPtr process, nuint minimum, nuint maximum, uint flags);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
+    // codeql[cs/unmanaged-code] A kernel32 declaration of the Job Object API (no managed equivalent), loaded from System32 only.
     private static extern bool CloseHandle(IntPtr handle);
 
     // JOBOBJECT_BASIC_LIMIT_INFORMATION (winnt.h); sequential layout pads it as C does.
