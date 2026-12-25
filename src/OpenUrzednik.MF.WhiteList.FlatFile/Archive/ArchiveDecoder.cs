@@ -265,11 +265,12 @@ internal static class ArchiveDecoder
     private static bool TryGetDay(string? key, out DateOnly day)
     {
         day = default;
-        int number;
-        return key is { Length: JsonNameLength }
-            && key.EndsWith(JsonExtension, StringComparison.Ordinal)
-            && int.TryParse(key.AsSpan(0, DateLength), NumberStyles.None, CultureInfo.InvariantCulture, out number)
-            && DayDate.TryFromNumber(number, out day);
+        if (key is not { Length: JsonNameLength } || !key.EndsWith(JsonExtension, StringComparison.Ordinal))
+            return false;
+
+        // The parse in its own statement: inside the condition, a mutant that skips it leaves number unassigned (/stryker section 5).
+        var parsed = int.TryParse(key.AsSpan(0, DateLength), NumberStyles.None, CultureInfo.InvariantCulture, out var number);
+        return parsed && DayDate.TryFromNumber(number, out day);
     }
 
     private static OpenUrzednikResult<BinaryDayInfo> Corrupt(string message) => new(new SerializationError(message));

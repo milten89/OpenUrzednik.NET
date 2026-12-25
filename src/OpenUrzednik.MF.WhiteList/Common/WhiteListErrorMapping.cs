@@ -229,7 +229,9 @@ internal static class WhiteListErrorMapping
 
         var buffer = new byte[MaxCodeBodyBytes + 1];
         var length = 0;
-        Stream stream;
+#pragma warning disable IDE0059 // The initial value keeps the catch-body removal mutants compilable (CS0165 otherwise), so mutation testing still checks each catch has a test (/stryker section 5).
+        var stream = Stream.Null;
+#pragma warning restore IDE0059
         try
         {
             // .NET honours the token in the stream only when the content does; WaitAsync bounds the wait either way.
