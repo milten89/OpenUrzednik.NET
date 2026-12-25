@@ -50,7 +50,7 @@ public sealed class CountingSynchronizationContext : SynchronizationContext
             SetSynchronizationContext(previous);
         }
 
-        await task;
+        await task.ConfigureAwait(false);
         return context.Posts;
     }
 }

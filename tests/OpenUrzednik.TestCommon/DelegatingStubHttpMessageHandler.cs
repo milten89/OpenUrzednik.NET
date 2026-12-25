@@ -13,6 +13,6 @@ public sealed class DelegatingStubHttpMessageHandler : HttpMessageHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        return await _sendDelegate(request, cancellationToken);
+        return await _sendDelegate(request, cancellationToken).ConfigureAwait(false);
     }
 }
