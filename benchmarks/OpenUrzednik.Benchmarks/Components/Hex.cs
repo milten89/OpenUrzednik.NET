@@ -1,3 +1,9 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/Convert.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/Common/src/System/HexConverter.cs
+// A benchmark component, not a polyfill: FromHexStringPolyfill and its helpers below are a verbatim copy of the package's polyfill
+// (src/OpenUrzednik.MF.WhiteList.FlatFile/Polyfills/ConvertPolyfills.cs), which is ported from these dotnet/runtime files.
 using System.Buffers;
 using System.Text;
 
