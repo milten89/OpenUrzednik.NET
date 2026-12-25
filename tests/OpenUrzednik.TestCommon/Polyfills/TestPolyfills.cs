@@ -1,3 +1,7 @@
+// The values of dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e: HttpStatusCode.TooManyRequests = 429 and
+// UnprocessableEntity = 422 (src/libraries/System.Net.Primitives/src/System/Net/HttpStatusCode.cs), MediaTypeNames.Application.Json =
+// "application/json" (src/libraries/System.Net.Mail/src/System/Net/Mime/MediaTypeNames.cs). tests/OpenUrzednik.Core.Tests/Polyfills
+// pins them on net472 and on the BCL (.NET).
 #if !NET
 using System.Net;
 using System.Net.Mime;

@@ -1,4 +1,8 @@
-// netstandard2.0 only (src/Directory.Build.props): the nullable analysis attributes .NET has built in.
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+// The declarations of dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Private.CoreLib/src/System/
+// Diagnostics/CodeAnalysis/NullableAttributes.cs): the same attribute usage, constructors and members, internal as dotnet/runtime's
+// own downlevel builds declare them. netstandard2.0 only (src/Directory.Build.props): the nullable analysis attributes .NET has built in.
 
 namespace System.Diagnostics.CodeAnalysis;
 
@@ -42,15 +46,33 @@ internal sealed class DoesNotReturnIfAttribute(bool parameterValue) : Attribute
 }
 
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Property, AllowMultiple = true, Inherited = false)]
-internal sealed class MemberNotNullAttribute(params string[] members) : Attribute
+internal sealed class MemberNotNullAttribute : Attribute
 {
-    public string[] Members { get; } = members;
+    [SuppressMessage("Design", "CA1019:Define accessors for attribute arguments", Justification = "The BCL's declaration: both constructors fill Members.")]
+    public MemberNotNullAttribute(string member) => Members = [member];
+
+    public MemberNotNullAttribute(params string[] members) => Members = members;
+
+    public string[] Members { get; }
 }
 
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Property, AllowMultiple = true, Inherited = false)]
-internal sealed class MemberNotNullWhenAttribute(bool returnValue, params string[] members) : Attribute
+internal sealed class MemberNotNullWhenAttribute : Attribute
 {
-    public bool ReturnValue { get; } = returnValue;
+    [SuppressMessage("Design", "CA1019:Define accessors for attribute arguments", Justification = "The BCL's declaration: both constructors fill Members.")]
+    public MemberNotNullWhenAttribute(bool returnValue, string member)
+    {
+        ReturnValue = returnValue;
+        Members = [member];
+    }
 
-    public string[] Members { get; } = members;
+    public MemberNotNullWhenAttribute(bool returnValue, params string[] members)
+    {
+        ReturnValue = returnValue;
+        Members = members;
+    }
+
+    public bool ReturnValue { get; }
+
+    public string[] Members { get; }
 }

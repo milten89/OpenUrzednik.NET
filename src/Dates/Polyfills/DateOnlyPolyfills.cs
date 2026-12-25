@@ -1,3 +1,7 @@
+// Matches the semantics of dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Private.CoreLib/src/System/
+// DateOnly.cs): DateOnly.FromDateTime keeps the day of DateTime.Ticks / TimeSpan.TicksPerDay (DayNumberFromDateTime) and drops the
+// time and the kind; DayNumber is that day count. On netstandard2.0 DateOnly is DateTime itself, so FromDateTime returns that day's
+// midnight with DateTimeKind.Unspecified. tests/OpenUrzednik.Core.Tests/Dates/DateOnlyPolyfillsTest.*.cs runs .NET's tests of both.
 #if !NET
 namespace OpenUrzednik.Dates;
 
