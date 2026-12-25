@@ -1,7 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of string.Replace(string, string?, StringComparison), ported from dotnet/runtime at
-// ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/StringTests.cs:
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.Runtime.Tests/System/StringTests.cs
+// .NET's tests of string.Replace(string, string?, StringComparison), ported from dotnet/runtime
+// (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/StringTests.cs:
 // Replace_StringComparison_TestData, Replace_StringComparison_NullOldValue_ThrowsArgumentException,
 // Replace_StringComparison_EmptyOldValue_ThrowsArgumentException,
 // Replace_StringComparison_WeightlessOldValue_WithOrdinalComparison_Succeeds and

@@ -1,3 +1,6 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+// No dotnet/runtime tests: .NET's tests of HttpContent.ReadAsStreamAsync(CancellationToken) need its handler internals; these check the contract the polyfill keeps.
 // HttpContent.ReadAsStreamAsync(CancellationToken): .NET's tests of it need its handler internals, so these check the contract the
 // polyfill keeps (netstandard2.0's token-less read, bounded by WaitAsync): the content's stream comes back, a buffered content's even
 // with a cancelled token (as on .NET), and a cancelled token cancels a read that hasn't completed.

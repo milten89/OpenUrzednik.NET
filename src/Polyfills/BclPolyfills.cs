@@ -1,6 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// Ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e: string.EndsWith(char) (src/libraries/System.Private.CoreLib/
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/String.Comparison.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/String.Searching.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/String.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/Enum.cs
+// Ported from dotnet/runtime: string.EndsWith(char) (src/libraries/System.Private.CoreLib/
 // src/System/String.Comparison.cs, without the JIT-only IsKnownConstant fast path), string.IndexOf(char, StringComparison)
 // (String.Searching.cs, with CompareInfo's char overloads that netstandard2.0 has; .NET's OrdinalIgnoreCase search is CompareInfo's
 // OrdinalIgnoreCase here, the one netstandard2.0 has), string.Create(IFormatProvider, …) (String.cs: the interpolation becomes a

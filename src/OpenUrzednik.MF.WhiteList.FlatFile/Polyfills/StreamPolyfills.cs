@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// Ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e: Stream.ReadAsync(Memory<byte>, CancellationToken) and
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/Common/src/Polyfills/StreamMemoryPolyfills.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/IO/Stream.cs
+// Ported from dotnet/runtime: Stream.ReadAsync(Memory<byte>, CancellationToken) and
 // Stream.WriteAsync(ReadOnlyMemory<byte>, CancellationToken) as dotnet/runtime's own downlevel copy has them
 // (src/libraries/Common/src/Polyfills/StreamMemoryPolyfills.cs, the base Stream's code in src/libraries/System.Private.CoreLib/src/
 // System/IO/Stream.cs), and Stream.ReadExactlyAsync(Memory<byte>, CancellationToken) with ReadAtLeastAsyncCore (Stream.cs; the

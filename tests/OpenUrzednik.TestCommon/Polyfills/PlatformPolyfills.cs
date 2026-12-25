@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// Ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e, for .NET Framework: Stream.ReadAsync(Memory<byte>, …) and
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/Common/src/Polyfills/StreamMemoryPolyfills.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Security.Cryptography/src/System/Security/Cryptography/HashStatic.cs
+// Ported from dotnet/runtime, for .NET Framework: Stream.ReadAsync(Memory<byte>, …) and
 // Stream.WriteAsync(ReadOnlyMemory<byte>, …) as dotnet/runtime's own downlevel copy has them (src/libraries/Common/src/Polyfills/
 // StreamMemoryPolyfills.cs, the base Stream's code), and SHA256.HashData(byte[]) and SHA512.HashData(byte[]) with the argument check
 // of src/libraries/System.Security.Cryptography/src/System/Security/Cryptography/HashStatic.cs (the hash is .NET Framework's

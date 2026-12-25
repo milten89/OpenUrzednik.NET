@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// dotnet/runtime's own downlevel copy at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/Common/src/Polyfills/
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/Common/src/Polyfills/Int32Polyfills.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/Globalization/NumberFormatInfo.cs
+// dotnet/runtime's own downlevel copy (src/libraries/Common/src/Polyfills/
 // Int32Polyfills.cs): the span is parsed as a string by netstandard2.0's int.TryParse. Before it, .NET's check of the style
 // (NumberFormatInfo.ValidateParseStyleInteger, src/libraries/System.Private.CoreLib/src/System/Globalization/NumberFormatInfo.cs), whose
 // ArgumentException names the parameter, as .NET Framework's doesn't for a hex style with other flags. Limited: .NET Framework has no

@@ -1,6 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// Parts are ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e: string.Concat(ReadOnlySpan<char>,
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/String.Manipulation.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/Common/src/Polyfills/StreamMemoryPolyfills.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/IO/StreamReader.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Net.Primitives/src/System/Net/HttpStatusCode.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Net.Mail/src/System/Net/Mime/MediaTypeNames.cs
+// Parts are ported from dotnet/runtime: string.Concat(ReadOnlySpan<char>,
 // ReadOnlySpan<char>) (src/libraries/System.Private.CoreLib/src/System/String.Manipulation.cs, with a char array in place of
 // FastAllocateString), Stream.WriteAsync(ReadOnlyMemory<byte>, CancellationToken) (dotnet/runtime's own downlevel copy,
 // src/libraries/Common/src/Polyfills/StreamMemoryPolyfills.cs), the fallback for a buffer that no array backs (the same file) and
@@ -97,7 +102,7 @@ internal static class HttpPolyfills
     internal static Task<T> WaitAsync<T>(this Task<T> task, CancellationToken cancellationToken)
         => TimeProviderTaskExtensions.WaitAsync(task, Timeout.InfiniteTimeSpan, TimeProvider.System, cancellationToken);
 
-    // The values of dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Net.Primitives/src/System/Net/
+    // The values of dotnet/runtime (src/libraries/System.Net.Primitives/src/System/Net/
     // HttpStatusCode.cs: TooManyRequests = 429; src/libraries/System.Net.Mail/src/System/Net/Mime/MediaTypeNames.cs: Json). .NET declares
     // an enum member and a const; an extension block can declare neither, so these are static properties with the same values.
     extension(HttpStatusCode)

@@ -97,8 +97,12 @@ public class PolyfillSourcesTest
             .Where(file => !RepositoryFiles.Relative(file).Split('/').Any(part => part is "bin" or "obj"));
 
     // A test file of an xUnit project (tests/OpenUrzednik.*.Tests); TestCommon's polyfills are helpers, not tests.
+    // Not a list pattern: on net472 it needs System.Index, which this project doesn't have there.
     private static bool IsTestFile(FileInfo file)
-        => RepositoryFiles.Relative(file).Split('/') is ["tests", var project, ..] && project.EndsWith(".Tests", StringComparison.Ordinal);
+    {
+        var parts = RepositoryFiles.Relative(file).Split('/');
+        return parts.Length > 1 && parts[0] == "tests" && parts[1].EndsWith(".Tests", StringComparison.Ordinal);
+    }
 
     private static bool HasLicenseHeader(FileInfo file)
         => File.ReadLines(file.FullName).Take(LicenseHeader.Length).SequenceEqual(LicenseHeader, StringComparer.Ordinal);

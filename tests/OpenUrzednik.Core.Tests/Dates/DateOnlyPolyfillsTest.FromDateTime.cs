@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of DateOnly.FromDateTime, ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.Runtime.Tests/System/DateOnlyTests.cs
+// .NET's tests of DateOnly.FromDateTime, ported from dotnet/runtime
 // (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/DateOnlyTests.cs: the FromDateTime parts of DateTimeConversionTest,
 // for every DateTimeKind and a time of day), plus the polyfill's own contract on .NET Framework, where DateOnly is DateTime: the time
 // and the kind are dropped, as .NET's DateOnly has neither. On net472 they run src/Dates/Polyfills/DateOnlyPolyfills.cs (through

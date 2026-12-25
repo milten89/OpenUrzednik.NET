@@ -1,8 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of Stream.ReadExactlyAsync(Memory<byte>, CancellationToken), ported from dotnet/runtime at
-// ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
-// (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/IO/Stream/Stream.ReadExactly.cs: the async, memory-overload parts of
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.IO.Tests/Stream/Stream.ReadExactly.cs
+// .NET's tests of Stream.ReadExactlyAsync(Memory<byte>, CancellationToken), ported from dotnet/runtime
+// 
+// (src/libraries/System.Runtime/tests/System.IO.Tests/Stream/Stream.ReadExactly.cs: the async, memory-overload parts of
 // DelegatesToRead_Success, ReadPartialPageCorrectly, ReadEmptyBuffer, ThrowOnEndOfStream and CancellationTokenIsPassedThrough).
 using OpenUrzednik.TestCommon;
 

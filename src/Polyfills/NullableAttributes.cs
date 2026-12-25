@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// The declarations of dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Private.CoreLib/src/System/
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/Diagnostics/CodeAnalysis/NullableAttributes.cs
+// The declarations of dotnet/runtime (src/libraries/System.Private.CoreLib/src/System/
 // Diagnostics/CodeAnalysis/NullableAttributes.cs): the same attribute usage, constructors and members, internal as dotnet/runtime's
 // own downlevel builds declare them. netstandard2.0 only (src/Directory.Build.props): the nullable analysis attributes .NET has built in.
 

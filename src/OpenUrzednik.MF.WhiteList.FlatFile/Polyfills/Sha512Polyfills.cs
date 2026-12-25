@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// Ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Security.Cryptography/src/System/
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Security.Cryptography/src/System/Security/Cryptography/HashStatic.cs
+// Ported from dotnet/runtime (src/libraries/System.Security.Cryptography/src/System/
 // Security/Cryptography/HashStatic.cs: HashData's check of the destination and its exception); the hash itself is netstandard2.0's
 // SHA512.ComputeHash. tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/Polyfills/Sha512PolyfillsTest.HashData.cs runs .NET's tests of
 // the member on it.

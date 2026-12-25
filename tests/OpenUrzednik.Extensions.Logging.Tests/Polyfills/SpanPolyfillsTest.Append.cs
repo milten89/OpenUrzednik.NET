@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of StringBuilder.Append(ReadOnlySpan<char>), ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.Runtime.Tests/System/Text/StringBuilderTests.cs
+// .NET's tests of StringBuilder.Append(ReadOnlySpan<char>), ported from dotnet/runtime
 // (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/Text/StringBuilderTests.cs: Append_CharSpan, and the
 // MaxCapacity case of Append_CharArray_Invalid, which the span overload shares on .NET). On net472 they run the netstandard2.0
 // build's src/OpenUrzednik.Extensions.Logging/Polyfills/SpanPolyfills.cs, on .NET the BCL's member.

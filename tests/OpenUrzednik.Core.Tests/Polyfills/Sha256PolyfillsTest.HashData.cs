@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of SHA256.HashData(byte[]), ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Security.Cryptography/tests/Sha256Tests.cs
+// .NET's tests of SHA256.HashData(byte[]), ported from dotnet/runtime
 // (src/libraries/System.Security.Cryptography/tests/Sha256Tests.cs: Sha256_Empty, Sha256_Fips180_1 and Sha256_Fips180_2 through
 // HashAlgorithmTestDriver's byte array one-shot, and HashData_ByteArray_Null). On net472 they run
 // tests/OpenUrzednik.TestCommon/Polyfills/PlatformPolyfills.cs, on .NET the BCL's member.

@@ -1,6 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// Ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Private.CoreLib/src/System/
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/String.Searching.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/String.Comparison.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/String.Manipulation.cs
+// Ported from dotnet/runtime (src/libraries/System.Private.CoreLib/src/System/
 // String.Searching.cs, String.Comparison.cs and String.Manipulation.cs), for .NET Framework: Contains(string, StringComparison),
 // Contains(char, StringComparison) over IndexOf(char, StringComparison) with CompareInfo's char overloads, StartsWith(char),
 // EndsWith(char), Replace(string, string?, StringComparison) and Concat(ReadOnlySpan<char>, ReadOnlySpan<char>). Limited:

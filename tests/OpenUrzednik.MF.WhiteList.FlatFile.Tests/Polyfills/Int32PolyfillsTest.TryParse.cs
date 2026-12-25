@@ -1,7 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of int.TryParse(ReadOnlySpan<char>, NumberStyles, IFormatProvider?, out int), ported from dotnet/runtime at
-// ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/Int32Tests.cs: rows of
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.Runtime.Tests/System/Int32Tests.cs
+// .NET's tests of int.TryParse(ReadOnlySpan<char>, NumberStyles, IFormatProvider?, out int), ported from dotnet/runtime
+// (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/Int32Tests.cs: rows of
 // Parse_Valid_TestData and Parse_Invalid_TestData as Parse_Span_Valid and Parse_Span_Invalid run them, and
 // TryParse_InvalidNumberStyle_ThrowsArgumentException). The polyfill parses with .NET Framework's int.TryParse(string, …), as
 // dotnet/runtime's own downlevel copy does, so the rows are those in the styles .NET Framework has (no BinaryNumber, no exponent for

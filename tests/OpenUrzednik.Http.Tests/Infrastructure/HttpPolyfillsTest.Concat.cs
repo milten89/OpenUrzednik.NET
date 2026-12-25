@@ -1,7 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of string.Concat(ReadOnlySpan<char>, ReadOnlySpan<char>), ported from dotnet/runtime at
-// ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/StringTests.cs:
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.Runtime.Tests/System/StringTests.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/Common/tests/Tests/System/StringTests.cs
+// .NET's tests of string.Concat(ReadOnlySpan<char>, ReadOnlySpan<char>), ported from dotnet/runtime
+// (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/StringTests.cs:
 // Concat_Spans, with the two-value rows of src/libraries/Common/tests/Tests/System/StringTests.cs: Concat_Strings_2_3_4_TestData).
 using Shouldly;
 

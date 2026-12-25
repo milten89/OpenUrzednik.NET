@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// Ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e: Convert.FromHexString(ReadOnlySpan<byte>, Span<byte>, out int,
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/Convert.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/Common/src/System/HexConverter.cs
+// Ported from dotnet/runtime: Convert.FromHexString(ReadOnlySpan<byte>, Span<byte>, out int,
 // out int) (src/libraries/System.Private.CoreLib/src/System/Convert.cs) and the scalar decoder it falls back to
 // (src/libraries/Common/src/System/HexConverter.cs: TryDecodeFromUtf8_Scalar, FromChar and CharToHexLookup; the SIMD path is left
 // out, it gives the same results). Math.DivRem's tuple overload is .NET-only, so the quotient and remainder are computed in place.

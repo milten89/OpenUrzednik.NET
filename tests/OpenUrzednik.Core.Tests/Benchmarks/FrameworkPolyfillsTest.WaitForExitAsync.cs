@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of Process.WaitForExitAsync(CancellationToken), ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Diagnostics.Process/tests/ProcessWaitingTests.cs
+// .NET's tests of Process.WaitForExitAsync(CancellationToken), ported from dotnet/runtime
 // (src/libraries/System.Diagnostics.Process/tests/ProcessWaitingTests.cs: WaitForExitAsync_NotDirected_ThrowsInvalidOperationException,
 // CurrentProcess_WaitAsyncNeverCompletes, SingleProcess_TryWaitAsyncMultipleTimesBeforeCompleting and
 // WaitForExitAsync_AfterProcessExit_ShouldConsumeOutputDataReceived). .NET's start a copy of the test host through RemoteExecutor; these

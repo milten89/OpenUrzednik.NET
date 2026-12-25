@@ -1,6 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// Ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Private.CoreLib/src/System/
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/ArgumentNullException.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/ArgumentException.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/ObjectDisposedException.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/ArgumentOutOfRangeException.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/ThrowHelper.cs
+// Ported from dotnet/runtime (src/libraries/System.Private.CoreLib/src/System/
 // ArgumentNullException.cs, ArgumentException.cs, ObjectDisposedException.cs, ArgumentOutOfRangeException.cs and ThrowHelper.cs),
 // with the messages of its Strings.resx, formatted as its SR.Format formats them (string.Format in the current culture).
 // ArgumentOutOfRangeException.ThrowIfNegative is generic over INumberBase<T> on .NET, which netstandard2.0 lacks: here it takes an

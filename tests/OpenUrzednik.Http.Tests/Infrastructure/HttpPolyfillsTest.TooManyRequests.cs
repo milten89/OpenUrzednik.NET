@@ -1,4 +1,7 @@
-// HttpStatusCode.TooManyRequests: dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e declares 429
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+// No dotnet/runtime tests: dotnet/runtime has no test of the enum value; this pins the one HttpStatusCode.cs declares.
+// HttpStatusCode.TooManyRequests: dotnet/runtime declares 429
 // (src/libraries/System.Net.Primitives/src/System/Net/HttpStatusCode.cs). Runs src/Http/Polyfills/HttpPolyfills.cs's property without
 // NET and the BCL's enum member with it.
 using System.Net;

@@ -1,7 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of HashAlgorithm.ComputeHashAsync(Stream, CancellationToken), ported from dotnet/runtime at
-// ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Security.Cryptography/tests/HashAlgorithmTest.cs:
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Security.Cryptography/tests/HashAlgorithmTest.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/Common/tests/System/IO/PositionValueStream.cs
+// .NET's tests of HashAlgorithm.ComputeHashAsync(Stream, CancellationToken), ported from dotnet/runtime
+// (src/libraries/System.Security.Cryptography/tests/HashAlgorithmTest.cs:
 // VerifyComputeHashAsync, ComputeHashAsync_SupportsCancellation, ComputeHashAsync_Disposed and ComputeHashAsync_RequiresStream, with
 // its SummingTestHashAlgorithm and SelfCancelingStream). On net472 they run
 // benchmarks/OpenUrzednik.Benchmarks/Polyfills/FrameworkPolyfills.cs (linked into this project), on .NET the BCL's member.

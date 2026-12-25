@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// Ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Private.CoreLib/src/System/IO/File.cs:
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/IO/File.cs
+// Ported from dotnet/runtime (src/libraries/System.Private.CoreLib/src/System/IO/File.cs:
 // File.Move(string, string, bool), its argument checks and its FileNotFoundException). .NET then moves with FileSystem.MoveFile
 // (MoveFileEx with MOVEFILE_REPLACE_EXISTING on Windows, rename on Unix), which netstandard2.0 lacks: an existing destination is
 // replaced with File.Replace instead, the one replacing move netstandard2.0 has (both files are in the store's directory, on one

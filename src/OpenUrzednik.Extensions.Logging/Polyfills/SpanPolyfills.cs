@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// Ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e: StringBuilder.Append(ReadOnlySpan<char>)
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/Text/StringBuilder.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/String.Manipulation.cs
+// Ported from dotnet/runtime: StringBuilder.Append(ReadOnlySpan<char>)
 // (src/libraries/System.Private.CoreLib/src/System/Text/StringBuilder.cs, Append and AppendWithExpansion: the same MaxCapacity check
 // and exception, then the characters one by one, because netstandard2.0's only span-free bulk append, Append(char*, int), needs
 // unsafe code, which this package doesn't allow) and string.Concat(ReadOnlySpan<char>, ReadOnlySpan<char>, ReadOnlySpan<char>)

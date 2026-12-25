@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's test of ReadOnlyDictionary<TKey, TValue>.Empty, ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.ObjectModel/tests/ReadOnlyDictionary/ReadOnlyDictionaryTests.cs
+// .NET's test of ReadOnlyDictionary<TKey, TValue>.Empty, ported from dotnet/runtime
 // (src/libraries/System.ObjectModel/tests/ReadOnlyDictionary/ReadOnlyDictionaryTests.cs: Empty_Idempotent). On net472 it runs
 // src/Polyfills/CollectionAndDiagnosticsPolyfills.cs (through OpenUrzednik.Http.TestHost), on .NET the BCL's member.
 using System.Collections.ObjectModel;

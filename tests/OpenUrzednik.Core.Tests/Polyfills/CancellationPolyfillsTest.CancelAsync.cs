@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of CancellationTokenSource.CancelAsync, ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.Threading.Tasks.Tests/CancellationTokenTests.cs
+// .NET's tests of CancellationTokenSource.CancelAsync, ported from dotnet/runtime
 // (src/libraries/System.Runtime/tests/System.Threading.Tasks.Tests/CancellationTokenTests.cs:
 // CancellationTokenSource_CancelAsync_NoRegistrations_CallbackCompletesImmediately, and the disposed source of CancelAsync's code).
 // CancellationTokenSource_CancelAsync_CallbacksInvokedAsynchronously and _AllCallbacksInvoked need callbacks on another thread, which

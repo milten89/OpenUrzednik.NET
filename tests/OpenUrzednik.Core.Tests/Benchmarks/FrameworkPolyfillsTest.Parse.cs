@@ -1,7 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.Runtime.Tests/System/Int64Tests.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.Runtime.Tests/System/EnumTests.cs
 // .NET's tests of long.Parse(ReadOnlySpan<char>, NumberStyles, IFormatProvider?) and Enum.Parse<TEnum>(string), ported from
-// dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e: src/libraries/System.Runtime/tests/System.Runtime.Tests/System/Int64Tests.cs
+// dotnet/runtime: src/libraries/System.Runtime/tests/System.Runtime.Tests/System/Int64Tests.cs
 // (Parse_Span_Valid with Parse_ValidWithOffsetCount_TestData, Parse_Span_Invalid, Parse_InvalidNumberStyle_ThrowsArgumentException) and
 // EnumTests.cs (Parse with Parse_TestData, Parse_Invalid with Parse_Invalid_TestData). The long rows are those in the styles .NET
 // Framework has: its parser has no BinaryNumber, so those rows run on .NET only (see the polyfill's header). On net472 they run

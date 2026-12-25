@@ -1,4 +1,7 @@
-// MediaTypeNames.Application.Json: dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e declares "application/json"
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+// No dotnet/runtime tests: dotnet/runtime has no test of the constant; this pins the value MediaTypeNames.cs declares.
+// MediaTypeNames.Application.Json: dotnet/runtime declares "application/json"
 // (src/libraries/System.Net.Mail/src/System/Net/Mime/MediaTypeNames.cs). On net472 this pins tests/OpenUrzednik.TestCommon/Polyfills/
 // TestPolyfills.cs, on .NET the BCL's value.
 using System.Net.Mime;

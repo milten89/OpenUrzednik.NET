@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of Convert.ToHexStringLower(ReadOnlySpan<byte>), ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.Runtime.Extensions.Tests/System/Convert.ToHexString.cs
+// .NET's tests of Convert.ToHexStringLower(ReadOnlySpan<byte>), ported from dotnet/runtime
 // (src/libraries/System.Runtime/tests/System.Runtime.Extensions.Tests/System/Convert.ToHexString.cs: KnownByteSequenceLower,
 // CompleteValueRangeLower and ZeroLength), with the checksum errors' cases. On net472 and net8.0 they run
 // src/OpenUrzednik.MF.WhiteList.FlatFile/Polyfills/ConvertPolyfills.cs, on net10.0 the BCL's member.

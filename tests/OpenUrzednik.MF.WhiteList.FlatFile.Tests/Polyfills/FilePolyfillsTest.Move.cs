@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of File.Move(string, string, bool), ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.IO.FileSystem.Tests/File/Move.cs
+// .NET's tests of File.Move(string, string, bool), ported from dotnet/runtime
 // (src/libraries/System.Runtime/tests/System.IO.FileSystem.Tests/File/Move.cs: NullPath, EmptyPath, NonExistentPath, BasicMove,
 // MoveNonEmptyFile, BasicMoveWithOverwriteFileExists, BasicMoveWithOverwriteFileDoesNotExist, BasicMoveWithoutOverwriteFileDoesNotExist
 // and MoveOntoExistingFileNoOverwrite). On net472 they run src/OpenUrzednik.MF.WhiteList.FlatFile/Polyfills/FilePolyfills.cs, on .NET

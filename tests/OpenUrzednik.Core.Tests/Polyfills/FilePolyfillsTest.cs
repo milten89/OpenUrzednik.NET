@@ -1,3 +1,6 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+// No dotnet/runtime tests: the shared helpers of this class's test files; each test file names the runtime tests it ports.
 namespace OpenUrzednik.Core.Tests.Polyfills;
 
 // TestCommon's asynchronous File methods for .NET Framework (tests/OpenUrzednik.TestCommon/Polyfills/AsyncPolyfills.cs); on .NET the

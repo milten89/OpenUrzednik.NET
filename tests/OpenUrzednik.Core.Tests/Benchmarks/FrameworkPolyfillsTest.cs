@@ -1,3 +1,6 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/Common/tests/System/EnumTypes.cs
 namespace OpenUrzednik.Benchmarks.Tests;
 
 // The benchmarks' polyfills for .NET Framework (benchmarks/OpenUrzednik.Benchmarks/Polyfills/FrameworkPolyfills.cs), which this project
@@ -35,7 +38,7 @@ public sealed partial class FrameworkPolyfillsTest : IDisposable
 
     private static void WriteText(string path, string text) => File.WriteAllText(path, text);
 
-    // .NET's test enums (dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e, src/libraries/Common/tests/System/EnumTypes.cs), with
+    // .NET's test enums (dotnet/runtime, src/libraries/Common/tests/System/EnumTypes.cs), with
     // their names, values and underlying types.
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1008:Enums should have zero value", Justification = ".NET's test enums, as EnumTypes.cs declares them.")]
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1028:Enum Storage should be Int32", Justification = "One enum per underlying type is what the tests cover.")]

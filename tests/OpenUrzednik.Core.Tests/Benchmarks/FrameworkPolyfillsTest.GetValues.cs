@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of Enum.GetValues<TEnum>(), ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.Runtime.Tests/System/EnumTests.cs
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/Common/tests/System/EnumTypes.cs
+// .NET's tests of Enum.GetValues<TEnum>(), ported from dotnet/runtime
 // (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/EnumTests.cs: GetValues_InvokeSimpleEnumEnum_ReturnsExpected and
 // the GetValues_Invoke…Enum_ReturnsExpected tests of the integral underlying types, with the enums of that file). On net472 they run
 // benchmarks/OpenUrzednik.Benchmarks/Polyfills/FrameworkPolyfills.cs (linked into this project), on .NET the BCL's member.

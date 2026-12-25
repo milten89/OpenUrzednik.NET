@@ -1,8 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of Stream.WriteAsync(ReadOnlyMemory<byte>, CancellationToken), ported from dotnet/runtime at
-// ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
-// (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/IO/Stream/Stream.ReadWriteSpan.cs:
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.IO.Tests/Stream/Stream.ReadWriteSpan.cs
+// .NET's tests of Stream.WriteAsync(ReadOnlyMemory<byte>, CancellationToken), ported from dotnet/runtime
+// 
+// (src/libraries/System.Runtime/tests/System.IO.Tests/Stream/Stream.ReadWriteSpan.cs:
 // WriteAsyncMemory_WrapsArray_DelegatesToWrite_Success and WriteAsyncMemory_WrapsNative_DelegatesToWrite_Success). On net472 they run
 // tests/OpenUrzednik.TestCommon/Polyfills/PlatformPolyfills.cs, on .NET the BCL's member.
 using OpenUrzednik.TestCommon;
