@@ -10,4 +10,10 @@
     <ProjectReference Include="..\OpenUrzednik.Dates.TestHost\OpenUrzednik.Dates.TestHost.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The benchmarks' .NET Framework polyfills: the benchmarks have no test project, so their tests (Benchmarks/) run here, against
+         the polyfills on net472 and the BCL on .NET (the file is empty there). -->
+    <Compile Include="..\..\benchmarks\OpenUrzednik.Benchmarks\Polyfills\FrameworkPolyfills.cs" Link="Benchmarks\FrameworkPolyfills.cs" />
+  </ItemGroup>
+
 </Project>

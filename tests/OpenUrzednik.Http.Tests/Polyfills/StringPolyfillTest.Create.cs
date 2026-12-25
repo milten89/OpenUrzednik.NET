@@ -1,10 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of string.Create(IFormatProvider?, ref DefaultInterpolatedStringHandler), ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
-// (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/StringTests.cs: Create_InterpolatedString_ConstructsStringAndClearsBuilder,
-// and the provider cases of System/Runtime/CompilerServices/DefaultInterpolatedStringHandlerTests.cs: AppendFormatted_String_ICustomFormatter
-// and AppendFormatted_ReferenceTypes_CreateProviderFlowed). The polyfill takes a FormattableString, so the same call compiles on both:
-// on net472 it runs src/Polyfills/BclPolyfills.cs, on .NET the BCL's member.
+// .NET's tests of string.Create(IFormatProvider?, ref DefaultInterpolatedStringHandler), ported from dotnet/runtime at
+// ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/StringTests.cs:
+// Create_InterpolatedString_ConstructsStringAndClearsBuilder, and the provider cases of
+// System/Runtime/CompilerServices/DefaultInterpolatedStringHandlerTests.cs: AppendFormatted_String_ICustomFormatter and
+// AppendFormatted_ReferenceTypes_CreateProviderFlowed). The polyfill takes a FormattableString, so the same call compiles on both: on
+// net472 it runs src/Polyfills/BclPolyfills.cs, on .NET the BCL's member.
 using System.Globalization;
 using System.Text;
 

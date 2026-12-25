@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of Convert.FromHexString(ReadOnlySpan<byte>, Span<byte>, out int, out int), ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
+// .NET's tests of Convert.FromHexString(ReadOnlySpan<byte>, Span<byte>, out int, out int), ported from dotnet/runtime at
+// ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
 // (src/libraries/System.Runtime/tests/System.Runtime.Extensions.Tests/System/Convert.FromHexString.cs: the UTF-8 parts of
 // KnownByteSequence, CompleteValueRange, InvalidInputString_FormatException_Or_FalseResult, ZeroLength, TooShortDestination,
 // TooLongDestination, ExactDestination, ExactDestination_TrailingCharacter and NeedMoreData_OrFormatException; the random data of the

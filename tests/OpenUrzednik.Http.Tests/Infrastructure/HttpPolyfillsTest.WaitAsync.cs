@@ -1,8 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// Task<T>.WaitAsync(CancellationToken): the token-only cases of .NET's RunWaitAsyncTests, ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
-// (src/libraries/Common/tests/System/TimeProviderTests.cs, which runs them on .NET Framework against Microsoft.Bcl.TimeProvider's
-// WaitAsync, the one the polyfill calls).
+// Task<T>.WaitAsync(CancellationToken): the token-only cases of .NET's RunWaitAsyncTests, ported from dotnet/runtime at
+// ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/Common/tests/System/TimeProviderTests.cs, which runs them on .NET Framework
+// against Microsoft.Bcl.TimeProvider's WaitAsync, the one the polyfill calls).
 using Shouldly;
 
 namespace OpenUrzednik.Http.Tests.Infrastructure;

@@ -1,9 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 // .NET's tests of string.Contains(char, StringComparison) and string.Contains(string, StringComparison), ported from dotnet/runtime at
-// ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/StringTests.cs: Contains_Char_StringComparison, Contains_String_StringComparison_TestData,
-// Contains_NullValue_WithComparisonType_ThrowsArgumentNullException and Contains_InvalidComparisonType_ThrowsArgumentOutOfRangeException).
-// On net472 they run tests/OpenUrzednik.TestCommon/Polyfills/StringPolyfills.cs, on .NET the BCL's members.
+// ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/StringTests.cs:
+// Contains_Char_StringComparison, Contains_String_StringComparison_TestData,
+// Contains_NullValue_WithComparisonType_ThrowsArgumentNullException and
+// Contains_InvalidComparisonType_ThrowsArgumentOutOfRangeException). On net472 they run
+// tests/OpenUrzednik.TestCommon/Polyfills/StringPolyfills.cs, on .NET the BCL's members.
 using Shouldly;
 
 namespace OpenUrzednik.Core.Tests.Polyfills;

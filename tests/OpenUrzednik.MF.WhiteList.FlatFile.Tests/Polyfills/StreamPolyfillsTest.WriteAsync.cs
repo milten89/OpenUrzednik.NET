@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of Stream.WriteAsync(ReadOnlyMemory<byte>, CancellationToken), ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
+// .NET's tests of Stream.WriteAsync(ReadOnlyMemory<byte>, CancellationToken), ported from dotnet/runtime at
+// ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
 // (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/IO/Stream/Stream.ReadWriteSpan.cs:
 // WriteAsyncMemory_WrapsArray_DelegatesToWrite_Success and WriteAsyncMemory_WrapsNative_DelegatesToWrite_Success).
 using OpenUrzednik.TestCommon;

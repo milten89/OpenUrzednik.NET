@@ -1,9 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 // .NET's tests of Enum.IsDefined<TEnum>(TEnum), ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
-// (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/EnumTests.cs: the enum-typed rows of IsDefined_Invoke*Enum_ReturnsExpected,
-// one per underlying type, with the test enums' defined values). On net472 they run src/Polyfills/BclPolyfills.cs (through
-// OpenUrzednik.Http.TestHost), on .NET the BCL's member.
+// (src/libraries/System.Runtime/tests/System.Runtime.Tests/System/EnumTests.cs: the enum-typed rows of
+// IsDefined_Invoke*Enum_ReturnsExpected, one per underlying type, with the test enums' defined values). On net472 they run
+// src/Polyfills/BclPolyfills.cs (through OpenUrzednik.Http.TestHost), on .NET the BCL's member.
 using Shouldly;
 
 namespace OpenUrzednik.Http.Tests.Polyfills;

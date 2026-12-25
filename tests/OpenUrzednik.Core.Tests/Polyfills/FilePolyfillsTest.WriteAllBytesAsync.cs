@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of File.WriteAllBytesAsync(string, byte[], CancellationToken), ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
+// .NET's tests of File.WriteAllBytesAsync(string, byte[], CancellationToken), ported from dotnet/runtime at
+// ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
 // (src/libraries/System.Runtime/tests/System.IO.FileSystem.Tests/File/ReadWriteAllBytesAsync.cs: NullParametersAsync,
 // InvalidParametersAsync, EmptyContentCreatesFileAsync, ValidWriteAsync, AlreadyCanceledAsync, OverwriteAsync,
 // OpenFile_ThrowsIOExceptionAsync and WriteToReadOnlyFileAsync, the array overload the polyfill has).

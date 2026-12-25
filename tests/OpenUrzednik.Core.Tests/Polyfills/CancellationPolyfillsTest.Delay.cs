@@ -1,9 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// .NET's tests of Task.Delay(TimeSpan, TimeProvider, CancellationToken), ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
-// (src/libraries/Common/tests/System/TimeProviderTests.cs: RunDelayTests, which on .NET Framework runs the same call as TestCommon's
-// polyfill, TimeProviderTaskExtensions.Delay), with TimeProvider.System and a FakeTimeProvider. On net472 they run
-// tests/OpenUrzednik.TestCommon/Polyfills/AsyncPolyfills.cs, on .NET the BCL's member.
+// .NET's tests of Task.Delay(TimeSpan, TimeProvider, CancellationToken), ported from dotnet/runtime at
+// ba7e71b3cf9c1489c4fe0d96563e12be3312be7e (src/libraries/Common/tests/System/TimeProviderTests.cs: RunDelayTests, which on .NET
+// Framework runs the same call as TestCommon's polyfill, TimeProviderTaskExtensions.Delay), with TimeProvider.System and a
+// FakeTimeProvider. On net472 they run tests/OpenUrzednik.TestCommon/Polyfills/AsyncPolyfills.cs, on .NET the BCL's member.
 using Microsoft.Extensions.Time.Testing;
 
 using Shouldly;
