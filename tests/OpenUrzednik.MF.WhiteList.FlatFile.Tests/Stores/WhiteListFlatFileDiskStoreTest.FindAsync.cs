@@ -446,9 +446,10 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var (store, directory) = await DiskStoreWithAsync(await MinistryAsync());
         var checks = CountChecks(store);
         var validate = store.Days.Validate;
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        HoldChecks(store, MinistryDay, new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously).Task, started, ended);
+        HoldChecks(store, MinistryDay, gate.Task, started, ended);
         using var cancellation = new CancellationTokenSource();
         var find = store.FindAsync(MinistryDay, [active[0]], cancellation.Token);
         await SignalledAsync(started.Task, find);
@@ -456,8 +457,11 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         // Act
         await cancellation.CancelAsync();
 
-        // Assert: the check stops, unmaps the day, and doesn't keep the day from a later lookup.
+        // Assert: the check stops, unmaps the day, and doesn't keep the day from a later lookup. The lookup cancels the check before
+        // its own task ends, so the check's token is cancelled by the time the gate opens: a store that never cancels it (a mutant, in
+        // mutation testing) fails here at once instead of leaving the check waiting `Patience` for a cancellation that never comes.
         await Should.ThrowAsync<OperationCanceledException>(() => Within(find));
+        gate.SetResult(true);
         (await Within(ended.Task)).ShouldBeTrue();
         SpinWait.SpinUntil(() => IsReleased(directory.File("20191121.bin")), Patience).ShouldBeTrue();
         store.Days.Validate = validate;
