@@ -4,6 +4,7 @@ using System.Text;
 
 using Microsoft.Extensions.DependencyInjection;
 
+using OpenUrzednik.Http.DependencyInjection;
 using OpenUrzednik.TestCommon;
 
 namespace OpenUrzednik.MF.WhiteList.DependencyInjection.Tests;

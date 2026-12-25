@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
+using OpenUrzednik.Http.DependencyInjection;
 using OpenUrzednik.Http.Infrastructure;
 using OpenUrzednik.TestCommon;
 
@@ -10,7 +11,7 @@ using Polly.Timeout;
 
 using Shouldly;
 
-namespace OpenUrzednik.MF.WhiteList.DependencyInjection.Tests;
+namespace OpenUrzednik.Http.Tests.DependencyInjection;
 
 public sealed partial class ResilienceRejectionHandlerTest
 {

@@ -20,10 +20,9 @@
     <PackageReference Include="Polly.Core" />
   </ItemGroup>
 
-  <!-- Marks resilience-handler rejections for the shared HTTP layer compiled into the providers (ADR-0024). -->
-  <ItemGroup>
-    <Compile Include="..\Http\Infrastructure\ResilienceRejection.cs" Link="Http\ResilienceRejection.cs" />
-  </ItemGroup>
+  <!-- The rejection handler, with the marker it sets for the shared HTTP layer compiled into the providers (ADR-0024), and the base
+       of the options validation. -->
+  <Import Project="..\Http\DependencyInjection\Common\Common.props" />
 
   <!-- The HttpClient logging that writes the display path, not the identifier in the URI (ADR-0017). -->
   <Import Project="..\Http\DependencyInjection\DependencyInjection.props" />

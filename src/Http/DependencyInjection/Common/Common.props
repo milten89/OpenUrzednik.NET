@@ -1,0 +1,12 @@
+<Project>
+
+  <!-- The internal source every provider's DI package compiles, like src/Http (ADR-0019): the handler that turns resilience-handler
+       rejections into the exceptions the executor returns as errors, with the marker it sets (ResilienceRejection.cs, the same file
+       the provider compiles through Http.props), and the base of the options validation. A DI package imports this file; it
+       references Microsoft.Extensions.Http, Microsoft.Extensions.Options and Polly.Core already (ADR-0024). -->
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)*.cs" Link="Http\DependencyInjection\Common\%(Filename)%(Extension)" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\Infrastructure\ResilienceRejection.cs" Link="Http\Infrastructure\ResilienceRejection.cs" />
+  </ItemGroup>
+
+</Project>
