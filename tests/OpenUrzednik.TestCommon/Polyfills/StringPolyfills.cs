@@ -37,6 +37,10 @@ public static class StringPolyfills
         // As .NET's overload: null throws ArgumentNullException, and an empty oldValue (which would match at every position and
         // never advance) ArgumentException.
         ArgumentException.ThrowIfNullOrEmpty(oldValue);
+        // An ordinal match is as long as oldValue. A culture-sensitive one can be longer or shorter (ignorable characters,
+        // expansions), and .NET Framework has no IndexOf that reports the matched length; the tests replace ordinally only.
+        if (comparisonType is not (StringComparison.Ordinal or StringComparison.OrdinalIgnoreCase))
+            throw new NotSupportedException("The test polyfill of string.Replace supports only the ordinal comparisons.");
         var builder = new StringBuilder();
         var position = 0;
         int found;
