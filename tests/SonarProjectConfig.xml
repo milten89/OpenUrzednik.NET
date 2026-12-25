@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Read by SonarAnalyzer.CSharp (tests/Directory.Build.props adds it as an AdditionalFiles item, ADR-0030): it would treat a project
+     that references xUnit, Shouldly or NSubstitute as a test project and skip its rules scoped to main code (S1696, S1764,
+     S2178, S2696). The quality gate applies them to tests too, so every project under tests/ is analyzed as product code. -->
+<SonarProjectConfig xmlns="http://www.sonarsource.com/msbuild/analyzer/2021/1">
+  <ProjectType>Product</ProjectType>
+</SonarProjectConfig>

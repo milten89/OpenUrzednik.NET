@@ -30,11 +30,14 @@ public sealed class BatchSearchEntryTest
     [Fact]
     public void Equals_SameValuesInDifferentInstances_ReturnsTrue()
     {
+        // Arrange
+        var rejected = Rejected();
+
         // Act & Assert
         Found().Equals(Found()).ShouldBeTrue();
         NotFound().Equals(NotFound()).ShouldBeTrue();
         Rejected().Equals(Rejected()).ShouldBeTrue();
-        (Rejected() == Rejected()).ShouldBeTrue();
+        (rejected == Rejected()).ShouldBeTrue();
     }
 
     [Fact]

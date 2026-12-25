@@ -2,12 +2,14 @@
 namespace System.Threading
 {
     /// <summary>Members .NET has and .NET Framework doesn't; the tests use the .NET names on every target.</summary>
+    [Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "C# 14 compiles each extension block into a nested marker type of this class; CA1034 reports that generated type, not a nested type the code declares.")]
     public static class CancellationPolyfills
     {
         extension(Task)
         {
             public static async Task Delay(TimeSpan delay, TimeProvider timeProvider, CancellationToken cancellationToken = default)
             {
+                ArgumentNullException.ThrowIfNull(timeProvider);
                 var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 using var timer = timeProvider.CreateTimer(_ => completion.TrySetResult(true), null, delay, Timeout.InfiniteTimeSpan);
                 using var registration = cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
@@ -17,6 +19,7 @@ namespace System.Threading
 
         public static Task CancelAsync(this CancellationTokenSource source)
         {
+            ArgumentNullException.ThrowIfNull(source);
             source.Cancel();
             return Task.CompletedTask;
         }
@@ -25,35 +28,39 @@ namespace System.Threading
 
 namespace System.IO
 {
-    /// <summary>The asynchronous <see cref="File"/> methods .NET has and .NET Framework doesn't; they run synchronously there, which is enough for test files.</summary>
+    /// <summary>
+    /// The asynchronous <see cref="File"/> methods .NET has and .NET Framework doesn't. As on .NET, an invalid argument throws at
+    /// once, a cancelled token gives a cancelled task (<see cref="TaskCanceledException"/> when awaited) and a file-system error a
+    /// faulted one; the work itself runs synchronously on the thread pool, which is enough for test files.
+    /// </summary>
+    [Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "C# 14 compiles each extension block into a nested marker type of this class; CA1034 reports that generated type, not a nested type the code declares.")]
     public static class FilePolyfills
     {
         extension(File)
         {
             public static Task<byte[]> ReadAllBytesAsync(string path, CancellationToken cancellationToken = default)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                return Task.FromResult(File.ReadAllBytes(path));
+                ArgumentException.ThrowIfNullOrEmpty(path);
+                return Task.Run(() => File.ReadAllBytes(path), cancellationToken);
             }
 
             public static Task<string> ReadAllTextAsync(string path, CancellationToken cancellationToken = default)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                return Task.FromResult(File.ReadAllText(path));
+                ArgumentException.ThrowIfNullOrEmpty(path);
+                return Task.Run(() => File.ReadAllText(path), cancellationToken);
             }
 
             public static Task WriteAllBytesAsync(string path, byte[] bytes, CancellationToken cancellationToken = default)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                File.WriteAllBytes(path, bytes);
-                return Task.CompletedTask;
+                ArgumentException.ThrowIfNullOrEmpty(path);
+                ArgumentNullException.ThrowIfNull(bytes);
+                return Task.Run(() => File.WriteAllBytes(path, bytes), cancellationToken);
             }
 
             public static Task WriteAllTextAsync(string path, string? contents, CancellationToken cancellationToken = default)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                File.WriteAllText(path, contents);
-                return Task.CompletedTask;
+                ArgumentException.ThrowIfNullOrEmpty(path);
+                return Task.Run(() => File.WriteAllText(path, contents), cancellationToken);
             }
         }
     }

@@ -1,6 +1,7 @@
 <Project>
   <PropertyGroup>
-    <!-- A new highest .NET target also raises the netstandard2.0 AnalysisLevel and WarningLevel in src/Directory.Build.props. -->
+    <!-- A new highest .NET target also raises the AnalysisLevel and WarningLevel of netstandard2.0 (src/Directory.Build.props) and
+         of the .NET Framework targets (tests/ and benchmarks/Directory.Build.props). -->
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>

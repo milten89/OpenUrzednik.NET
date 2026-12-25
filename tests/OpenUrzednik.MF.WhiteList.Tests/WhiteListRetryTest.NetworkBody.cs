@@ -409,7 +409,7 @@ public sealed partial class WhiteListRetryTest
         var retry = WhiteListRetry.ShouldRetryAsync(response, cts.Token).AsTask();
 
         // Act
-        cts.Cancel();
+        await cts.CancelAsync();
         var finished = await Task.WhenAny(retry, Task.Delay(TimeSpan.FromSeconds(10), TimeProvider.System, TestContext.Current.CancellationToken));
 
         // Assert: it stops soon after the cancellation, long before the read completes

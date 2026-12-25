@@ -4,20 +4,39 @@ using System.Text;
 namespace System;
 
 /// <summary>The <see cref="StringComparison"/> overloads of <see cref="string"/> that .NET has and .NET Framework doesn't; the tests name the comparison on every target (CA1307).</summary>
+[Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "C# 14 compiles each extension block into a nested marker type of this class; CA1034 reports that generated type, not a nested type the code declares.")]
 public static class StringPolyfills
 {
     public static bool Contains(this string value, string text, StringComparison comparisonType)
-        => value.IndexOf(text, comparisonType) >= 0;
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value.IndexOf(text, comparisonType) >= 0;
+    }
 
     public static bool Contains(this string value, char character, StringComparison comparisonType)
-        => value.IndexOf(character.ToString(), comparisonType) >= 0;
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value.IndexOf(character.ToString(), comparisonType) >= 0;
+    }
 
-    public static bool StartsWith(this string value, char character) => value.Length > 0 && value[0] == character;
+    public static bool StartsWith(this string value, char character)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value.Length > 0 && value[0] == character;
+    }
 
-    public static bool EndsWith(this string value, char character) => value.Length > 0 && value[value.Length - 1] == character;
+    public static bool EndsWith(this string value, char character)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value.Length > 0 && value[value.Length - 1] == character;
+    }
 
     public static string Replace(this string value, string oldValue, string? newValue, StringComparison comparisonType)
     {
+        ArgumentNullException.ThrowIfNull(value);
+        // As .NET's overload: null throws ArgumentNullException, and an empty oldValue (which would match at every position and
+        // never advance) ArgumentException.
+        ArgumentException.ThrowIfNullOrEmpty(oldValue);
         var builder = new StringBuilder();
         var position = 0;
         int found;

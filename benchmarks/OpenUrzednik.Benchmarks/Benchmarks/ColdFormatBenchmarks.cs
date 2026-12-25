@@ -94,7 +94,7 @@ public class ColdFormatBenchmarks : DataBenchmark, IDisposable
         {
             ColdFormat.SevenZip => await client.OpenArchiveAsync(date, source).ConfigureAwait(false),
             ColdFormat.Binary => await client.OpenBinaryAsync(date, source).ConfigureAwait(false),
-            _ => await OpenCompressedAsync(client, date, source).ConfigureAwait(false),
+            _ => await OpenCompressedAsync(client, date, source, Format).ConfigureAwait(false),
         };
         Verifier.Expect(result.IsSuccess, "the restore failed: " + (result.IsFailure ? result.Errors[0].Message : ""));
         _restored = result.Value;
@@ -124,14 +124,16 @@ public class ColdFormatBenchmarks : DataBenchmark, IDisposable
         _ => data.BrotliPath,
     };
 
-    private async Task<Core.OpenUrzednikResult<WhiteListFlatFileDay>> OpenCompressedAsync(WhiteListFlatFileDownloadClient client, DateTime date, Stream source)
+    private static async Task<Core.OpenUrzednikResult<WhiteListFlatFileDay>> OpenCompressedAsync(WhiteListFlatFileDownloadClient client, DateTime date, Stream source, ColdFormat format)
     {
 #if NET
-        using Stream decompressed = Format == ColdFormat.Gzip
+        using Stream decompressed = format == ColdFormat.Gzip
             ? new GZipStream(source, CompressionMode.Decompress, leaveOpen: true)
             : new BrotliStream(source, CompressionMode.Decompress, leaveOpen: true);
 #else
-        using Stream decompressed = new GZipStream(source, CompressionMode.Decompress, leaveOpen: true);
+        using Stream decompressed = format == ColdFormat.Gzip
+            ? new GZipStream(source, CompressionMode.Decompress, leaveOpen: true)
+            : throw new NotSupportedException("Brotli isn't on .NET Framework: this case runs on .NET only.");
 #endif
         return await client.OpenBinaryAsync(date, decompressed).ConfigureAwait(false);
     }
