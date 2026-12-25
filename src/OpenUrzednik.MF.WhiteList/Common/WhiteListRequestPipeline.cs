@@ -44,7 +44,7 @@ internal sealed class WhiteListRequestPipeline
     /// <param name="typeInfo">Source-generated metadata of the payload.</param>
     /// <param name="map">Maps the payload to the public model; it throws <see cref="InvalidPayloadException"/> for data the model can't take.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
-    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "The one internal entry point of every client method (22 calls); each argument is a per-call value, and a parameter object would add a copy or an allocation per request (performance.md) without hiding any of them.")]
+    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "One of the two internal entry points of the client methods; each argument is a per-call value, and a parameter object would add a copy or an allocation per request (performance.md) without hiding any of them.")]
     internal async Task<OpenUrzednikResult<TModel>> GetAsync<TDto, TModel>(IOpenUrzednikSpan traceSpan, string operation, OpenUrzednikResult validation,
         Func<string> path, string displayPath, JsonTypeInfo<TDto> typeInfo, Func<TDto, TModel> map, CancellationToken cancellationToken)
     {
@@ -79,7 +79,7 @@ internal sealed class WhiteListRequestPipeline
     /// <param name="map">Maps the payload to the public model, or to the failure of the answer; it throws <see cref="InvalidPayloadException"/>
     /// for data the model can't take.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
-    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "The one internal entry point of every client method (22 calls); each argument is a per-call value, and a parameter object would add a copy or an allocation per request (performance.md) without hiding any of them.")]
+    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "One of the two internal entry points of the client methods; each argument is a per-call value, and a parameter object would add a copy or an allocation per request (performance.md) without hiding any of them.")]
     internal async Task<OpenUrzednikResult<TModel>> GetAnswerAsync<TDto, TModel>(IOpenUrzednikSpan traceSpan, string operation,
         OpenUrzednikResult validation, Func<string> path, string displayPath, JsonTypeInfo<TDto> typeInfo, Func<TDto, OpenUrzednikResult<TModel>> map,
         CancellationToken cancellationToken)

@@ -447,7 +447,7 @@ public partial class RestRequestExecutorTest
     // Content whose read stream is already closed.
     private sealed class ClosedStreamContent : HttpContent
     {
-        [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The task completes before the instance is disposed: the test awaits it, or it has already completed.")]
+        [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "Hands out an already-disposed stream on purpose: the test checks how a closed body is handled.")]
         [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The content hands out a closed stream on purpose.")]
         [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The content hands out a closed stream on purpose.")]
         [SuppressMessage("Performance", "CA1849:Call async methods when in an async method", Justification = "The content hands out a closed stream on purpose.")]
