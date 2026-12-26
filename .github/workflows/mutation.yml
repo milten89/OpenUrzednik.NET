@@ -60,6 +60,8 @@ jobs:
             shards: mf-white-list-flat-file-checks
           - name: flat-file-sha512
             shards: mf-white-list-flat-file-sha512
+          - name: flat-file-multi-buffer
+            shards: mf-white-list-flat-file-multi-buffer
           - name: flat-file-day-directory
             shards: mf-white-list-flat-file-day-directory
           - name: flat-file-disk-store
