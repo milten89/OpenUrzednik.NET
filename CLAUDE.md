@@ -50,7 +50,7 @@ C# `latest`, nullable enabled, file-scoped namespaces, `_camelCase` private fiel
 
 ## Done checklist
 
-Before you say a task is done, run `uv run .github/scripts/check.py` and report its summary. It builds with `TreatWarningsAsErrors` (every warning fails, as in CI; the NuGet audit warnings stay warnings), runs the net10.0 and net8.0 tests, `dotnet format whitespace` and `dotnet format style` with `--verify-no-changes`, `package_guard.py`, `analyzer_globalconfig.py --check`, the agent-config checker and the pack (package validation fails it when the builds of a package differ).
+Before you say a task is done, run `uv run .github/scripts/check.py` and report its summary. It builds with `TreatWarningsAsErrors` (every warning fails, as in CI; the NuGet audit warnings stay warnings), runs the net10.0 tests, `dotnet format whitespace` and `dotnet format style` with `--verify-no-changes`, `package_guard.py`, `analyzer_globalconfig.py --check`, the agent-config checker and the pack (package validation fails it when the builds of a package differ).
 - `--fast` (build, tests and format on net10.0) is the inner loop.
 - `--full` adds net472 (Windows), the Native AOT smoke app, the edge tests (Linux or WSL 2), zizmor's workflow audit (needs `uvx`), CodeQL (ADR-0030) and the mutation shards the branch's committed changes affect. Locally, run the smallest set that covers the change (the changed project's tests, `--fast` or the default tier, the edge-test sections of a changed script) and leave the rest to CI; run `--full` only when the maintainer asks: CI runs all of it after the push, the mutation shards in parallel in about 10 minutes, where a laptop needs over an hour.
 - While it runs, each step prints a start line (with the ETA) and a result line; the full output is in `artifacts/check/logs/<step>.log`. Run it in the background without redirecting its output, and read `check.py --status` or the logs instead of the whole output.
@@ -63,11 +63,11 @@ A public API change adds its lines to `PublicAPI.Unshipped.txt` (RS0016/RS0017 f
 
 Each line is a summary; the rule file it links holds the details.
 
-- Public async APIs return `Task<OpenUrzednikResult<T>>`; failures during normal execution are returned, not thrown. Never write `catch (Exception)` or a bare `catch` ([`errors.md`](.claude/rules/errors.md), ADR-0002).
+- Public async APIs return `Task<OpenUrzednikResult<T>>`; failures during normal execution are returned, not thrown. Never write `catch (Exception)` or a bare `catch` ([`errors.md`](.claude/rules/errors.md), ADR-0031).
 - Core and provider packages take no package dependencies on .NET targets (the exceptions: SharpCompress and `System.IO.Hashing` in the flat-file package, and a flat-file store package's dependency approved in its own ADR). Never add a `PackageReference` to a `src/` project without an ADR or explicit approval, and never extend an allow-list to make a build pass. If a change raises an abstraction above its minimum, or SharpCompress's netstandard2.0 dependencies above 8.0.0, stop and ask the maintainer ([`dependencies.md`](.claude/rules/dependencies.md), ADR-0024).
-- Shared internal code is shared source (`src/<Area>` + `.props`), never reached through `InternalsVisibleTo` and never made public for that reason ([`code-conventions.md`](.claude/rules/code-conventions.md), ADR-0019, ADR-0021).
+- Shared internal code is shared source (`src/<Area>` + `.props`), never reached through `InternalsVisibleTo` and never made public for that reason ([`code-conventions.md`](.claude/rules/code-conventions.md), ADR-0019, ADR-0031).
 - Use Core's `IOpenUrzednikLogger`, `IOpenUrzednikTraceSource`, `IOpenUrzednikSpan` and `IOpenUrzednikMetrics`; no `ILogger`, `ActivitySource` or `Meter` in Core or provider packages. The telemetry interfaces are frozen ([`telemetry.md`](.claude/rules/telemetry.md), ADR-0025).
-- Libraries target `netstandard2.0;net8.0;net10.0`; tests add `net472` ([`target-frameworks.md`](.claude/rules/target-frameworks.md), ADR-0005).
+- Libraries target `netstandard2.0;net10.0`; tests add `net472` ([`target-frameworks.md`](.claude/rules/target-frameworks.md), ADR-0005).
 - REST/JSON provider HTTP goes through `RestRequestExecutor`, with source-generated `JsonTypeInfo<T>` ([`http.md`](.claude/rules/http.md), ADR-0019).
 - Public classes not designed for inheritance are `sealed`; no breaking change within a major; never add a compatibility suppression beyond what ADR-0029 allows ([`compatibility.md`](.claude/rules/compatibility.md)).
 - `CancellationToken cancellationToken = default` is the last parameter of every async method; one public method per operation ([`client-api.md`](.claude/rules/client-api.md), ADR-0026).

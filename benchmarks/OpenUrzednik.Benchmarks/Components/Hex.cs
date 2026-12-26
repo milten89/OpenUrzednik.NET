@@ -8,8 +8,8 @@ using System.Buffers;
 using System.Text;
 
 #if !NET10_0_OR_GREATER
-// The package's Convert.FromHexString and Convert.ToHexStringLower polyfills (extension members), compiled into its net8.0 and
-// netstandard2.0 builds only.
+// The package's Convert.FromHexString and Convert.ToHexStringLower polyfills (extension members), compiled into its
+// netstandard2.0 build only.
 using OpenUrzednik.MF.WhiteList.FlatFile;
 #endif
 
@@ -17,7 +17,7 @@ namespace OpenUrzednik.Benchmarks.Components;
 
 /// <summary>
 /// The two hex decoders of a hash's 128 digits (#362): the one the package's decoder calls on this runtime (<c>Convert.FromHexString</c>
-/// over UTF-8: the BCL's on .NET 10 and later, the package's polyfill on net8.0 and .NET Framework), and the polyfill's loop
+/// over UTF-8: the BCL's on .NET 10 and later, the package's polyfill on .NET Framework), and the polyfill's loop
 /// compiled here, the same code on every runtime.
 /// </summary>
 internal static class Hex

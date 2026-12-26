@@ -7,7 +7,7 @@ namespace OpenUrzednik.Core.Exceptions;
 /// <summary>
 /// Represents the base class for exceptions thrown by the OpenUrzednik library.
 /// </summary>
-[SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Every OpenUrzednikException carries its error code (ADR-0002), so its constructors take the code; constructors without one would break that invariant.")]
+[SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Every OpenUrzednikException carries its error code (ADR-0031), so its constructors take the code; constructors without one would break that invariant.")]
 public abstract class OpenUrzednikException : Exception
 {
     /// <summary>

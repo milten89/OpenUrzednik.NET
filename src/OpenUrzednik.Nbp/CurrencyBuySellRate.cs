@@ -1,4 +1,4 @@
-namespace OpenUrzednik.Nbp.Currency;
+namespace OpenUrzednik.Nbp;
 
 /// <summary>
 /// One entry of <see cref="BuySellExchangeRates.Rates"/>: the bid and ask rates of the currency in one NBP table C

@@ -35,9 +35,6 @@ public class NamespacesTest
         "OpenUrzednik.Transport.Http",
     ];
 
-    // NBP keeps its 1.x area namespaces until 2.0 (#351, ADR-0026).
-    private static readonly string[] ProvidersKeepingAreaNamespaces = ["OpenUrzednik.Nbp"];
-
     [Fact]
     public void PublicType_OfAProvider_ResidesInTheRootNamespace()
     {
@@ -45,7 +42,6 @@ public class NamespacesTest
         var providers = SrcAssemblies.All
             .Select(assembly => assembly.GetName().Name!)
             .Where(name => !NonProviderAssemblies.Contains(name) && !name.EndsWith(".DependencyInjection", StringComparison.Ordinal))
-            .Where(name => !ProvidersKeepingAreaNamespaces.Contains(name))
             .ToList();
 
         // Act

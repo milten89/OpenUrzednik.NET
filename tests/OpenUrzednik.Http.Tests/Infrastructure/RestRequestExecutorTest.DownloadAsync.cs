@@ -513,7 +513,7 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         // The write outlasts the deadline. It takes the caller's token, not the deadline's, so it finishes instead of throwing
-        // OperationCanceledException to the caller, and the next read returns the timeout as a result (ADR-0002). Writing with the
+        // OperationCanceledException to the caller, and the next read returns the timeout as a result (ADR-0031). Writing with the
         // deadline's token would make this test throw.
         var faker = new Faker().WithConstantSeed();
         var first = faker.Random.Bytes(10);

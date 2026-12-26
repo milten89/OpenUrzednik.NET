@@ -57,7 +57,7 @@ public class NbpGoldPriceClientTest : IClassFixture<NbpHttpClientFixture>
         }
         else
         {
-            // NBP answers 404, so the error is an HttpNotFoundError, a NotFoundError subtype (ADR-0021).
+            // NBP answers 404, so the error is an HttpNotFoundError, a NotFoundError subtype (ADR-0031).
             result.Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<NotFoundError>();
         }
     }
@@ -101,7 +101,7 @@ public class NbpGoldPriceClientTest : IClassFixture<NbpHttpClientFixture>
         var result = await _client.GetAsync(date, TestContext.Current.CancellationToken);
 
         // Assert
-        // NBP answers 404, so the error is an HttpNotFoundError, a NotFoundError subtype (ADR-0021).
+        // NBP answers 404, so the error is an HttpNotFoundError, a NotFoundError subtype (ADR-0031).
         result.Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<NotFoundError>();
     }
 

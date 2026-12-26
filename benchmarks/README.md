@@ -8,7 +8,7 @@
 
 It also measures the package's real pipeline through `InternalsVisibleTo`: the JSON decoder, the binary day writer and validator, the hash reader, `WhiteListFlatFileHash`, hex decoding, the 7z path, the archive checksum and the download. Published runs are indexed in [`docs/benchmarks/`](../docs/benchmarks/README.md).
 
-The project is a console app in the solution: CI builds it for net8.0, net10.0 and net472 and never runs it, and it is never packed. `BenchmarkDotNet`, `Microsoft.Data.Sqlite` and `System.IO.Hashing` (#464's XXH128) are referenced here and nowhere else.
+The project is a console app in the solution: CI builds it for net10.0 and net472 and never runs it, and it is never packed. `BenchmarkDotNet`, `Microsoft.Data.Sqlite` and `System.IO.Hashing` (#464's XXH128) are referenced here and nowhere else.
 
 ## Requirements
 
@@ -21,7 +21,7 @@ The project is a console app in the solution: CI builds it for net8.0, net10.0 a
 
 | Target | What it measures |
 |---|---|
-| `net10.0`, `net8.0` | The library's own builds for them. |
+| `net10.0` | The library's own build for it. (2.0 dropped the library's `net8.0` build, #286; a .NET 8 app now gets its netstandard2.0 build, which this project can't measure on .NET 8.) |
 | `net11.0` | The library's `net10.0` build on the .NET 11 runtime (JIT, GC, BCL): what an app gets today without a library retarget. The numbers feed [#284](https://github.com/milten89/OpenUrzednik.NET/issues/284). |
 | `net472`, `net48`, `net481` | The library's netstandard2.0 build on .NET Framework. |
 
@@ -65,11 +65,11 @@ dotnet run -c Release --project OpenUrzednik.Benchmarks -f net472 -- verify
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- run --filter '*Lookup*' --job short
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- run --filter '*' --job dry          # every benchmark once: a smoke test
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- run --filter '*' --job medium \
-  --runtimes net10.0 net11.0 net8.0 net472 net48 net481 --exporters json markdown
+  --runtimes net10.0 net11.0 net472 net48 net481 --exporters json markdown
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- run --list flat                     # the benchmarks' names
 ```
 
-Quote the filter in bash, so the shell doesn't expand `*`. Without `--filter`, BenchmarkDotNet asks which classes to run. `--runtimes` builds and runs each runtime in its own process; a runtime that isn't installed fails its cases (net8.0 needs the .NET 8 runtime). Cases a machine can't run are filtered out, not failed: Brotli on .NET Framework, the 7z cases when the data set has no `.7z`, and the #464 alternatives marked `[RunsOn]` for another runtime or for AVX2/AVX-512 hardware.
+Quote the filter in bash, so the shell doesn't expand `*`. Without `--filter`, BenchmarkDotNet asks which classes to run. `--runtimes` builds and runs each runtime in its own process; a runtime that isn't installed fails its cases. Cases a machine can't run are filtered out, not failed: Brotli on .NET Framework, the 7z cases when the data set has no `.7z`, and the #464 alternatives marked `[RunsOn]` for another runtime or for AVX2/AVX-512 hardware.
 
 | Class | Question | What one operation is |
 |---|---|---|
@@ -82,7 +82,7 @@ Quote the filter in bash, so the shell doesn't expand `*`. Without `--filter`, B
 | `BinaryValidatorBenchmarks` | | `BinaryDayValidator` over the whole file, unbuffered or with an 80 KiB buffer. |
 | `HashReaderBenchmarks` | | `WhiteListFlatFileHashReader` over the active list, by batch (1, 64, 4096) and buffer (16, 64, 256 KiB). |
 | `HashStructBenchmarks` | | `Equals`, `CompareTo` (equal hashes, the worst case, and neighbours), the 16-bit prefix, `FromBytes`, `CopyTo`, per call. |
-| `HexBenchmarks` | | One hash's 128 hex digits: what the decoder calls on this runtime (the BCL's on .NET 10 and later, the package's polyfill on net8.0 and .NET Framework) against the polyfill's scalar loop. |
+| `HexBenchmarks` | | One hash's 128 hex digits: what the decoder calls on this runtime (the BCL's on .NET 10 and later, the package's polyfill on .NET Framework) against the polyfill's scalar loop. |
 | `SevenZipBenchmarks` | 3 | The `.7z` streamed into the decoder (the package's path), extracted to disk first and then decoded, and the LZMA decode alone. |
 | `SevenZipTuningBenchmarks` | 3 | The LZMA decode alone by the archive file's read buffer (4, 80, 1,024 KiB) and SharpCompress's `ReaderOptions.BufferSize` (its default, 256, 1,024 KiB). |
 | `ChecksumBenchmarks` | | SHA-512 of the JSON (checked against `.sha512sum`) and of the `.7z`. |

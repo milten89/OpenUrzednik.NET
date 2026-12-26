@@ -6,7 +6,7 @@ using System.Text;
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Polyfills;
 
 // Convert.FromHexString(ReadOnlySpan<byte>, Span<byte>, out int, out int): src/OpenUrzednik.MF.WhiteList.FlatFile/Polyfills/
-// ConvertPolyfills.cs on net472 and net8.0, the BCL's member on net10.0. Convert.ToHexString is .NET 5+, so the tests make their
+// ConvertPolyfills.cs on net472, the BCL's member on net10.0. Convert.ToHexString is .NET 5+, so the tests make their
 // hex digits here.
 public partial class ConvertPolyfillsTest
 {

@@ -7,9 +7,9 @@ using Shouldly;
 namespace OpenUrzednik.Architecture.Tests;
 
 // Code conventions: a record's generated Equals compares a list by reference, so a public record holding a collection declares its
-// own Equals and GetHashCode (Currency/CurrencyExchangeRates.cs). The generated ones carry [CompilerGenerated]. A record, class or
-// struct, is recognised by the PrintMembers(StringBuilder) the compiler gives it. The generated Equals compares every instance
-// field, so every field counts, whatever its visibility (a property's backing field included).
+// own Equals and GetHashCode (src/OpenUrzednik.Nbp/CurrencyExchangeRates.cs). The generated ones carry [CompilerGenerated].
+// A record, class or struct, is recognised by the PrintMembers(StringBuilder) the compiler gives it. The generated Equals compares
+// every instance field, so every field counts, whatever its visibility (a property's backing field included).
 public class RecordsTest
 {
     private const BindingFlags Declared = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;

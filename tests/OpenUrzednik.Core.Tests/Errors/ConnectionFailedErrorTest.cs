@@ -3,21 +3,19 @@ using OpenUrzednik.Core.Exceptions;
 
 using Shouldly;
 
-#pragma warning disable CS0618 // these tests cover the obsolete HttpErrorMetadata, which keeps working until 2.0 (ADR-0021)
-
 namespace OpenUrzednik.Core.Tests.Errors;
 
 public class ConnectionFailedErrorTest
 {
     [Fact]
-    public void Ctor_Always_HasConnectionFailedCodeAndNoStatusCode()
+    public void Ctor_Always_HasConnectionFailedCodeAndNoMetadata()
     {
         // Act
         var error = new ConnectionFailedError("message");
 
         // Assert
         error.Code.ShouldBe("connectionFailed");
-        error.Metadata.ContainsKey(HttpErrorMetadata.StatusCodeKey).ShouldBeFalse();
+        error.Metadata.ShouldBeEmpty();
     }
 
     [Fact]
@@ -52,5 +50,3 @@ public class ConnectionFailedErrorTest
         error.Exception.ShouldBeNull();
     }
 }
-
-#pragma warning restore CS0618

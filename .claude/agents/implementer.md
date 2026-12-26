@@ -41,7 +41,7 @@ Run long commands (`check.py`, `run.py`, a solution-wide build or test) in the b
 
 1. `dotnet build OpenUrzednik.slnx -p:TreatWarningsAsErrors=true`: every target, zero warnings.
 2. `uv run .github/scripts/check.py`: every step passes. Don't run `check.py --full` or mutation shards locally unless the brief asks: CI's shard jobs run them in parallel in about 10 minutes after the push, where the laptop needs over an hour.
-3. `dotnet test tests/<project> -f net472` for every test project your change affects (`check.py`'s default tier runs net10.0 and net8.0 only).
+3. `dotnet test tests/<project> -f net472` for every test project your change affects (`check.py`'s default tier runs net10.0 only).
 4. Mutation: new strict code comes with tests that kill its mutants (above); CI runs the affected shards. Run one shard locally only when the brief gives you an undetected mutant CI reported: follow `.claude/agents/mutation-runner.md` (a detached worktree of your commit; `uv run tests/Mutation/run.py <shard>`; the mutant triaged with the stryker skill) and kill a real gap with a test.
 
 A step your machine can't run (another OS, a missing runtime) is a SKIP: say so; CI runs it.

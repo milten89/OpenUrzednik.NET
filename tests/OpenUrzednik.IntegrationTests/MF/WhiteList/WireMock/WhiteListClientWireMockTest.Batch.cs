@@ -12,7 +12,7 @@ using Shouldly;
 
 namespace OpenUrzednik.IntegrationTests.MF.WhiteList.WireMock;
 
-// The batch searches against captured answers, and the ADR-0002 error paths of a batch (ADR-0023). The identifiers in requests are fake,
+// The batch searches against captured answers, and the ADR-0031 error paths of a batch (ADR-0023). The identifiers in requests are fake,
 // with valid check digits, as many as the captured answer has entries.
 public sealed partial class WhiteListClientWireMockTest
 {

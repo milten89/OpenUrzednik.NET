@@ -6,7 +6,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <see cref="Position"/> to resume after a failure. One reader isn't safe for concurrent calls.
 /// </summary>
 /// <remarks>
-/// <see cref="ReadAsync"/> is an exception to the library's results (ADR-0002, ADR-0027): it reads the library's own working file,
+/// <see cref="ReadAsync"/> is an exception to the library's results (ADR-0031, ADR-0027): it reads the library's own working file,
 /// once per batch of an import, so it returns the number of hashes and an I/O failure throws.
 /// </remarks>
 public sealed class WhiteListFlatFileHashReader : IDisposable
