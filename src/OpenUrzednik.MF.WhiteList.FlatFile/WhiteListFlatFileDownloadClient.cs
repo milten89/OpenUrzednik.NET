@@ -62,7 +62,7 @@ public sealed class WhiteListFlatFileDownloadClient
     /// <param name="options">Download directory, deadline and work directory; <see langword="null"/> uses the defaults (see
     /// <see cref="WhiteListFlatFileOptions"/>). The options are validated here (<see cref="WhiteListFlatFileOptions.Validate"/>) and read
     /// once: later changes have no effect.</param>
-    /// <param name="timeProvider">Clock used for "today" (Europe/Warsaw date) in the date check and the 404 mapping, the <c>RetryAfter</c>
+    /// <param name="timeProvider">Clock used for "today" (Europe/Warsaw date) in the date check and the 404 mapping, the download deadline, the <c>RetryAfter</c>
     /// estimate of a 429 and the duration of untraced operations in the metrics; <see langword="null"/> uses <see cref="TimeProvider.System"/>.</param>
     /// <param name="telemetry">Logger, trace source and metrics; <see langword="null"/>, or a property left <see langword="null"/>, uses the
     /// default: no logging, and the <see cref="WhiteListFlatFileTelemetry.SourceName"/> <c>ActivitySource</c> and <c>Meter</c> on .NET 8 and

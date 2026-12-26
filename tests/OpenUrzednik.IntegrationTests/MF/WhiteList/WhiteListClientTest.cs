@@ -169,12 +169,12 @@ public class WhiteListClientTest : IClassFixture<NbpHttpClientFixture>
         ShouldBeAProof(result.Value.RequestId, result.Value.RequestDateTime);
     }
 
-    // The answer came minutes ago, in Warsaw time (+01:00 or +02:00).
+    // The answer came minutes ago, in Warsaw time (+01:00 or +02:00), by the real clock the API answers on.
     private static void ShouldBeAProof(string requestId, DateTimeOffset requestDateTime)
     {
         requestId.ShouldNotBeNullOrWhiteSpace();
         requestDateTime.Offset.ShouldBeOneOf(TimeSpan.FromHours(1), TimeSpan.FromHours(2));
-        (DateTimeOffset.UtcNow - requestDateTime).Duration().ShouldBeLessThan(TimeSpan.FromMinutes(10));
+        (TimeProvider.System.GetUtcNow() - requestDateTime).Duration().ShouldBeLessThan(TimeSpan.FromMinutes(10));
     }
 
     private static DateTime Yesterday() => WarsawToday().AddDays(-1);
@@ -187,6 +187,7 @@ public class WhiteListClientTest : IClassFixture<NbpHttpClientFixture>
 #else
         var warsaw = TimeZoneInfo.FindSystemTimeZoneById("Central European Standard Time");
 #endif
-        return TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, warsaw).Date;
+        // The real clock: the API checks the date against it.
+        return TimeZoneInfo.ConvertTime(TimeProvider.System.GetUtcNow(), warsaw).Date;
     }
 }

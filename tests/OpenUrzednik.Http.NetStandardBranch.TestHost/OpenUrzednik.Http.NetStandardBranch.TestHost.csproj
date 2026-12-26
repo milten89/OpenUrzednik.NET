@@ -21,12 +21,17 @@
     <ProjectReference Include="..\..\src\OpenUrzednik.Core\OpenUrzednik.Core.csproj" />
   </ItemGroup>
 
+  <!-- On every target: the netstandard2.0 branch of RequestDeadline creates its source through Microsoft.Bcl.TimeProvider's
+       TimeProviderTaskExtensions, which the package also has for .NET. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Bcl.TimeProvider" />
+  </ItemGroup>
+
   <Import Project="..\..\src\Http\Http.props" />
 
   <!-- net472 runs the libraries' netstandard2.0 build: the packages a REST provider references there (ADR-0024), and the
        src/Polyfills files that tests/Directory.Build.props doesn't link already. As in OpenUrzednik.Http.TestHost. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
-    <PackageReference Include="Microsoft.Bcl.TimeProvider" />
     <PackageReference Include="System.Net.Http.Json" />
     <PackageReference Include="System.Text.Json" />
     <Compile Include="..\..\src\Polyfills\*.cs" Exclude="..\..\src\Polyfills\CompilerAttributes.cs;..\..\src\Polyfills\NullableAttributes.cs" Link="Polyfills\%(Filename)%(Extension)" />

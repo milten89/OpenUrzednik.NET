@@ -1,8 +1,7 @@
-using System.Diagnostics;
-
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Nbp;
 using OpenUrzednik.Nbp.Gold;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
@@ -130,12 +129,13 @@ public sealed partial class NbpGoldPriceClientWireMockTest : IDisposable
         var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
 
         // Act
-        var stopwatch = Stopwatch.StartNew();
+        // The real clock: the server answers on it.
+        var started = TimeProvider.System.GetTimestamp();
         var result = await sut.GetLatestAsync(TestContext.Current.CancellationToken);
-        stopwatch.Stop();
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         // Assert
-        stopwatch.Elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
+        elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
         result.IsFailure.ShouldBeTrue();
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(TimeSpan.FromSeconds(0.1));
     }
@@ -145,17 +145,18 @@ public sealed partial class NbpGoldPriceClientWireMockTest : IDisposable
     {
         // Arrange
         _server.GivenSlowResponse(BasePath);
-        using var cts = new CancellationTokenSource();
-        cts.CancelAfter(TimeSpan.FromMilliseconds(100));
+        // The real clock: the caller gives up before the server's real delay ends.
+        using var cts = TimeProviderCancellation.CreateSource(TimeProvider.System, TimeSpan.FromMilliseconds(100));
         var sut = CreateSut();
 
         // Act
-        var stopwatch = Stopwatch.StartNew();
+        // The real clock: the server answers on it.
+        var started = TimeProvider.System.GetTimestamp();
         await Should.ThrowAsync<OperationCanceledException>(async () => await sut.GetLatestAsync(cts.Token));
-        stopwatch.Stop();
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         // Assert
-        stopwatch.Elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
+        elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
     }
 
     public void Dispose()

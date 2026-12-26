@@ -145,6 +145,7 @@ public class NbpGoldPriceClientTest : IClassFixture<NbpHttpClientFixture>
 #else
         var warsaw = TimeZoneInfo.FindSystemTimeZoneById("Central European Standard Time");
 #endif
-        return TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, warsaw).DateTime.Date;
+        // The real clock: the API publishes by it.
+        return TimeZoneInfo.ConvertTime(TimeProvider.System.GetUtcNow(), warsaw).DateTime.Date;
     }
 }

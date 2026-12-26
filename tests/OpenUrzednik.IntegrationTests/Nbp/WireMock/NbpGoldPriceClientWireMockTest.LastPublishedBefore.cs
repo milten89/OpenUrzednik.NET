@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 
 using OpenUrzednik.Core.Errors;
@@ -152,12 +151,13 @@ public sealed partial class NbpGoldPriceClientWireMockTest
         var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
 
         // Act
-        var stopwatch = Stopwatch.StartNew();
+        // The real clock: the server answers on it.
+        var started = TimeProvider.System.GetTimestamp();
         var result = await sut.GetLastPublishedBeforeAsync(LastBeforeDate, TestContext.Current.CancellationToken);
-        stopwatch.Stop();
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         // Assert
-        stopwatch.Elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
+        elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(TimeSpan.FromSeconds(0.1));
     }
 

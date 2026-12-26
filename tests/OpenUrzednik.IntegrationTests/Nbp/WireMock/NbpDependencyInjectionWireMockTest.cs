@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Mime;
 
@@ -96,14 +95,15 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
         // Arrange
         GivenFailureThenGoldPrice(Response.Create().WithStatusCode(HttpStatusCode.TooManyRequests).WithHeader("Retry-After", "1"));
         var sut = CreateSut(builder => builder.AddStandardResilienceHandler(options => options.Retry.Delay = TimeSpan.FromMilliseconds(10)));
-        var stopwatch = Stopwatch.StartNew();
+        // The real clock: the resilience handler waits out Retry-After on it.
+        var started = TimeProvider.System.GetTimestamp();
 
         // Act
         var result = await sut.GetLatestAsync(TestContext.Current.CancellationToken);
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
-        stopwatch.Elapsed.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(0.9));
+        TimeProvider.System.GetElapsedTime(started).ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(0.9));
         _server.LogEntries.Count.ShouldBe(2);
     }
 
@@ -120,12 +120,13 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
         }));
 
         // Act
-        var stopwatch = Stopwatch.StartNew();
+        // The real clock: the server answers on it.
+        var started = TimeProvider.System.GetTimestamp();
         var result = await sut.GetLatestAsync(TestContext.Current.CancellationToken);
-        stopwatch.Stop();
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         // Assert
-        stopwatch.Elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
+        elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>();
         // The handler's limit isn't HttpClient.Timeout or the request deadline, so the error doesn't name one.
         error.Timeout.ShouldBeNull();

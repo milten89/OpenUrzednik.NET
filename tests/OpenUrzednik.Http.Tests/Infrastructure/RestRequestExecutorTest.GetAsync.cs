@@ -590,7 +590,7 @@ public partial class RestRequestExecutorTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var timeout = TimeSpan.FromMilliseconds(100);
-        using var body = new NeverEndingStream();
+        using var body = new NeverEndingStream(() => _timeProvider.Advance(timeout));
         using var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) };
         using var httpClient = CreateHttpClient(faker, response);
         var (telemetryProvider, logger, span) = CreateTelemetrySubstitutes();
@@ -639,18 +639,44 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
+        var timeout = TimeSpan.FromMilliseconds(50);
         var handler = new DelegatingStubHttpMessageHandler(async (_, ct) =>
         {
+            _timeProvider.Advance(timeout);
             await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct);
             return new HttpResponseMessage(HttpStatusCode.OK);
         });
-        var timeout = TimeSpan.FromMilliseconds(50);
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri(faker.Internet.UrlWithPath("https")) };
 
         // Act
         var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider, timeout).GetAsync(faker.Internet.UrlRootedPath(), TypeInfo, TestContext.Current.CancellationToken);
 
         // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(timeout);
+    }
+
+    [Fact]
+    public async Task GetAsync_OptionTimeout_RunsOnTheClientsClock()
+    {
+        // Arrange: an hour passes on the client's clock; on the real clock the request would wait that hour
+        var faker = new Faker().WithConstantSeed();
+        var timeout = TimeSpan.FromHours(1);
+        var handler = new DelegatingStubHttpMessageHandler(async (_, ct) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri(faker.Internet.UrlWithPath("https")), Timeout = Timeout.InfiniteTimeSpan };
+        var call = CreateConnection(httpClient, _telemetryProvider, _timeProvider, timeout).GetAsync(faker.Internet.UrlRootedPath(), TypeInfo, TestContext.Current.CancellationToken);
+
+        // Act
+        _timeProvider.Advance(timeout - TimeSpan.FromTicks(1));
+        var completedBeforeTheDeadline = call.IsCompleted;
+        _timeProvider.Advance(TimeSpan.FromTicks(1));
+        var result = await call;
+
+        // Assert
+        completedBeforeTheDeadline.ShouldBeFalse();
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(timeout);
     }
 
@@ -738,7 +764,7 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        using var body = new TokenIgnoringStream();
+        using var body = new TokenIgnoringStream(() => _timeProvider.Advance(TimeSpan.FromMilliseconds(100)));
         using var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) };
         using var httpClient = CreateHttpClient(faker, response);
 
@@ -755,10 +781,10 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        using var body = new TokenIgnoringStream();
+        using var cts = new CancellationTokenSource();
+        using var body = new TokenIgnoringStream(cts.Cancel);
         using var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) };
         using var httpClient = CreateHttpClient(faker, response);
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
 
         // Act & Assert
         await Should.ThrowAsync<OperationCanceledException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider)
@@ -1220,6 +1246,7 @@ public partial class RestRequestExecutorTest
         var faker = new Faker().WithConstantSeed();
         using var body = new PartialStream(Encoding.UTF8.GetBytes("Invalid"), async ct =>
         {
+            _timeProvider.Advance(TimeSpan.FromMilliseconds(100));
             await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct);
             return 0;
         });
@@ -1278,10 +1305,10 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        using var bodyStream = new NeverEndingStream();
+        using var cts = new CancellationTokenSource();
+        using var bodyStream = new NeverEndingStream(cts.Cancel);
         using var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(bodyStream) };
         using var httpClient = CreateHttpClient(faker, response);
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
 
         // Act && Assert
         await Should.ThrowAsync<OperationCanceledException>(

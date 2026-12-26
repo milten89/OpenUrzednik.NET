@@ -1,9 +1,11 @@
-using System.Diagnostics;
 using System.Net;
+
+using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Exceptions;
 using OpenUrzednik.MF.WhiteList;
+using OpenUrzednik.TestCommon;
 using OpenUrzednik.Transport.Http;
 
 using Shouldly;
@@ -225,15 +227,18 @@ public sealed partial class WhiteListClientWireMockTest
     {
         // Arrange
         _server.GivenSlowResponse(NipsPath);
-        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
+        var clock = new FakeTimeProvider(Now);
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1), clock);
 
-        // Act
-        var stopwatch = Stopwatch.StartNew();
-        var result = await sut.SearchByNipsAsync(Nips, Date, TestContext.Current.CancellationToken);
-        stopwatch.Stop();
+        // Act: the deadline runs on the client's clock, the server's delay on the real one
+        var started = TimeProvider.System.GetTimestamp();
+        var call = sut.SearchByNipsAsync(Nips, Date, TestContext.Current.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(0.1));
+        var result = await call;
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         // Assert
-        stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
+        elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(TimeSpan.FromSeconds(0.1));
     }
 
@@ -242,8 +247,8 @@ public sealed partial class WhiteListClientWireMockTest
     {
         // Arrange
         _server.GivenSlowResponse(NipsPath);
-        using var cts = new CancellationTokenSource();
-        cts.CancelAfter(TimeSpan.FromMilliseconds(100));
+        // The real clock: the caller gives up before the server's real delay ends.
+        using var cts = TimeProviderCancellation.CreateSource(TimeProvider.System, TimeSpan.FromMilliseconds(100));
 
         // Act & Assert
         await Should.ThrowAsync<OperationCanceledException>(async () => await CreateSut().SearchByNipsAsync(Nips, Date, cts.Token));

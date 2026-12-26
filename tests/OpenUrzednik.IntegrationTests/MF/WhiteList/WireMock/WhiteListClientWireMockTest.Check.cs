@@ -1,10 +1,12 @@
-using System.Diagnostics;
 using System.Net;
+
+using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Exceptions;
 using OpenUrzednik.MF.WhiteList;
+using OpenUrzednik.TestCommon;
 using OpenUrzednik.Transport.Http;
 
 using Shouldly;
@@ -251,15 +253,18 @@ public sealed partial class WhiteListClientWireMockTest
     {
         // Arrange
         _server.GivenSlowResponse(CheckPath(kind));
-        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
+        var clock = new FakeTimeProvider(Now);
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1), clock);
 
-        // Act
-        var stopwatch = Stopwatch.StartNew();
-        var result = await CheckAsync(sut, kind);
-        stopwatch.Stop();
+        // Act: the deadline runs on the client's clock, the server's delay on the real one
+        var started = TimeProvider.System.GetTimestamp();
+        var call = CheckAsync(sut, kind);
+        clock.Advance(TimeSpan.FromSeconds(0.1));
+        var result = await call;
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         // Assert
-        stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
+        elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(TimeSpan.FromSeconds(0.1));
     }
 
@@ -269,18 +274,19 @@ public sealed partial class WhiteListClientWireMockTest
     {
         // Arrange
         _server.GivenSlowResponse(CheckPath(kind));
-        using var cts = new CancellationTokenSource();
-        cts.CancelAfter(TimeSpan.FromMilliseconds(100));
+        // The real clock: the caller gives up before the server's real delay ends.
+        using var cts = TimeProviderCancellation.CreateSource(TimeProvider.System, TimeSpan.FromMilliseconds(100));
         var sut = CreateSut();
 
         // Act
-        var stopwatch = Stopwatch.StartNew();
+        // The real clock: the server answers on it.
+        var started = TimeProvider.System.GetTimestamp();
         await Should.ThrowAsync<OperationCanceledException>(async () => _ = kind == "nip"
             ? await sut.CheckNipBankAccountAsync(Nip, BankAccount, Date, cts.Token)
             : await sut.CheckRegonBankAccountAsync(Regon, BankAccount, Date, cts.Token));
-        stopwatch.Stop();
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         // Assert
-        stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
+        elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
     }
 }

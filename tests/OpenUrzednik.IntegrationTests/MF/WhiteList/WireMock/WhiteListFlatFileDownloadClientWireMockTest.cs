@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Mime;
 
@@ -9,6 +8,7 @@ using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Exceptions;
 using OpenUrzednik.IntegrationTests.Nbp.WireMock;
 using OpenUrzednik.MF.WhiteList.FlatFile;
+using OpenUrzednik.TestCommon;
 using OpenUrzednik.Transport.Http;
 
 using Shouldly;
@@ -43,7 +43,7 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
             System.IO.Directory.Delete(_workDirectory, recursive: true);
     }
 
-    private WhiteListFlatFileDownloadClient CreateSut(TimeSpan? timeout = null)
+    private WhiteListFlatFileDownloadClient CreateSut(TimeSpan? timeout = null, FakeTimeProvider? clock = null)
     {
         var handler = new HttpClientHandler
         {
@@ -54,7 +54,7 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
         var httpClient = new HttpClient(handler);
         _httpClients.Add(httpClient);
         return new WhiteListFlatFileDownloadClient(httpClient,
-            new WhiteListFlatFileOptions { DownloadUrl = _server.Urls[0] + Directory, Timeout = timeout, WorkDirectory = _workDirectory }, new FakeTimeProvider(Now));
+            new WhiteListFlatFileOptions { DownloadUrl = _server.Urls[0] + Directory, Timeout = timeout, WorkDirectory = _workDirectory }, clock ?? new FakeTimeProvider(Now));
     }
 
     private static string PathOf(DateTime date) => Directory + date.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture) + ".7z";
@@ -303,15 +303,18 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
         // Arrange
         _server.Given(Request.Create().WithPath(PathOf(Day)).UsingGet())
             .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.OK).WithBody(Fixture("valid.7z")).WithDelay(WhiteListWireMockServerExtensions.SlowResponseDelay));
-        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
+        var clock = new FakeTimeProvider(Now);
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1), clock);
 
-        // Act
-        var stopwatch = Stopwatch.StartNew();
-        var result = await DownloadAsync(sut);
-        stopwatch.Stop();
+        // Act: the deadline runs on the client's clock, the server's delay on the real one
+        var started = TimeProvider.System.GetTimestamp();
+        var call = DownloadAsync(sut);
+        clock.Advance(TimeSpan.FromSeconds(0.1));
+        var result = await call;
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         // Assert
-        stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
+        elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(TimeSpan.FromSeconds(0.1));
         WorkFiles().ShouldBeEmpty();
     }
@@ -322,17 +325,18 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
         // Arrange
         _server.Given(Request.Create().WithPath(PathOf(Day)).UsingGet())
             .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.OK).WithBody(Fixture("valid.7z")).WithDelay(WhiteListWireMockServerExtensions.SlowResponseDelay));
-        using var cts = new CancellationTokenSource();
-        cts.CancelAfter(TimeSpan.FromMilliseconds(100));
+        // The real clock: the caller gives up before the server's real delay ends.
+        using var cts = TimeProviderCancellation.CreateSource(TimeProvider.System, TimeSpan.FromMilliseconds(100));
         var sut = CreateSut();
 
         // Act
-        var stopwatch = Stopwatch.StartNew();
+        // The real clock: the server answers on it.
+        var started = TimeProvider.System.GetTimestamp();
         await Should.ThrowAsync<OperationCanceledException>(async () => _ = await sut.DownloadAsync(Day, cts.Token));
-        stopwatch.Stop();
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         // Assert
-        stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
+        elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
         WorkFiles().ShouldBeEmpty();
     }
 }

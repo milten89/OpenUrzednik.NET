@@ -91,7 +91,7 @@ public partial class RestRequestExecutorTest
 
 #if NET
     [Fact]
-    public void StartOperation_TracedOperation_RecordsTheActivitysDurationWhileItIsCurrent()
+    public async Task StartOperation_TracedOperation_RecordsTheActivitysDurationWhileItIsCurrent()
     {
         // Arrange: the .NET default trace source of a provider name, with a listener that samples it
         var sourceName = $"OpenUrzednik.Tests.{Guid.NewGuid():N}";
@@ -109,11 +109,12 @@ public partial class RestRequestExecutorTest
             telemetry: new ClientTelemetry(sourceName: sourceName, metrics: metrics), timeProvider: _timeProvider);
 
         // Act
+        // Real waits, not the FakeTimeProvider: the Activity and its span time the operation on the real clock (ADR-0025).
         using (var operation = executor.StartOperation("test.operation"))
         {
-            Thread.Sleep(20);
+            await Task.Delay(TimeSpan.FromMilliseconds(20), TimeProvider.System, TestContext.Current.CancellationToken);
             operation.Complete(OpenUrzednikResult.Success(1));
-            Thread.Sleep(20);
+            await Task.Delay(TimeSpan.FromMilliseconds(20), TimeProvider.System, TestContext.Current.CancellationToken);
         }
 
         // Assert: the same duration as the trace (so the second sleep isn't in either), recorded while it was current

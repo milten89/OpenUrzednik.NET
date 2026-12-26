@@ -24,7 +24,8 @@ public class WhiteListRetryTest
         var client = new WhiteListClient(httpClient, new WhiteListOptions { ApiUrl = WhiteListOptions.TestApiUrl });
 
         // Act
-        var result = await client.SearchByNipAsync(TestNip, DateTime.Today.AddDays(-1), TestContext.Current.CancellationToken);
+        // Yesterday by the real clock, which the client checks the date against (no TimeProvider given).
+        var result = await client.SearchByNipAsync(TestNip, TimeProvider.System.GetLocalNow().Date.AddDays(-1), TestContext.Current.CancellationToken);
 
         // Assert: the body stayed readable for the error mapping after the filter read it on a real chunked stream; "no retry" holds for
         // WL-118 whether or not the filter parsed the code (the unit tests in WhiteListRetryTest.NetworkBody.cs cover the parsing)
