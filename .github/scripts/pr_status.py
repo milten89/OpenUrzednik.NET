@@ -27,7 +27,7 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NoReturn
 
 CODEQL_CHECK = "CodeQL"
 JOB_LINK = re.compile(r"/actions/runs/\d+/job/(\d+)")
@@ -78,10 +78,16 @@ class Checks:
 
     @property
     def codeql_finished(self) -> bool:
-        """The CodeQL check (code scanning's result) and every `Analyze (…)` job are done."""
+        """The CodeQL check (code scanning's result, which appears after the `Analyze (…)` jobs) is there and done, and so is every
+        `Analyze (…)` job."""
         names = [(bucket, str(c.get("name"))) for bucket, items in self.by_bucket.items() for c in items]
         codeql = [bucket for bucket, name in names if name == CODEQL_CHECK or name.startswith("Analyze (")]
-        return bool(codeql) and "pending" not in codeql
+        return any(name == CODEQL_CHECK for _, name in names) and "pending" not in codeql
+
+    @property
+    def settled(self) -> bool:
+        """Nothing is pending and the CodeQL check is in: right after a push, no check may be registered yet."""
+        return not self.pending and self.codeql_finished
 
     def line(self) -> str:
         parts = [f"{self.count(b)} {label}" for b, label in (("pass", "passed"), ("fail", "failed"), ("cancel", "cancelled"),
@@ -188,19 +194,26 @@ def wait(number: str, repo: str, interval: float) -> Checks:
     last = ""
     while True:
         checks = read_checks(number, repo)
-        line = f"{checks.line()}{'' if checks.codeql_finished else ' · CodeQL running'}"
+        line = f"{checks.line()}{'' if checks.codeql_finished else ' · CodeQL not finished'}"
         if line != last:
             failed = [str(c.get("name")) for c in checks.by_bucket.get("fail", [])]
             print(f"{time.strftime('%H:%M')} {line}" + (f" · failed: {', '.join(failed)}" if failed else ""), flush=True)
             last = line
-        if not checks.pending:
+        if checks.settled:
             return checks
         time.sleep(interval)
 
 
+class Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        """A usage error exits 3: argparse's 2 means "pending" here."""
+        self.print_usage(sys.stderr)
+        self.exit(3, f"{self.prog}: error: {message}\n")
+
+
 def main(argv: list[str]) -> int:
-    sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="Print a pull request's checks and open code-scanning alerts.")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    parser = Parser(description="Print a pull request's checks and open code-scanning alerts.")
     parser.add_argument("number", help="the pull request's number")
     parser.add_argument("--repo", help="owner/name (default: the repository gh sees from here)")
     parser.add_argument("--wait", action="store_true", help="poll until no check is pending, then print the report")

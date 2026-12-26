@@ -84,5 +84,5 @@ Notation, with MF White List as the example:
 
 ## 7. Finish
 
-- [ ] `uv run .github/scripts/check.py --full`: build, the tests (net10.0, net8.0, and net472 on Windows), format, the pack, and the AOT smoke publish (it needs the C++ build tools on Windows or `clang` on Linux).
+- [ ] `uv run .github/scripts/check.py`: build, the net10.0 and net8.0 tests, format and the pack; then `dotnet test` of the new test projects with `-f net472` (Windows). CI runs the rest (AOT smoke publish, the edge tests, CodeQL, the mutation shards); run `check.py --full` only when the maintainer asks.
 - [ ] The `reviewer` agent on the diff; the PR starts with `Closes #<issue>`.

@@ -329,6 +329,10 @@ mj="$work/mut"; mkdir -p "$mj"
 ( cd "$repo" && find tests/Mutation src tests .github/workflows/mutation.yml .config/dotnet-tools.json \( -name bin -o -name obj \) -prune -o -type f \( -path 'tests/Mutation/*' -o -name '*.csproj' -o -name '*.props' -o -path 'src/Privacy/*.cs' -o -name mutation.yml -o -name dotnet-tools.json \) -print ) |
   while IFS= read -r f; do mkdir -p "$mj/$(dirname "$f")"; cp "$repo/$f" "$mj/$f"; done
 jgit() { git -C "$mj" -c user.name=t -c user.email=t@t "$@"; }
+# What run.py's Roslyn comparison (.github/scripts/CodeChanges.cs) builds with: the root props above and the files they read.
+for f in .github/scripts/CodeChanges.cs Directory.Build.props Directory.Packages.props .editorconfig .globalconfig stylecop.json OpenUrzednik.snk BannedSymbols.Repository.txt BannedSymbols.Time.txt; do
+  mkdir -p "$mj/$(dirname "$f")"; cp "$repo/$f" "$mj/$f"
+done
 jgit init -q -b develop; jgit add -A; jgit commit -qm base
 jbase=$(jgit rev-parse HEAD)
 # jsel <event> <base ref> <base sha> <shards>: runs the step on the current branch and prints its GITHUB_OUTPUT
@@ -366,6 +370,32 @@ jchange splitconfig 'echo " " >> tests/Mutation/stryker-mf-white-list-flat-file-
 expect "J13 mutation: one split shard's Stryker config selects only that shard" 0 "^shards=mf-white-list-flat-file-json$" jsel pull_request develop "$jbase" "$jflat"
 jchange splittests 'mkdir -p tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests && echo x > tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/NewTest.cs'
 expect "J14 mutation: a change in a split project's test project selects all of its shards" 0 "^shards=$jflat$" jsel pull_request develop "$jbase" "$jflat"
+
+# A C# file changed on both sides goes through the Roslyn comparison (it needs the .NET SDK, as on the runner image).
+if command -v dotnet >/dev/null 2>&1; then
+  jgit checkout -q -B csbase "$jbase"; mkdir -p "$mj/src/Http/Infrastructure"
+  printf 'namespace P;\n\ninternal static class Probe\n{\n    // a comment\n    internal static int F(int a)\n    {\n        // Stryker disable once all\n        var x = a + 1;\n        var y = a - 1;\n        return x + y;\n    }\n}\n' > "$mj/src/Http/Infrastructure/Probe.cs"
+  jgit add -A; jgit commit -qm csbase; jcs=$(jgit rev-parse HEAD)
+  # jcsedit <branch> <python replacement pair>: a branch from csbase whose one commit edits Probe.cs
+  jcsedit() { jgit checkout -q -B "$1" "$jcs" && python3 -c "import sys; p=sys.argv[1]; s=open(p).read(); assert sys.argv[2] in s; open(p,'w').write(s.replace(sys.argv[2], sys.argv[3]))" "$mj/src/Http/Infrastructure/Probe.cs" "$2" "$3" && jgit add -A && jgit commit -qm "$1"; }
+  jcsedit cscomment "// a comment" "/// <summary>Changed docs.</summary>"
+  expect "J15 mutation: a C# change only in comments selects no shard" 0 "^shards=$" jsel pull_request develop "$jcs" "http http-netstandard"
+  expect "J15b mutation: ... and says which file had only comment changes" 0 "Only comments or whitespace changed in: src/Http/Infrastructure/Probe\.cs" jsel pull_request develop "$jcs" "http http-netstandard"
+  jcsedit cscode "a + 1" "a + 2"
+  expect "J16 mutation: a code change in the same file selects its shards" 0 "^shards=http http-netstandard$" jsel pull_request develop "$jcs" "http http-netstandard"
+  jcsedit csstryker "        // Stryker disable once all
+        var x = a + 1;
+        var y = a - 1;" "        var x = a + 1;
+        // Stryker disable once all
+        var y = a - 1;"
+  expect "J17 mutation: moving a Stryker comment selects its shards" 0 "^shards=http http-netstandard$" jsel pull_request develop "$jcs" "http http-netstandard"
+  mkdir -p "$work/jbad"; printf '#!/bin/sh\nexit 1\n' > "$work/jbad/dotnet"; chmod +x "$work/jbad/dotnet"
+  jcsedit cscomment2 "// a comment" "// another comment"
+  expect "J18 mutation: when the comparison fails, every changed file counts, with a warning" 0 "can't compare the C# files' code" env PATH="$work/jbad:$PATH" bash -c "$(declare -f jsel); mj='$mj' sel='$sel'; jsel pull_request develop '$jcs' 'http http-netstandard'"
+  expect "J18b mutation: ... and the shards run" 0 "^shards=http http-netstandard$" env PATH="$work/jbad:$PATH" bash -c "$(declare -f jsel); mj='$mj' sel='$sel'; jsel pull_request develop '$jcs' 'http http-netstandard'"
+else
+  echo "edge-tests: no dotnet on PATH, so the Roslyn comparison cases (J15-J18) don't run" >&2
+fi
 
 # ---------- K: .github/scripts/package_guard.py, on generated repositories ----------
 pg="$repo/.github/scripts/package_guard.py"
@@ -1135,7 +1165,9 @@ expect "T4 pr_status: a failed job shows the log lines that say why" 1 "^      \
 expect "T4b pr_status: ... without Stryker's warnings" 0 "" bash -c "! (TDIR='$d' PATH='$work/tbin':\$PATH python3 -I -B '$prs' 7 | grep -q WRN)"
 d=$(tcase waitgreen); echo "[$codeql_pass]" > "$d/checks.json"
 expect "T5 pr_status: --wait prints a progress line, then the report" 0 "^[0-9]{2}:[0-9]{2} 2 passed$" trun "$d" --wait --interval 0
-expect "T6 pr_status: a number that isn't digits is a usage error" 2 "must be digits" python3 -I -B "$prs" abc
+d=$(tcase nocodeql); echo '[{"name":"Analyze (csharp)","bucket":"pass","link":"l"}]' > "$d/checks.json"
+expect "T8 pr_status: passed Analyze jobs without the CodeQL check aren't final yet (exit 2)" 2 "CodeQL hasn't finished" trun "$d"
+expect "T6 pr_status: a number that isn't digits is a usage error (exit 3: 2 means pending)" 3 "must be digits" python3 -I -B "$prs" abc
 expect "T7 pr_status: no gh on PATH exits 3 without a traceback" 3 "^gh: " env PATH=/nonexistent "$(command -v python3)" -I -B "$prs" 7
 
 printf '%s\n' "${results[@]}"

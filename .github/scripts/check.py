@@ -194,9 +194,18 @@ def write_json(path: Path, value: Any) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         temp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
         temp.write_text(json.dumps(value, indent=2, ensure_ascii=False), encoding="utf-8")
-        os.replace(temp, path)
     except OSError:
-        pass
+        return
+    # On Windows the replace fails while a reader (`--status`) has the file open: try again shortly, then give up for this update.
+    for attempt in range(5):
+        try:
+            os.replace(temp, path)
+            return
+        except PermissionError:
+            time.sleep(0.05 * (attempt + 1))
+        except OSError:
+            break
+    temp.unlink(missing_ok=True)
 
 
 def decode(raw: bytes) -> str:
@@ -233,14 +242,21 @@ def run_logged(command: list[str], cwd: Path, log: Path, *, env: dict[str, str] 
         reader = threading.Thread(target=copy, daemon=True)
         reader.start()
         start = time.monotonic()
-        while True:
-            try:
-                code = process.wait(timeout=HEARTBEAT_SECONDS)
-                break
-            except subprocess.TimeoutExpired:
-                if heartbeat is not None:
-                    heartbeat(time.monotonic() - start)
-        reader.join()
+        try:
+            while True:
+                try:
+                    code = process.wait(timeout=HEARTBEAT_SECONDS)
+                    break
+                except subprocess.TimeoutExpired:
+                    if heartbeat is not None:
+                        heartbeat(time.monotonic() - start)
+        except BaseException:
+            # Ctrl+C or an error here: stop the child as subprocess.run does, so the lock isn't released while it still builds.
+            process.kill()
+            process.wait()
+            raise
+        finally:
+            reader.join()
         return code
 
 
@@ -308,7 +324,7 @@ class Progress:
         if step.status == "FAIL" and not step.stream:
             for line in log_tail(self.log(step)):
                 print(f"      | {line}", flush=True)
-        if step.status == "PASS":
+        if step.status in ("PASS", "FAIL", "SKIP"):  # a skipped step takes no time, which the next ETA needs to know too
             self.history[step.name] = round(step.seconds, 1)
         self.write()
 
@@ -557,6 +573,8 @@ def summary(steps: list[Step]) -> int:
 
 
 def main(argv: list[str]) -> int:
+    # A redirected stdout on Windows uses the ANSI code page: a test's or run.py's non-ASCII output would raise there.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="Run the local checks of OpenUrzednik.NET in tiers.")
     tier = parser.add_mutually_exclusive_group()
     tier.add_argument("--fast", action="store_true", help="format, build and tests on net10.0")

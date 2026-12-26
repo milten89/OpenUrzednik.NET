@@ -195,14 +195,17 @@ def git_show(revision: str, path: str) -> bytes | None:
     return completed.stdout if completed.returncode == 0 else None
 
 
-def code_changes(since: str, changed: list[str]) -> list[str]:
-    """`changed` without the C# files whose code is the same on both sides (only comments, XML docs or whitespace changed)."""
+def code_changes(since: str, changed: list[str], deciding: set[str] | None = None) -> list[str]:
+    """`changed` without the C# files whose code is the same on both sides (only comments, XML docs or whitespace changed).
+
+    Only the files in `deciding` (all when None) are compared: the others don't change which shards run.
+    """
     base = subprocess.run(["git", "merge-base", since, "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False)
     if base.returncode != 0:
         return changed
     pairs: list[tuple[str, bytes, bytes]] = []
     for path in changed:
-        if path.endswith(".cs"):
+        if path.endswith(".cs") and (deciding is None or path in deciding):
             old, new = git_show(base.stdout.strip(), path), git_show("HEAD", path)
             if old is not None and new is not None:
                 pairs.append((path, old, new))
@@ -223,10 +226,15 @@ def code_changes(since: str, changed: list[str]) -> list[str]:
         except OSError as error:
             completed = subprocess.CompletedProcess([], 1, "", str(error))
     if completed.returncode != 0:
-        print(f"warning: can't compare the C# files' code ({CODE_CHANGES.name} exited {completed.returncode}), so every changed file "
-              f"counts:\n{(completed.stdout + completed.stderr).strip()[-2000:]}", file=sys.stderr)
+        # A GitHub Actions annotation, so a broken comparison shows on the run instead of only in its log.
+        prefix = "::warning::" if os.environ.get("GITHUB_ACTIONS") == "true" else "warning: "
+        print(f"{prefix}can't compare the C# files' code ({CODE_CHANGES.name} exited {completed.returncode}), so every changed file "
+              f"counts", file=sys.stderr)
+        print((completed.stdout + completed.stderr).strip()[-2000:], file=sys.stderr)
         return changed
-    differ = {pairs[int(line)][0] for line in completed.stdout.split() if line.isdigit()}
+    # Whole lines only: the build's own output may contain numbers.
+    indexes = {int(line) for line in completed.stdout.splitlines() if line.strip().isdigit()}
+    differ = {pairs[index][0] for index in indexes if index < len(pairs)}
     unchanged = {path for path, _, _ in pairs} - differ
     if unchanged:
         print(f"Only comments or whitespace changed in: {', '.join(sorted(unchanged))}", file=sys.stderr)
@@ -251,7 +259,8 @@ def check_py() -> ModuleType:
     return module
 
 
-def run_stryker(shard: Shard, output: Path, verbose: bool = True, heartbeat: Callable[[float], None] | None = None) -> int:
+def run_stryker(shard: Shard, output: Path, tools: ModuleType | None = None, heartbeat: Callable[[float], None] | None = None) -> int:
+    """Runs Stryker on the shard: through check.py's runner into stryker.log when `tools` (check.py) is given, else streaming."""
     config = os.path.relpath(shard.config, shard.workdir)
     command = ["dotnet", "stryker", "--config-file", config, "--output", str(output)]
     # Stryker 5's MTP runner passes the active mutant through a fixed file in the temp folder (stryker-mutant-0.txt), so two runs
@@ -259,11 +268,11 @@ def run_stryker(shard: Shard, output: Path, verbose: bool = True, heartbeat: Cal
     temp = output / "tmp"
     temp.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "TEMP": str(temp), "TMP": str(temp), "TMPDIR": str(temp)}
-    if not verbose:
+    if tools is not None:
         log = output / "stryker.log"
         log.unlink(missing_ok=True)
         try:
-            return check_py().run_logged(command, shard.workdir, log, env=env, heartbeat=heartbeat)
+            return tools.run_logged(command, shard.workdir, log, env=env, heartbeat=heartbeat)
         except OSError as error:
             log.write_text(f"{command[0]}: {error}\n", encoding="utf-8")
             return 127
@@ -361,11 +370,18 @@ def main(argv: list[str]) -> int:
         return 2
     if since is not None:
         try:
-            changed = code_changes(since, changed_files(since))
+            changed = changed_files(since)
         except ValueError as error:
             print(error, file=sys.stderr)
             return 2
         names = [name for name in names if affected(shards[name], changed)]
+        # Roslyn compares only the C# files that alone select one of these shards; a shard that a non-C# file, a new or deleted
+        # file or a tooling change selects runs anyway.
+        tooling = [glob_to_regex(pattern) for pattern in TOOLING]
+        deciding = {path for path in changed if path.endswith(".cs")}
+        if names and deciding and not any(regex.match(path) for path in changed for regex in tooling):
+            changed = code_changes(since, changed, deciding)
+            names = [name for name in names if affected(shards[name], changed)]
     if listing:
         if names:
             print("\n".join(names))
@@ -411,7 +427,7 @@ def main(argv: list[str]) -> int:
                 status(index, shard_started)
                 print(f"      … {number} {name} running {tools.duration(elapsed)} · ETA {eta(index, elapsed)}", flush=True)
 
-        exit_code = run_stryker(shard, output, verbose, heartbeat)
+        exit_code = run_stryker(shard, output, tools, heartbeat)
         result = check(shard, output / "reports" / "mutation-report.json")
         if exit_code != 0:
             # No Stryker threshold is configured (the break check is ours), so a non-zero exit is always a failed run.
@@ -419,14 +435,16 @@ def main(argv: list[str]) -> int:
         results.append(result)
         if tools is not None:
             took = time.time() - shard_started
-            if result.passed:
-                history[name] = round(took, 1)
-                tools.write_json(DURATIONS_FILE, history)
+            history[name] = round(took, 1)
+            tools.write_json(DURATIONS_FILE, history)
             score = "no score" if result.score is None else f"{result.score:.2f}%"
             print(f"{number} {'PASS' if result.passed else 'FAIL'} {name} {score} (killed {result.counts.get('Killed', 0)}, "
                   f"timeout {result.counts.get('Timeout', 0)}, survived {result.counts.get('Survived', 0)}, no coverage "
                   f"{result.counts.get('NoCoverage', 0)}, strict survivors {len(result.strict_survivors)}) {tools.duration(took)}"
                   + (f": {result.error}" if result.error else ""), flush=True)
+            if result.error:
+                for line in tools.log_tail(output / "stryker.log"):
+                    print(f"      | {line}", flush=True)
     if tools is not None:
         status(len(names) - 1, None, done=True)
 
