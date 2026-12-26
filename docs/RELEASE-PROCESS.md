@@ -20,7 +20,7 @@ All published packages share one version (lockstep, [ADR-0008](adr/0008-branchin
 
   `1.1.0-preview.1 < … < 1.1.0-preview.37 < 1.1.0 < 1.1.1 < 1.2.0-preview.1`
 
-- **After a release**, `develop` moves to the next minor (`"1.2.0-preview.{height}"`). A PR that adds a breaking change moves it to the next major instead (`"2.0.0-preview.{height}"`). Until 1.0.0, `develop` stays at `"0.1.0-preview.{height}"`, and breaking changes don't change the version.
+- **After a release**, `develop` moves to the next minor (`"1.2.0-preview.{height}"`). A PR that adds a breaking change moves it to the next major instead (`"2.0.0-preview.{height}"`), or a PR does that earlier when the maintainer settles that the next release is a major (as #526 did when 1.2.0 was skipped). Until 1.0.0, `develop` stays at `"0.1.0-preview.{height}"`, and breaking changes don't change the version.
 - **Dependencies between the packages are minimums.** A `ProjectReference` becomes a NuGet dependency on the same version or later: `OpenUrzednik.Nbp` 1.1.0 depends on `OpenUrzednik.Core` >= 1.1.0. Update all OpenUrzednik packages together.
 - **1.0.0 is the one exception**: that release changes the number (`"0.1.0-preview.{height}"` → `"1.0.0"`) instead of removing the suffix. The versions published before this scheme (`0.1.0-preview`, `1.0.0-preview.N`, `1.0.N-preview.g<commit>`) are unlisted on nuget.org, and the `v0.1.0-preview` tag from that time is ignored. Unlisting doesn't change how versions sort: a project already on a `1.0.N` preview must update to 1.0.0 explicitly.
 
