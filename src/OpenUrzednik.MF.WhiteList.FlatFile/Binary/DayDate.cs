@@ -1,7 +1,7 @@
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 
 /// <summary>
-/// A day as the number <c>yyyymmdd</c>, the form of the ministry's <c>dataGenerowaniaDanych</c> and of the binary day file's header.
+/// A day as the number <c>yyyymmdd</c>, the form of the ministry's <c>dataGenerowaniaDanych</c> and of the binary day file's header, and as its text <see cref="Format"/>, the form of the ministry's and the store's file names.
 /// </summary>
 internal static class DayDate
 {
