@@ -21,12 +21,18 @@ It writes a markdown summary to artifacts/mutation/summary.md (CI copies it into
 
 With --changed-since <commit>, it keeps only the shards that the files changed between <commit> and HEAD (`git diff
 <commit>...HEAD`, both sides of a rename) affect: the shard's project folder (its workdir), strict files and Stryker config, its
-test projects' folders, what those projects compile or import from outside their folders (the files they name directly, not
-the items of an imported file), and the tooling every shard uses (TOOLING). Polyfills, which no shard mutates, and a dependency the
-shard neither mutates nor tests (Core under a provider, TestCommon, the other Directory.* files) don't count: the release and weekly
-runs cover them. A C# file whose code didn't change (only comments, XML docs or whitespace) doesn't count either: Roslyn compares
-both versions (.github/scripts/CodeChanges.cs; directives, inactive #if branches and Stryker comments count as code). If that
-comparison can't run, every changed file counts. With no shard affected, it runs nothing and exits 0.
+test projects' folders, what those projects compile or import from outside their folders (the files they name directly, not the
+items of an imported file), and the tooling every shard uses (TOOLING). A changed C# file in a test project's subfolder selects a
+shard with a test-case-filter only when the filter can run a test it can change: one in a namespace the file declares at the
+merge-base or at HEAD, or in a namespace of the project whose files use one of those (transitively); it prints the files a shard's
+filter ruled out. Any other file of a test project (its root folder's shared helpers, the project file, data, a deleted file, one
+with no namespace or with a global using, an assembly or module attribute, a module initializer or an xUnit collection
+definition), any test file of a project that imports one of its test namespaces globally, a filter-less shard and a filter shape
+this script doesn't understand select as before. Polyfills, which no shard mutates, and a dependency the shard neither mutates nor
+tests (Core under a provider, TestCommon, the other Directory.* files) don't count: the release and weekly runs cover them. A C#
+file whose code didn't change (only comments, XML docs or whitespace) doesn't count either: Roslyn compares both versions
+(.github/scripts/CodeChanges.cs; directives, inactive #if branches and Stryker comments count as code). If that comparison can't
+run, every changed file counts. With no shard affected, it runs nothing and exits 0.
 Output: locally, one line when a shard starts (shard 3/12 <name> · started · ETA · log) and one when it ends (its score and
 counts), a line every two minutes while it runs, then the summary; Stryker's output goes to artifacts/mutation/<shard>/stryker.log.
 The run's state is in artifacts/mutation/status.json (check.py --status shows it), each shard's last duration in
@@ -36,6 +42,7 @@ Exit codes: 0 every shard passed, 1 a gate failed, 2 a shard couldn't run or its
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import posixpath
@@ -163,15 +170,174 @@ def project_globs(project: Path) -> list[str]:
     return globs
 
 
+def stryker_config(shard: Shard) -> dict:
+    return json.loads(shard.config.read_text(encoding="utf-8"))["stryker-config"]
+
+
 def inputs(shard: Shard) -> list[str]:
-    """The globs of the files whose change affects a shard: its project, strict files, config, test projects, and what those
-    projects compile or import from outside their folders."""
-    config = json.loads(shard.config.read_text(encoding="utf-8"))["stryker-config"]
-    globs = [f"{relative(shard.workdir)}/**", *shard.strict, relative(shard.config), *project_globs(shard.workdir / config["project"])]
-    for test_project in config.get("test-projects", []):
-        test_project = shard.workdir / test_project
-        globs += [f"{relative(test_project.parent)}/**", *project_globs(test_project)]
-    return globs
+    """The globs of the files whose change always affects a shard: its project, strict files, config, and what the project
+    compiles or imports from outside its folder."""
+    config = stryker_config(shard)
+    return [f"{relative(shard.workdir)}/**", *shard.strict, relative(shard.config), *project_globs(shard.workdir / config["project"])]
+
+
+def test_inputs(shard: Shard) -> list[tuple[Path, list[str]]]:
+    """Each test project of a shard with the globs of its files: its folder, and what it compiles or imports from outside it."""
+    projects = [(shard.workdir / project).resolve() for project in stryker_config(shard).get("test-projects", [])]
+    return [(project, [f"{relative(project.parent)}/**", *project_globs(project)]) for project in projects]
+
+
+# A test-case-filter as our configs write it: `FullyQualifiedName~<namespace>.` clauses joined by `|`, or `FullyQualifiedName!~…`
+# clauses joined by `&` (VSTest syntax). Any other shape (parentheses, another property or operator, `|` and `&` mixed) runs
+# every test as far as the selection is concerned.
+FILTER_CLAUSE = re.compile(r"FullyQualifiedName(!?~)([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\.)")
+
+
+@dataclass
+class TestFilter:
+    every: bool  # True: the clauses are joined by `&` (a test must match all), False: by `|` (any)
+    clauses: list[tuple[bool, str]]  # (excluding, namespace prefix ending with a dot)
+
+
+def parse_filter(text: str | None) -> TestFilter | None:
+    """The shard's test-case-filter, or None when it runs every test or has a shape this script doesn't understand."""
+    text = (text or "").strip()
+    if not text or ("|" in text and "&" in text):
+        return None
+    every = "&" in text
+    clauses = []
+    for part in text.split("&" if every else "|"):
+        match = FILTER_CLAUSE.fullmatch(part.strip())
+        if match is None:
+            return None
+        clauses.append((match.group(1) == "!~", match.group(2)))
+    return TestFilter(every, clauses)
+
+
+def may_run(test_filter: TestFilter, namespace: str, root: str) -> bool:
+    """Whether the filter can keep a test in `namespace` or below it. `~` is a substring match: an include clause counts as a
+    prefix only when it starts with the test project's root namespace, otherwise it may match anywhere and keeps the test."""
+    prefix = namespace + "."
+
+    def keeps(excluding: bool, value: str) -> bool:
+        if excluding:
+            return not prefix.startswith(value)
+        return not value.startswith(root + ".") or prefix.startswith(value) or value.startswith(prefix)
+
+    results = (keeps(excluding, value) for excluding, value in test_filter.clauses)
+    return all(results) if test_filter.every else any(results)
+
+
+NAMESPACE = re.compile(r"^[ \t]*namespace[ \t]+([A-Za-z_][\w.]*)\s*(?:[;{]|$)", re.MULTILINE)
+# What lets a file reach tests of another namespace without naming it there: a global using, an assembly or module attribute, a
+# module initializer, an xUnit collection definition (its fixture is shared by every test class of the collection, wherever it is).
+GLOBAL_REACH = re.compile(r"\bglobal\s+using\b|\[\s*(?:assembly|module)\s*:|\bModuleInitializer\b|\bCollectionDefinition\b")
+GLOBAL_USING = re.compile(r"\bglobal\s+using\s+(?:static\s+)?(?:\w+\s*=\s*)?(?:global::)?([\w.]+)")
+USING_ITEM = re.compile(r"<Using\s+Include\s*=\s*\"([^\"]+)\"")
+
+
+def read_text(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return None
+
+
+@functools.cache
+def folder_files(folder: Path) -> tuple[tuple[frozenset[str], str], ...]:
+    """The declared namespaces and text of every C# file in a test project's folder (bin/ and obj/ left out), read once."""
+    files = []
+    for directory, subdirectories, names in os.walk(folder):
+        subdirectories[:] = [name for name in subdirectories if name not in ("bin", "obj")]
+        for name in names:
+            text = read_text(Path(directory) / name) if name.endswith(".cs") else None
+            if text is not None:
+                files.append((frozenset(NAMESPACE.findall(text)), text))
+    return tuple(files)
+
+
+@functools.cache
+def root_namespace(project: Path) -> str:
+    return ElementTree.parse(project).findtext(".//RootNamespace") or project.stem
+
+
+@functools.cache
+def global_test_usings(project: Path) -> bool:
+    """Whether the project imports one of its own test namespaces everywhere: a `global using` in one of its C# files, or a
+    `<Using Include>` item in its project file or a Directory.Build.props above it. Then any file may use that namespace's types
+    without naming it."""
+    prefix = root_namespace(project) + "."
+    names = [name for _, text in folder_files(project.parent) for name in GLOBAL_USING.findall(text)]
+    folder = project.parent
+    files = [project]
+    while True:
+        files.append(folder / "Directory.Build.props")
+        if folder == ROOT or folder == folder.parent:
+            break
+        folder = folder.parent
+    for file in files:
+        names += USING_ITEM.findall(read_text(file) or "")
+    return any(name.startswith(prefix) for name in names)
+
+
+@functools.cache
+def reference_patterns(namespace: str) -> tuple[re.Pattern[str], ...]:
+    """How C# text may use a type of `namespace`: its full name (a using directive, a qualified name), or a qualified name that
+    starts with one of its last segments (`Binary.Helper` from a sibling namespace)."""
+    segments = namespace.split(".")
+    return (re.compile(rf"(?<![\w]){re.escape(namespace)}(?![\w])"),
+            *(re.compile(rf"(?<![\w.]){re.escape('.'.join(segments[i:]))}\s*[.;]") for i in range(1, len(segments))))
+
+
+def references(text: str, namespace: str) -> bool:
+    return any(pattern.search(text) for pattern in reference_patterns(namespace))
+
+
+@functools.cache
+def reached_namespaces(folder: Path, path: str, base: str | None) -> frozenset[str] | None:
+    """The test namespaces whose tests a changed C# file of a test project can change: those it declares at the merge-base
+    `base` and at HEAD (a namespace changed in place moves its tests), and every namespace of the project's files that use one
+    of those (transitively). None when the file is deleted, declares no namespace, or reaches other namespaces without naming
+    them (GLOBAL_REACH)."""
+    texts = [git_show("HEAD", path)]
+    if texts[0] is None:
+        return None
+    if base is not None:
+        texts.append(git_show(base, path))
+    reached: set[str] = set()
+    for content in texts:
+        text = content.decode("utf-8-sig", errors="replace") if content is not None else ""
+        if GLOBAL_REACH.search(text):
+            return None
+        reached |= set(NAMESPACE.findall(text))
+    if not reached:
+        return None
+    files = folder_files(folder)
+    grown = True
+    while grown:
+        grown = False
+        for namespaces, other in files:
+            if not namespaces <= reached and any(references(other, namespace) for namespace in reached):
+                reached |= namespaces
+                grown = True
+    return frozenset(reached)
+
+
+def filter_runs(test_filter: TestFilter | None, project: Path, path: str, base: str | None = None) -> bool:
+    """Whether a shard with this filter can run a test that a change to `path`, a file of the test project, changes. When in
+    doubt, it can: no filter, a file other than C#, a file in the project's root folder (the shared helpers) or outside its
+    folder (a linked file), a deleted file, a file with no namespace or one that reaches other namespaces without naming them,
+    and a project that imports one of its test namespaces globally all count."""
+    folder = relative(project.parent)
+    if test_filter is None or not path.endswith(".cs") or not path.startswith(folder + "/") or "/" not in path[len(folder) + 1:]:
+        return True
+    if global_test_usings(project):
+        return True
+    reached = reached_namespaces(project.parent, path, base)
+    if reached is None:
+        return True
+    root = root_namespace(project)
+    return any(may_run(test_filter, namespace, root) for namespace in reached)
 
 
 def changed_files(since: str) -> list[str]:
@@ -241,9 +407,30 @@ def code_changes(since: str, changed: list[str], deciding: set[str] | None = Non
     return [path for path in changed if path not in unchanged]
 
 
-def affected(shard: Shard, changed: list[str]) -> bool:
+def affected(shard: Shard, changed: list[str], base: str | None = None, ruled_out: set[str] | None = None) -> bool:
+    """Whether a change to `changed` affects the shard: a file of its own inputs or of the tooling, or a file of one of its test
+    projects that can change a test its test-case-filter runs (`base`: the merge-base the change is compared with). The test
+    files the filter rules out are added to `ruled_out` when the shard isn't affected."""
     regexes = [glob_to_regex(pattern) for pattern in TOOLING + inputs(shard)]
-    return any(regex.match(path) for path in changed for regex in regexes)
+    if any(regex.match(path) for path in changed for regex in regexes):
+        return True
+    test_filter = parse_filter(stryker_config(shard).get("test-case-filter"))
+    out = set()
+    for project, globs in test_inputs(shard):
+        test_regexes = [glob_to_regex(pattern) for pattern in globs]
+        for path in changed:
+            if any(regex.match(path) for regex in test_regexes):
+                if filter_runs(test_filter, project, path, base):
+                    return True
+                out.add(path)
+    if ruled_out is not None:
+        ruled_out |= out
+    return False
+
+
+def merge_base(since: str) -> str | None:
+    completed = subprocess.run(["git", "merge-base", since, "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False)
+    return completed.stdout.strip() if completed.returncode == 0 else None
 
 
 def check_py() -> ModuleType:
@@ -374,14 +561,20 @@ def main(argv: list[str]) -> int:
         except ValueError as error:
             print(error, file=sys.stderr)
             return 2
-        names = [name for name in names if affected(shards[name], changed)]
+        base = merge_base(since)
+        requested = names
+        names = [name for name in names if affected(shards[name], changed, base)]
         # Roslyn compares only the C# files that alone select one of these shards; a shard that a non-C# file, a new or deleted
         # file or a tooling change selects runs anyway.
         tooling = [glob_to_regex(pattern) for pattern in TOOLING]
         deciding = {path for path in changed if path.endswith(".cs")}
         if names and deciding and not any(regex.match(path) for path in changed for regex in tooling):
             changed = code_changes(since, changed, deciding)
-            names = [name for name in names if affected(shards[name], changed)]
+            names = [name for name in names if affected(shards[name], changed, base)]
+        for name in requested:
+            ruled_out: set[str] = set()
+            if name not in names and not affected(shards[name], changed, base, ruled_out) and ruled_out:
+                print(f"{name}: its test-case-filter runs no test these files can change: {', '.join(sorted(ruled_out))}", file=sys.stderr)
     if listing:
         if names:
             print("\n".join(names))
