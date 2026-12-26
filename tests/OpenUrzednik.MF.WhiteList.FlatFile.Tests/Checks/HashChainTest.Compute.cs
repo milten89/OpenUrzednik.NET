@@ -39,6 +39,24 @@ public sealed partial class HashChainTest
         Hex(Bytes(hash)).ShouldBe(Hex(StoreDays.ReferenceChain(message, rounds)));
     }
 
+#if NET
+    [Fact]
+    public void Compute_AnotherChainOnTheSameThread_AllocatesNothing()
+    {
+        // Arrange: the first chain creates the thread's IncrementalHash, every later one reuses it.
+        var message = Ascii("20191121" + "1120000322" + "83249000054243980827278527");
+        HashChain.Compute(message, 3);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        // Act
+        var hash = HashChain.Compute(message, 3);
+
+        // Assert
+        (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBe(0);
+        Bytes(hash).ShouldBe(StoreDays.ReferenceChain("20191121" + "1120000322" + "83249000054243980827278527", 3));
+    }
+
+#endif
     [Theory]
     [MemberData(nameof(MinistryTestPairs.Direct), MemberType = typeof(MinistryTestPairs))]
     public async Task Compute_MinistryTestPair_GivesAHashOfTheMinistryDay(string nip, string account)

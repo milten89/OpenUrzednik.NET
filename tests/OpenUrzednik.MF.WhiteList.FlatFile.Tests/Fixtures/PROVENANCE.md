@@ -56,3 +56,18 @@ uv run tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/Fixtures/generate_archives
 ```
 
 Another 7-Zip version may write other bytes. The tests that change bytes at fixed positions (`DecodeAsync_DamagedData…`, `DecodeAsync_DamagedHeader…`) then need new positions: fuzz the new fixture as `DecodeAsync_RandomlyDamaged…` does and pick a change that ends in each pinned exception.
+
+## SHA-512 test vectors
+
+`SHA512-CAVP-subset.rsp` holds 23 of NIST's CAVP SHA-512 test vectors for byte-oriented implementations, for the managed SHA-512 of the hash chain (`FusedSha512`, #477; `FusedSha512Test`). The entries are copied unchanged, line endings aside.
+
+| | |
+|---|---|
+| Source | NIST, Cryptographic Algorithm Validation Program, Secure Hashing: <https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/secure-hashing> |
+| URL | <https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/shs/shabytetestvectors.zip> |
+| Fetched | 2026-12-26 |
+| SHA-256 of the zip | `929ef80b7b3418aca026643f6f248815913b60e01741a44bba9e118067f4c9b8` |
+| Files | `SHA512ShortMsg.rsp` and `SHA512LongMsg.rsp` (CAVS 11.0, generated on 15.03.2011) |
+| License | a work of the US government, not subject to copyright in the United States (17 U.S.C. § 105; [NIST's copyright notice](https://www.nist.gov/oism/copyrights)) |
+
+The subset covers each side of the places where SHA-512 code goes wrong: from `SHA512ShortMsg.rsp` the messages of 0, 1, 2, 3, 55, 56, 63, 64, 65, 110, 111, 112, 113, 119, 120, 126, 127 and 128 bytes (up to 111 bytes the padding fits the last block, from 112 on it takes a second one); from `SHA512LongMsg.rsp` those of 227, 623, 1,019, 1,910 and 2,801 bytes, several blocks with a last part of 99, 111, 123, 118 and 113 bytes. The tests also run FIPS 180-4's examples and compare the implementation with the BCL's SHA-512 on random messages and on the block boundaries.
