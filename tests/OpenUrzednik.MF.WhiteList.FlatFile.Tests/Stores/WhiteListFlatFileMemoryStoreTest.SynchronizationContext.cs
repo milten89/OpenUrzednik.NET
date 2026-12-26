@@ -16,7 +16,7 @@ public sealed partial class WhiteListFlatFileMemoryStoreTest
         {
             Read = (day, cancellationToken) => Task.Run(async () =>
             {
-                await Task.Delay(20, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(20), TimeProvider.System, cancellationToken).ConfigureAwait(false);
                 return await ArrayDayLookup.ReadAsync(day, cancellationToken).ConfigureAwait(false);
             }),
         };

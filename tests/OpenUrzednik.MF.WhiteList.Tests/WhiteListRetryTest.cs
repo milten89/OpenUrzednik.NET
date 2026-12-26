@@ -56,7 +56,7 @@ public sealed partial class WhiteListRetryTest
     {
         protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
         {
-            await Task.Delay(1).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromMilliseconds(1), TimeProvider.System).ConfigureAwait(false);
             var bytes = Encoding.UTF8.GetBytes(body);
             await stream.WriteAsync(bytes.AsMemory()).ConfigureAwait(false);
         }

@@ -82,7 +82,7 @@ internal sealed class YieldingStream : Stream
 
         return Task.Run(async () =>
         {
-            await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromMilliseconds(1), TimeProvider.System, cancellationToken).ConfigureAwait(false);
             return operation();
         }, cancellationToken);
     }

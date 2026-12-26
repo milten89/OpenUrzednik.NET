@@ -10,6 +10,10 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
+using Microsoft.Extensions.Time.Testing;
+
+using OpenUrzednik.TestCommon;
+
 using Shouldly;
 
 namespace OpenUrzednik.Benchmarks.Tests;
@@ -34,12 +38,18 @@ public sealed partial class FrameworkPolyfillsTest
     public async Task WaitForExitAsync_CurrentProcess_NeverCompletes(int milliseconds)
     {
         // Arrange
-        using var cts = new CancellationTokenSource(milliseconds);
+        var clock = new FakeTimeProvider();
+        using var cts = TimeProviderCancellation.CreateSource(clock, TimeSpan.FromMilliseconds(milliseconds));
         var token = cts.Token;
         using var process = Process.GetCurrentProcess();
 
         // Act
-        var exception = await Should.ThrowAsync<OperationCanceledException>(() => process.WaitForExitAsync(token));
+        var exception = await Should.ThrowAsync<OperationCanceledException>(async () =>
+        {
+            var wait = process.WaitForExitAsync(token);
+            clock.Advance(TimeSpan.FromMilliseconds(milliseconds));
+            await wait;
+        });
 
         // Assert
         exception.CancellationToken.ShouldBe(token);
@@ -72,7 +82,8 @@ public sealed partial class FrameworkPolyfillsTest
                 process.HasExited.ShouldBeFalse();
             }
 
-            using var timeout = new CancellationTokenSource(WaitInMS);
+            // The real clock: a limit on the wait for a real process to exit.
+            using var timeout = TimeProviderCancellation.CreateSource(TimeProvider.System, TimeSpan.FromMilliseconds(WaitInMS));
             var wait = process.WaitForExitAsync(timeout.Token);
 
             // Act

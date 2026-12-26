@@ -82,7 +82,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
             if (date.ToPublicDate() == day)
             {
                 started.TrySetResult(true);
-                await Task.WhenAny(gate, Task.Delay(Timeout.Infinite, token));
+                await Task.WhenAny(gate, Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, token));
                 ended?.TrySetResult(token.IsCancellationRequested);
                 token.ThrowIfCancellationRequested();
             }
