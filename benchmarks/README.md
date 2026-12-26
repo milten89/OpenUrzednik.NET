@@ -82,7 +82,7 @@ Quote the filter in bash, so the shell doesn't expand `*`. Without `--filter`, B
 | `BinaryValidatorBenchmarks` | | `BinaryDayValidator` over the whole file, unbuffered or with an 80 KiB buffer. |
 | `HashReaderBenchmarks` | | `WhiteListFlatFileHashReader` over the active list, by batch (1, 64, 4096) and buffer (16, 64, 256 KiB). |
 | `HashStructBenchmarks` | | `Equals`, `CompareTo` (equal hashes, the worst case, and neighbours), the 16-bit prefix, `FromBytes`, `CopyTo`, per call. |
-| `HexBenchmarks` | | One hash's 128 hex digits: what the decoder calls on this runtime (the BCL's on .NET 10 and later, the package's polyfill on .NET Framework) against the polyfill's scalar loop as it was before #482 added its table loop. |
+| `HexBenchmarks` | | One hash's 128 hex digits: what the decoder calls on this runtime (the BCL's on .NET 10 and later, the table decoder on .NET Framework) against .NET's scalar loop as the package's polyfill had it before #482. |
 | `SevenZipBenchmarks` | 3 | The `.7z` streamed into the decoder (the package's path), extracted to disk first and then decoded, and the LZMA decode alone. |
 | `SevenZipTuningBenchmarks` | 3 | The LZMA decode alone by the archive file's read buffer (4, 80, 1,024 KiB) and SharpCompress's `ReaderOptions.BufferSize` (its default, 256, 1,024 KiB). |
 | `ChecksumBenchmarks` | | SHA-512 of the JSON (checked against `.sha512sum`) and of the `.7z`. |
