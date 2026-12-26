@@ -1,5 +1,7 @@
 using System.Net;
 
+using Microsoft.Extensions.Time.Testing;
+
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Nbp;
 using OpenUrzednik.Nbp.Table;
@@ -208,12 +210,14 @@ public sealed partial class NbpExchangeRateTableClientWireMockTest
     {
         // Arrange
         _server.GivenSlowResponse(LastBeforePath(table));
-        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
+        var clock = new FakeTimeProvider(Now);
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1), clock);
 
-        // Act
-        // The real clock: the server answers on it.
+        // Act: the deadline runs on the client's clock, the server's delay on the real one
         var started = TimeProvider.System.GetTimestamp();
-        var errors = await GetLastPublishedBeforeErrorsAsync(sut, table);
+        var call = GetLastPublishedBeforeErrorsAsync(sut, table);
+        clock.Advance(TimeSpan.FromSeconds(0.1));
+        var errors = await call;
         var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         // Assert

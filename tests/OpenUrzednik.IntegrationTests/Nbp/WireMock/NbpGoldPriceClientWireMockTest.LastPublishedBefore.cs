@@ -1,5 +1,7 @@
 using System.Net;
 
+using Microsoft.Extensions.Time.Testing;
+
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Nbp.Gold;
 using OpenUrzednik.Transport.Http;
@@ -148,12 +150,14 @@ public sealed partial class NbpGoldPriceClientWireMockTest
     {
         // Arrange
         _server.GivenSlowResponse(LastBeforePath);
-        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
+        var clock = new FakeTimeProvider(Now);
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1), clock);
 
-        // Act
-        // The real clock: the server answers on it.
+        // Act: the deadline runs on the client's clock, the server's delay on the real one
         var started = TimeProvider.System.GetTimestamp();
-        var result = await sut.GetLastPublishedBeforeAsync(LastBeforeDate, TestContext.Current.CancellationToken);
+        var call = sut.GetLastPublishedBeforeAsync(LastBeforeDate, TestContext.Current.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(0.1));
+        var result = await call;
         var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         // Assert

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Time.Testing;
+
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Nbp;
 using OpenUrzednik.Nbp.Gold;
@@ -16,7 +18,10 @@ public sealed partial class NbpGoldPriceClientWireMockTest : IDisposable
     private readonly WireMockServer _server = LoopbackWireMockServer.StartHttps();
     private readonly List<HttpClient> _httpClients = new();
 
-    private NbpGoldPriceClient CreateSut(TimeSpan? timeout = null)
+    // The client's clock in the timeout tests: a day after the dates they ask for.
+    private static readonly DateTimeOffset Now = new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);
+
+    private NbpGoldPriceClient CreateSut(TimeSpan? timeout = null, FakeTimeProvider? clock = null)
     {
         var handler = new HttpClientHandler
         {
@@ -26,7 +31,7 @@ public sealed partial class NbpGoldPriceClientWireMockTest : IDisposable
         // A plain HttpClient: the base URL and timeout go to the client, the HttpClient isn't configured.
         var httpClient = new HttpClient(handler);
         _httpClients.Add(httpClient);
-        return new NbpGoldPriceClient(httpClient, new NbpOptions { ApiUrl = _server.Urls[0], Timeout = timeout });
+        return new NbpGoldPriceClient(httpClient, new NbpOptions { ApiUrl = _server.Urls[0], Timeout = timeout }, clock);
     }
 
     [Fact]
@@ -126,12 +131,14 @@ public sealed partial class NbpGoldPriceClientWireMockTest : IDisposable
     {
         // Arrange
         _server.GivenSlowResponse(BasePath);
-        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
+        var clock = new FakeTimeProvider(Now);
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1), clock);
 
-        // Act
-        // The real clock: the server answers on it.
+        // Act: the deadline runs on the client's clock, the server's delay on the real one
         var started = TimeProvider.System.GetTimestamp();
-        var result = await sut.GetLatestAsync(TestContext.Current.CancellationToken);
+        var call = sut.GetLatestAsync(TestContext.Current.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(0.1));
+        var result = await call;
         var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         // Assert
