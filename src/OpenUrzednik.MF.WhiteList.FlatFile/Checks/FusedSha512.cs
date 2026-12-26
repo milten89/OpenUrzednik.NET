@@ -1,10 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 
-#if NET
-using System.Numerics;
-#endif
-
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Checks;
 
 /// <summary>
@@ -249,12 +245,8 @@ internal static class FusedSha512
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong Majority(ulong a, ulong b, ulong c) => (a & b) | (c & (a | b));
 
+    // The same code on every target (BitOperations came in .NET Core 3.0), so the mutation shard (net10.0) mutates what netstandard2.0
+    // runs; the JIT turns this pattern into one rotate instruction on .NET and .NET Framework.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ulong RotateRight(ulong value, int offset)
-#if NET
-        => BitOperations.RotateRight(value, offset);
-#else
-        // BitOperations came in .NET Core 3.0; the JIT turns this pattern into one rotate instruction.
-        => (value >> offset) | (value << (64 - offset));
-#endif
+    private static ulong RotateRight(ulong value, int offset) => (value >> offset) | (value << (64 - offset));
 }
