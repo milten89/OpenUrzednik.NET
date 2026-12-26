@@ -186,7 +186,8 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
             var original = day.CurrentPath;
             try
             {
-                // The day's working file reaches the disk when its writer completes (BinaryDayWriter); a copy is flushed here (#498).
+                // The download client flushed the day's working file to the disk when it wrote it (BinaryDayWriter for an archive,
+                // OpenBinaryAsync's copy); a copy made here is flushed here (#498).
                 if (!day.TryMoveTo(temporary, Rename))
                     CopyToDisk(original, temporary);
                 Rename(temporary, target);

@@ -75,7 +75,7 @@ public class BinaryDayWriterTest
         var created = new List<FlushRecordingFileStream>();
         using var writer = new BinaryDayWriter(path, static stream => stream, newPath =>
         {
-            var file = new FlushRecordingFileStream(newPath, FileMode.CreateNew, FileOptions.Asynchronous);
+            var file = new FlushRecordingFileStream(newPath, FileMode.CreateNew, options: FileOptions.Asynchronous);
             created.Add(file);
             return file;
         });
