@@ -93,7 +93,8 @@ internal readonly struct Sha512Lanes256 : ISha512Lanes<Vector256<ulong>>
     public Vector256<ulong> RotateRight(Vector256<ulong> value, [ConstantExpected(Min = 1, Max = 63)] byte count)
     {
         // One instruction instead of three (.NET 10's JIT doesn't turn the shifts into it).
-        // Stryker disable once Boolean,Conditional : equivalent, both branches rotate the same; the condition only picks the instruction
+        // Stryker disable once Boolean : performance only, both branches rotate the same where the CPU has the instruction (elsewhere the
+        // negation would throw PlatformNotSupportedException, so the outcome would depend on the runner's CPU)
         if (Avx512F.VL.IsSupported)
             return Avx512F.VL.RotateRight(value, count);
         return RotateRightByShifts(value, count);
@@ -157,7 +158,8 @@ internal readonly struct Sha512Lanes512 : ISha512Lanes<Vector512<ulong>>
     public Vector512<ulong> RotateRight(Vector512<ulong> value, [ConstantExpected(Min = 1, Max = 63)] byte count)
     {
         // One instruction instead of three (.NET 10's JIT doesn't turn the shifts into it).
-        // Stryker disable once Boolean,Conditional : equivalent, both branches rotate the same; the condition only picks the instruction
+        // Stryker disable once Boolean : performance only, both branches rotate the same where the CPU has the instruction (elsewhere the
+        // negation would throw PlatformNotSupportedException, so the outcome would depend on the runner's CPU)
         if (Avx512F.IsSupported)
             return Avx512F.RotateRight(value, count);
         return RotateRightByShifts(value, count);
