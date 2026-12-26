@@ -1,25 +1,29 @@
-using Shouldly;
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+// No dotnet/runtime tests: the shared helpers of this class's test files; each test file names the runtime tests it ports.
+using System.Text;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Polyfills;
 
-// The package's Convert.ToHexStringLower for net8.0 and netstandard2.0 (the checksum errors' hex). The tests run on every target, so
-// on .NET 10 they pin the behaviour the polyfill copies.
-public class ConvertPolyfillsTest
+// Convert.FromHexString(ReadOnlySpan<byte>, Span<byte>, out int, out int): src/OpenUrzednik.MF.WhiteList.FlatFile/Polyfills/
+// ConvertPolyfills.cs on net472 and net8.0, the BCL's member on net10.0. Convert.ToHexString is .NET 5+, so the tests make their
+// hex digits here.
+public partial class ConvertPolyfillsTest
 {
-    [Fact]
-    public void ToHexStringLower_EveryNibble_IsLowercaseHex()
+    private static byte[] Utf8Hex(ReadOnlySpan<byte> bytes)
     {
-        // Act
-        var text = Convert.ToHexStringLower([0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF, 0x9A, 0x00, 0xFF]);
+        var hex = new StringBuilder(bytes.Length * 2);
+        foreach (var b in bytes)
+            hex.Append(b.ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
 
-        // Assert
-        text.ShouldBe("0123456789abcdef9a00ff");
+        return Encoding.UTF8.GetBytes(hex.ToString());
     }
 
-    [Fact]
-    public void ToHexStringLower_Empty_IsEmpty()
+    private static byte[] RandomBytes(int length)
     {
-        // Act & Assert
-        Convert.ToHexStringLower([]).ShouldBe("");
+        var bytes = new byte[length];
+        using var random = System.Security.Cryptography.RandomNumberGenerator.Create();
+        random.GetBytes(bytes);
+        return bytes;
     }
 }

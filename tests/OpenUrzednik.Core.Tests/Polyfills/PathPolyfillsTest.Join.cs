@@ -1,8 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-// The test data is .NET's own Path.Join test data, ported from dotnet/runtime at ba7e71b3cf9c1489c4fe0d96563e12be3312be7e
-// (src/libraries/System.Runtime/tests/System.Runtime.Extensions.Tests/System/IO/PathTests_Join.cs), for the string overloads
-// the polyfill provides. On net472 the tests run src/Polyfills/PathPolyfills.cs (TestCommon's copy); on .NET they run the BCL's
+// Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.Runtime.Extensions.Tests/System/IO/PathTests_Join.cs
+// The test data is .NET's own Path.Join test data, for the string overloads the polyfill provides. On net472 the tests run src/Polyfills/PathPolyfills.cs (TestCommon's copy); on .NET they run the BCL's
 // Path.Join, so the same data pins the polyfill to .NET's behaviour.
 using Shouldly;
 
