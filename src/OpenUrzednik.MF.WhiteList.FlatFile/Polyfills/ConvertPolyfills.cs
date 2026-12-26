@@ -6,8 +6,11 @@
 // out int) (src/libraries/System.Private.CoreLib/src/System/Convert.cs) and the scalar decoder it falls back to
 // (src/libraries/Common/src/System/HexConverter.cs: TryDecodeFromUtf8_Scalar, FromChar and CharToHexLookup; the SIMD path is left
 // out, it gives the same results). Math.DivRem's tuple overload is .NET-only, so the quotient and remainder are computed in place.
+// One addition, #482: a table loop over the valid digit pairs ahead of the scalar loop (the benchmarks measured the scalar loop at 7 ns
+// per byte on .NET Framework), with the same results.
 // tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/Polyfills/ConvertPolyfillsTest.FromHexString.cs runs .NET's tests of the member on
-// it (net472) and on the BCL (net10.0).
+// it (net472) and on the BCL (net10.0); ConvertPolyfillsTest.FromHexString_Decoding.cs adds tests of the table loop (every byte value
+// as a digit, every position, every length) against a reference decoder, on both.
 #if !NET
 using System.Buffers;
 
@@ -111,6 +114,24 @@ internal static class ConvertPolyfills
         var byteLo = 0;
         var byteHi = 0;
 
+        // Not in .NET (#482): the table loop below runs on every digit pair that is valid, a pair of lookups and one test each
+        // (FromChar's range check and the span property are what the scalar loop spends its time on). At the first pair that
+        // isn't, it hands over to the scalar loop, which finds it again and sets byteLo, byteHi and bytesProcessed as .NET's does,
+        // so the result of an invalid input is the same, and no byte after the valid prefix is written.
+        var values = HexValues;
+        while (j < destination.Length)
+        {
+            int high = values[utf8Source[i]];
+            int low = values[utf8Source[i + 1]];
+
+            // A hex digit's value is below 16, anything else is 0xFF.
+            if (((high | low) & 0xF0) != 0)
+                break;
+
+            destination[j++] = (byte)((high << 4) | low);
+            i += 2;
+        }
+
         while (j < destination.Length)
         {
             byteLo = FromChar(utf8Source[i + 1]);
@@ -131,6 +152,10 @@ internal static class ConvertPolyfills
         bytesProcessed = i;
         return (byteLo | byteHi) != 0xFF;
     }
+
+    // CharToHexLookup as an array: the loop above indexes it with a byte, so no bounds check is left, and an array is cheaper to index
+    // than a span on .NET Framework.
+    private static readonly byte[] HexValues = CharToHexLookup.ToArray();
 
     private static int FromChar(int c) => (c >= CharToHexLookup.Length) ? 0xFF : CharToHexLookup[c];
 

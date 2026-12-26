@@ -11,7 +11,8 @@ namespace OpenUrzednik.Benchmarks.Benchmarks;
 /// <summary>
 /// Hex decoding of a hash's 128 digits, in ns per hash over 1,024 of the data set's hashes: <c>Library</c> is what the package's
 /// decoder calls on this runtime (the BCL's UTF-8 <c>Convert.FromHexString</c> on .NET 10 and later, the package's polyfill
-/// on .NET Framework), <c>Scalar</c> the polyfill's loop on every runtime. Compare them across runtimes (<c>--runtimes</c>).
+/// on .NET Framework, with its table loop since #482), <c>Scalar</c> the polyfill's scalar loop as it was before, on every runtime. Compare
+/// them across runtimes (<c>--runtimes</c>).
 /// </summary>
 [MemoryDiagnoser]
 [Config(typeof(FlatFileConfig))]

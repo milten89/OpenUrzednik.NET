@@ -3,7 +3,8 @@
 // Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/Convert.cs
 // Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/Common/src/System/HexConverter.cs
 // A benchmark component, not a polyfill: FromHexStringPolyfill and its helpers below are a verbatim copy of the package's polyfill
-// (src/OpenUrzednik.MF.WhiteList.FlatFile/Polyfills/ConvertPolyfills.cs), which is ported from these dotnet/runtime files.
+// (src/OpenUrzednik.MF.WhiteList.FlatFile/Polyfills/ConvertPolyfills.cs), which is ported from these dotnet/runtime files, as it was
+// before #482 added its table loop: this is the baseline that Library is measured against on .NET Framework.
 using System.Buffers;
 using System.Text;
 
@@ -26,13 +27,13 @@ internal static class Hex
     internal static bool Library(ReadOnlySpan<byte> utf8, Span<byte> destination)
         => Convert.FromHexString(utf8, destination, out _, out _) == OperationStatus.Done;
 
-    /// <summary>The polyfill's decode loop, on every runtime (see <see cref="FromHexStringPolyfill"/>).</summary>
+    /// <summary>The polyfill's scalar decode loop as it was before #482, on every runtime (see <see cref="FromHexStringPolyfill"/>).</summary>
     internal static bool Scalar(ReadOnlySpan<byte> utf8, Span<byte> destination)
         => FromHexStringPolyfill(utf8, destination, out _, out _) == OperationStatus.Done;
 
     // Copied verbatim from src/OpenUrzednik.MF.WhiteList.FlatFile/Polyfills/ConvertPolyfills.cs (FromHexString, TryDecodeFromUtf8,
-    // FromChar and CharToHexLookup below; ported there from dotnet/runtime, MIT, see that file): keep it in sync with that file, or
-    // the Scalar benchmark measures something the package no longer runs.
+    // FromChar and CharToHexLookup below; ported there from dotnet/runtime, MIT, see that file), without the table loop #482 put
+    // ahead of its scalar loop: the baseline, so leave it as it is.
     private static OperationStatus FromHexStringPolyfill(ReadOnlySpan<byte> utf8Source, Span<byte> destination, out int bytesConsumed, out int bytesWritten)
     {
         var quotient = utf8Source.Length / 2;
