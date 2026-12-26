@@ -1,0 +1,161 @@
+using NSubstitute;
+
+using OpenUrzednik.Core;
+using OpenUrzednik.Core.Errors;
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+
+using Shouldly;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
+
+public sealed partial class WhiteListFlatFileRefresherTest
+{
+    [Fact]
+    public async Task RestoreAsync_DayInArchiveStore_ImportsItWithoutDownloading()
+    {
+        // Arrange
+        var policy = new RecordingPolicy();
+        _cold.Add(Day, await BinaryFileAsync());
+        var sut = CreateSut(retentionPolicy: policy);
+
+        // Act
+        var result = await sut.RestoreAsync(new DateTime(2019, 11, 21, 10, 0, 0), Token);
+
+        // Assert
+        ShouldBeTheTestDay(result);
+        _requests.ShouldBe(0);
+        (await HotHasDayAsync()).ShouldBeTrue();
+        var context = policy.Contexts.ShouldHaveSingleItem();
+        context.AddedDay.ShouldBe(Day);
+        context.Reason.ShouldBe(WhiteListFlatFileRetentionReason.Restore);
+        context.StoredDays.ShouldBe([Day]);
+        _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync)]);
+        _work.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RestoreAsync_DayInHotStore_ImportsNothing()
+    {
+        // Arrange
+        var policy = new RecordingPolicy();
+        var sut = CreateSut(HotStore(hasDay: true, Day), retentionPolicy: policy);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        _cold.Calls.ShouldBeEmpty();
+        var context = policy.Contexts.ShouldHaveSingleItem();
+        context.AddedDay.ShouldBeNull();
+        context.Reason.ShouldBe(WhiteListFlatFileRetentionReason.Restore);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_NoArchive_ReturnsNotFoundAndReadsNotTheMinistryStore()
+    {
+        // Arrange
+        var ministry = new FakeArchiveStore();
+        ministry.Add(Day, MinistryArchive());
+        var policy = new RecordingPolicy();
+        var sut = CreateSut(retentionPolicy: policy, ministryArchiveStore: ministry);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldFailWith<NotFoundError>(result);
+        ministry.Calls.ShouldBeEmpty();
+        policy.Contexts.ShouldBeEmpty();
+        (await HotHasDayAsync()).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RestoreAsync_ColdCacheOff_StillReadsTheArchiveStore()
+    {
+        // Arrange
+        _cold.Add(Day, await BinaryFileAsync());
+        var sut = CreateSut(options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 0 });
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_DamagedArchive_ReturnsTheChecksumMismatch()
+    {
+        // Arrange
+        var bytes = await BinaryFileAsync();
+        bytes[BinaryDayFormat.HeaderLength] ^= 0xFF;
+        _cold.Add(Day, bytes);
+        var sut = CreateSut();
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldFailWith<WhiteListFlatFileChecksumMismatchError>(result);
+        (await HotHasDayAsync()).ShouldBeFalse();
+        _work.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RestoreAsync_UnknownArchive_ReturnsSerializationError()
+    {
+        // Arrange
+        _cold.Add(Day, [1, 2, 3]);
+        var sut = CreateSut();
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldFailWith<SerializationError>(result);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_HotStoreGetDayFails_ReturnsTheError()
+    {
+        // Arrange
+        var store = HotStore(hasDay: false);
+        store.GetDayAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(OpenUrzednikResult.Failure<WhiteListFlatFileDayInfo>(new OpenUrzednik.TestCommon.TestError("Broke.")));
+        var sut = CreateSut(store);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldFailWith<OpenUrzednik.TestCommon.TestError>(result);
+        _cold.Calls.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RestoreAsync_HotListFails_ReturnsTheError()
+    {
+        // Arrange
+        _cold.Add(Day, await BinaryFileAsync());
+        var store = HotStore(hasDay: false);
+        store.ListDaysAsync(Arg.Any<CancellationToken>()).Returns(OpenUrzednikResult.Failure<IReadOnlyList<DateTime>>(new OpenUrzednik.TestCommon.TestError("Broke.")));
+        var sut = CreateSut(store);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldFailWith<OpenUrzednik.TestCommon.TestError>(result);
+    }
+
+    [Fact]
+    public void RestoreAsync_NoArchiveStore_ThrowsSynchronously()
+    {
+        // Arrange
+        var sut = CreateSut(options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 0 }, withoutArchiveStore: true);
+
+        // Act & Assert
+        Should.Throw<InvalidOperationException>(() => { _ = sut.RestoreAsync(Day, Token); }).Message.ShouldBe("The refresher has no archive store to restore from.");
+    }
+}
