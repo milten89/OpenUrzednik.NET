@@ -85,12 +85,10 @@ public partial class HttpErrorTest
 
     [Theory]
     [MemberData(nameof(ErrorsWithStatusCode))]
-    public void Metadata_Always_IsReadByCoresObsoleteAccessors(OpenUrzednikError error, HttpStatusCode statusCode)
+    public void GetHttpStatus_Always_ReturnsTheStatus(OpenUrzednikError error, HttpStatusCode statusCode)
     {
-        // Act & Assert: code written against 1.0 keeps reading the status (ADR-0031)
-#pragma warning disable CS0618 // the obsolete 1.0 accessor is what this test checks
-        error.GetHttpStatusCode().ShouldBe((int)statusCode);
-#pragma warning restore CS0618
+        // Act & Assert
+        error.GetHttpStatus().ShouldBe(statusCode);
     }
 
     [Theory]

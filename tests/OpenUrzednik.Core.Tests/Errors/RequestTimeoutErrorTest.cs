@@ -3,8 +3,6 @@ using OpenUrzednik.Core.Exceptions;
 
 using Shouldly;
 
-#pragma warning disable CS0618 // these tests cover the obsolete HttpErrorMetadata, which keeps working until 2.0 (ADR-0031)
-
 namespace OpenUrzednik.Core.Tests.Errors;
 
 public partial class RequestTimeoutErrorTest
@@ -46,17 +44,4 @@ public partial class RequestTimeoutErrorTest
         error.Timeout.ShouldBe(TimeSpan.FromSeconds(5));
         error.Exception.ShouldBeNull();
     }
-
-    [Fact]
-    public void Ctor_WithStatusCode_StoresItAsMetadata()
-    {
-        // Act
-        var error = new RequestTimeoutError("message", statusCode: 408);
-
-        // Assert
-        error.Metadata[HttpErrorMetadata.StatusCodeKey].ShouldBe(408);
-        error.Timeout.ShouldBeNull();
-    }
 }
-
-#pragma warning restore CS0618

@@ -18,19 +18,6 @@ public class UnknownError : OpenUrzednikError
     public UnknownError(string message)
         : base(ErrorCode, message) { }
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="UnknownError"/> class.
-    /// </summary>
-    /// <param name="message">The message associated with the error.</param>
-    /// <param name="statusCode">HTTP status code of the response that caused the error, if any; read it with <see cref="HttpErrorMetadata.GetHttpStatusCode"/>.</param>
-    [Obsolete("A condition type takes no transport details: use UnknownError(string), or HttpUnknownError (OpenUrzednik.Transport.Http) for an error caused by an HTTP response (ADR-0031). Removed in 2.0.")]
-    public UnknownError(string message, int? statusCode = null)
-        : this(message)
-    {
-        if (statusCode.HasValue)
-            AddMetadata(HttpErrorMetadata.StatusCodeKey, statusCode.Value);
-    }
-
     /// <inheritdoc />
     protected override OpenUrzednikException CreateException()
         => new UnknownException(Message);

@@ -7,11 +7,15 @@ namespace OpenUrzednik.Transport.Http;
 /// <summary>
 /// Reads the HTTP status code of any error without a type check (ADR-0031).
 /// </summary>
+/// <remarks>
+/// The status comes from <see cref="IOpenUrzednikHttpStatusCode"/> only: an error that doesn't implement it has none, whatever its
+/// <see cref="OpenUrzednikError.Metadata"/> holds under <see cref="StatusCodeMetadataKey"/>.
+/// </remarks>
 public static class HttpStatusExtensions
 {
     /// <summary>
     /// The <see cref="OpenUrzednikError.Metadata"/> key of the status code of the HTTP response that caused the error, an <see cref="int"/>
-    /// (as OpenTelemetry's <c>http.response.status_code</c>). The same key as the obsolete <c>HttpErrorMetadata.StatusCodeKey</c> in Core.
+    /// (as OpenTelemetry's <c>http.response.status_code</c>).
     /// </summary>
     public const string StatusCodeMetadataKey = "statusCode";
 
@@ -32,16 +36,6 @@ public static class HttpStatusExtensions
         if (httpError is not null)
         {
             statusCode = httpError.StatusCode;
-            return true;
-        }
-
-        // Errors built with Core's obsolete statusCode constructors carry the status only in the metadata; removed in 2.0 with them.
-        // Statements, not `out var` and a pattern in the condition, so that mutation testing can compile its mutants (ADR-0028).
-        _ = error.Metadata.TryGetValue(StatusCodeMetadataKey, out var value);
-        var code = value as int?;
-        if (code is not null)
-        {
-            statusCode = (HttpStatusCode)code.Value;
             return true;
         }
 

@@ -56,21 +56,6 @@ public class RequestTimeoutError : OpenUrzednikError
         Exception = exception;
     }
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="RequestTimeoutError"/> class.
-    /// </summary>
-    /// <param name="message">The message associated with the error.</param>
-    /// <param name="timeout">The timeout that elapsed, if known.</param>
-    /// <param name="exception">The exception that signalled the timeout, if any.</param>
-    /// <param name="statusCode">HTTP status code of the response that caused the error (408), if any; read it with <see cref="HttpErrorMetadata.GetHttpStatusCode"/>.</param>
-    [Obsolete("A condition type takes no transport details: use a RequestTimeoutError constructor without statusCode (for an exception only: new RequestTimeoutError(message, null, exception)), or HttpRequestTimeoutError (OpenUrzednik.Transport.Http) for an error caused by an HTTP response (ADR-0031). Removed in 2.0.")]
-    public RequestTimeoutError(string message, TimeSpan? timeout = null, Exception? exception = null, int? statusCode = null)
-        : this(message, timeout, exception)
-    {
-        if (statusCode.HasValue)
-            AddMetadata(HttpErrorMetadata.StatusCodeKey, statusCode.Value);
-    }
-
     /// <inheritdoc />
     protected override void CollectMetadata(IDictionary<string, object?> metadata)
     {

@@ -97,9 +97,6 @@ public partial class HttpErrorTest
         var metadata = new ProviderRateLimitExceededError(HttpStatusCode.TooManyRequests).Metadata;
 
         // Assert
-#pragma warning disable CS0618 // the obsolete 1.0 key is still written until 2.0 (ADR-0031)
-        metadata[RateLimitExceededError.RetryAfterMetadataKey].ShouldBe(TimeSpan.FromSeconds(30));
-#pragma warning restore CS0618
         metadata[RateLimitExceededError.RetryAfterDurationMetadataKey].ShouldBe("PT30S");
     }
 

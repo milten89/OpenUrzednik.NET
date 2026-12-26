@@ -49,9 +49,9 @@ An error with no HTTP response behind it is Core's plain type (or a provider's s
 
 The status is a `System.Net.HttpStatusCode`. 429 Too Many Requests (RFC 6585) has no named member on netstandard2.0 and .NET Framework, so compare with `(HttpStatusCode)429` there. `TryGetHttpStatus(out var status)` is the non-nullable form of `GetHttpStatus()`.
 
-`Metadata` holds the status as an `int` under `"statusCode"` (`HttpStatusExtensions.StatusCodeMetadataKey`), the type OpenTelemetry uses for `http.response.status_code`, so you can copy `Metadata` into a ProblemDetails response as it is.
+`Metadata` holds the status as an `int` under `"statusCode"` (`HttpStatusExtensions.StatusCodeMetadataKey`), the type OpenTelemetry uses for `http.response.status_code`, so you can copy `Metadata` into a ProblemDetails response as it is. `GetHttpStatus()` and `TryGetHttpStatus()` read only `IOpenUrzednikHttpStatusCode`, not that key: your own error type gets an HTTP status by deriving from one of the types above or implementing the interface.
 
-Core's `GetHttpStatusCode()` and `TryGetHttpStatusCode()` (`HttpErrorMetadata`) are obsolete: they keep working until 2.0, but use `GetHttpStatus()` from this package.
+Core's `GetHttpStatusCode()` and `TryGetHttpStatusCode()` (`HttpErrorMetadata`) were removed in 2.0: use `GetHttpStatus()` from this package.
 
 ## Compatibility
 

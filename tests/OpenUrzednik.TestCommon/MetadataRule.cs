@@ -10,15 +10,10 @@ namespace OpenUrzednik.TestCommon;
 /// </summary>
 public static class MetadataRule
 {
-    /// <summary>The 1.0 key kept with a <see cref="TimeSpan"/> value until 2.0 (ADR-0031).</summary>
-#pragma warning disable CS0618 // the obsolete 1.0 key is still written until 2.0 (ADR-0031)
-    private static readonly string[] OneZeroExceptions = [RateLimitExceededError.RetryAfterMetadataKey];
-#pragma warning restore CS0618
-
     public static void ShouldFollowTheMetadataRule(this OpenUrzednikError error)
     {
         ArgumentNullException.ThrowIfNull(error);
-        foreach (var entry in error.Metadata.Where(entry => Array.IndexOf(OneZeroExceptions, entry.Key) < 0))
+        foreach (var entry in error.Metadata)
         {
             IsAllowed(entry.Value).ShouldBeTrue($"{error.GetType().Name}.Metadata[\"{entry.Key}\"] is a {entry.Value?.GetType().Name}");
         }
