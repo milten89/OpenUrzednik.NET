@@ -284,7 +284,7 @@ public sealed partial class BinaryDayValidatorTest
         var day = await DayCorruptions.CreateAsync(faker);
 
         // Act
-        var mismatches = await SweepAsync(day, DayCorruptions.Truncations(day, stride: true));
+        var mismatches = await SweepAsync(day, DayCorruptions.Truncations(day));
 
         // Assert
         mismatches.ShouldBeEmpty();

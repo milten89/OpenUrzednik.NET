@@ -25,8 +25,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests;
 /// of the header's fields, a sample of the checksum and the reserved bytes, each section boundary, a stride of truncations, and the
 /// header, index, list and mask changes that reach each check. The mutation shards re-run these tests for every mutant they cover
 /// (ADR-0028), so the store runs a smaller set: the header bits whose case gets past the header check it shares with the validator
-/// (<see cref="SampledHeaderFlips"/>), the boundaries without the stride, and of the header changes only those that pass that check
-/// (<see cref="LayoutChanges"/>).
+/// (<see cref="SampledHeaderFlips"/>), the cuts to the lengths it tells apart (<see cref="StoreTruncations"/>), and of the header changes
+/// only those that pass that check (<see cref="LayoutChanges"/>).
 /// </remarks>
 internal static class DayCorruptions
 {
@@ -168,26 +168,29 @@ internal static class DayCorruptions
         => "bit 0x" + bit.ToString("x2", CultureInfo.InvariantCulture) + " of header byte " + offset.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// The file cut at each section boundary, one byte before and after it, and one byte longer; with <paramref name="stride"/>, also cut
-    /// every 32,771 bytes (a prime, so the cuts fall at varying positions inside the hashes and index entries). Shorter than the header is
-    /// an invalid header, the whole file is valid, any other length doesn't match the counts.
+    /// The file cut at each section boundary, one byte before and after it, and one byte longer, and cut every 32,771 bytes (a prime, so
+    /// the cuts fall at varying positions inside the hashes and index entries). Shorter than the header is an invalid header, the whole
+    /// file is valid, any other length doesn't match the counts.
     /// </summary>
-    internal static IEnumerable<Corruption> Truncations(SweepDay day, bool stride)
+    internal static IEnumerable<Corruption> Truncations(SweepDay day)
     {
         var fileLength = day.File.Length;
         var lengths = BoundaryCuts(day.Layout);
-        if (stride)
-        {
-            for (var length = 32_771; length < fileLength; length += 32_771)
-                lengths.Add(length);
-        }
+        for (var length = 32_771; length < fileLength; length += 32_771)
+            lengths.Add(length);
 
-        foreach (var length in lengths)
-        {
-            var outcome = length < BinaryDayFormat.HeaderLength ? HeaderInvalid("headerLength") : length == fileLength ? Valid : CountMismatch;
-            yield return new Corruption((length > fileLength ? "extended to " : "cut to ") + length.ToString(CultureInfo.InvariantCulture),
-                file => Resized(file, length), [outcome]);
-        }
+        return lengths.Select(length => Cut(length, fileLength));
+    }
+
+    /// <summary>
+    /// The lengths the store tells apart: empty, one byte short of the header (both leave nothing to map), the header alone, one byte
+    /// short of the file, the whole file and one byte longer. A cut inside a section reaches the same length check as these.
+    /// </summary>
+    internal static IEnumerable<Corruption> StoreTruncations(SweepDay day)
+    {
+        var fileLength = day.File.Length;
+        return new[] { 0, BinaryDayFormat.HeaderLength - 1, BinaryDayFormat.HeaderLength, fileLength - 1, fileLength, fileLength + 1 }
+            .Select(length => Cut(length, fileLength));
     }
 
     /// <summary>
@@ -316,6 +319,13 @@ internal static class DayCorruptions
         sha.AppendData(file, BinaryDayFormat.HeaderLength, file.Length - BinaryDayFormat.HeaderLength);
         sha.AppendData(file, 0, BinaryDayFormat.ChecksumOffset);
         sha.GetHashAndReset().CopyTo(file, BinaryDayFormat.ChecksumOffset);
+    }
+
+    // The file cut to (or extended to) a length, and the outcome of that length.
+    private static Corruption Cut(int length, int fileLength)
+    {
+        var outcome = length < BinaryDayFormat.HeaderLength ? HeaderInvalid("headerLength") : length == fileLength ? Valid : CountMismatch;
+        return new Corruption((length > fileLength ? "extended to " : "cut to ") + Text(length), file => Resized(file, length), [outcome]);
     }
 
     // Each section boundary, one byte before and one after it.

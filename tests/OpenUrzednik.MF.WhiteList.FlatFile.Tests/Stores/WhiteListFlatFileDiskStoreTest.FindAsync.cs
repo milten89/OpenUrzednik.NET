@@ -504,12 +504,12 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     public async Task FindAsync_CorruptedDayFile_ReturnsATypedErrorOrTheReferenceAnswer()
     {
         // Arrange: the corruption sweep's cases for the store (DayCorruptions): the header bits that get past the header check, the
-        // section boundaries, the header changes that pass that check and the changes behind the header. Each case is a day file in a
-        // directory and a store of its own.
+        // lengths the store tells apart, the header changes that pass that check and the changes behind the header. Each case is a day
+        // file in a directory and a store of its own.
         var faker = new Faker().WithConstantSeed();
         var day = await DayCorruptions.CreateAsync(faker);
         var corruptions = DayCorruptions.SampledHeaderFlips().Select(flip => DayCorruptions.Flip(flip.Offset, flip.Bit))
-            .Concat(DayCorruptions.Truncations(day, stride: false))
+            .Concat(DayCorruptions.StoreTruncations(day))
             .Concat(DayCorruptions.LayoutChanges(day))
             .Concat(DayCorruptions.BodyChanges(day))
             .ToList();
