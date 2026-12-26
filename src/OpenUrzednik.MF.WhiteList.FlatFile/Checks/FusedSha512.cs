@@ -90,6 +90,7 @@ internal static class FusedSha512
             for (var i = 0; i < 8; i++)
             {
                 var word = state[i];
+                // Stryker disable once Bitwise : equivalent, >> on a ulong is already the unsigned shift that >>> would make it
                 w[2 * i] = HexWord((uint)(word >> 32));
                 w[(2 * i) + 1] = HexWord((uint)word);
             }
@@ -146,7 +147,9 @@ internal static class FusedSha512
         t = (t | (t << 4)) & 0x0F0F0F0F0F0F0F0F;
 
         // 1 in each byte whose nibble is 10 or more (nibble + 6 carries into bit 4), times 39 by shifts: 32 + 4 + 2 + 1.
-        var letters = ((t + 0x0606060606060606) >> 4) & 0x0101010101010101;
+        // Stryker disable once Bitwise : equivalent, >> on a ulong is already the unsigned shift that >>> would make it
+        var carries = (t + 0x0606060606060606) >> 4;
+        var letters = carries & 0x0101010101010101;
         return t + 0x3030303030303030 + (letters << 5) + (letters << 2) + (letters << 1) + letters;
     }
 
@@ -157,8 +160,12 @@ internal static class FusedSha512
         {
             var w15 = w[t - 15];
             var w2 = w[t - 2];
-            var s0 = RotateRight(w15, 1) ^ RotateRight(w15, 8) ^ (w15 >> 7);
-            var s1 = RotateRight(w2, 19) ^ RotateRight(w2, 61) ^ (w2 >> 6);
+            // Stryker disable once Bitwise : equivalent, >> on a ulong is already the unsigned shift that >>> would make it
+            var w15Shifted = w15 >> 7;
+            var s0 = RotateRight(w15, 1) ^ RotateRight(w15, 8) ^ w15Shifted;
+            // Stryker disable once Bitwise : equivalent, >> on a ulong is already the unsigned shift that >>> would make it
+            var w2Shifted = w2 >> 6;
+            var s1 = RotateRight(w2, 19) ^ RotateRight(w2, 61) ^ w2Shifted;
             w[t] = s1 + w[t - 7] + s0 + w[t - 16];
         }
 
@@ -248,5 +255,10 @@ internal static class FusedSha512
     // The same code on every target (BitOperations came in .NET Core 3.0), so the mutation shard (net10.0) mutates what netstandard2.0
     // runs; the JIT turns this pattern into one rotate instruction on .NET and .NET Framework.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ulong RotateRight(ulong value, int offset) => (value >> offset) | (value << (64 - offset));
+    private static ulong RotateRight(ulong value, int offset)
+    {
+        // Stryker disable once Bitwise : equivalent, >> on a ulong is already the unsigned shift that >>> would make it
+        var right = value >> offset;
+        return right | (value << (64 - offset));
+    }
 }
