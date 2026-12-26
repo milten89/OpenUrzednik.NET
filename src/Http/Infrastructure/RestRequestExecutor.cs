@@ -521,9 +521,11 @@ internal sealed class RestRequestExecutor
         var started = TimeProvider.System.GetTimestamp();
         try
         {
+#pragma warning disable RS0030 // ADR-0019: the one HttpClient.SendAsync call of the REST providers; every request goes through here.
             var response = await _httpClient
                 .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, requestToken)
                 .ConfigureAwait(false);
+#pragma warning restore RS0030
             return OpenUrzednikResult.Success(response);
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
