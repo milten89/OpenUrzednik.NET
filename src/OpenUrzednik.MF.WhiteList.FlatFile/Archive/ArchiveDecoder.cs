@@ -36,6 +36,10 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 /// </remarks>
 internal static class ArchiveDecoder
 {
+    // SharpCompress's read buffer; its default is smaller. With the 1 MiB archive file buffer of the download client it halves the
+    // decode of the real day (12.3 s against 20.7 s on .NET 10, #462).
+    private const int ReaderBufferSize = 256 * 1024;
+
     private const string JsonExtension = ".json";
     private const string ChecksumExtension = ".sha512sum";
 
@@ -90,7 +94,7 @@ internal static class ArchiveDecoder
         try
         {
             using var sevenZip = SharpCompressCalls.Call(archive,
-                static stream => SevenZipArchive.OpenArchive(stream, new ReaderOptions { LeaveStreamOpen = true }));
+                static stream => SevenZipArchive.OpenArchive(stream, new ReaderOptions { LeaveStreamOpen = true, BufferSize = ReaderBufferSize }));
             return await ReadEntriesAsync(sevenZip, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
         }
         catch (ArchiveReadException exception)

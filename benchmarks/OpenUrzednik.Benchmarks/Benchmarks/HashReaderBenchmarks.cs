@@ -9,7 +9,7 @@ namespace OpenUrzednik.Benchmarks.Benchmarks;
 
 /// <summary>
 /// <c>WhiteListFlatFileHashReader</c> (#448): the whole active list read sequentially, by batch (1, 64, 4096 hashes per call) and by
-/// the reader's buffer (16, 64 = the default, 256 KiB). It should allocate only its buffer, never per read.
+/// the reader's buffer (16, 64, 256 KiB, the last the default). It should allocate only its buffer, never per read.
 /// </summary>
 [MemoryDiagnoser]
 [Config(typeof(FlatFileConfig))]

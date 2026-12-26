@@ -35,8 +35,14 @@ public sealed class WhiteListFlatFileDownloadClient
     private const string DayFileExtension = BinaryDayFormat.FileExtension;
     private const string FileDateFormat = DayDate.Format;
 
-    // As the shared HTTP layer's download buffer: large enough for the 7z reader's reads, small enough to stay off the large object heap.
+    // As the shared HTTP layer's download buffer, small enough to stay off the large object heap: the chunks of CopyAsync and the buffer
+    // of the file OpenWorkFile reads (the new work files have WorkFileBufferSize).
     private const int BufferSize = 81_920;
+
+    // The buffer of a new work file, the archive the 7z decoder reads from: with the decoder's own 256 KiB buffer (ArchiveDecoder), it
+    // decodes the real day in 12.3 s against 20.7 s with this file's 80 KiB (#462); neither buffer alone helps. The binary day file
+    // written through the same method gets it too.
+    internal const int WorkFileBufferSize = 1024 * 1024;
 
     private readonly RestRequestExecutor _connection;
     private readonly ClientTelemetry _telemetry;
@@ -392,7 +398,7 @@ public sealed class WhiteListFlatFileDownloadClient
     }
 
     private static FileStream NewWorkFile(string path, FileOptions options)
-        => new(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, BufferSize, FileOptions.Asynchronous | options);
+        => new(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, WorkFileBufferSize, FileOptions.Asynchronous | options);
 
     // A file of this call that exists, for reading.
     private Stream OpenWorkFile(string path)

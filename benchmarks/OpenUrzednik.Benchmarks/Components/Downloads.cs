@@ -1,4 +1,5 @@
 using OpenUrzednik.Http.Infrastructure;
+using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 
 namespace OpenUrzednik.Benchmarks.Components;
@@ -30,7 +31,7 @@ internal static class Downloads
 
     /// <summary>A new work file, as the package's download client creates its archive file.</summary>
     internal static FileStream CreateWorkFile(string path)
-        => new(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81_920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        => new(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, WhiteListFlatFileDownloadClient.WorkFileBufferSize, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
 
     /// <summary>Downloads the payload into <paramref name="destination"/>; returns the bytes written.</summary>
     internal static async Task<long> DownloadAsync(DownloadMethod method, HttpClient httpClient, RestRequestExecutor executor, Uri payload, Stream destination)
