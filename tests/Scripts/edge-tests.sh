@@ -370,6 +370,49 @@ jchange splitconfig 'echo " " >> tests/Mutation/stryker-mf-white-list-flat-file-
 expect "J13 mutation: one split shard's Stryker config selects only that shard" 0 "^shards=mf-white-list-flat-file-json$" jsel pull_request develop "$jbase" "$jflat"
 jchange splittests 'mkdir -p tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests && echo x > tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/NewTest.cs'
 expect "J14 mutation: a change in a split project's test project selects all of its shards" 0 "^shards=$jflat$" jsel pull_request develop "$jbase" "$jflat"
+# A test file in a namespace folder selects only the shards whose test-case-filter can run its tests (#534). The filters are the
+# checkout's: -binary and -json run Tests.Binary, -day-directory runs Tests.Stores, the main shard runs neither.
+jft=tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests; jns=OpenUrzednik.MF.WhiteList.FlatFile.Tests
+jfilt="mf-white-list-flat-file mf-white-list-flat-file-binary mf-white-list-flat-file-json mf-white-list-flat-file-day-directory"
+# jtest <path> <namespace or ""> [<using>]: writes a test file declaring that namespace (none when empty), with an optional using
+jtest() { mkdir -p "$(dirname "$1")"; { [ -z "${3:-}" ] || echo "using $3;"; [ -z "$2" ] || printf 'namespace %s;\n\n' "$2"; echo 'public sealed class NewTest { }'; } > "$1"; }
+jchange inbinary "jtest $jft/Binary/NewTest.cs $jns.Binary"
+expect "J19 mutation: a test file in Binary/ selects only the shards whose filters run Tests.Binary" 0 "^shards=mf-white-list-flat-file-binary mf-white-list-flat-file-json$" jsel pull_request develop "$jbase" "$jfilt"
+jchange instores "jtest $jft/Stores/NewTest.cs $jns.Stores"
+expect "J20 mutation: a test file in Stores/ selects only the shard whose filter runs Tests.Stores" 0 "^shards=mf-white-list-flat-file-day-directory$" jsel pull_request develop "$jbase" "$jfilt"
+jchange inother "jtest $jft/Zebra/NewTest.cs $jns.Zebra"
+expect "J21 mutation: a test file in a folder no filter names selects the shard whose filter excludes folders" 0 "^shards=mf-white-list-flat-file$" jsel pull_request develop "$jbase" "$jfilt"
+jchange inroot "jtest $jft/Fixtures/Helper.cs $jns"
+expect "J22 mutation: a helper in the project's root namespace selects every shard" 0 "^shards=$jfilt$" jsel pull_request develop "$jbase" "$jfilt"
+jchange nonamespace "jtest $jft/Binary/NoNamespace.cs ''"
+expect "J23 mutation: a test file with no namespace selects every shard" 0 "^shards=$jfilt$" jsel pull_request develop "$jbase" "$jfilt"
+jchange data "mkdir -p $jft/Binary && echo x > $jft/Binary/day.bin"
+expect "J24 mutation: a data file in a namespace folder selects every shard" 0 "^shards=$jfilt$" jsel pull_request develop "$jbase" "$jfilt"
+jchange testcsproj "echo '<!-- x -->' >> $jft/OpenUrzednik.MF.WhiteList.FlatFile.Tests.csproj"
+expect "J25 mutation: the test project file selects every shard" 0 "^shards=$jfilt$" jsel pull_request develop "$jbase" "$jfilt"
+jchange filterless "jtest tests/OpenUrzednik.Nbp.Tests/Currency/NewTest.cs OpenUrzednik.Nbp.Tests.Currency"
+expect "J26 mutation: a test file in a subfolder selects a shard without a filter" 0 "^shards=nbp$" jsel pull_request develop "$jbase" "nbp"
+# A base with more test files: a helper another folder uses (by a using directive, or by a partly qualified name), a file to delete.
+jgit checkout -q -B jbase2 "$jbase"
+( cd "$mj" && jtest $jft/Stores/Helper.cs $jns.Stores && jtest $jft/Archive/UsesStores.cs $jns.Archive $jns.Stores \
+  && jtest $jft/Json/Old.cs $jns.Json && jtest $jft/Download/Partial.cs $jns.Download \
+  && printf 'namespace %s;\n\npublic sealed class UsesDownload { private Download.Partial? x; }\n' $jns.Json > $jft/Json/UsesDownload.cs )
+jgit add -A; jgit commit -qm jbase2; jb2=$(jgit rev-parse HEAD)
+jfilt2="mf-white-list-flat-file-archive mf-white-list-flat-file-binary mf-white-list-flat-file-json mf-white-list-flat-file-day-directory"
+# jchange2 <branch> <command>: like jchange, from this base
+jchange2() { jgit checkout -q -B "$1" "$jb2" && (cd "$mj" && eval "$2") && jgit add -A && jgit commit -qm "$1"; }
+jchange2 usedhelper "echo 'public sealed class Added { }' >> $jft/Stores/Helper.cs"
+expect "J27 mutation: a helper another folder uses selects the shards that run that folder too" 0 "^shards=mf-white-list-flat-file-archive mf-white-list-flat-file-json mf-white-list-flat-file-day-directory$" jsel pull_request develop "$jb2" "$jfilt2"
+jchange2 qualified "echo 'public sealed class Added { }' >> $jft/Download/Partial.cs"
+expect "J28 mutation: ... also when it uses it by a partly qualified name (Download.Partial)" 0 "^shards=mf-white-list-flat-file-binary mf-white-list-flat-file-json$" jsel pull_request develop "$jb2" "$jfilt2"
+jchange2 deleted "git rm -q $jft/Json/Old.cs"
+expect "J29 mutation: a deleted test file selects every shard" 0 "^shards=$jfilt2$" jsel pull_request develop "$jb2" "$jfilt2"
+# A filter of another shape than ours (here in parentheses) can run any test: every test file selects its shard.
+jgit checkout -q -B jbase3 "$jbase"
+python3 -c "import json,sys; p=sys.argv[1]; d=json.load(open(p)); d['stryker-config']['test-case-filter']='(FullyQualifiedName~$jns.Archive.)'; json.dump(d, open(p,'w'), indent=2)" "$mj/tests/Mutation/stryker-mf-white-list-flat-file-archive.json"
+jgit add -A; jgit commit -qm jbase3; jb3=$(jgit rev-parse HEAD)
+jgit checkout -q -B oddfilter "$jb3"; (cd "$mj" && jtest $jft/Stores/NewTest.cs $jns.Stores); jgit add -A; jgit commit -qm oddfilter
+expect "J30 mutation: a filter shape the script doesn't read selects its shard for any test file" 0 "^shards=mf-white-list-flat-file-archive$" jsel pull_request develop "$jb3" "mf-white-list-flat-file-archive mf-white-list-flat-file-binary"
 
 # A C# file changed on both sides goes through the Roslyn comparison (it needs the .NET SDK, as on the runner image).
 if command -v dotnet >/dev/null 2>&1; then
