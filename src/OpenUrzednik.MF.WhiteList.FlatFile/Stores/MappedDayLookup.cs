@@ -11,8 +11,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
 /// <summary>
 /// A day of <see cref="WhiteListFlatFileDiskStore"/>: its binary day file mapped into memory (ADR-0027). A lookup reads the 16-bit
-/// prefix's slot of a list's index, then binary-searches that bucket of the list (about 51 hashes in today's active list); the operating
-/// system's page cache keeps the pages in use and shares them between processes.
+/// prefix's slot of a list's index, then searches that bucket of the list (about 51 hashes in today's active list) by interpolation on
+/// the hash's first eight bytes (<see cref="InterpolationSearch"/>); the operating system's page cache keeps the pages in use and shares
+/// them between processes.
 /// </summary>
 /// <remarks>
 /// Opening checks the header, the file's length against the counts and the masks, not the checksum: the store then checks the whole
@@ -23,6 +24,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// </remarks>
 internal sealed class MappedDayLookup : DayLookup
 {
+    // The bits of a key after the 16-bit prefix, the one the index is made of.
+    private const int KeyBitsAfterPrefix = 48;
+
     private readonly MappedView _view;
     private readonly BinaryDayLayout _layout;
 
@@ -106,7 +110,8 @@ internal sealed class MappedDayLookup : DayLookup
             return Damaged;
 
         var bucket = _view.Read(listOffset + (start * WhiteListFlatFileHash.Size), (int)(end - start) * WhiteListFlatFileHash.Size);
-        return BinarySearch(bucket, bytes) ? Found : Missing;
+        var lowKey = BucketLowKey(prefix);
+        return Search(bucket, bytes, lowKey, BucketHighKey(lowKey)) ? Found : Missing;
     }
 
     /// <summary>
@@ -151,24 +156,33 @@ internal sealed class MappedDayLookup : DayLookup
         return new OpenUrzednikResult<MappedDayLookup>(new MappedDayLookup(info, view, layout));
     }
 
-    // The bucket's hashes, 64 bytes each, are sorted by their bytes. A lower-bound search (the first hash not below `hash`), then one
-    // comparison: no branch on equality inside the loop, so no comparison has an equivalent mutant (ADR-0028).
-    private static bool BinarySearch(ReadOnlySpan<byte> bucket, ReadOnlySpan<byte> hash)
+    /// <summary>The lowest key (a hash's first eight bytes, big-endian) of the bucket of <paramref name="prefix"/>: the prefix, then zeros.</summary>
+    internal static ulong BucketLowKey(int prefix) => (ulong)prefix << KeyBitsAfterPrefix;
+
+    /// <summary>The highest key of the bucket whose lowest key is <paramref name="lowKey"/>: the prefix, then ones.</summary>
+    internal static ulong BucketHighKey(ulong lowKey) => lowKey | ((1UL << KeyBitsAfterPrefix) - 1);
+
+    // The bucket's hashes, 64 bytes each, are sorted by their bytes. Interpolation on the first eight bytes finds the first hash whose
+    // key isn't below the hash's; the hashes with that key, which their other bytes tell apart, follow it.
+    private static bool Search(ReadOnlySpan<byte> bucket, ReadOnlySpan<byte> hash, ulong lowKey, ulong highKey)
     {
         var count = bucket.Length / WhiteListFlatFileHash.Size;
-        var low = 0;
-        var high = count;
-        while (low != high)
+        var key = BinaryPrimitives.ReadUInt64BigEndian(hash);
+        for (var i = InterpolationSearch.LowerBound(default(Keys), bucket, count, lowKey, highKey, key);
+            i < count && default(Keys).KeyAt(bucket, i) == key;
+            i++)
         {
-            // A bucket holds at most 2^26 hashes (FlatFileLimits), so the sum doesn't overflow.
-            var middle = (int)((uint)(low + high) / 2);
-            if (bucket.Slice(middle * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size).SequenceCompareTo(hash) < 0)
-                low = middle + 1;
-            else
-                high = middle;
+            if (bucket.Slice(i * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size).SequenceEqual(hash))
+                return true;
         }
 
-        return low != count && bucket.Slice(low * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size).SequenceEqual(hash);
+        return false;
+    }
+
+    // The keys of a bucket's bytes: each hash's first eight bytes, big-endian, as the file holds them.
+    private readonly struct Keys : IHashKeys<byte>
+    {
+        public ulong KeyAt(ReadOnlySpan<byte> items, int index) => BinaryPrimitives.ReadUInt64BigEndian(items.Slice(index * WhiteListFlatFileHash.Size));
     }
 
     private static OpenUrzednikResult<MappedDayLookup> Fail(OpenUrzednikError error) => new(error);

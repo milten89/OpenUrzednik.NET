@@ -2,7 +2,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
 /// <summary>
 /// A day of <see cref="WhiteListFlatFileMemoryStore"/>: both lists as sorted <see cref="WhiteListFlatFileHash"/> arrays on the managed
-/// heap, searched by binary search.
+/// heap, searched by interpolation on the first eight bytes (<see cref="InterpolationSearch"/>), then by binary search.
 /// </summary>
 internal sealed class ArrayDayLookup(WhiteListFlatFileDayInfo info, WhiteListFlatFileHash[] active, WhiteListFlatFileHash[] exempt) : DayLookup(info)
 {
@@ -49,7 +49,7 @@ internal sealed class ArrayDayLookup(WhiteListFlatFileDayInfo info, WhiteListFla
 
     /// <inheritdoc />
     protected override int Contains(WhiteListFlatFileList list, in WhiteListFlatFileHash hash)
-        => BinarySearch(list == WhiteListFlatFileList.Active ? active : exempt, hash) ? Found : Missing;
+        => Search(list == WhiteListFlatFileList.Active ? active : exempt, hash) ? Found : Missing;
 
     // The whole list; a day's counts are at most FlatFileLimits.MaxListCount (2^26), so they fit an array.
     private static async Task<WhiteListFlatFileHash[]> ReadAllAsync(WhiteListFlatFileHashReader reader, long count, CancellationToken cancellationToken)
@@ -68,22 +68,25 @@ internal sealed class ArrayDayLookup(WhiteListFlatFileDayInfo info, WhiteListFla
         return hashes;
     }
 
-    // The struct's own comparison (eight integers), without the generic comparer of Array.BinarySearch. A lower-bound search (the first
-    // hash not below `hash`), then one comparison: no branch on equality inside the loop, so no comparison has an equivalent mutant
-    // (ADR-0028). A list holds at most 2^26 hashes, so the sum doesn't overflow.
-    private static bool BinarySearch(WhiteListFlatFileHash[] hashes, in WhiteListFlatFileHash hash)
+    // Interpolation on the key (the first eight bytes) finds the first hash whose key isn't below the hash's, with bounds of the whole
+    // range of a ulong: the list has no prefix index. The hashes with that key, which their other bytes tell apart, follow it.
+    private static bool Search(WhiteListFlatFileHash[] hashes, in WhiteListFlatFileHash hash)
     {
-        var low = 0;
-        var high = hashes.Length;
-        while (low != high)
+        var key = hash.Key;
+        for (var i = InterpolationSearch.LowerBound(default(Keys), hashes, hashes.Length, ulong.MinValue, ulong.MaxValue, key);
+            i < hashes.Length && hashes[i].Key == key;
+            i++)
         {
-            var middle = (int)((uint)(low + high) / 2);
-            if (hashes[middle].CompareTo(hash) < 0)
-                low = middle + 1;
-            else
-                high = middle;
+            if (hashes[i].Equals(hash))
+                return true;
         }
 
-        return low != hashes.Length && hashes[low].Equals(hash);
+        return false;
+    }
+
+    // The keys of an array of hashes: each hash's first eight bytes are a field of the struct.
+    private readonly struct Keys : IHashKeys<WhiteListFlatFileHash>
+    {
+        public ulong KeyAt(ReadOnlySpan<WhiteListFlatFileHash> items, int index) => items[index].Key;
     }
 }

@@ -4,7 +4,7 @@ name: Mutation tests
 # develop and on demand; on a PR into develop, only the shards its changes affect (run.py --changed-since). Shards are listed in
 # tests/Mutation/shards.json and run by tests/Mutation/run.py, which fails a shard on an untested run, an undetected mutant in a
 # strict file, or a score below the shard's break value. The same schedule and a manual run also run the flat file's properties
-# with a random seed (the job property: the binary day file, #500, and the managed SHA-512, #477).
+# with a random seed (the job property: the binary day file, #500, the managed SHA-512, #477, and the lookups' interpolation search, #481).
 
 on:
   pull_request:
@@ -213,3 +213,5 @@ jobs:
         dotnet test --project tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests --framework net10.0
         --filter-method "*.CompleteAsync_RandomListsInEitherOrder_ValidatesAndBothLookupsMatchTheReference"
         --filter-method "*.Compute_RandomMessages_AgreeWithTheBclAndTheHashChain"
+        --filter-method "*.LowerBound_RandomListsAndKeys_AgreesWithABinarySearch"
+        --filter-method "*.LowerBound_RandomUnsortedListsAndBounds_EndInsideTheListWithinTheReadLimit"
