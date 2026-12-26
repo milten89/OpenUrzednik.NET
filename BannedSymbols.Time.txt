@@ -1,0 +1,82 @@
+# Clocks, timers and delays that src/ and tests/ must not use (RS0030, Microsoft.CodeAnalysis.BannedApiAnalyzers): every use of
+# time goes through a TimeProvider (#517), so a test drives it with FakeTimeProvider. Wired from src/Directory.Build.props and
+# tests/Directory.Build.props; benchmarks/ measure real wall-clock time and are exempt (ADR-0030). Where the real clock is the point
+# (a real server, socket, process or thread), pass TimeProvider.System to the TimeProvider form and say why next to it.
+# Microsoft.Bcl.TimeProvider (TimeProviderTaskExtensions) has the TimeProvider forms on netstandard2.0 and .NET Framework.
+
+# The clock. Polish "today" in src/ comes from WarsawCalendar.Today (src/Dates).
+P:System.DateTime.Now;Use TimeProvider.GetLocalNow(), or WarsawCalendar.Today in src (src/Dates)
+P:System.DateTime.Today;Use WarsawCalendar.Today in src (src/Dates), or TimeProvider.GetLocalNow()
+P:System.DateTime.UtcNow;Use TimeProvider.GetUtcNow()
+P:System.DateTimeOffset.Now;Use TimeProvider.GetLocalNow() or GetUtcNow()
+P:System.DateTimeOffset.UtcNow;Use TimeProvider.GetUtcNow()
+
+# Elapsed time.
+T:System.Diagnostics.Stopwatch;Use TimeProvider.GetTimestamp() and GetElapsedTime()
+P:System.Environment.TickCount;Use TimeProvider.GetTimestamp() and GetElapsedTime()
+P:System.Environment.TickCount64;Use TimeProvider.GetTimestamp() and GetElapsedTime()
+
+# Timers.
+T:System.Threading.Timer;Use TimeProvider.CreateTimer
+T:System.Timers.Timer;Use TimeProvider.CreateTimer
+M:System.Threading.PeriodicTimer.#ctor(System.TimeSpan);Use new PeriodicTimer(TimeSpan, TimeProvider)
+
+# Waits and delays.
+M:System.Threading.Thread.Sleep(System.Int32);Use Task.Delay(TimeSpan, TimeProvider, CancellationToken)
+M:System.Threading.Thread.Sleep(System.TimeSpan);Use Task.Delay(TimeSpan, TimeProvider, CancellationToken)
+M:System.Threading.Tasks.Task.Delay(System.Int32);Use Task.Delay(TimeSpan, TimeProvider, CancellationToken)
+M:System.Threading.Tasks.Task.Delay(System.Int32,System.Threading.CancellationToken);Use Task.Delay(TimeSpan, TimeProvider, CancellationToken)
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan);Use Task.Delay(TimeSpan, TimeProvider, CancellationToken)
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan,System.Threading.CancellationToken);Use Task.Delay(TimeSpan, TimeProvider, CancellationToken)
+M:System.Threading.Tasks.Task.WaitAsync(System.TimeSpan);Use WaitAsync(TimeSpan, TimeProvider, CancellationToken)
+M:System.Threading.Tasks.Task.WaitAsync(System.TimeSpan,System.Threading.CancellationToken);Use WaitAsync(TimeSpan, TimeProvider, CancellationToken)
+M:System.Threading.Tasks.Task`1.WaitAsync(System.TimeSpan);Use WaitAsync(TimeSpan, TimeProvider, CancellationToken)
+M:System.Threading.Tasks.Task`1.WaitAsync(System.TimeSpan,System.Threading.CancellationToken);Use WaitAsync(TimeSpan, TimeProvider, CancellationToken)
+
+# Cancellation after a delay.
+M:System.Threading.CancellationTokenSource.#ctor(System.Int32);Use new CancellationTokenSource(TimeSpan, TimeProvider), or TimeProvider.CreateCancellationTokenSource on netstandard2.0 and .NET Framework
+M:System.Threading.CancellationTokenSource.#ctor(System.TimeSpan);Use new CancellationTokenSource(TimeSpan, TimeProvider), or TimeProvider.CreateCancellationTokenSource on netstandard2.0 and .NET Framework
+M:System.Threading.CancellationTokenSource.CancelAfter(System.Int32);Create the source with its TimeProvider and delay instead
+M:System.Threading.CancellationTokenSource.CancelAfter(System.TimeSpan);Create the source with its TimeProvider and delay instead
+
+# Timeouts of blocking and asynchronous waits that have no TimeProvider form: the wait itself runs on the real clock.
+M:System.Threading.Tasks.Task.Wait(System.Int32);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Tasks.Task.Wait(System.TimeSpan);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Tasks.Task.Wait(System.Int32,System.Threading.CancellationToken);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Tasks.Task.Wait(System.TimeSpan,System.Threading.CancellationToken);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Int32);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.TimeSpan);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Int32,System.Threading.CancellationToken);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.Int32);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.TimeSpan);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.Int32,System.Threading.CancellationToken);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.SemaphoreSlim.Wait(System.Int32);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.SemaphoreSlim.Wait(System.TimeSpan);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.SemaphoreSlim.Wait(System.Int32,System.Threading.CancellationToken);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.SemaphoreSlim.Wait(System.TimeSpan,System.Threading.CancellationToken);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.SemaphoreSlim.WaitAsync(System.Int32);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.SemaphoreSlim.WaitAsync(System.TimeSpan);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.SemaphoreSlim.WaitAsync(System.Int32,System.Threading.CancellationToken);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.SemaphoreSlim.WaitAsync(System.TimeSpan,System.Threading.CancellationToken);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.WaitHandle.WaitOne(System.Int32);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.WaitHandle.WaitOne(System.TimeSpan);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.WaitHandle.WaitOne(System.Int32,System.Boolean);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.WaitHandle.WaitOne(System.TimeSpan,System.Boolean);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.ManualResetEventSlim.Wait(System.Int32);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.ManualResetEventSlim.Wait(System.TimeSpan);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.ManualResetEventSlim.Wait(System.Int32,System.Threading.CancellationToken);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.ManualResetEventSlim.Wait(System.TimeSpan,System.Threading.CancellationToken);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Monitor.Wait(System.Object,System.Int32);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Monitor.Wait(System.Object,System.TimeSpan);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Monitor.Wait(System.Object,System.Int32,System.Boolean);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Monitor.Wait(System.Object,System.TimeSpan,System.Boolean);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Monitor.TryEnter(System.Object,System.Int32);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Monitor.TryEnter(System.Object,System.TimeSpan);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Monitor.TryEnter(System.Object,System.Int32,System.Boolean@);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Monitor.TryEnter(System.Object,System.TimeSpan,System.Boolean@);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Thread.Join(System.Int32);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Threading.Thread.Join(System.TimeSpan);Wait without a timeout and drive the deadline with a TimeProvider (a CancellationTokenSource or Task.WaitAsync with one)
+M:System.Diagnostics.Process.WaitForExit(System.Int32);Use WaitForExitAsync with a CancellationToken driven by a TimeProvider
+M:System.Diagnostics.Process.WaitForExit(System.TimeSpan);Use WaitForExitAsync with a CancellationToken driven by a TimeProvider
+M:System.Threading.SpinWait.SpinUntil(System.Func{System.Boolean},System.Int32);Wait for a signal (a TaskCompletionSource) instead of polling against the real clock
+M:System.Threading.SpinWait.SpinUntil(System.Func{System.Boolean},System.TimeSpan);Wait for a signal (a TaskCompletionSource) instead of polling against the real clock

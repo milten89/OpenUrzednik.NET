@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
@@ -61,11 +60,11 @@ internal sealed class RestRequestExecutor
     /// <param name="baseAddress">Absolute base address of the API, ending with <c>/</c>. Request paths are resolved against it.</param>
     /// <param name="profile">The provider's names and error mapping override.</param>
     /// <param name="timeout">
-    /// Deadline for one request, including reading the body. <see langword="null"/> uses <see cref="HttpClient.Timeout"/>;
+    /// Deadline for one request, including reading the body, on <paramref name="timeProvider"/>. <see langword="null"/> uses <see cref="HttpClient.Timeout"/>, on the real clock;
     /// <see cref="Timeout.InfiniteTimeSpan"/> removes this deadline. <see cref="HttpClient.Timeout"/> still limits the wait for the headers.
     /// </param>
     /// <param name="telemetry">Logger, trace source and metrics; <see langword="null"/> for no-op telemetry.</param>
-    /// <param name="timeProvider">Clock for <c>Retry-After</c> dates and the duration of an operation without a span that reports one; <see langword="null"/> for <see cref="TimeProvider.System"/>.</param>
+    /// <param name="timeProvider">Clock for <paramref name="timeout"/>, <c>Retry-After</c> dates and the duration of an operation without a span that reports one; <see langword="null"/> for <see cref="TimeProvider.System"/>.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="httpClient"/>, <paramref name="baseAddress"/> or <paramref name="profile"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="baseAddress"/> isn't absolute.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="timeout"/> isn't positive, isn't at most <see cref="int.MaxValue"/> milliseconds, and isn't <see cref="Timeout.InfiniteTimeSpan"/>.</exception>
@@ -121,6 +120,10 @@ internal sealed class RestRequestExecutor
 
     private static TimeSpan? Finite(TimeSpan timeout)
         => timeout == System.Threading.Timeout.InfiniteTimeSpan ? null : timeout;
+
+    // The clock of the request deadline: the client's for the timeout passed to the constructor. The fallback, HttpClient.Timeout,
+    // runs on the real clock, as HttpClient applies it to the headers.
+    private TimeProvider DeadlineClock => _timeout.HasValue ? _timeProvider : TimeProvider.System;
 
     /// <summary>
     /// Sends a GET request for <paramref name="relativePath"/>, resolved against <see cref="BaseAddress"/>, and deserializes the JSON body.
@@ -196,8 +199,8 @@ internal sealed class RestRequestExecutor
         var timeout = Timeout;
 
         using var request = CreateRequest(requestUri, MediaTypeNames.Application.Json, displayPath, out var displayUri);
-        using var timeoutSource = CreateTimeoutSource(timeout, cancellationToken);
-        var requestToken = timeoutSource.Token;
+        using var deadline = new RequestDeadline(timeout, DeadlineClock, cancellationToken);
+        var requestToken = deadline.Token;
 
         var sendResult = await SendAsync(request, messagePath, timeout, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
         if (!sendResult.TryGetValue(out var sentResponse))
@@ -331,8 +334,8 @@ internal sealed class RestRequestExecutor
         var timeout = Timeout;
 
         using var request = CreateRequest(requestUri, AnyMediaType, displayPath, out var displayUri);
-        using var timeoutSource = CreateTimeoutSource(timeout, cancellationToken);
-        var requestToken = timeoutSource.Token;
+        using var deadline = new RequestDeadline(timeout, DeadlineClock, cancellationToken);
+        var requestToken = deadline.Token;
 
         var sendResult = await SendAsync(request, messagePath, timeout, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
         if (!sendResult.TryGetValue(out var sentResponse))
@@ -493,17 +496,6 @@ internal sealed class RestRequestExecutor
         return request;
     }
 
-    // With ResponseHeadersRead, HttpClient.Timeout stops applying once the headers arrive,
-    // so the deadline is applied to reading the body as well.
-    private static CancellationTokenSource CreateTimeoutSource(TimeSpan? timeout, CancellationToken cancellationToken)
-    {
-        var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        // HasValue, not `timeout is { } deadline`, so that mutation testing checks CancelAfter: see the constructor (ADR-0028).
-        if (timeout.HasValue)
-            timeoutSource.CancelAfter(timeout.GetValueOrDefault());
-        return timeoutSource;
-    }
-
     // Called by GetAsync and DownloadAsync once the response is in a `using`. Not async, so it adds no state machine on the hot path.
     private static void TagStatusCode(IOpenUrzednikSpan traceSpan, HttpResponseMessage response)
     {
@@ -525,12 +517,15 @@ internal sealed class RestRequestExecutor
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "The response goes to the caller inside the result, and the caller disposes it.")]
     private async Task<OpenUrzednikResult<HttpResponseMessage>> SendAsync(HttpRequestMessage request, string messagePath, TimeSpan? deadline, IOpenUrzednikSpan traceSpan, CancellationToken requestToken, CancellationToken cancellationToken)
     {
-        var started = Stopwatch.GetTimestamp();
+        // HttpClient.Timeout runs on the real clock, so ElapsedLimit measures on TimeProvider.System, not on the client's clock.
+        var started = TimeProvider.System.GetTimestamp();
         try
         {
+#pragma warning disable RS0030 // ADR-0019: the one HttpClient.SendAsync call of the REST providers; every request goes through here.
             var response = await _httpClient
                 .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, requestToken)
                 .ConfigureAwait(false);
+#pragma warning restore RS0030
             return OpenUrzednikResult.Success(response);
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
@@ -544,7 +539,7 @@ internal sealed class RestRequestExecutor
     }
 
     // Names only a limit known to have elapsed. The request deadline cancels requestToken. HttpClient.Timeout counts when at least
-    // that long went by: it runs on the real clock, as Stopwatch does, and .NET Framework gives it no inner TimeoutException.
+    // that long went by on the real clock, which it runs on (.NET Framework gives it no inner TimeoutException).
     // Anything shorter, e.g. a resilience handler's timeout or a connect timeout, is a limit we don't know.
     private TimeSpan? ElapsedLimit(TimeSpan? deadline, long started, CancellationToken requestToken)
     {
@@ -553,7 +548,7 @@ internal sealed class RestRequestExecutor
 
         // HasValue, not `is { } clientTimeout`, so that mutation testing checks which limit is named: see the constructor (ADR-0028).
         var clientTimeout = Finite(_httpClient.Timeout);
-        return clientTimeout.HasValue && LimitElapsed(Stopwatch.GetElapsedTime(started), clientTimeout.GetValueOrDefault()) ? clientTimeout : null;
+        return clientTimeout.HasValue && LimitElapsed(TimeProvider.System.GetElapsedTime(started), clientTimeout.GetValueOrDefault()) ? clientTimeout : null;
     }
 
     // Whether a limit counts as elapsed: its timer may fire up to TimerResolution early, so an elapsed time that close counts too.

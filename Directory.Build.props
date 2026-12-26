@@ -83,7 +83,7 @@
 
   <ItemGroup>
     <!-- APIs no project may use (RS0030; BannedSymbols.Repository.txt), in every project; src/Directory.Build.props adds the list of
-         library code. Build-only: never a dependency of a package (on the build-only list in src/Directory.Build.targets). -->
+         library code, and src/ and tests/ add the clocks, timers and delays (BannedSymbols.Time.txt). Build-only: never a dependency of a package (on the build-only list in src/Directory.Build.targets). -->
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Repository.txt" Visible="false" />
   </ItemGroup>

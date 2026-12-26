@@ -463,7 +463,7 @@ public partial class RestRequestExecutorTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var timeout = TimeSpan.FromMilliseconds(100);
-        using var body = new NeverEndingStream();
+        using var body = new NeverEndingStream(() => _timeProvider.Advance(timeout));
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) });
         var (telemetry, logger, span) = CreateTelemetrySubstitutes();
         using var destination = new MemoryStream();
@@ -492,6 +492,7 @@ public partial class RestRequestExecutorTest
         var first = faker.Random.Bytes(10);
         using var stream = new PartialStream(first, async cancellationToken =>
         {
+            _timeProvider.Advance(TimeSpan.FromMilliseconds(100));
             await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, cancellationToken);
             return 0;
         });
@@ -522,7 +523,7 @@ public partial class RestRequestExecutorTest
             return Task.FromResult(0);
         });
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) });
-        using var destination = new SlowWriteStream(TimeSpan.FromMilliseconds(200));
+        using var destination = new SlowWriteStream(_timeProvider, TimeSpan.FromMilliseconds(200));
 
         // Act
         var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider, TimeSpan.FromMilliseconds(50))
@@ -702,9 +703,9 @@ public partial class RestRequestExecutorTest
         var faker = new Faker().WithConstantSeed();
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new ThrowingContent(async (_, _) =>
+            Content = new ThrowingContent((_, _) =>
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(300), TimeProvider.System);
+                _timeProvider.Advance(TimeSpan.FromMilliseconds(300));
                 throw new OperationCanceledException("Gave up.");
             })
         });

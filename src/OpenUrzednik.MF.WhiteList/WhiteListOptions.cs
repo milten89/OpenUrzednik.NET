@@ -43,7 +43,8 @@ public sealed class WhiteListOptions
     /// <summary>
     /// Deadline for one request, including reading the response body. Must be positive (at most <see cref="int.MaxValue"/> milliseconds)
     /// or <see cref="System.Threading.Timeout.InfiniteTimeSpan"/>.
-    /// When <see langword="null"/>, the <see cref="HttpClient.Timeout"/> applies (100 seconds unless changed).
+    /// It runs on the client's <see cref="TimeProvider"/>.
+    /// When <see langword="null"/>, the <see cref="HttpClient.Timeout"/> applies (100 seconds unless changed), on the real clock.
     /// The <see cref="HttpClient"/> itself is never changed, and its <see cref="HttpClient.Timeout"/> still limits the wait for the response headers:
     /// this option can shorten that limit but not extend it, and <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> only removes this deadline.
     /// When a deadline elapses, the result is a <see cref="OpenUrzednik.Core.Errors.RequestTimeoutError"/>.

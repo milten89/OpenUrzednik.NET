@@ -151,7 +151,8 @@ Check("mf white list: the proof of a check is in Metadata, the time as ISO 8601 
     $"{whiteListNotFound.Metadata[WhiteListNotFoundError.RequestDateTimeMetadataKey]}");
 
 // The White List client offline, with answers captured from the API: both result types and a subject that isn't on the list.
-var whiteListDate = DateTime.Today.AddDays(-1);
+// Yesterday by the system clock, which the clients below check dates against (no TimeProvider given).
+var whiteListDate = TimeProvider.System.GetLocalNow().Date.AddDays(-1);
 using (var httpClient = new HttpClient(new FixtureHandler()))
 {
     var whiteList = new WhiteListClient(httpClient);
@@ -240,7 +241,7 @@ try
     using (var httpClient = new HttpClient(new FixtureHandler(HttpStatusCode.NotFound, body: "")))
     {
         // Tomorrow by UTC is always today or tomorrow in Warsaw, whatever the runner's time zone: a day not published yet.
-        var unpublishedDay = DateTime.UtcNow.Date.AddDays(1);
+        var unpublishedDay = TimeProvider.System.GetUtcNow().UtcDateTime.Date.AddDays(1);
         var notPublished = await new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = flatFileWork })
             .DownloadAsync(unpublishedDay);
         Check("mf white list flat file: a 404 of a day not published yet is WhiteListFlatFileNotPublishedError with the day in Metadata",

@@ -29,7 +29,7 @@ public partial class RestRequestExecutorTest
     };
     private static readonly JsonTypeInfo<TestDto> TypeInfo = (JsonTypeInfo<TestDto>)JsonOptions.GetTypeInfo(typeof(TestDto));
 
-    private readonly TimeProvider _timeProvider = new FakeTimeProvider();
+    private readonly FakeTimeProvider _timeProvider = new();
     private readonly ClientTelemetry _telemetryProvider = new(NullOpenUrzednikLogger.Instance, NullOpenUrzednikTraceSource.Instance);
 
     private static readonly RestProviderProfile Profile = new("test", "Test API");
@@ -67,7 +67,7 @@ public partial class RestRequestExecutorTest
 #if !NET
     // Like NeverEndingStream, but its reads ignore the token, as .NET Framework's response stream does once a read has started.
     [SuppressMessage("Performance", "CA1844:Provide memory-based overrides of async methods when subclassing 'Stream'", Justification = "A test stream: the memory-based methods of Stream forward to this array-based override.")]
-    private sealed class TokenIgnoringStream : Stream
+    private sealed class TokenIgnoringStream(Action onRead) : Stream
     {
         private readonly TaskCompletionSource<int> _never = new();
 
@@ -78,7 +78,10 @@ public partial class RestRequestExecutorTest
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
 
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
-            => _never.Task;
+        {
+            onRead();
+            return _never.Task;
+        }
 
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         public override void Flush() { }
@@ -88,8 +91,9 @@ public partial class RestRequestExecutorTest
     }
 #endif
 
+    // onRead runs at the start of each read, e.g. to move a FakeTimeProvider past the request deadline while the read waits.
     [SuppressMessage("Performance", "CA1844:Provide memory-based overrides of async methods when subclassing 'Stream'", Justification = "A test stream: the memory-based methods of Stream forward to this array-based override.")]
-    private sealed class NeverEndingStream : Stream
+    private sealed class NeverEndingStream(Action? onRead = null) : Stream
     {
         public override bool CanRead => true;
         public override bool CanSeek => false;
@@ -100,7 +104,8 @@ public partial class RestRequestExecutorTest
 #if NET
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            onRead?.Invoke();
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, cancellationToken);
             return 0;
         }
 
@@ -109,7 +114,8 @@ public partial class RestRequestExecutorTest
 #else
         public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            onRead?.Invoke();
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, cancellationToken);
             return 0;
         }
 #endif
@@ -261,9 +267,10 @@ public partial class RestRequestExecutorTest
         }
     }
 
-    // A slow download destination whose writes honour their token: a write cancelled by it throws OperationCanceledException.
+    // A slow download destination: each write takes delay on the client's clock, then honours its token (a write it cancelled
+    // throws OperationCanceledException).
     [SuppressMessage("Performance", "CA1844:Provide memory-based overrides of async methods when subclassing 'Stream'", Justification = "A test stream: the memory-based methods of Stream forward to this array-based override.")]
-    private sealed class SlowWriteStream(TimeSpan delay) : Stream
+    private sealed class SlowWriteStream(FakeTimeProvider clock, TimeSpan delay) : Stream
     {
         private readonly MemoryStream _written = new();
 
@@ -275,10 +282,15 @@ public partial class RestRequestExecutorTest
         public override long Length => throw new NotSupportedException();
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
 
-        public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
-            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+            // The write takes delay on the client's clock.
+            clock.Advance(delay);
+            if (cancellationToken.IsCancellationRequested)
+                return Task.FromCanceled(cancellationToken);
+
             _written.Write(buffer, offset, count);
+            return Task.CompletedTask;
         }
 
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();

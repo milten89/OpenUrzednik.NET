@@ -1,10 +1,9 @@
-using System.Diagnostics;
-
 using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.IntegrationTests.Nbp.WireMock;
 using OpenUrzednik.MF.WhiteList;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
@@ -49,7 +48,7 @@ public sealed partial class WhiteListClientWireMockTest : IDisposable
     private readonly WireMockServer _server = LoopbackWireMockServer.StartHttps();
     private readonly List<HttpClient> _httpClients = [];
 
-    private WhiteListClient CreateSut(TimeSpan? timeout = null)
+    private WhiteListClient CreateSut(TimeSpan? timeout = null, FakeTimeProvider? clock = null)
     {
         var handler = new HttpClientHandler
         {
@@ -59,7 +58,7 @@ public sealed partial class WhiteListClientWireMockTest : IDisposable
         // A plain HttpClient: the host root and timeout go to the client, the HttpClient isn't configured.
         var httpClient = new HttpClient(handler);
         _httpClients.Add(httpClient);
-        return new WhiteListClient(httpClient, new WhiteListOptions { ApiUrl = _server.Urls[0] + "/", Timeout = timeout }, new FakeTimeProvider(Now));
+        return new WhiteListClient(httpClient, new WhiteListOptions { ApiUrl = _server.Urls[0] + "/", Timeout = timeout }, clock ?? new FakeTimeProvider(Now));
     }
 
     [Fact]
@@ -171,15 +170,18 @@ public sealed partial class WhiteListClientWireMockTest : IDisposable
     {
         // Arrange
         _server.GivenSlowResponse(NipPath);
-        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
+        var clock = new FakeTimeProvider(Now);
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1), clock);
 
-        // Act
-        var stopwatch = Stopwatch.StartNew();
-        var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
-        stopwatch.Stop();
+        // Act: the deadline runs on the client's clock, the server's delay on the real one
+        var started = TimeProvider.System.GetTimestamp();
+        var call = sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(0.1));
+        var result = await call;
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         // Assert
-        stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
+        elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(TimeSpan.FromSeconds(0.1));
     }
 
@@ -188,17 +190,18 @@ public sealed partial class WhiteListClientWireMockTest : IDisposable
     {
         // Arrange
         _server.GivenSlowResponse(NipPath);
-        using var cts = new CancellationTokenSource();
-        cts.CancelAfter(TimeSpan.FromMilliseconds(100));
+        // The real clock: the caller gives up before the server's real delay ends.
+        using var cts = TimeProviderCancellation.CreateSource(TimeProvider.System, TimeSpan.FromMilliseconds(100));
         var sut = CreateSut();
 
         // Act
-        var stopwatch = Stopwatch.StartNew();
+        // The real clock: the server answers on it.
+        var started = TimeProvider.System.GetTimestamp();
         await Should.ThrowAsync<OperationCanceledException>(async () => await sut.SearchByNipAsync(Nip, Date, cts.Token));
-        stopwatch.Stop();
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         // Assert
-        stopwatch.Elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
+        elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
     }
 
     public void Dispose()

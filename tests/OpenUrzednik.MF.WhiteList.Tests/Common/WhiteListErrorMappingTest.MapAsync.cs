@@ -218,7 +218,7 @@ public sealed partial class WhiteListErrorMappingTest
         // The body read completes asynchronously and away from the caller's context, so the mapping's await really suspends.
         static async Task<string?> ReadMessageAsync()
         {
-            await Task.Delay(1).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromMilliseconds(1), TimeProvider.System).ConfigureAwait(false);
             return """{"message":"Nieprawidłowy NIP.","code":"WL-115"}""";
         }
         var context = new ErrorResponseContext(response, RequestPath, null, ReadMessageAsync, TestContext.Current.CancellationToken);

@@ -56,7 +56,7 @@ public partial class NbpExchangeRateTableClientTest
     {
         // Arrange
         // Warsaw's date is the UTC date or the next day, so yesterday (UTC) is always past and the day after tomorrow always future.
-        var utcToday = DateOnly.FromDateTime(DateTime.UtcNow);
+        var utcToday = DateOnly.FromDateTime(TimeProvider.System.GetUtcNow().UtcDateTime);
         var pastHandler = new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotFound));
         using var pastHttpClient = new HttpClient(pastHandler);
         var futureHandler = new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotFound));

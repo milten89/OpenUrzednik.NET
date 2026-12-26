@@ -70,7 +70,7 @@ public sealed partial class WhiteListFlatFileVerifierTest
         => later
             ? Task.Run(async () =>
             {
-                await Task.Delay(20, Token).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(20), TimeProvider.System, Token).ConfigureAwait(false);
                 return value;
             })
             : Task.FromResult(value);

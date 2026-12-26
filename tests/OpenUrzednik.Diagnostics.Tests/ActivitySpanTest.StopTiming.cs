@@ -5,15 +5,15 @@ namespace OpenUrzednik.Diagnostics.Tests;
 public sealed partial class ActivitySpanTest
 {
     [Fact]
-    public void StopTiming_ThenDispose_KeepsTheEndTimeAndDuration()
+    public async Task StopTiming_ThenDispose_KeepsTheEndTimeAndDuration()
     {
-        // Arrange
+        // Arrange: real waits, as the span times itself on the real clock (ADR-0025)
         var span = StartSpan();
-        Thread.Sleep(10);
+        await Task.Delay(TimeSpan.FromMilliseconds(10), TimeProvider.System, TestContext.Current.CancellationToken);
 
         // Act
         var duration = span.StopTiming();
-        Thread.Sleep(30);
+        await Task.Delay(TimeSpan.FromMilliseconds(30), TimeProvider.System, TestContext.Current.CancellationToken);
         var activity = Stop(span);
 
         // Assert: Stop() kept the end time StopTiming set, so the later sleep isn't in the trace

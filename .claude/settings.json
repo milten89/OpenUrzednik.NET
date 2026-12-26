@@ -71,8 +71,7 @@
       "WebFetch(domain:learn.microsoft.com)"
     ],
     "ask": [
-      "Edit(/src/BannedSymbols.txt)",
-      "Edit(/BannedSymbols.Repository.txt)",
+      "Edit(/**/BannedSymbols*.txt)",
       "Edit(/src/.editorconfig)",
       "Edit(/src/Directory.Build.targets)"
     ],

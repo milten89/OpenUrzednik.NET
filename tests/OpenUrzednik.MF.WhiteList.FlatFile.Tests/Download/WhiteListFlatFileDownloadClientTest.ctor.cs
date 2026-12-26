@@ -119,7 +119,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         var sut = new WhiteListFlatFileDownloadClient(httpClient);
 
         // Act
-        var result = await sut.DownloadAsync(DateTime.UtcNow.AddDays(3), TestContext.Current.CancellationToken);
+        var result = await sut.DownloadAsync(TimeProvider.System.GetUtcNow().UtcDateTime.AddDays(3), TestContext.Current.CancellationToken);
 
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<DateTime>>();

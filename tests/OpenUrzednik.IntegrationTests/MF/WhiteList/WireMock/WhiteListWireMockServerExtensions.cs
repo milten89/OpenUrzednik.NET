@@ -18,7 +18,7 @@ internal static class WhiteListWireMockServerExtensions
     public static readonly TimeSpan SlowResponseDelay = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// Upper bound for the client call alone (the tests start their stopwatch right before it) that should give up instead of waiting for a slow response:
+    /// Upper bound for the client call alone (the tests read TimeProvider.System's timestamp right before it) that should give up instead of waiting for a slow response:
     /// <see cref="SlowResponseDelay"/> minus a 2 s margin, so a client that waits for the response fails and a slow runner doesn't (the same as `NbpWireMockServerExtensions.GaveUpWithin`).
     /// </summary>
     public static readonly TimeSpan GaveUpWithin = SlowResponseDelay - TimeSpan.FromSeconds(2);

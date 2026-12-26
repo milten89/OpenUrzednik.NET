@@ -21,7 +21,7 @@ internal static class NbpWireMockServerExtensions
     public static readonly TimeSpan SlowResponseDelay = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// Upper bound for the client call alone (the tests start their stopwatch right before it) that should give up instead of waiting for a slow response.
+    /// Upper bound for the client call alone (the tests read TimeProvider.System's timestamp right before it) that should give up instead of waiting for a slow response.
     /// It is <see cref="SlowResponseDelay"/> minus a 2 s margin, not a tight absolute limit: a client that waits for the response takes at least
     /// <see cref="SlowResponseDelay"/> and fails the check, while a slow runner (JIT, connection set-up) would need to be 80 times slower than a 0.1 s timeout to fail it.
     /// A client that gives up costs the tests only its timeout, so the long delay adds no test time.

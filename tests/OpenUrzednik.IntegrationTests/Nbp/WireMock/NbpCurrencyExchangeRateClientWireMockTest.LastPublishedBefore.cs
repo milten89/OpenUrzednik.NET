@@ -1,5 +1,6 @@
-using System.Diagnostics;
 using System.Net;
+
+using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Nbp;
@@ -199,15 +200,18 @@ public sealed partial class NbpCurrencyExchangeRateClientWireMockTest
     {
         // Arrange
         _server.GivenSlowResponse(LastBeforePath(table));
-        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1));
+        var clock = new FakeTimeProvider(Now);
+        var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1), clock);
 
-        // Act
-        var stopwatch = Stopwatch.StartNew();
-        var errors = await GetLastPublishedBeforeErrorsAsync(sut, table);
-        stopwatch.Stop();
+        // Act: the deadline runs on the client's clock, the server's delay on the real one
+        var started = TimeProvider.System.GetTimestamp();
+        var call = GetLastPublishedBeforeErrorsAsync(sut, table);
+        clock.Advance(TimeSpan.FromSeconds(0.1));
+        var errors = await call;
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
 
         // Assert
-        stopwatch.Elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
+        elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
         errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(TimeSpan.FromSeconds(0.1));
     }
 

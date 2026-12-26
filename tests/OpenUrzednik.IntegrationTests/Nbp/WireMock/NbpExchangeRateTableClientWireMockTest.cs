@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Time.Testing;
+
 using OpenUrzednik.Nbp;
 
 using WireMock.Server;
@@ -11,7 +13,10 @@ public sealed partial class NbpExchangeRateTableClientWireMockTest : IDisposable
     private readonly WireMockServer _server = LoopbackWireMockServer.StartHttps();
     private readonly List<HttpClient> _httpClients = new();
 
-    private NbpExchangeRateTableClient CreateSut(TimeSpan? timeout = null)
+    // The client's clock in the timeout tests: a day after the dates they ask for.
+    private static readonly DateTimeOffset Now = new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);
+
+    private NbpExchangeRateTableClient CreateSut(TimeSpan? timeout = null, FakeTimeProvider? clock = null)
     {
         var handler = new HttpClientHandler
         {
@@ -21,7 +26,7 @@ public sealed partial class NbpExchangeRateTableClientWireMockTest : IDisposable
         // A plain HttpClient: the base URL and timeout go to the client, the HttpClient isn't configured.
         var httpClient = new HttpClient(handler);
         _httpClients.Add(httpClient);
-        return new NbpExchangeRateTableClient(httpClient, new NbpOptions { ApiUrl = _server.Urls[0], Timeout = timeout });
+        return new NbpExchangeRateTableClient(httpClient, new NbpOptions { ApiUrl = _server.Urls[0], Timeout = timeout }, clock);
     }
 
     public void Dispose()

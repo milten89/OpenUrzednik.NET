@@ -41,7 +41,8 @@ public sealed class WhiteListFlatFileOptions
     /// <summary>
     /// Deadline for the whole download of one archive, not for one request. Must be positive (at most <see cref="int.MaxValue"/>
     /// milliseconds) or <see cref="System.Threading.Timeout.InfiniteTimeSpan"/>. When <see langword="null"/>, it is 30 minutes. It does
-    /// not fall back to <see cref="HttpClient.Timeout"/>, unlike the options of the API clients.
+    /// not fall back to <see cref="HttpClient.Timeout"/>, unlike the options of the API clients. It runs on the client's
+    /// <see cref="TimeProvider"/>.
     /// </summary>
     public TimeSpan? Timeout { get; set; }
 

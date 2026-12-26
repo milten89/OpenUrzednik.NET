@@ -17,7 +17,8 @@
 # K .github/scripts/package_guard.py on generated repositories, L mutation.yml's summary and aggregate check,
 # M the /prepare-release script that moves the unshipped public API to the shipped list, N .github/scripts/check.py, O .github/scripts/agent_config_check.py,
 # P the Claude Code hooks (.claude/hooks/checks.py), Q .github/scripts/install-hooks.py, R .github/scripts/codeql_local.py,
-# S .github/scripts/analyzer_globalconfig.py and build.yml's analyzer rule list step.
+# S .github/scripts/analyzer_globalconfig.py and build.yml's analyzer rule list step, T .github/scripts/pr_status.py.
+# EDGE_TESTS_ONLY=<section letters> (e.g. EDGE_TESTS_ONLY=NT) runs only those sections' cases; the setup of the others still runs.
 # When a script or a workflow step with logic is added or changed, add its cases here: the normal case, then the edge cases
 # (empty or missing input, unusual names and characters, re-runs, failures of the tools it calls). Single-command steps
 # (`dotnet build …`) need none. Exempt: assets/branding/generate.py, a one-off script rerun only for a new provider icon.
@@ -48,6 +49,8 @@ PATH="$work/bin:$PATH"
 # expect <name> <expected exit: 0, nonzero or an exact code> <grep pattern that must appear in the output, or ""> command...
 expect() {
   local name="$1" want="$2" pattern="$3"; shift 3
+  # EDGE_TESTS_ONLY=<letters> (e.g. NJT) runs only those sections' cases, for a quick local check of a changed script; CI runs all.
+  if [ -n "${EDGE_TESTS_ONLY:-}" ] && [[ "${name:0:1}" != [$EDGE_TESTS_ONLY] ]]; then return 0; fi
   local out code
   out="$("$@" 2>&1)"; code=$?
   local ok=1
@@ -326,6 +329,10 @@ mj="$work/mut"; mkdir -p "$mj"
 ( cd "$repo" && find tests/Mutation src tests .github/workflows/mutation.yml .config/dotnet-tools.json \( -name bin -o -name obj \) -prune -o -type f \( -path 'tests/Mutation/*' -o -name '*.csproj' -o -name '*.props' -o -path 'src/Privacy/*.cs' -o -name mutation.yml -o -name dotnet-tools.json \) -print ) |
   while IFS= read -r f; do mkdir -p "$mj/$(dirname "$f")"; cp "$repo/$f" "$mj/$f"; done
 jgit() { git -C "$mj" -c user.name=t -c user.email=t@t "$@"; }
+# What run.py's Roslyn comparison (.github/scripts/CodeChanges.cs) builds with: the root props above and the files they read.
+for f in .github/scripts/CodeChanges.cs Directory.Build.props Directory.Packages.props .editorconfig .globalconfig stylecop.json OpenUrzednik.snk BannedSymbols.Repository.txt BannedSymbols.Time.txt; do
+  mkdir -p "$mj/$(dirname "$f")"; cp "$repo/$f" "$mj/$f"
+done
 jgit init -q -b develop; jgit add -A; jgit commit -qm base
 jbase=$(jgit rev-parse HEAD)
 # jsel <event> <base ref> <base sha> <shards>: runs the step on the current branch and prints its GITHUB_OUTPUT
@@ -363,6 +370,32 @@ jchange splitconfig 'echo " " >> tests/Mutation/stryker-mf-white-list-flat-file-
 expect "J13 mutation: one split shard's Stryker config selects only that shard" 0 "^shards=mf-white-list-flat-file-json$" jsel pull_request develop "$jbase" "$jflat"
 jchange splittests 'mkdir -p tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests && echo x > tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/NewTest.cs'
 expect "J14 mutation: a change in a split project's test project selects all of its shards" 0 "^shards=$jflat$" jsel pull_request develop "$jbase" "$jflat"
+
+# A C# file changed on both sides goes through the Roslyn comparison (it needs the .NET SDK, as on the runner image).
+if command -v dotnet >/dev/null 2>&1; then
+  jgit checkout -q -B csbase "$jbase"; mkdir -p "$mj/src/Http/Infrastructure"
+  printf 'namespace P;\n\ninternal static class Probe\n{\n    // a comment\n    internal static int F(int a)\n    {\n        // Stryker disable once all\n        var x = a + 1;\n        var y = a - 1;\n        return x + y;\n    }\n}\n' > "$mj/src/Http/Infrastructure/Probe.cs"
+  jgit add -A; jgit commit -qm csbase; jcs=$(jgit rev-parse HEAD)
+  # jcsedit <branch> <python replacement pair>: a branch from csbase whose one commit edits Probe.cs
+  jcsedit() { jgit checkout -q -B "$1" "$jcs" && python3 -c "import sys; p=sys.argv[1]; s=open(p).read(); assert sys.argv[2] in s; open(p,'w').write(s.replace(sys.argv[2], sys.argv[3]))" "$mj/src/Http/Infrastructure/Probe.cs" "$2" "$3" && jgit add -A && jgit commit -qm "$1"; }
+  jcsedit cscomment "// a comment" "/// <summary>Changed docs.</summary>"
+  expect "J15 mutation: a C# change only in comments selects no shard" 0 "^shards=$" jsel pull_request develop "$jcs" "http http-netstandard"
+  expect "J15b mutation: ... and says which file had only comment changes" 0 "Only comments or whitespace changed in: src/Http/Infrastructure/Probe\.cs" jsel pull_request develop "$jcs" "http http-netstandard"
+  jcsedit cscode "a + 1" "a + 2"
+  expect "J16 mutation: a code change in the same file selects its shards" 0 "^shards=http http-netstandard$" jsel pull_request develop "$jcs" "http http-netstandard"
+  jcsedit csstryker "        // Stryker disable once all
+        var x = a + 1;
+        var y = a - 1;" "        var x = a + 1;
+        // Stryker disable once all
+        var y = a - 1;"
+  expect "J17 mutation: moving a Stryker comment selects its shards" 0 "^shards=http http-netstandard$" jsel pull_request develop "$jcs" "http http-netstandard"
+  mkdir -p "$work/jbad"; printf '#!/bin/sh\nexit 1\n' > "$work/jbad/dotnet"; chmod +x "$work/jbad/dotnet"
+  jcsedit cscomment2 "// a comment" "// another comment"
+  expect "J18 mutation: when the comparison fails, every changed file counts, with a warning" 0 "can't compare the C# files' code" env PATH="$work/jbad:$PATH" bash -c "$(declare -f jsel); mj='$mj' sel='$sel'; jsel pull_request develop '$jcs' 'http http-netstandard'"
+  expect "J18b mutation: ... and the shards run" 0 "^shards=http http-netstandard$" env PATH="$work/jbad:$PATH" bash -c "$(declare -f jsel); mj='$mj' sel='$sel'; jsel pull_request develop '$jcs' 'http http-netstandard'"
+else
+  echo "edge-tests: no dotnet on PATH, so the Roslyn comparison cases (J15-J18) don't run" >&2
+fi
 
 # ---------- K: .github/scripts/package_guard.py, on generated repositories ----------
 pg="$repo/.github/scripts/package_guard.py"
@@ -685,6 +718,8 @@ done
 
 # ---------- N: .github/scripts/check.py (tiers from --list; runs of --fast with a stub dotnet) ----------
 chk="$repo/.github/scripts/check.py"
+# Its logs, status file and durations go here, not into the repository a real check.py run (--full) may be writing.
+export CHECK_PY_OUTPUT="$work/check-output"
 nlist() { CHECK_PY_PLATFORM="$1" python3 -I -B "$chk" --list "${@:2}"; }
 expect "N1 check: --fast runs build, test and format on net10.0 only" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list --fast) &&
   [ \"\$(grep -c '^RUN ' <<< \"\$out\")\" = 3 ] && grep -q '^RUN   format' <<< \"\$out\" && ! grep -qE 'net8.0|pack|package_guard' <<< \"\$out\""
@@ -786,6 +821,12 @@ echo 'raise SystemExit(1)' > "$d/.github/scripts/analyzer_globalconfig.py"
 expect "N17e check: a .globalconfig that differs (exit 1) fails the step" 1 "FAIL  analyzer globalconfig .*exit code 1" nfull "$d"
 expect "N17f check: ... and it is the only failure" 1 "passed, 1 failed," nfull "$d"
 expect "N10 check: no dotnet on PATH fails the steps that need it, without a traceback" 1 "FAIL  build net10.0 .*dotnet not found on PATH" env PATH=/nonexistent "$(command -v python3)" -I -B "$chk" --fast
+expect "N18 check: each step prints a start line with its number and log, and a result line" 0 "^\[1/3\] PASS build net10\.0" bash -c "PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast | grep -E '^\[1/3\] build net10\.0 · started .* · log ' >/dev/null && PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast"
+expect "N18b check: --status prints the last run's steps" 0 "^  \[3/3\] PASS format" python3 -I -B "$chk" --status
+expect "N18c check: a run with recorded durations has an ETA" 0 "^check\.py fast tier: 3 steps · started [0-9:]+ · ETA [0-9]{2}:[0-9]{2} " bash -c "PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast"
+expect "N18d check: a failed step prints the end of its log" 1 '^      \| \$ dotnet build OpenUrzednik\.slnx' bash -c "PATH='$work/nbin':\$PATH NFAIL=build NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast"
+expect "N18e check: --verbose streams the output as before" 0 "^=== build net10\.0: dotnet build" bash -c "PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast --verbose"
+expect "N18f check: --status without a recorded run says so" 1 "No check\.py run recorded" env CHECK_PY_OUTPUT="$work/no-check-output" python3 -I -B "$chk" --status
 
 
 # ---------- O: .github/scripts/agent_config_check.py (vendored; the repo and generated roots, as build.yml runs it) ----------
@@ -1090,6 +1131,44 @@ expect "S13 build.yml step: passes on a matching .globalconfig" 0 "lists exactly
 printf 'dotnet_diagnostic.S1.severity = none\n' >> "$d/.globalconfig"
 expect "S13b build.yml step: fails on a stale rule" 1 "stale \(no pinned package has them\): S1$" run-step --workspace "$d" --env "NUGET_PACKAGES=$d packages" "$agc_step"
 expect "S13c build.yml step: fails (exit 3) when the packages aren't restored" 3 "restore first" run-step --workspace "$d" --env "NUGET_PACKAGES=$work/nowhere" "$agc_step"
+
+# ---------- T: .github/scripts/pr_status.py, with a stub gh ----------
+prs="$repo/.github/scripts/pr_status.py"
+mkdir -p "$work/tbin"
+# The stub answers each gh call from files: $TDIR/checks.json (and $TDIR/checks.exit), $TDIR/alerts.jsonl, $TDIR/log.txt.
+cat > "$work/tbin/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "repo view") echo "o/r" ;;
+  "pr checks") cat "$TDIR/checks.json"; exit "$(cat "$TDIR/checks.exit" 2>/dev/null || echo 0)" ;;
+  "pr view") echo '{"number":7,"title":"T","state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"","labels":[{"name":"ci"}],"body":"Closes #6","url":"u"}' ;;
+  "api --paginate") cat "$TDIR/alerts.jsonl" 2>/dev/null || true ;;   # no file: no open alert
+  api\ repos/o/r/actions/jobs/*) cat "$TDIR/log.txt" ;;
+  *) echo "unexpected gh $*" >&2; exit 9 ;;
+esac
+STUB
+chmod +x "$work/tbin/gh"
+tcase() { local d="$work/t-$1"; rm -rf "$d"; mkdir -p "$d"; echo "$d"; }   # tcase <name> -> an empty answers folder
+trun() { TDIR="$1" PATH="$work/tbin:$PATH" python3 -I -B "$prs" 7 "${@:2}"; }
+codeql_pass='{"name":"CodeQL","bucket":"pass","link":"l"},{"name":"Analyze (csharp)","bucket":"pass","link":"l"}'
+d=$(tcase green); echo "[$codeql_pass,{\"name\":\"build\",\"bucket\":\"pass\",\"link\":\"l\"}]" > "$d/checks.json"
+expect "T1 pr_status: every check passed and no alert is open" 0 "0 open alert\(s\) on refs/pull/7/merge" trun "$d"
+expect "T1b pr_status: ... and the PR line names the labels and the Closes line" 0 "labels ci · body starts with 'Closes #': yes" trun "$d"
+d=$(tcase alert); echo "[$codeql_pass]" > "$d/checks.json"
+echo '{"number":12,"rule":{"id":"cs/x","severity":"warning"},"tool":{"name":"CodeQL"},"most_recent_instance":{"location":{"path":"src/A.cs","start_line":3},"message":{"text":"Bad  thing"},"category":"/language:csharp"}}' > "$d/alerts.jsonl"
+expect "T2 pr_status: an open alert fails, with rule, file:line and message" 1 "#12 cs/x \(warning\) src/A\.cs:3 \[CodeQL \(/language:csharp\)\]" trun "$d"
+d=$(tcase pending); echo '[{"name":"CodeQL","bucket":"pending","link":"l"},{"name":"build","bucket":"pass","link":"l"}]' > "$d/checks.json"; echo 8 > "$d/checks.exit"
+expect "T3 pr_status: a pending check exits 2 and doesn't read the alerts yet" 2 "CodeQL hasn't finished" trun "$d"
+d=$(tcase failed); echo "[$codeql_pass,{\"name\":\"shard (http)\",\"bucket\":\"fail\",\"link\":\"https://github.com/o/r/actions/runs/1/job/42\"}]" > "$d/checks.json"; echo 1 > "$d/checks.exit"
+printf '2026-12-26T13:11:45.1Z [13:06:24 WRN] Failed to identify target frameworks\n2026-12-26T13:11:45.2Z - src/Http/X.cs:57 Survived Statement mutation\n2026-12-26T13:11:45.3Z ##[error]Process completed with exit code 1.\n' > "$d/log.txt"
+expect "T4 pr_status: a failed job shows the log lines that say why" 1 "^      \| - src/Http/X\.cs:57 Survived Statement mutation$" trun "$d"
+expect "T4b pr_status: ... without Stryker's warnings" 0 "" bash -c "! (TDIR='$d' PATH='$work/tbin':\$PATH python3 -I -B '$prs' 7 | grep -q WRN)"
+d=$(tcase waitgreen); echo "[$codeql_pass]" > "$d/checks.json"
+expect "T5 pr_status: --wait prints a progress line, then the report" 0 "^[0-9]{2}:[0-9]{2} 2 passed$" trun "$d" --wait --interval 0
+d=$(tcase nocodeql); echo '[{"name":"Analyze (csharp)","bucket":"pass","link":"l"}]' > "$d/checks.json"
+expect "T8 pr_status: passed Analyze jobs without the CodeQL check aren't final yet (exit 2)" 2 "CodeQL hasn't finished" trun "$d"
+expect "T6 pr_status: a number that isn't digits is a usage error (exit 3: 2 means pending)" 3 "must be digits" python3 -I -B "$prs" abc
+expect "T7 pr_status: no gh on PATH exits 3 without a traceback" 3 "^gh: " env PATH=/nonexistent "$(command -v python3)" -I -B "$prs" 7
 
 printf '%s\n' "${results[@]}"
 echo "== $pass passed, $fail failed, $known known failures, $skipped skipped"

@@ -82,7 +82,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
             if (date.ToPublicDate() == day)
             {
                 started.TrySetResult(true);
-                await Task.WhenAny(gate, Task.Delay(Timeout.Infinite, token));
+                await Task.WhenAny(gate, Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, token));
                 ended?.TrySetResult(token.IsCancellationRequested);
                 token.ThrowIfCancellationRequested();
             }
@@ -112,6 +112,13 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
         tasks[tasks.Length - 1] = Task.Delay(Patience, TimeProvider.System, Token);
         (await Task.WhenAny(tasks)).ShouldBeSameAs(signal, "the store's work ended or stalled before the signal");
     }
+
+    // Whether the condition held within `Patience`. For a state the store reaches without a signal (a disposed flag, the operating
+    // system releasing a mapping): it is polled, so the bound is on the real clock.
+    private static bool PollUntil(Func<bool> condition)
+#pragma warning disable RS0030 // No signal to wait for: the condition is polled, and the real clock bounds the poll.
+        => SpinWait.SpinUntil(condition, Patience);
+#pragma warning restore RS0030
 
     // Whether no handle and no mapping of the file is left, without failing: for a wait until a first mapping in the background ends.
     private static bool IsReleased(string path)

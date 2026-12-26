@@ -63,7 +63,7 @@ builder.Services.AddOpenUrzednikMFWhiteList(options =>
 - Startup validation (`ValidateOnStart`) covers `WhiteListOptions` only. Invalid options throw an `OptionsValidationException` when the host starts, or when the first client is created if there is no host.
 - An invalid `HttpClient.BaseAddress` set on the returned builder isn't validated at startup: it throws an `ArgumentException` when a client is created.
 - The named `HttpClient` is `WhiteListServiceCollectionExtensions.HttpClientName` (`"OpenUrzednik.MF.WhiteList"`).
-- A registered `TimeProvider` replaces `TimeProvider.System`: the clients use it for "today" in the date checks.
+- A registered `TimeProvider` replaces `TimeProvider.System`: the clients use it for "today" in the date checks and for `WhiteListOptions.Timeout` (without that timeout, `HttpClient.Timeout` applies on the real clock).
 
 ## Configuration binding
 

@@ -41,8 +41,8 @@ public sealed partial class WhiteListClientTest
         using var httpClient = new HttpClient(handler);
         var sut = new WhiteListClient(httpClient);
 
-        // Act
-        await sut.SearchByNipAsync(Nip, DateTime.Today.AddDays(-1), TestContext.Current.CancellationToken);
+        // Act: yesterday by the system clock, which a client without a TimeProvider checks dates against
+        await sut.SearchByNipAsync(Nip, TimeProvider.System.GetLocalNow().Date.AddDays(-1), TestContext.Current.CancellationToken);
 
         // Assert
         handler.Request.ShouldNotBeNull().RequestUri!.GetLeftPart(UriPartial.Path).ShouldBe($"https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/{Nip}");
@@ -56,8 +56,8 @@ public sealed partial class WhiteListClientTest
         using var httpClient = new HttpClient(handler);
         var sut = new WhiteListClient(httpClient, new WhiteListOptions { ApiUrl = WhiteListOptions.TestApiUrl });
 
-        // Act
-        await sut.SearchByNipAsync(Nip, DateTime.Today.AddDays(-1), TestContext.Current.CancellationToken);
+        // Act: yesterday by the system clock, which a client without a TimeProvider checks dates against
+        await sut.SearchByNipAsync(Nip, TimeProvider.System.GetLocalNow().Date.AddDays(-1), TestContext.Current.CancellationToken);
 
         // Assert
         handler.Request.ShouldNotBeNull().RequestUri!.GetLeftPart(UriPartial.Path).ShouldBe($"https://wykazpodatnikowvat-test.mf.gov.pl/api/search/nip/{Nip}");

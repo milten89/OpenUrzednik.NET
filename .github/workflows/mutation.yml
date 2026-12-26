@@ -85,7 +85,8 @@ jobs:
         persist-credentials: false
 
     # On a PR into develop, only the job's shards that the PR's changes affect run; the steps below skip when none does, and the
-    # job passes. Every other run takes all of them. A failed selection (exit 2) fails the job, never skips it.
+    # job passes. A changed C# file whose code didn't change (comments, whitespace) selects nothing: run.py compares it with Roslyn
+    # through the runner image's .NET SDK (.github/scripts/CodeChanges.cs), and counts every file when that fails (a warning). Every other run takes all of them. A failed selection (exit 2) fails the job, never skips it.
     - name: Select the shards
       id: select
       env:

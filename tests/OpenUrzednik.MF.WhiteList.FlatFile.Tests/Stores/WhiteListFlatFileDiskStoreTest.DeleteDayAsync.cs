@@ -14,11 +14,11 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var (store, directory) = await DiskStoreWithAsync(await MinistryAsync());
         var (active, _) = await MinistryHashesAsync();
         var deleted = RecordDeletes(store);
-        using var mapped = new ManualResetEventSlim();
+        var mapped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var gate = new ManualResetEventSlim();
         store.Days.AfterMapping = () =>
         {
-            mapped.Set();
+            mapped.TrySetResult(true);
             gate.Wait(Token);
         };
         Task<OpenUrzednikResult<WhiteListFlatFileMatch>> find;
@@ -27,8 +27,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
             find = store.FindAsync(MinistryDay, [active[0]], Token);
 
             // The wait also ends when the lookup ends early, so a broken store fails the test at once instead of waiting.
-            SpinWait.SpinUntil(() => mapped.IsSet || find.IsCompleted, TimeSpan.FromSeconds(30));
-            mapped.IsSet.ShouldBeTrue();
+            await SignalledAsync(mapped.Task, find);
             store.Days.AfterMapping = null;
             (await store.DeleteDayAsync(MinistryDay, Token)).IsSuccess.ShouldBeTrue();
             find.IsCompleted.ShouldBeFalse();

@@ -38,8 +38,8 @@ public partial class DateOnlyPolyfillsTest
     [Fact]
     public void FromDateTime_Today_KeepsTheDate()
     {
-        // Arrange
-        var today = DateTime.Today;
+        // Arrange: a day as DateTime.Today gives it (midnight, DateTimeKind.Local), on a fixed date
+        var today = new DateTime(2026, 12, 26, 0, 0, 0, DateTimeKind.Local);
 
         // Act
         var dateOnly = DateOnly.FromDateTime(today);
