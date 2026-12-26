@@ -150,6 +150,7 @@
       "strict": [
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/ArrayDayLookup.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/DayLookup.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/InterpolationSearch.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileMemoryStore.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDayInfo.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileMatch.cs"

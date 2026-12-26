@@ -13,6 +13,7 @@
     "mutate": [
       "**/Stores/ArrayDayLookup.cs",
       "**/Stores/DayLookup.cs",
+      "**/Stores/InterpolationSearch.cs",
       "**/WhiteListFlatFileMemoryStore.cs",
       "**/WhiteListFlatFileDayInfo.cs",
       "**/WhiteListFlatFileMatch.cs",
