@@ -10,7 +10,7 @@ using OpenUrzednik.MF.WhiteList.FlatFile.Json;
 namespace OpenUrzednik.Benchmarks.Benchmarks;
 
 /// <summary>
-/// <c>JsonDayDecoder</c> (#448): the day's JSON file to a binary day file, by read buffer (16, 64 = the default, 256 KiB). Its
+/// <c>JsonDayDecoder</c> (#448): the day's JSON file to a binary day file, by read buffer (16, 64, 128, 256 = the default, 512 KiB). Its
 /// allocations should stay about the same whatever the day's size (the buffers). One decode per iteration.
 /// </summary>
 [MemoryDiagnoser]
@@ -20,7 +20,7 @@ public class JsonDecoderBenchmarks : DataBenchmark
     private string _output = "";
     private OpenUrzednikResult<BinaryDayInfo> _result;
 
-    [Params(16, 64, 256)]
+    [Params(16, 64, 128, 256, 512)]
     public int BufferKiB { get; set; }
 
     [GlobalSetup]
