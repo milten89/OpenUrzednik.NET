@@ -139,6 +139,15 @@
       ],
       "break": 100
     },
+    "mf-white-list-flat-file-multi-buffer": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-multi-buffer.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/MultiBufferSha512.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/Sha512Lanes.cs"
+      ],
+      "break": 100
+    },
     "mf-white-list-flat-file-disk-store": {
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-disk-store.json",
