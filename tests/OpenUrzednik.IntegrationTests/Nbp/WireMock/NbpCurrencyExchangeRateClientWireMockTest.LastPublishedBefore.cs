@@ -4,8 +4,6 @@ using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Nbp;
-using OpenUrzednik.Nbp.Currency;
-using OpenUrzednik.Nbp.Table;
 using OpenUrzednik.Transport.Http;
 
 using Shouldly;

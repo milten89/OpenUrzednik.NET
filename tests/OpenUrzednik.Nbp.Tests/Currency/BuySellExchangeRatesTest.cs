@@ -1,4 +1,3 @@
-using OpenUrzednik.Nbp.Currency;
 
 namespace OpenUrzednik.Nbp.Tests.Currency;
 

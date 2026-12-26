@@ -13,8 +13,6 @@ using OpenUrzednik.Transport.Http;
 
 using Shouldly;
 
-using TableType = OpenUrzednik.Nbp.Table.TableType;
-
 namespace OpenUrzednik.Nbp.Tests.Currency;
 
 public partial class NbpCurrencyExchangeRateClientTest

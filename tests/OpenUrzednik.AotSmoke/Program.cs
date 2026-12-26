@@ -17,7 +17,6 @@ using OpenUrzednik.Extensions.Logging;
 using OpenUrzednik.MF.WhiteList;
 using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.Nbp;
-using OpenUrzednik.Nbp.Table;
 using OpenUrzednik.Transport.Http;
 
 using static System.FormattableString;

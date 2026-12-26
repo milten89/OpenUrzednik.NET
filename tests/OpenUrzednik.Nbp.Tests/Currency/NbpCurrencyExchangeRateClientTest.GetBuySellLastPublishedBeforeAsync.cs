@@ -8,7 +8,6 @@ using NSubstitute;
 
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
-using OpenUrzednik.Nbp.Currency;
 using OpenUrzednik.Nbp.Dto;
 using OpenUrzednik.Nbp.Tests.Fakes;
 using OpenUrzednik.Nbp.UrlBuilder;

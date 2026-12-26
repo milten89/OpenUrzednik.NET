@@ -3,7 +3,7 @@ using System.Net;
 using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core.Errors;
-using OpenUrzednik.Nbp.Gold;
+using OpenUrzednik.Nbp;
 using OpenUrzednik.Transport.Http;
 
 using Shouldly;

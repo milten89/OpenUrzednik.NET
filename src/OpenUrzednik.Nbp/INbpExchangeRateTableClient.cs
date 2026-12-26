@@ -1,5 +1,4 @@
 using OpenUrzednik.Core;
-using OpenUrzednik.Nbp.Table;
 
 namespace OpenUrzednik.Nbp;
 

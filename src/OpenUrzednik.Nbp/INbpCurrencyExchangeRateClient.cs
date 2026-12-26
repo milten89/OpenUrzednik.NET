@@ -1,6 +1,4 @@
 using OpenUrzednik.Core;
-using OpenUrzednik.Nbp.Currency;
-using OpenUrzednik.Nbp.Table;
 
 namespace OpenUrzednik.Nbp;
 

@@ -1,8 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
-using OpenUrzednik.Nbp.Table;
-
 namespace OpenUrzednik.Nbp.Validation;
 
 /// <summary>

@@ -8,7 +8,6 @@ using OpenUrzednik.Core.Errors;
 
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Nbp.Common;
-using OpenUrzednik.Nbp.Table;
 using OpenUrzednik.Nbp.UrlBuilder;
 using OpenUrzednik.TestCommon;
 using OpenUrzednik.TestCommon.Extensions;

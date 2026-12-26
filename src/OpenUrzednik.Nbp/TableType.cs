@@ -1,4 +1,4 @@
-namespace OpenUrzednik.Nbp.Table;
+namespace OpenUrzednik.Nbp;
 
 /// <summary>
 /// Exchange rate table type

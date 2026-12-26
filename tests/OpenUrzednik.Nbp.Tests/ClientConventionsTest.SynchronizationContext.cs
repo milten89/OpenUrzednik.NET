@@ -1,7 +1,5 @@
 using System.Net;
 using System.Reflection;
-
-using OpenUrzednik.Nbp.Table;
 using OpenUrzednik.Nbp.Tests.Extensions;
 using OpenUrzednik.TestCommon;
 

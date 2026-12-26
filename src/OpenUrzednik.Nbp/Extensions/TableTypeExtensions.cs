@@ -1,4 +1,3 @@
-using OpenUrzednik.Nbp.Table;
 
 namespace OpenUrzednik.Nbp.Extensions;
 
