@@ -40,7 +40,7 @@ The rule files hold the details. These are the ones delegated work has missed be
 Save every long output to a file in the scratchpad and grep it; never sleep while waiting for a run.
 
 1. `dotnet build OpenUrzednik.slnx -p:TreatWarningsAsErrors=true`: every target, zero warnings.
-2. `uv run .github/scripts/check.py`: every step passes. When the change touches a target, packaging, a script or a workflow, run `check.py --full --base <base>` instead; it also runs net472 and the affected shards (in this worktree, so build nothing meanwhile), which then cover steps 3 and 4.
+2. `uv run .github/scripts/check.py`: every step passes. When the change touches a target, packaging, a script or a workflow, run `check.py --full --base <base>` instead; it also runs net472 and the affected shards (in this worktree, so build nothing meanwhile), which then run steps 3 and 4 (still triage each undetected mutant as step 4 says; off Windows, net472 is a SKIP that CI runs).
 3. `dotnet test tests/<project> -f net472` for every test project your change affects (`check.py`'s default tier runs net10.0 and net8.0 only).
 4. The mutation shards your branch affects, unless the brief says the delegating session runs the `mutation-runner` agent on your commit instead: follow `.claude/agents/mutation-runner.md` (a detached worktree of your commit, so no build replaces assemblies while a shard runs; `uv run tests/Mutation/run.py --changed-since <base> --all`; each undetected mutant triaged with the stryker skill), and kill every real gap with a test before you report. A CI shard job has a 10-minute budget with setup (5-minute goal, ADR-0028); report a shard that runs near it locally.
 
