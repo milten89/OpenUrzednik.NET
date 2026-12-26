@@ -1,9 +1,13 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+
+using Bogus;
 
 using NSubstitute;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Telemetry;
+using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -494,6 +498,51 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         stillChecking.ShouldBeTrue();
         (await Within(other)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
         (await Within(ended.Task)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task FindAsync_CorruptedDayFile_ReturnsATypedErrorOrTheReferenceAnswer()
+    {
+        // Arrange: the corruption sweep's cases for the store (DayCorruptions): one bit of each header field, the section boundaries,
+        // the header changes that pass the header check and the changes behind the header. Each case is a day file in a directory and
+        // a store of its own.
+        var faker = new Faker().WithConstantSeed();
+        var day = await DayCorruptions.CreateAsync(faker);
+        var corruptions = DayCorruptions.SampledHeaderFlips().Select(flip => DayCorruptions.Flip(flip.Offset, flip.Bit))
+            .Concat(DayCorruptions.Truncations(day, stride: false))
+            .Concat(DayCorruptions.LayoutChanges())
+            .Concat(DayCorruptions.BodyChanges(day));
+        var probes = day.Probes().ToList();
+        using var directory = new TempDirectory();
+        var mismatches = new List<string>();
+        var cases = 0;
+
+        // Act: every probe of a valid file; two of a damaged one (the check's error, then the error the store keeps for the file).
+        foreach (var corruption in corruptions)
+        {
+            var caseDirectory = directory.File((cases++).ToString(CultureInfo.InvariantCulture));
+            Directory.CreateDirectory(caseDirectory);
+            await File.WriteAllBytesAsync(Path.Join(caseDirectory, "20261212.bin"), corruption.Damage(day.File), Token);
+            using var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = caseDirectory });
+            var errors = 0;
+            foreach (var (candidates, expected) in probes)
+            {
+                var result = default(OpenUrzednikResult<WhiteListFlatFileMatch>);
+                await Should.NotThrowAsync(async () => result = await store.FindAsync(FlatFileSamples.SampleDay.ToPublicDate(), candidates, Token),
+                    corruption.Name);
+                var outcome = DayCorruptions.Outcome(result);
+                if (!corruption.ForStore.Contains(outcome))
+                    mismatches.Add(corruption.Name + ": " + outcome);
+                else if (result.IsSuccess && result.Value != expected)
+                    mismatches.Add(corruption.Name + ": " + result.Value + " instead of " + expected);
+                if (result.IsFailure && ++errors == 2)
+                    break;
+            }
+        }
+
+        // Assert
+        mismatches.ShouldBeEmpty();
+        cases.ShouldBe(17 + 20 + 7 + 10, "one bit of each field and of the reserved bytes, 20 cuts, 7 header and 10 body changes");
     }
 
     // A logger whose task completes once the store logs a damaged file: after the check, before the store acts on its result. A file
