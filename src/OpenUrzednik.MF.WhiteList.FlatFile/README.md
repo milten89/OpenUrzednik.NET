@@ -2,7 +2,7 @@
 
 > ⚠️ **Unofficial:** OpenUrzednik.NET is a community project. It is not affiliated with, authorized or endorsed by the Polish Ministry of Finance, the National Revenue Administration (KAS) or any other Polish public institution.
 
-Work in progress, planned for 1.2.0, not published yet. This package will check a NIP and a bank account against the daily [flat file](https://www.gov.pl/web/kas/plik-plaski) of the Ministry of Finance's VAT taxpayers list (Wykaz podatników VAT), a 7z archive, without calling the White List API. It reads the archive with [SharpCompress](https://github.com/adamhathcock/sharpcompress) and reuses the models of [OpenUrzednik.MF.WhiteList](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList).
+Work in progress, planned for 2.0.0, not published yet. This package will check a NIP and a bank account against the daily [flat file](https://www.gov.pl/web/kas/plik-plaski) of the Ministry of Finance's VAT taxpayers list (Wykaz podatników VAT), a 7z archive, without calling the White List API. It reads the archive with [SharpCompress](https://github.com/adamhathcock/sharpcompress) and reuses the models of [OpenUrzednik.MF.WhiteList](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList).
 
 > Part of [OpenUrzednik.NET](https://github.com/milten89/OpenUrzednik.NET). See the [main README](https://github.com/milten89/OpenUrzednik.NET#readme) for an overview of the project.
 
