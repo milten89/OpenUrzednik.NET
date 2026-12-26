@@ -1,5 +1,6 @@
 using Bogus;
 
+using OpenUrzednik.Core;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 using OpenUrzednik.TestCommon.Extensions;
 
@@ -162,7 +163,7 @@ public sealed partial class BinaryDayValidatorTest
         // Arrange: hashes 1 and 2 swapped without a new checksum.
         var faker = new Faker().WithConstantSeed();
         var file = await FileAsync(faker);
-        Swap(file, 4096 + 64, 4096 + 128);
+        DayCorruptions.Swap(file, BinaryDayFormat.ActiveListOffset + WhiteListFlatFileHash.Size, BinaryDayFormat.ActiveListOffset + (2 * WhiteListFlatFileHash.Size));
 
         // Act
         var result = await ValidateAsync(file);
@@ -179,9 +180,9 @@ public sealed partial class BinaryDayValidatorTest
         // Arrange: the hashes at index - 1 and index swapped, with a new checksum; the prefix counts, so the index, stay valid.
         var faker = new Faker().WithConstantSeed();
         var file = await FileAsync(faker);
-        var start = active ? 4096 : (int)ReadInt64(file, BinaryDayFormat.ExemptListOffsetOffset);
-        Swap(file, start + (int)((index - 1) * 64), start + (int)(index * 64));
-        RewriteChecksum(file);
+        var start = active ? BinaryDayFormat.ActiveListOffset : (int)ReadInt64(file, BinaryDayFormat.ExemptListOffsetOffset);
+        DayCorruptions.Swap(file, start + (int)((index - 1) * WhiteListFlatFileHash.Size), start + (int)(index * WhiteListFlatFileHash.Size));
+        DayCorruptions.RewriteChecksum(file);
 
         // Act
         var result = await ValidateAsync(file);
@@ -201,7 +202,7 @@ public sealed partial class BinaryDayValidatorTest
         var faker = new Faker().WithConstantSeed();
         var file = await FileAsync(faker);
         file[(int)ReadInt64(file, offsetField) + 262_140] ^= 0x01;
-        RewriteChecksum(file);
+        DayCorruptions.RewriteChecksum(file);
 
         // Act
         var result = await ValidateAsync(file);
@@ -219,7 +220,7 @@ public sealed partial class BinaryDayValidatorTest
         var faker = new Faker().WithConstantSeed();
         var file = await FileAsync(faker);
         file[(int)ReadInt64(file, BinaryDayFormat.MasksOffsetOffset) + position] = (byte)'Z';
-        RewriteChecksum(file);
+        DayCorruptions.RewriteChecksum(file);
 
         // Act
         var result = await ValidateAsync(file);
@@ -240,17 +241,114 @@ public sealed partial class BinaryDayValidatorTest
         await Should.ThrowAsync<EndOfStreamException>(() => BinaryDayValidator.ValidateAsync(stream, SampleDay, TestContext.Current.CancellationToken));
     }
 
-    private static void Swap(byte[] file, int first, int second)
+    [Fact]
+    public async Task ValidateAsync_HeaderBitFlipped_ReturnsTheErrorOfItsField()
     {
-        var copy = file.AsSpan(first, 64).ToArray();
-        file.AsSpan(second, 64).CopyTo(file.AsSpan(first, 64));
-        copy.CopyTo(file.AsSpan(second, 64));
+        // Arrange: every bit of the fields, a sample of the checksum and the reserved bytes (DayCorruptions.HeaderFlips), each flipped
+        // in place and back, without a new checksum.
+        var faker = new Faker().WithConstantSeed();
+        var day = await DayCorruptions.CreateAsync(faker);
+        var file = day.File;
+        var mismatches = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var allowed = new HashSet<string>(StringComparer.Ordinal);
+
+        // Act
+        foreach (var (offset, bit) in DayCorruptions.HeaderFlips())
+        {
+            file[offset] ^= bit;
+            var name = DayCorruptions.FlipName(offset, bit);
+            var result = default(OpenUrzednikResult<BinaryDayInfo>);
+            await Should.NotThrowAsync(async () => result = await ValidateAsync(file), name);
+            var outcome = DayCorruptions.Outcome(result);
+            file[offset] ^= bit;
+            var outcomes = DayCorruptions.HeaderFlipOutcomes(offset);
+            allowed.UnionWith(outcomes);
+            seen.Add(outcome);
+            if (!outcomes.Contains(outcome))
+                mismatches.Add(name + ": " + outcome);
+        }
+
+        // Assert: each case ends in an outcome of its field, and the sweep reaches every outcome a field allows.
+        mismatches.ShouldBeEmpty();
+        seen.ShouldBe(allowed, ignoreOrder: true);
+        (await ValidateAsync(file)).IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ValidateAsync_CutOrExtended_ReturnsTheErrorOfTheLengthOrTheDay()
+    {
+        // Arrange: cut at each section boundary and one byte either side (the whole file among them), every 32,771 bytes, and one byte
+        // longer.
+        var faker = new Faker().WithConstantSeed();
+        var day = await DayCorruptions.CreateAsync(faker);
+
+        // Act
+        var mismatches = await SweepAsync(day, DayCorruptions.Truncations(day));
+
+        // Assert
+        mismatches.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ValidateAsync_HeaderFieldChangedWithItsChecksum_ReturnsTheFieldsErrorOrTheDay()
+    {
+        // Arrange: each field out of range, out of step with the counts, or with its whole layout; and values the format allows.
+        var faker = new Faker().WithConstantSeed();
+        var day = await DayCorruptions.CreateAsync(faker);
+
+        // Act
+        var mismatches = await SweepAsync(day, DayCorruptions.HeaderFieldChanges(day).Concat(DayCorruptions.LayoutChanges(day)));
+
+        // Assert
+        mismatches.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ValidateAsync_IndexListOrMaskChanged_ReturnsTheSectionsError()
+    {
+        // Arrange: index entries moved or swapped inside their list, hashes swapped and masks changed (DayCorruptions.BodyChanges).
+        var faker = new Faker().WithConstantSeed();
+        var day = await DayCorruptions.CreateAsync(faker);
+
+        // Act
+        var mismatches = await SweepAsync(day, DayCorruptions.BodyChanges(day));
+
+        // Assert
+        mismatches.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ValidateAsync_MostMasksTheLimitsAllow_ReturnsTheDay()
+    {
+        // Arrange: the writer and the validator each move the masks through one buffer of an index's length.
+        var masks = Enumerable.Range(0, FlatFileLimits.MaxMaskCount)
+            .Select(i => "XX" + i.ToString("D8", System.Globalization.CultureInfo.InvariantCulture) + "YYYYYYYYYYYYYYYY")
+            .ToArray();
+        using var directory = new TempDirectory();
+        var path = directory.File("day.bin");
+        using (var writer = new BinaryDayWriter(path, static stream => stream))
+        {
+            writer.BeginActive();
+            writer.BeginExempt();
+            await writer.CompleteAsync(SampleDay, 5000, masks, TestContext.Current.CancellationToken);
+        }
+
+        var file = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await ValidateAsync(file);
+
+        // Assert: the invariant both buffers rely on, and a day at the limit.
+        (FlatFileLimits.MaxMaskCount * BinaryDayFormat.MaskLength).ShouldBeLessThanOrEqualTo(BinaryDayFormat.IndexLength);
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Masks.SequenceEqual(masks).ShouldBeTrue();
     }
 
     private static byte[] Recomputed(byte[] file)
     {
         var copy = (byte[])file.Clone();
-        RewriteChecksum(copy);
+        DayCorruptions.RewriteChecksum(copy);
         return copy.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength).ToArray();
     }
 }
