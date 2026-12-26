@@ -2,6 +2,13 @@
 <!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
 <Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:OpenUrzednik.Nbp.NbpDateOnlyExtensions</Target>
+    <Left>lib/net8.0/OpenUrzednik.Nbp.dll</Left>
+    <Right>lib/netstandard2.0/OpenUrzednik.Nbp.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Nbp.NbpCurrencyExchangeRateClient.#ctor(System.Net.Http.HttpClient,OpenUrzednik.Nbp.NbpOptions,System.TimeProvider,OpenUrzednik.Core.Telemetry.IOpenUrzednikLogger,OpenUrzednik.Core.Telemetry.IOpenUrzednikTraceSource)</Target>
     <Left>lib/net10.0/OpenUrzednik.Nbp.dll</Left>
@@ -68,63 +75,63 @@
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Nbp.NbpCurrencyExchangeRateClient.#ctor(System.Net.Http.HttpClient,OpenUrzednik.Nbp.NbpOptions,System.TimeProvider,OpenUrzednik.Core.Telemetry.IOpenUrzednikLogger,OpenUrzednik.Core.Telemetry.IOpenUrzednikTraceSource)</Target>
     <Left>lib/net8.0/OpenUrzednik.Nbp.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Nbp.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Nbp.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Nbp.NbpCurrencyExchangeRateClient.#ctor(System.Net.Http.HttpClient,OpenUrzednik.Nbp.NbpOptions,System.TimeProvider)</Target>
     <Left>lib/net8.0/OpenUrzednik.Nbp.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Nbp.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Nbp.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Nbp.NbpCurrencyExchangeRateClient.#ctor(System.Net.Http.HttpClient,OpenUrzednik.Nbp.NbpOptions)</Target>
     <Left>lib/net8.0/OpenUrzednik.Nbp.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Nbp.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Nbp.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Nbp.NbpExchangeRateTableClient.#ctor(System.Net.Http.HttpClient,OpenUrzednik.Nbp.NbpOptions,System.TimeProvider,OpenUrzednik.Core.Telemetry.IOpenUrzednikLogger,OpenUrzednik.Core.Telemetry.IOpenUrzednikTraceSource)</Target>
     <Left>lib/net8.0/OpenUrzednik.Nbp.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Nbp.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Nbp.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Nbp.NbpExchangeRateTableClient.#ctor(System.Net.Http.HttpClient,OpenUrzednik.Nbp.NbpOptions,System.TimeProvider)</Target>
     <Left>lib/net8.0/OpenUrzednik.Nbp.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Nbp.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Nbp.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Nbp.NbpExchangeRateTableClient.#ctor(System.Net.Http.HttpClient,OpenUrzednik.Nbp.NbpOptions)</Target>
     <Left>lib/net8.0/OpenUrzednik.Nbp.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Nbp.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Nbp.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Nbp.NbpGoldPriceClient.#ctor(System.Net.Http.HttpClient,OpenUrzednik.Nbp.NbpOptions,System.TimeProvider,OpenUrzednik.Core.Telemetry.IOpenUrzednikLogger,OpenUrzednik.Core.Telemetry.IOpenUrzednikTraceSource)</Target>
     <Left>lib/net8.0/OpenUrzednik.Nbp.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Nbp.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Nbp.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Nbp.NbpGoldPriceClient.#ctor(System.Net.Http.HttpClient,OpenUrzednik.Nbp.NbpOptions,System.TimeProvider)</Target>
     <Left>lib/net8.0/OpenUrzednik.Nbp.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Nbp.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Nbp.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Nbp.NbpGoldPriceClient.#ctor(System.Net.Http.HttpClient,OpenUrzednik.Nbp.NbpOptions)</Target>
     <Left>lib/net8.0/OpenUrzednik.Nbp.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Nbp.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Nbp.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
@@ -187,6 +194,13 @@
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Nbp.NbpGoldPriceClient.#ctor(System.Net.Http.HttpClient,OpenUrzednik.Nbp.NbpOptions)</Target>
     <Left>lib/netstandard2.0/OpenUrzednik.Nbp.dll</Left>
+    <Right>lib/netstandard2.0/OpenUrzednik.Nbp.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0008</DiagnosticId>
+    <Target>T:OpenUrzednik.Nbp.Table.TableType</Target>
+    <Left>lib/net8.0/OpenUrzednik.Nbp.dll</Left>
     <Right>lib/netstandard2.0/OpenUrzednik.Nbp.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>

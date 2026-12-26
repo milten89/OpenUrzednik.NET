@@ -1,6 +1,6 @@
 # Known Stryker.NET issues for this repository
 
-Issues of [stryker-mutator/stryker-net](https://github.com/stryker-mutator/stryker-net/issues) that can affect this setup: C#, `netstandard2.0;net8.0;net10.0` libraries mutated on `net10.0`, strong-named assemblies, central package management, Nerdbank.GitVersioning, xUnit v3 on Microsoft.Testing.Platform (`test-runner: mtp`), Stryker.NET **5.2.0** (released 2026-11-29, the latest release on 2026-12-06), Windows locally and Ubuntu in CI.
+Issues of [stryker-mutator/stryker-net](https://github.com/stryker-mutator/stryker-net/issues) that can affect this setup: C#, `netstandard2.0;net10.0` libraries mutated on `net10.0`, strong-named assemblies, central package management, Nerdbank.GitVersioning, xUnit v3 on Microsoft.Testing.Platform (`test-runner: mtp`), Stryker.NET **5.2.0** (released 2026-11-29, the latest release on 2026-12-06), Windows locally and Ubuntu in CI.
 
 Reviewed 2026-11-07: all 176 open issues and the 149 closed since 2024-11-01, plus keyword searches. Re-checked 2026-11-20 for 5.1.0: every tracked issue and its PRs (merge commits compared with the tag) and the issues updated since 2026-11-07; no 5.1.0 regression affects this setup. Re-checked 2026-12-06 for 5.2.0: its release notes, every tracked issue and its PRs, and the 144 issues updated since 2026-11-20; the one 5.2.0 regression found (#4075) doesn't affect this setup on net10.0. Issues about F#, VB, Blazor/Razor, WPF/MAUI, Unity, .NET Framework test projects, the dashboard, baselines and `since` were left out.
 

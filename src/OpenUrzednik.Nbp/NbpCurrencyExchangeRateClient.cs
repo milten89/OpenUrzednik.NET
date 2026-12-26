@@ -29,7 +29,7 @@ public sealed partial class NbpCurrencyExchangeRateClient : INbpCurrencyExchange
     /// <param name="httpClient">HTTP client used for the requests. It isn't changed, so it can be shared with other code.</param>
     /// <param name="options">Base URL and timeout; <see langword="null"/> uses the defaults (see <see cref="NbpOptions"/>).</param>
     /// <param name="timeProvider">Clock used for "today" (Europe/Warsaw date), the options' timeout, <c>Retry-After</c> dates and the duration of untraced operations in the metrics; <see langword="null"/> uses <see cref="TimeProvider.System"/>.</param>
-    /// <param name="telemetry">Logger, trace source and metrics; <see langword="null"/>, or a property left <see langword="null"/>, uses the default: no logging, and the <see cref="NbpTelemetry.SourceName"/> <c>ActivitySource</c> and <c>Meter</c> on .NET 8 and later (none on .NET Framework, netstandard2.0) (ADR-0025).</param>
+    /// <param name="telemetry">Logger, trace source and metrics; <see langword="null"/>, or a property left <see langword="null"/>, uses the default: no logging, and the <see cref="NbpTelemetry.SourceName"/> <c>ActivitySource</c> and <c>Meter</c> on .NET 10 and later (none on the netstandard2.0 build: .NET Framework, .NET 8 and .NET 9) (ADR-0025).</param>
     /// <exception cref="ArgumentNullException"><paramref name="httpClient"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="options"/> or the <see cref="HttpClient.BaseAddress"/> is invalid (not an absolute <c>https</c> URL, or a non-positive timeout).</exception>
     public NbpCurrencyExchangeRateClient(HttpClient httpClient, NbpOptions? options = null, TimeProvider? timeProvider = null,

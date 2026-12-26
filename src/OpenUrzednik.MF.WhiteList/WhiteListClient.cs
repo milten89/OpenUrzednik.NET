@@ -32,8 +32,8 @@ public sealed partial class WhiteListClient : IWhiteListClient
     /// <param name="timeProvider">Clock used for "today" (Europe/Warsaw date) in the date checks, the options' timeout, the <c>RetryAfter</c> estimate of a 429 and
     /// the duration of untraced operations in the metrics; <see langword="null"/> uses <see cref="TimeProvider.System"/>.</param>
     /// <param name="telemetry">Logger, trace source and metrics; <see langword="null"/>, or a property left <see langword="null"/>, uses the
-    /// default: no logging, and the <see cref="WhiteListTelemetry.SourceName"/> <c>ActivitySource</c> and <c>Meter</c> on .NET 8 and later
-    /// (none on .NET Framework, netstandard2.0) (ADR-0025).</param>
+    /// default: no logging, and the <see cref="WhiteListTelemetry.SourceName"/> <c>ActivitySource</c> and <c>Meter</c> on .NET 10 and later
+    /// (none on the netstandard2.0 build: .NET Framework, .NET 8 and .NET 9) (ADR-0025).</param>
     /// <exception cref="ArgumentNullException"><paramref name="httpClient"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="options"/> or the <see cref="HttpClient.BaseAddress"/> is invalid (not an absolute
     /// <c>https</c> URL, a path ending with <c>api/</c> or <c>api2/</c>, or a non-positive timeout; see <see cref="WhiteListOptions"/>).</exception>

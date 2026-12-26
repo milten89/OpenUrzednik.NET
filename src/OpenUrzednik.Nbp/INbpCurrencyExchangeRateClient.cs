@@ -15,7 +15,7 @@ namespace OpenUrzednik.Nbp;
 /// <para>
 /// Dates are <see cref="System.DateTime"/> on every target: only the date part of an argument is used (its time of day and
 /// <see cref="System.DateTime.Kind"/> are ignored), and returned dates have the time 00:00 and <see cref="System.DateTimeKind.Unspecified"/>.
-/// On .NET 8 and later, <c>NbpDateOnlyExtensions</c> adds <c>DateOnly</c> overloads.
+/// On .NET 10 and later, <c>NbpDateOnlyExtensions</c> adds <c>DateOnly</c> overloads.
 /// </para>
 /// <para>
 /// Minor versions may add methods to this interface (ADR-0029). If you implement it yourself, e.g. as a decorator,

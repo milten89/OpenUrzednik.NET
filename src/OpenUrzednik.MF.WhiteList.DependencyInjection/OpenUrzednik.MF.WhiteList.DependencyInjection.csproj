@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>Unofficial Microsoft.Extensions.DependencyInjection registration for the OpenUrzednik.NET MF White List clients: typed HttpClients, validated options, logging, tracing and metrics, and logs without identifiers; ready for AddStandardResilienceHandler() on .NET 8 and later.</Description>
+    <Description>Unofficial Microsoft.Extensions.DependencyInjection registration for the OpenUrzednik.NET MF White List clients: typed HttpClients, validated options, logging, tracing and metrics, and logs without identifiers; ready for AddStandardResilienceHandler() on .NET 10 and later.</Description>
     <PackageTags>MF;WhiteList;BialaLista;VAT;DependencyInjection;HttpClientFactory;API;Poland;Gov</PackageTags>
     <OpenUrzednikPackageIcon>icon-mf.png</OpenUrzednikPackageIcon>
     <!-- The packages ADR-0024 allows an integration package; src/Directory.Build.targets checks the list. -->

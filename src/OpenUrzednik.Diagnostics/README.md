@@ -23,7 +23,7 @@ builder.Services.AddOpenTelemetry()
     .WithTracing(tracing => tracing.AddSource("OpenUrzednik.*"));
 ```
 
-On .NET 8 and later that's all you need: a client created without a trace source records its spans on its provider's source. On .NET Framework (`netstandard2.0`) a client records spans only when you pass a trace source in its `OpenUrzednikTelemetry`:
+On .NET 10 and later that's all you need: a client created without a trace source records its spans on its provider's source. On the `netstandard2.0` build (.NET Framework, .NET 8 and .NET 9) a client records spans only when you pass a trace source in its `OpenUrzednikTelemetry`:
 
 ```csharp
 using OpenUrzednik.Core.Telemetry;
@@ -92,7 +92,7 @@ builder.Services.AddOpenTelemetry()
     .WithMetrics(metrics => metrics.AddMeter("OpenUrzednik.*"));
 ```
 
-On .NET 8 and later that's all you need: a client created without metrics records on its provider's meter, which costs nothing while nothing listens. On .NET Framework (`netstandard2.0`) a client records metrics only when you pass `MeterMetrics` from this package in its `OpenUrzednikTelemetry`:
+On .NET 10 and later that's all you need: a client created without metrics records on its provider's meter, which costs nothing while nothing listens. On the `netstandard2.0` build (.NET Framework, .NET 8 and .NET 9) a client records metrics only when you pass `MeterMetrics` from this package in its `OpenUrzednikTelemetry`:
 
 ```csharp
 using OpenUrzednik.Core.Telemetry;
@@ -133,7 +133,7 @@ var measurement = collector.GetMeasurementSnapshot().Single();
 - Each client method call records one measurement when it ends, while its span is still `Activity.Current`, so an exemplar can link the measurement to its trace.
 - When the operation is traced, the duration equals the span's; otherwise the client measures it once with its `TimeProvider`.
 - `error.type` is the first error's code, as on the span, or `_OTHER` when the method threw (e.g. because the caller cancelled it).
-- The histogram suggests OpenTelemetry's bucket boundaries for RPC calls (0.1 ms to 60 s) on .NET 10 and .NET Framework. On .NET 8, whose built-in `System.Diagnostics.DiagnosticSource` has no `InstrumentAdvice`, the listener's defaults apply; an OpenTelemetry view can set the boundaries on any target.
+- The histogram suggests OpenTelemetry's bucket boundaries for RPC calls (0.1 ms to 60 s); an OpenTelemetry view can set other boundaries.
 - Tags never carry personal identifiers or secrets.
 
 Each provider's README lists its instruments: see the metrics of [NBP](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.Nbp/README.md#metrics) and of the [MF White List](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#metrics).
@@ -174,7 +174,7 @@ public sealed class ConsoleMetrics : IOpenUrzednikMetrics
 
 ## Trimming and Native AOT
 
-The .NET builds (`net8.0`, `net10.0`) are trimming- and Native AOT-compatible: publishing an app with trimming or Native AOT gives no warning from this package. CI checks it on every change ([ADR-0014](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0014-trimming-and-native-aot.md)). The `netstandard2.0` build (.NET Framework) isn't covered.
+The .NET build (`net10.0`) is trimming- and Native AOT-compatible: publishing an app with trimming or Native AOT gives no warning from this package. CI checks it on every change ([ADR-0014](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0014-trimming-and-native-aot.md)). The `netstandard2.0` build (.NET Framework) isn't covered.
 
 ## Dependencies
 

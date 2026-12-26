@@ -12,7 +12,7 @@
     <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:OpenUrzednik.Core.Errors.HttpErrorMetadata</Target>
     <Left>lib/net8.0/OpenUrzednik.Core.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Core.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Core.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
@@ -82,56 +82,56 @@
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>F:OpenUrzednik.Core.Errors.RateLimitExceededError.RetryAfterMetadataKey</Target>
     <Left>lib/net8.0/OpenUrzednik.Core.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Core.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Core.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Core.Errors.BadRequestError.#ctor(System.String,System.Nullable{System.Int32})</Target>
     <Left>lib/net8.0/OpenUrzednik.Core.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Core.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Core.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Core.Errors.NotFoundError.#ctor(System.String,System.Nullable{System.Int32})</Target>
     <Left>lib/net8.0/OpenUrzednik.Core.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Core.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Core.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Core.Errors.RateLimitExceededError.#ctor(System.String,System.Nullable{System.TimeSpan},System.Nullable{System.Int32})</Target>
     <Left>lib/net8.0/OpenUrzednik.Core.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Core.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Core.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Core.Errors.RequestTimeoutError.#ctor(System.String,System.Nullable{System.TimeSpan},System.Exception,System.Nullable{System.Int32})</Target>
     <Left>lib/net8.0/OpenUrzednik.Core.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Core.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Core.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Core.Errors.ServiceUnavailableError.#ctor(System.String,System.Nullable{System.Int32},System.Exception)</Target>
     <Left>lib/net8.0/OpenUrzednik.Core.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Core.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Core.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Core.Errors.UnauthorizedError.#ctor(System.String,System.Nullable{System.Int32})</Target>
     <Left>lib/net8.0/OpenUrzednik.Core.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Core.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Core.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Core.Errors.UnknownError.#ctor(System.String,System.Nullable{System.Int32})</Target>
     <Left>lib/net8.0/OpenUrzednik.Core.dll</Left>
-    <Right>lib/net8.0/OpenUrzednik.Core.dll</Right>
+    <Right>lib/netstandard2.0/OpenUrzednik.Core.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
@@ -187,6 +187,20 @@
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:OpenUrzednik.Core.Errors.UnknownError.#ctor(System.String,System.Nullable{System.Int32})</Target>
     <Left>lib/netstandard2.0/OpenUrzednik.Core.dll</Left>
+    <Right>lib/netstandard2.0/OpenUrzednik.Core.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0008</DiagnosticId>
+    <Target>T:OpenUrzednik.Core.Telemetry.OpenUrzednikLogLevel</Target>
+    <Left>lib/net8.0/OpenUrzednik.Core.dll</Left>
+    <Right>lib/netstandard2.0/OpenUrzednik.Core.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0008</DiagnosticId>
+    <Target>T:OpenUrzednik.Core.Telemetry.OpenUrzednikSpanStatus</Target>
+    <Left>lib/net8.0/OpenUrzednik.Core.dll</Left>
     <Right>lib/netstandard2.0/OpenUrzednik.Core.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>

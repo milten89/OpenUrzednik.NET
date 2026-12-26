@@ -31,25 +31,25 @@ Most existing packages for Polish APIs are abandoned or don't follow modern .NET
 
 | Package | Status | Description | Targets |
 | :--- | :--- | :--- | :--- |
-| [**OpenUrzednik.Core**](src/OpenUrzednik.Core/README.md) | ✅ Stable | `OpenUrzednikResult`, `OpenUrzednikResult<T>`, `OpenUrzednikError`, `OpenUrzednikException` and `EnsureSuccess()` / `EnsureSuccessAsync()` | `netstandard2.0`, `net8.0`, `net10.0` |
-| [**OpenUrzednik.Extensions.Logging**](src/OpenUrzednik.Extensions.Logging/README.md) | ✅ Stable | Sends the clients' logs to `ILogger` from Microsoft.Extensions.Logging | `netstandard2.0`, `net8.0`, `net10.0` |
-| [**OpenUrzednik.Diagnostics**](src/OpenUrzednik.Diagnostics/README.md) | ✅ Stable | Turns the clients' spans into `Activity` objects and records their metrics on a `Meter`, for OpenTelemetry (`AddSource("OpenUrzednik.*")`, `AddMeter("OpenUrzednik.*")`) | `netstandard2.0`, `net8.0`, `net10.0` |
-| [**OpenUrzednik.Nbp**](src/OpenUrzednik.Nbp/README.md) | ✅ Stable | Exchange rates (tables A, B, C), rate tables and gold prices from the NBP API | `netstandard2.0`, `net8.0`, `net10.0` |
-| [**OpenUrzednik.Nbp.DependencyInjection**](src/OpenUrzednik.Nbp.DependencyInjection/README.md) | ✅ Stable | `AddOpenUrzednikNbp()`: the NBP clients in DI with `IHttpClientFactory`, ready for `AddStandardResilienceHandler()` | `netstandard2.0`, `net8.0`, `net10.0` |
-| [**OpenUrzednik.MF.WhiteList**](src/OpenUrzednik.MF.WhiteList/README.md) | ✅ Stable | Ministry of Finance VAT White List (Wykaz podatników VAT): search by NIP, REGON or account number, check an account against a NIP or REGON, and the WL2 VAT status, each answer with its `requestId` proof | `netstandard2.0`, `net8.0`, `net10.0` |
-| [**OpenUrzednik.MF.WhiteList.DependencyInjection**](src/OpenUrzednik.MF.WhiteList.DependencyInjection/README.md) | ✅ Stable | `AddOpenUrzednikMFWhiteList()`: the White List clients in DI with `IHttpClientFactory`, logs without identifiers, ready for `AddStandardResilienceHandler()` | `netstandard2.0`, `net8.0`, `net10.0` |
-| [**OpenUrzednik.Transport.Http**](src/OpenUrzednik.Transport.Http/README.md) | ✅ Stable | The errors caused by HTTP responses (`HttpNotFoundError` and the others) and `IOpenUrzednikHttpStatusCode`; installed with every REST provider | `netstandard2.0`, `net8.0`, `net10.0` |
+| [**OpenUrzednik.Core**](src/OpenUrzednik.Core/README.md) | ✅ Stable | `OpenUrzednikResult`, `OpenUrzednikResult<T>`, `OpenUrzednikError`, `OpenUrzednikException` and `EnsureSuccess()` / `EnsureSuccessAsync()` | `netstandard2.0`, `net10.0` |
+| [**OpenUrzednik.Extensions.Logging**](src/OpenUrzednik.Extensions.Logging/README.md) | ✅ Stable | Sends the clients' logs to `ILogger` from Microsoft.Extensions.Logging | `netstandard2.0`, `net10.0` |
+| [**OpenUrzednik.Diagnostics**](src/OpenUrzednik.Diagnostics/README.md) | ✅ Stable | Turns the clients' spans into `Activity` objects and records their metrics on a `Meter`, for OpenTelemetry (`AddSource("OpenUrzednik.*")`, `AddMeter("OpenUrzednik.*")`) | `netstandard2.0`, `net10.0` |
+| [**OpenUrzednik.Nbp**](src/OpenUrzednik.Nbp/README.md) | ✅ Stable | Exchange rates (tables A, B, C), rate tables and gold prices from the NBP API | `netstandard2.0`, `net10.0` |
+| [**OpenUrzednik.Nbp.DependencyInjection**](src/OpenUrzednik.Nbp.DependencyInjection/README.md) | ✅ Stable | `AddOpenUrzednikNbp()`: the NBP clients in DI with `IHttpClientFactory`, ready for `AddStandardResilienceHandler()` | `netstandard2.0`, `net10.0` |
+| [**OpenUrzednik.MF.WhiteList**](src/OpenUrzednik.MF.WhiteList/README.md) | ✅ Stable | Ministry of Finance VAT White List (Wykaz podatników VAT): search by NIP, REGON or account number, check an account against a NIP or REGON, and the WL2 VAT status, each answer with its `requestId` proof | `netstandard2.0`, `net10.0` |
+| [**OpenUrzednik.MF.WhiteList.DependencyInjection**](src/OpenUrzednik.MF.WhiteList.DependencyInjection/README.md) | ✅ Stable | `AddOpenUrzednikMFWhiteList()`: the White List clients in DI with `IHttpClientFactory`, logs without identifiers, ready for `AddStandardResilienceHandler()` | `netstandard2.0`, `net10.0` |
+| [**OpenUrzednik.Transport.Http**](src/OpenUrzednik.Transport.Http/README.md) | ✅ Stable | The errors caused by HTTP responses (`HttpNotFoundError` and the others) and `IOpenUrzednikHttpStatusCode`; installed with every REST provider | `netstandard2.0`, `net10.0` |
 
 ## Supported platforms
 
 | Your app | Build it uses |
 | :--- | :--- |
 | .NET 10 | `net10.0` |
-| .NET 8 and .NET 9 | `net8.0` (the same API) |
+| .NET 8 and .NET 9 | `netstandard2.0` (the same API, without the `DateOnly` overloads; spans and metrics only when you pass them, as the DI packages do) |
 | .NET Framework 4.7.2 or later | `netstandard2.0` (the same API, without the `DateOnly` overloads) |
 
 - We build for `netstandard2.0` and the .NET LTS releases that Microsoft supports (and a newer release only when we need its APIs). CI tests every build; the `netstandard2.0` build runs its tests on .NET Framework 4.8.
-- .NET 8 and .NET 9 reached the end of Microsoft's support on 10 November 2026. Your .NET 8 or 9 app keeps working with the `net8.0` build; we'll remove it only in a major version, because it is our lowest .NET target.
+- .NET 8 and .NET 9 reached the end of Microsoft's support on 10 November 2026, and 2.0 removed the `net8.0` build: a .NET 8 or 9 app now gets the `netstandard2.0` build, with the same API except the `DateOnly` overloads, and records spans and metrics only through an `OpenUrzednikTelemetry` (OpenUrzednik.Diagnostics; the DI packages pass one). We remove our lowest .NET target only in a major version.
 - We may remove a .NET target that isn't the lowest one in a minor version, after Microsoft ends its support; apps on that version then get the next lower build, with the same API. `netstandard2.0` stays, so .NET Framework keeps working.
 - The assemblies are strong-named (public key token `e8d5ca0d09eb5ce1`), so strong-named .NET Framework apps and libraries can use them. The assembly version changes only with the major version (`1.0.0.0` for every 1.x release), so binding redirects stay valid across minor and patch updates.
 - The .NET builds are trimming- and Native AOT-compatible. Analyzers check both of them, and CI publishes a Native AOT app with every package's `net10.0` build and fails on any trimming or AOT warning. The `netstandard2.0` build isn't checked: .NET Framework has neither trimming nor Native AOT ([ADR-0014](docs/adr/0014-trimming-and-native-aot.md)).
