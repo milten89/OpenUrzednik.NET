@@ -317,6 +317,35 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Fact]
+    public async Task ImportAsync_DayStoredElsewhere_FlushesTheWholeCopyToTheDiskBeforeTheRename()
+    {
+        // Arrange: the day's file already belongs to another store, so this import copies it.
+        using var day = await MinistryAsync();
+        var (_, other) = await DiskStoreWithAsync(day);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
+        var opened = new List<(string Name, FlushRecordingFileStream File)>();
+        store.Days.OpenCopy = path =>
+        {
+            var file = new FlushRecordingFileStream(path, FileMode.Open);
+            opened.Add((Path.GetFileName(path), file));
+            return file;
+        };
+
+        // Act
+        var result = await store.ImportAsync(day, Token);
+
+        // Assert: the hidden copy, whole, went to the disk; then it became the stored day.
+        result.IsSuccess.ShouldBeTrue();
+        var length = new FileInfo(other.File("20191121.bin")).Length;
+        opened.Count.ShouldBe(1);
+        opened[0].Name.ShouldStartWith(".import-");
+        opened[0].File.Flushes.ShouldContain((true, 0L, length));
+        Names(directory).ShouldBe(["20191121.bin"]);
+        (await File.ReadAllBytesAsync(directory.File("20191121.bin"), Token)).ShouldBe(await File.ReadAllBytesAsync(other.File("20191121.bin"), Token));
+    }
+
+    [Fact]
     public async Task ImportAsync_DayStoredElsewhere_CopiesItAndDeletesTheCopyOnFailure()
     {
         // Arrange: the day's file already belongs to another store, so this import copies it.

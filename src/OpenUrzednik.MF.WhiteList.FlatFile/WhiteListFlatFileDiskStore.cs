@@ -17,6 +17,13 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// import then leaves the day's working file to the caller and returns success.
 /// </para>
 /// <para>
+/// The day's file reaches the disk before that rename (<see cref="FileStream.Flush(bool)"/> with <see langword="true"/>), so after a
+/// power loss a stored day doesn't miss data the operating system still held in its cache. The rename itself isn't flushed, since .NET has no API for it (on Linux and macOS a flush of
+/// the directory): a power loss or an operating system crash just after an import can lose the day, and the next refresh imports it
+/// again. A work directory on another volume than this one makes the operating system copy the file instead of renaming it, and that
+/// copy isn't flushed: keep both on one volume, as the defaults are.
+/// </para>
+/// <para>
 /// A lookup that is running keeps its day mapped until it ends, even when the day is deleted meanwhile. Deleting a day renames
 /// its file to a hidden <c>.deleted-…</c> name; when the operating system refuses to delete a file still mapped (another process, older
 /// Windows), it stays there until <see cref="ListDaysAsync"/> finds it again. Files of an import a crash interrupted (<c>.import-…</c>)

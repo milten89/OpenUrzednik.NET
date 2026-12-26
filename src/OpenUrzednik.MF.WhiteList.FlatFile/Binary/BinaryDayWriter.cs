@@ -13,7 +13,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 /// </summary>
 /// <remarks>
 /// It checks the order through each list's <see cref="SortedHashScanner"/>; the caller reads it after each write and stops at the first
-/// hash out of order. I/O failures of the work directory propagate (ADR-0027).
+/// hash out of order. I/O failures of the work directory propagate (ADR-0027). The completed file is flushed to the disk, so a store that
+/// renames it into place after a power loss finds the whole file, not one with a valid header over data the disk never got (#498).
 /// </remarks>
 internal sealed class BinaryDayWriter : IDisposable
 {
@@ -21,6 +22,7 @@ internal sealed class BinaryDayWriter : IDisposable
 
     private readonly string _path;
     private readonly Func<Stream, Stream> _wrap;
+    private readonly FileStream _disk;
     private readonly Stream _file;
     private readonly IncrementalHash _sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
     private Stream? _side;
@@ -31,6 +33,14 @@ internal sealed class BinaryDayWriter : IDisposable
     /// <param name="path">The new file; it must not exist yet.</param>
     /// <param name="wrap">Wraps each file stream the writer opens (the identity in production).</param>
     internal BinaryDayWriter(string path, Func<Stream, Stream> wrap)
+        : this(path, wrap, CreateFile)
+    {
+    }
+
+    /// <param name="path">The new file; it must not exist yet.</param>
+    /// <param name="wrap">Wraps each file stream the writer opens (the identity in production).</param>
+    /// <param name="create">Creates the new file, failing when it exists (<see cref="CreateFile"/> in production).</param>
+    internal BinaryDayWriter(string path, Func<Stream, Stream> wrap, Func<string, FileStream> create)
     {
         _path = path;
         _wrap = wrap;
@@ -38,11 +48,11 @@ internal sealed class BinaryDayWriter : IDisposable
         var delete = false;
         try
         {
-            using var guard = new DisposeGuard<FileStream>(
-                new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.Asynchronous));
+            using var guard = new DisposeGuard<FileStream>(create(path));
 
             // The new file is this writer's (one that already existed isn't): a failure from here deletes it, once the guard closed it.
             delete = true;
+            _disk = guard.Value;
             _file = wrap(guard.Value);
             _file.Position = BinaryDayFormat.HeaderLength;
             guard.Release();
@@ -124,6 +134,12 @@ internal sealed class BinaryDayWriter : IDisposable
         _file.Position = 0;
         await _file.WriteAsync(header.AsMemory(), cancellationToken).ConfigureAwait(false);
 
+        // Then the whole file goes from the operating system's cache to the disk (FlushFileBuffers, fsync), before any store can rename
+        // it into place (#498).
+#pragma warning disable CA1849 // FlushAsync empties only the stream's own buffer, not the operating system's; .NET has no asynchronous flush to the disk.
+        _disk.Flush(flushToDisk: true);
+#pragma warning restore CA1849
+
         _completed = true;
         return new BinaryDayInfo(date, transformationCount, Active.Count, Exempt.Count, masks);
     }
@@ -162,6 +178,9 @@ internal sealed class BinaryDayWriter : IDisposable
             // Left for a later clean-up of the work directory.
         }
     }
+
+    private static FileStream CreateFile(string path)
+        => new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.Asynchronous);
 
     private async ValueTask AppendAsync(byte[] bytes, int length, CancellationToken cancellationToken)
     {

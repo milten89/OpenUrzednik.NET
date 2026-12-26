@@ -60,6 +60,11 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
     /// </summary>
     internal Action<string, string, bool> MoveFile { get; set; } = static (source, destination, overwrite) => File.Move(source, destination, overwrite);
 
+    /// <summary>
+    /// Opens the store's copy of a day for writing, so the import can flush it to the disk; tests replace it to record the flush.
+    /// </summary>
+    internal Func<string, FileStream> OpenCopy { get; set; } = static path => new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None, 1);
+
     /// <summary>Runs after a first mapping of a day mapped its file, before it checks the file; tests make it wait there.</summary>
     internal Action? AfterMapping { get; set; }
 
@@ -181,8 +186,9 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
             var original = day.CurrentPath;
             try
             {
+                // The day's working file reaches the disk when its writer completes (BinaryDayWriter); a copy is flushed here (#498).
                 if (!day.TryMoveTo(temporary, Rename))
-                    File.Copy(original, temporary);
+                    CopyToDisk(original, temporary);
                 Rename(temporary, target);
             }
             catch (IOException) when (File.Exists(target))
@@ -608,6 +614,15 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
 
     // Renames a file; an existing destination fails it.
     private void Rename(string source, string destination) => MoveFile(source, destination, false);
+
+    // Copies a stored day to a new file and flushes the copy from the operating system's cache to the disk, so the rename that follows
+    // never stores a day whose data a power loss could still lose (#498). A failure propagates with the copy closed: UndoImport deletes it.
+    private void CopyToDisk(string source, string destination)
+    {
+        File.Copy(source, destination);
+        using var copy = OpenCopy(destination);
+        copy.Flush(flushToDisk: true);
+    }
 
     // A file that can't be deleted now (another process maps it) is left: a later list deletes a deleted day's hidden file.
     private void TryDelete(string path)
