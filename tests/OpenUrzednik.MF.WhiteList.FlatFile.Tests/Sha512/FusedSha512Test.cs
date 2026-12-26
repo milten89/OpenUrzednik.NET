@@ -3,7 +3,7 @@ using System.Text;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Checks;
 
-namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Checks;
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Sha512;
 
 // The managed SHA-512 of netstandard2.0's hash chain (#477). Every .NET target runs these tests too: there they compare it with .NET's
 // SHA-512 and with the .NET chain (IncrementalHash) in the same process.
