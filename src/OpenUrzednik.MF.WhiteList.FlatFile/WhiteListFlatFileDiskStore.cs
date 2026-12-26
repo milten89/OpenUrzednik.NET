@@ -36,12 +36,25 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// copy) makes that call return the check's <see cref="Core.Errors.IntegrityCheckFailedError"/>, logs
 /// <see cref="WhiteListFlatFileLogEvents.StoredDayDamaged"/> and is kept, removed or quarantined as
 /// <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> says. A removal or quarantine that the operating system refuses
-/// propagates, and the next lookup of the day tries only that again, without a new check. Only the app should write to the directory. An
+/// propagates, and the next lookup of the day tries only that again, without a new check. An
 /// <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> of the directory (a full disk, a missing permission) propagates
 /// after clean-up: no partial file stays, and a failed import leaves the stored days as they were.
 /// The day's own working file is never deleted: one that can't be moved back stays under its hidden import name, still the day's, and
 /// disposing the day deletes it.
 /// Writes in one process are serialized; the store is thread-safe. Dispose it to unmap its days.
+/// </para>
+/// <para>
+/// The directory belongs to the app and to the processes that share it through a store: while the app runs, nothing else may write to,
+/// truncate or replace the files in it. When another process truncates a file the store has mapped (a <c>truncate</c> command, an
+/// editor, a restore that writes in place), the next read of a page past the new end crashes the app. On Linux (tested with .NET 10) the
+/// read faults (the kernel sends SIGBUS), and the runtime turns that into a fatal <see cref="AccessViolationException"/> that no <c>catch</c> handles: the
+/// process aborts (exit code 134). The operating system doesn't prevent it, because file locks on Linux and macOS are advisory:
+/// <see cref="FileShare.Read"/> | <see cref="FileShare.Delete"/> on the mapped file keeps no other process out. On Windows that share
+/// mode makes the operating system refuse other writers, but it lets them delete or rename the file. On Linux a file that another process
+/// deletes or renames while it is mapped is harmless: the mapping stays valid until the store unmaps it. A file rewritten in place
+/// doesn't crash the app, but the lookups read whatever the file holds then. To restore a day from a backup, import it; don't copy over
+/// its file. The store never changes a stored file in place: it moves or copies the day into a hidden file that is already flushed, then
+/// renames it into place, and it deletes or renames a day's file, never edits it.
 /// </para>
 /// </remarks>
 public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDisposable
