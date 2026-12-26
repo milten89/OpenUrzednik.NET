@@ -28,7 +28,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Json;
 /// </remarks>
 internal sealed class JsonDayDecoder
 {
-    internal const int DefaultBufferLength = 64 * 1024;
+    internal const int DefaultBufferLength = 256 * 1024;
 
     private readonly DateOnly _expectedDate;
     private readonly long _maxListCount;
