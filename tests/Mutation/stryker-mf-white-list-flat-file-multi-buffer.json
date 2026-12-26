@@ -4,7 +4,7 @@
     "test-projects": [
       "../../tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests.csproj"
     ],
-    "test-case-filter": "FullyQualifiedName~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Sha512.MultiBufferSha512Test.|FullyQualifiedName~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Sha512.Sha512Lanes256Test.|FullyQualifiedName~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Sha512.Sha512Lanes512Test.",
+    "test-case-filter": "FullyQualifiedName~OpenUrzednik.MF.WhiteList.FlatFile.Tests.MultiBuffer.",
     "test-runner": "mtp",
     "target-framework": "net10.0",
     "concurrency": 1,
