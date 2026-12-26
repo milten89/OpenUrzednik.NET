@@ -38,7 +38,7 @@ public sealed partial class FusedSha512Test
     public void Compute_CavpVector_IsTheVectorDigest(int bits)
     {
         // Arrange
-        var (message, digest) = CavpVectors[bits];
+        var (message, digest) = Cavp[bits];
 
         // Act
         var hash = Compute(message, 1);

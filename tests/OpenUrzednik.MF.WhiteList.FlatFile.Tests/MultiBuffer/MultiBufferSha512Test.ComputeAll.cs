@@ -5,7 +5,7 @@ using Shouldly;
 
 using static OpenUrzednik.MF.WhiteList.FlatFile.Tests.FlatFileSamples;
 
-namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Sha512;
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.MultiBuffer;
 
 public sealed partial class MultiBufferSha512Test
 {
