@@ -161,7 +161,7 @@ public sealed partial class WhiteListClientTest
     {
         // Arrange
         var telemetry = new RecordingTelemetry();
-        var sut = CreateSut(Json((HttpStatusCode)status, body.Replace("{id}", BankAccount)), out _, telemetry);
+        var sut = CreateSut(Json((HttpStatusCode)status, body.Replace("{id}", BankAccount, StringComparison.Ordinal)), out _, telemetry);
 
         // Act
         var result = await sut.SearchByBankAccountsAsync([BankAccount], Date, TestContext.Current.CancellationToken);

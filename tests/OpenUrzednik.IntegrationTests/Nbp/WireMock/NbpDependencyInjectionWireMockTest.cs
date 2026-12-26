@@ -70,7 +70,7 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpServiceUnavailableError>()
             .Metadata[HttpStatusExtensions.StatusCodeMetadataKey].ShouldBe(503);
-        _server.LogEntries.Count().ShouldBe(1);
+        _server.LogEntries.Count.ShouldBe(1);
     }
 
     [Fact]
@@ -86,7 +86,7 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
         // Assert
         result.IsSuccess.ShouldBeTrue();
         result.Value.ShouldBe(new GoldPrice(new DateTime(2026, 10, 2), 517.55m));
-        _server.LogEntries.Count().ShouldBe(2);
+        _server.LogEntries.Count.ShouldBe(2);
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
         // Assert
         result.IsSuccess.ShouldBeTrue();
         stopwatch.Elapsed.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(0.9));
-        _server.LogEntries.Count().ShouldBe(2);
+        _server.LogEntries.Count.ShouldBe(2);
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
         // Assert
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ServiceUnavailableError>();
         error.Exception.ShouldBeOfType<HttpRequestException>().InnerException.ShouldBeAssignableTo<BrokenCircuitException>();
-        _server.LogEntries.Count().ShouldBe(2);
+        _server.LogEntries.Count.ShouldBe(2);
     }
 
     public void Dispose()

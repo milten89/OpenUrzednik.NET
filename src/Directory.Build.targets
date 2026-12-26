@@ -18,8 +18,9 @@
        is a dependency of the package too, and src/ takes none. -->
   <PropertyGroup>
     <!-- IDisposableAnalyzers (root Directory.Build.props, maintainer's approval 24.12.2026): CA2000 skips Stream, TextReader and
-         TextWriter locals, IDisposableAnalyzers covers every disposable. -->
-    <OpenUrzednikBuildOnlyPackageReferences>Nerdbank.GitVersioning;Microsoft.CodeAnalysis.BannedApiAnalyzers;Microsoft.CodeAnalysis.PublicApiAnalyzers;IDisposableAnalyzers</OpenUrzednikBuildOnlyPackageReferences>
+         TextWriter locals, IDisposableAnalyzers covers every disposable. SonarAnalyzer.CSharp, Meziantou.Analyzer and
+         StyleCop.Analyzers (root Directory.Build.props, maintainer's approval 24.12.2026): the build-time quality gate (ADR-0030). -->
+    <OpenUrzednikBuildOnlyPackageReferences>Nerdbank.GitVersioning;Microsoft.CodeAnalysis.BannedApiAnalyzers;Microsoft.CodeAnalysis.PublicApiAnalyzers;IDisposableAnalyzers;SonarAnalyzer.CSharp;Meziantou.Analyzer;StyleCop.Analyzers</OpenUrzednikBuildOnlyPackageReferences>
   </PropertyGroup>
   <PropertyGroup Condition="'$(OpenUrzednikAllowedPackageReferences)' == '' and '$(TargetFramework)' == 'netstandard2.0'">
     <OpenUrzednikAllowedPackageReferences>System.Text.Json;System.Net.Http.Json;Microsoft.Bcl.TimeProvider;Microsoft.Bcl.HashCode</OpenUrzednikAllowedPackageReferences>

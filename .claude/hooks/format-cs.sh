@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PostToolUse hook: fix whitespace formatting of an edited .cs file.
 # Uses `dotnet format whitespace --folder`, which needs no MSBuild workspace, so it is fast.
-# Full `dotnet format --verify-no-changes` (style + analyzers) still runs in CI and before finishing a task.
+# `dotnet format whitespace` and `style` with --verify-no-changes still run on the solution in CI and in check.py.
 
 input="$(cat)"
 

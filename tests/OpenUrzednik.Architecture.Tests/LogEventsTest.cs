@@ -5,6 +5,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.Architecture.Tests;
 
 // ADR-0025 and .claude/rules/telemetry.md: the shared HTTP layer's log events (src/Http/Infrastructure/RestLogEvents.cs, internal, so
@@ -60,7 +62,7 @@ public class LogEventsTest
         // Act
         var missing = ProviderClasses.Value.SelectMany(c => restEvents
             .Where(rest => !c.Events.Any(e => e.Name == rest.Name && e.Id == rest.Id))
-            .Select(rest => $"{c.Name}: no {rest.Name} = {rest.Id} ({rest.Describe()})"));
+            .Select(rest => Invariant($"{c.Name}: no {rest.Name} = {rest.Id} ({rest.Describe()})")));
         var unknown = ProviderClasses.Value.SelectMany(c => c.Events
             .Where(e => e.Id is >= 1000 and <= 1999 && !restNames.Contains(e.Name))
             .Select(e => $"{c.Name}.{e.Describe()}: a 1xxx id that isn't a {RestLogEventsFile} event"));
@@ -80,7 +82,7 @@ public class LogEventsTest
         // Act
         var violations = classes
             .SelectMany(c => c.Events.GroupBy(e => e.Id).Where(group => group.Count() > 1)
-                .Select(group => $"{c.Name}: {group.Key} is {string.Join(", ", group.Select(e => e.Describe()))}"))
+                .Select(group => Invariant($"{c.Name}: {group.Key} is {string.Join(", ", group.Select(e => e.Describe()))}")))
             .ToList();
 
         // Assert
@@ -97,7 +99,7 @@ public class LogEventsTest
             .Select(field => new LogEvent(
                 field.declarator.Identifier.ValueText,
                 (int)((LiteralExpressionSyntax)field.creation!.ArgumentList!.Arguments[0].Expression).Token.Value!,
-                $"{RestLogEventsFile}:{field.declarator.GetLocation().GetLineSpan().StartLinePosition.Line + 1}"))
+                Invariant($"{RestLogEventsFile}:{field.declarator.GetLocation().GetLineSpan().StartLinePosition.Line + 1}")))
             .ToList();
     }
 
@@ -115,6 +117,6 @@ public class LogEventsTest
     // Location: file:line for a syntax-read event, null for a constant read by reflection (its class names it).
     private sealed record LogEvent(string Name, int Id, string? Location)
     {
-        public string Describe() => Location is null ? $"{Name} = {Id}" : $"{Location} {Name} = {Id}";
+        public string Describe() => Location is null ? Invariant($"{Name} = {Id}") : Invariant($"{Location} {Name} = {Id}");
     }
 }

@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using OpenUrzednik.Core.Errors;
 
 namespace OpenUrzednik.Core.Exceptions;
@@ -5,6 +7,7 @@ namespace OpenUrzednik.Core.Exceptions;
 /// <summary>
 /// Represents an exception that is thrown when the rate limit has been exceeded.
 /// </summary>
+[SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Its constructors take the message and the Retry-After delay, with or without an inner exception; the standard (), (message) and (message, innerException) constructors would create it without the delay that RateLimitExceededError carries (ADR-0002).")]
 public sealed class RateLimitExceededException : OpenUrzednikException
 {
     /// <summary>

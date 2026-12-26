@@ -85,6 +85,7 @@ public readonly struct OpenUrzednikResult
     /// </summary>
     /// <param name="error">The error associated with the failed result.</param>
     /// <exception cref="ArgumentNullException">Thrown when the error is null.</exception>
+    [SuppressMessage("Usage", "CA2225:Operator overloads have named alternates", Justification = "The named alternative is OpenUrzednikResult.Failure(error), next to Success().")]
     public static implicit operator OpenUrzednikResult(OpenUrzednikError error) => new(error);
 
     /// <summary>
@@ -385,6 +386,8 @@ public readonly struct OpenUrzednikResult<TValue>
     /// <param name="result">The result to convert.</param>
     /// <exception cref="InvalidOperationException">Thrown when the source result is successful.</exception>
     /// <returns>A failed <see cref="OpenUrzednikResult{TValue}"/> instance.</returns>
+    [SuppressMessage("Usage", "CA2225:Operator overloads have named alternates", Justification = "The named alternative is OpenUrzednikResult.Failure<TValue>(result.Errors).")]
+    [SuppressMessage("Design", "CA1065:Do not raise exceptions in unexpected locations", Justification = "Released, documented behaviour (ADR-0029): converting a successful untyped result has no value to give, a programmer error (ADR-0002).")]
     public static implicit operator OpenUrzednikResult<TValue>(OpenUrzednikResult result)
     {
         // A local and `is not null`, not a pattern variable, so that mutation testing checks the conditional (ADR-0028): replacing

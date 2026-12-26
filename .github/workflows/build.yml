@@ -68,6 +68,12 @@ jobs:
     - name: Restore dependencies
       run: dotnet restore OpenUrzednik.slnx
 
+    # The root .globalconfig turns off every rule of the opt-in analyzer packages (ADR-0030). After a version update
+    # (Dependabot), it fails here, before the build runs the new rules at their default severity: run the script, commit.
+    - name: Check the analyzer rule list
+      if: matrix.tfm == 'net10.0'
+      run: python3 .github/scripts/analyzer_globalconfig.py --check
+
     # A release or hotfix PR into main, or a hotfix PR into a support branch release/N.x (ADR-0008), must bring its release
     # notes; nuget-release.yml checks the same before publishing.
     - name: Check the release notes

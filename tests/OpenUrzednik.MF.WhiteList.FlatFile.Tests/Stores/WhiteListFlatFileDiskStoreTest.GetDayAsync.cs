@@ -49,7 +49,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         // Arrange
         using var directory = new TempDirectory();
         using var store = CreateDiskStore(directory);
-        File.WriteAllBytes(directory.File("20191121.bin"), new byte[4095]);
+        await File.WriteAllBytesAsync(directory.File("20191121.bin"), new byte[4095], Token);
 
         // Act
         var result = await store.GetDayAsync(MinistryDay, Token);
@@ -64,7 +64,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         // Arrange
         using var directory = new TempDirectory();
         using var store = CreateDiskStore(directory);
-        File.WriteAllBytes(directory.File("20191121.bin"), new byte[8192]);
+        await File.WriteAllBytesAsync(directory.File("20191121.bin"), new byte[8192], Token);
 
         // Act
         var result = await store.GetDayAsync(MinistryDay, Token);
@@ -96,7 +96,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var bytes = await StoredMinistryBytesAsync();
         using var directory = new TempDirectory();
         using var store = CreateDiskStore(directory);
-        File.WriteAllBytes(directory.File("20191121.bin"), bytes.AsSpan(0, bytes.Length - 1).ToArray());
+        await File.WriteAllBytesAsync(directory.File("20191121.bin"), bytes.AsSpan(0, bytes.Length - 1).ToArray(), Token);
 
         // Act
         var result = await store.GetDayAsync(MinistryDay, Token);
@@ -114,7 +114,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         using var directory = new TempDirectory();
         using var store = CreateDiskStore(directory);
         var path = directory.File("20191121.bin");
-        File.WriteAllBytes(path, bytes);
+        await File.WriteAllBytesAsync(path, bytes, Token);
         Overwrite(path, Layout(path).MasksOffset + 25, [(byte)'Z']);
 
         // Act
@@ -136,7 +136,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var first = await store.GetDayAsync(MinistryDay, Token);
         var second = await store.GetDayAsync(MinistryDay, Token);
         var damagedTime = File.GetLastWriteTimeUtc(path);
-        File.WriteAllBytes(path, good);
+        await File.WriteAllBytesAsync(path, good, Token);
         File.SetLastWriteTimeUtc(path, damagedTime.AddMinutes(1));
         var replaced = await store.GetDayAsync(MinistryDay, Token);
 
@@ -154,7 +154,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var (store, _) = await DiskStoreWithAsync(await MinistryAsync());
         (await store.GetDayAsync(MinistryDay, Token)).IsSuccess.ShouldBeTrue();
         using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
+        await cancellation.CancelAsync();
 
         // Act
         var info = store.GetDayAsync(MinistryDay, cancellation.Token);

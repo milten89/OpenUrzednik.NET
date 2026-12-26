@@ -1,6 +1,8 @@
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.Architecture.Tests;
 
 /// <summary>
@@ -99,5 +101,5 @@ internal sealed record TestMethod(TestSource Source, string Name, int Line, Meth
     /// <summary>The test's attributes, by <see cref="TestSources.AttributeName"/>.</summary>
     public IEnumerable<string> Attributes => Declaration.AttributeLists.SelectMany(list => list.Attributes).Select(TestSources.AttributeName);
 
-    public string Describe() => $"{Source.Path}:{Line} {Name}";
+    public string Describe() => Invariant($"{Source.Path}:{Line} {Name}");
 }

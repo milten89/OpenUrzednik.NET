@@ -101,5 +101,28 @@ public sealed class WhiteListDateValidatorTest
         minDate.ShouldBe(Parse("2021-01-01"));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(WhiteListDateValidator.YearsBack)]
+    public void MinDate_YearWithNoYearFiveYearsBack_IsTheFirstDay(int year)
+    {
+        // Act
+        var minDate = WhiteListDateValidator.MinDate(DateOnly.FromDateTime(new DateTime(year, 6, 1)));
+
+        // Assert
+        minDate.ShouldBe(DateOnly.MinValue);
+    }
+
+    [Fact]
+    public void MinDate_FirstYearWithAYearFiveYearsBack_IsItsFirstJanuary()
+    {
+        // Act
+        var minDate = WhiteListDateValidator.MinDate(DateOnly.FromDateTime(new DateTime(WhiteListDateValidator.YearsBack + 2, 12, 31)));
+
+        // Assert
+        minDate.ShouldBe(DateOnly.FromDateTime(new DateTime(2, 1, 1)));
+    }
+
     private static DateOnly Parse(string date) => DateOnly.FromDateTime(DateTime.Parse(date, System.Globalization.CultureInfo.InvariantCulture));
 }

@@ -1,4 +1,6 @@
 #if NET
+using System.Diagnostics.CodeAnalysis;
+
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Download;
@@ -41,12 +43,13 @@ public sealed partial class WhiteListFlatFileDateOnlyExtensionsTest
         var sut = CreateSut(out _);
         using var file = new MemoryStream(await BinaryFileAsync());
         using var cts = new CancellationTokenSource();
-        cts.Cancel();
+        await cts.CancelAsync();
 
         // Act & Assert
         await Should.ThrowAsync<OperationCanceledException>(() => sut.OpenBinaryAsync(new DateOnly(2019, 11, 21), file, cts.Token));
     }
 
+    [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The call throws on its argument check, before it starts a task.")]
     [Fact]
     public void OpenBinaryAsync_NullClient_ThrowsArgumentNullException()
     {

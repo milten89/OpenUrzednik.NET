@@ -45,7 +45,7 @@ Every required check, and CodeQL, runs on PRs into `develop`, `main` and `releas
 
 Not used:
 * **Restrict updates:** it made every merge an admin bypass, because only bypass actors could update the branches. The pull request rule already blocks direct pushes.
-* **Code quality rule:** GitHub Code Quality isn't available for this repository (`gh api repos/milten89/OpenUrzednik.NET/code-quality/setup` returns 404), so the rule never blocked anything. CodeQL runs the `security-and-quality` query suite instead, and the code scanning rule enforces its results.
+* **Code quality rule:** GitHub Code Quality isn't available for this repository (`gh api repos/milten89/OpenUrzednik.NET/code-quality/setup` returns 404), so the rule never blocked anything. CodeQL runs the `security-and-quality` query suite instead, with the query filters in `.github/codeql/codeql-config.yml` ([ADR-0030](adr/0030-build-time-code-quality-gate.md)), and the code scanning rule enforces its results.
 * **Require linear history:** it forbids merge commits, which every PR uses ([ADR-0008](adr/0008-branching-versioning-and-release.md)).
 * **Require signed commits:** tried on 2026-10-04 and removed the same day: with it, PRs whose branch commits weren't signed couldn't be merged.
 
@@ -112,7 +112,7 @@ To check it, look for the verified mark on a package page, or ask the search API
 | Secret scanning | on |
 | Push protection | on |
 | Secret scanning: non-provider patterns, validity checks | not available (`disabled` in `security_and_analysis`): the settings page of a personal account's public repository doesn't offer them; they need GitHub Secret Protection on an organization |
-| Code scanning | CodeQL Advanced workflow (`.github/workflows/codeql.yml`), query suite `security-and-quality`; zizmor's audit of the workflows and `dependabot.yml` from the `scripts` job (`.github/workflows/scripts.yml`, category `zizmor`; the job also fails on a finding) |
+| Code scanning | CodeQL Advanced workflow (`.github/workflows/codeql.yml`), query suite `security-and-quality` with the query filters in `.github/codeql/codeql-config.yml`, and on `develop` a step (`advanced-security/dismiss-alerts`) that dismisses the alerts suppressed in source with `// codeql[…]`; zizmor's audit of the workflows and `dependabot.yml` from the `scripts` job (`.github/workflows/scripts.yml`, category `zizmor`; the job also fails on a finding) |
 | Dependency review | `.github/workflows/dependency-review.yml`: fails a PR that adds a package with a known vulnerability of moderate severity or higher |
 
 Workflow hardening: all third-party actions are pinned to a commit SHA, with the version in a trailing comment (Dependabot updates both). Dependabot proposes a version only once it is 14 days old (`cooldown` in `.github/dependabot.yml`; security updates aren't delayed). Workflows declare least-privilege `permissions`, and every checkout sets `persist-credentials: false` (the release job creates its tag through the API). Publishing workflows queue instead of cancelling.

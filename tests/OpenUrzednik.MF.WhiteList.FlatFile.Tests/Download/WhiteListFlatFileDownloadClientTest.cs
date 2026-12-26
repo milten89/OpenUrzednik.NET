@@ -90,7 +90,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest : IDisposable
         var path = directory.File("day.bin");
         using (var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z")))
             (await ArchiveDecoder.DecodeAsync(archive, path, ArchiveFixtures.Day, TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
-        return File.ReadAllBytes(path);
+        return await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
     }
 
     // The day is the fixtures' day, and its working file is the only file in the work directory.
@@ -133,21 +133,21 @@ public sealed partial class WhiteListFlatFileDownloadClientTest : IDisposable
     /// <summary>A readable stream over bytes that cancels a token when it reaches its end.</summary>
     private sealed class CancellingStream(byte[] bytes, CancellationTokenSource source) : MemoryStream(bytes)
     {
-        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
             var read = Read(buffer, offset, count);
             if (read == 0)
-                source.Cancel();
-            return Task.FromResult(read);
+                await source.CancelAsync();
+            return read;
         }
 
 #if NET
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             var read = Read(buffer.Span);
             if (read == 0)
-                source.Cancel();
-            return new ValueTask<int>(read);
+                await source.CancelAsync();
+            return read;
         }
 #endif
     }

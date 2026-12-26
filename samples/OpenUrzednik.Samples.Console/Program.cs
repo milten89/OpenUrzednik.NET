@@ -16,6 +16,7 @@ var gold = new NbpGoldPriceClient(httpClient);
 var rates = new NbpCurrencyExchangeRateClient(httpClient);
 var tables = new NbpExchangeRateTableClient(httpClient);
 
+#pragma warning disable MA0076 // CurrentCulture is InvariantCulture (line 10)
 // 1. Check the result: expected failures (no data, timeouts, HTTP errors) come back as errors, not exceptions.
 var latestGold = await gold.GetLatestAsync();
 if (latestGold.IsSuccess)
@@ -41,6 +42,7 @@ else
 {
     Console.WriteLine($"Table C unavailable: {tableC.Errors[0].Message}");
 }
+#pragma warning restore MA0076
 
 // 4. Invalid input is checked before any request is sent: the result holds a ValidationError.
 var invalid = await rates.GetTopCountAsync("USD", 0);

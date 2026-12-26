@@ -97,7 +97,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
     // The task's result, or a failed assertion when it doesn't end within `Patience`.
     private static async Task<T> Within<T>(Task<T> task)
     {
-        (await Task.WhenAny(task, Task.Delay(Patience, Token)) == task).ShouldBeTrue("the store's work didn't end in time");
+        (await Task.WhenAny(task, Task.Delay(Patience, TimeProvider.System, Token)) == task).ShouldBeTrue("the store's work didn't end in time");
         return await task;
     }
 
@@ -109,7 +109,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
         var tasks = new Task[calls.Length + 2];
         tasks[0] = signal;
         calls.CopyTo(tasks, 1);
-        tasks[tasks.Length - 1] = Task.Delay(Patience, Token);
+        tasks[tasks.Length - 1] = Task.Delay(Patience, TimeProvider.System, Token);
         (await Task.WhenAny(tasks)).ShouldBeSameAs(signal, "the store's work ended or stalled before the signal");
     }
 
@@ -125,7 +125,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
             return false;
         }
 
-        return !File.Exists("/proc/self/maps") || !File.ReadAllText("/proc/self/maps").Contains(Path.GetFullPath(path));
+        return !File.Exists("/proc/self/maps") || !File.ReadAllText("/proc/self/maps").Contains(Path.GetFullPath(path), StringComparison.Ordinal);
     }
 
     // No file of the directory is mapped any more (Linux lists every mapping; on Windows a deleted file still mapped stays listed).
@@ -150,7 +150,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
     private async Task<byte[]> StoredMinistryBytesAsync()
     {
         var (_, directory) = await DiskStoreWithAsync(await MinistryAsync());
-        return File.ReadAllBytes(directory.File("20191121.bin"));
+        return await File.ReadAllBytesAsync(directory.File("20191121.bin"), Token);
     }
 
     // Makes the store's renames for which `fails` (source, destination) is true throw `failure`; the others go through.
@@ -196,11 +196,10 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
     // A file changed after it was written gets a new SHA-256, so the store's check gets past the checksum to the change.
     private static void RewriteChecksum(byte[] file)
     {
-        using var sha = System.Security.Cryptography.SHA256.Create();
         var data = new byte[file.Length - BinaryDayFormat.HeaderLength + BinaryDayFormat.ChecksumOffset];
         Array.Copy(file, BinaryDayFormat.HeaderLength, data, 0, file.Length - BinaryDayFormat.HeaderLength);
         Array.Copy(file, 0, data, file.Length - BinaryDayFormat.HeaderLength, BinaryDayFormat.ChecksumOffset);
-        sha.ComputeHash(data).CopyTo(file, BinaryDayFormat.ChecksumOffset);
+        System.Security.Cryptography.SHA256.HashData(data).CopyTo(file, BinaryDayFormat.ChecksumOffset);
     }
 
     private static void Overwrite(string path, long offset, byte[] bytes)

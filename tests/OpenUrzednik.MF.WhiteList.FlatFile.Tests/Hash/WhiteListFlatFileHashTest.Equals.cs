@@ -50,6 +50,7 @@ public sealed partial class WhiteListFlatFileHashTest
         // Act & Assert
         hash.Equals((object)Create((3, 8))).ShouldBeFalse();
         hash.Equals("hash").ShouldBeFalse();
+        // codeql[cs/null-argument-to-equals] The test checks that Equals(object) returns false for null, as its contract requires; the hash is a struct, so the call can't throw.
         hash.Equals(null).ShouldBeFalse();
     }
 }

@@ -30,6 +30,13 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- SonarAnalyzer.CSharp analyzes every project here as product code, so its rules scoped to main code (S1696, S1764, S2178,
+       S2696) run on the tests too (ADR-0030); it would otherwise skip them in a project that references xUnit, Shouldly or
+       NSubstitute. The file's name is the one the analyzer looks for. -->
+  <ItemGroup>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)SonarProjectConfig.xml" Visible="false" />
+  </ItemGroup>
+
   <!-- On .NET Framework there is no DateOnly, so the tests use the same alias for DateTime as the providers' shared date helpers (src/Dates/Dates.props; their internals use DateOnly).
        The compiler attributes come from src/Polyfills. A test project also sees its library's internal copy, hence CS0436. -->
   <PropertyGroup Condition="'$(TargetFramework)' == 'net472'">
@@ -37,6 +44,12 @@
     <!-- Test-only packages from dotnet/extensions 10.x (TimeProvider.Testing, Http.Resilience) warn on every .NET Framework target;
          the libraries themselves don't depend on them. xUnit 4 needs at least net472. -->
     <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+    <!-- As for netstandard2.0 in src/Directory.Build.props: the SDK sets an analysis level and warning level only for .NET 5+,
+         so the net472 build (the #if !NET branches, the polyfills) would get no .NET analyzers. Keep both levels equal to the
+         highest .NET target in the root Directory.Build.props (net10.0). -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>10.0</AnalysisLevel>
+    <WarningLevel>10</WarningLevel>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net472'">

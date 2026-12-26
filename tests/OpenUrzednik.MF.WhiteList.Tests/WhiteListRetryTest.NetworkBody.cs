@@ -278,7 +278,7 @@ public sealed partial class WhiteListRetryTest
         var retry = WhiteListRetry.ShouldRetryAsync(response, cts.Token).AsTask();
 
         // Act
-        cts.Cancel();
+        await cts.CancelAsync();
 
         // Assert
         await Should.ThrowAsync<OperationCanceledException>(() => retry);
@@ -296,7 +296,7 @@ public sealed partial class WhiteListRetryTest
         var retry = WhiteListRetry.ShouldRetryAsync(response, cts.Token).AsTask();
 
         // Act
-        cts.Cancel();
+        await cts.CancelAsync();
 
         // Assert
         await Should.ThrowAsync<OperationCanceledException>(() => retry);
@@ -341,6 +341,7 @@ public sealed partial class WhiteListRetryTest
     }
 
     // A stream that fails on the first read, as a connection that broke.
+    [SuppressMessage("Performance", "CA1844:Provide memory-based overrides of async methods when subclassing 'Stream'", Justification = "A test stream: the memory-based methods of Stream forward to this array-based override.")]
     private sealed class FailingStream(Exception exception) : Stream
     {
         public override bool CanRead => true;
@@ -357,6 +358,7 @@ public sealed partial class WhiteListRetryTest
     }
 
     // A stream whose reads wait until the token is cancelled.
+    [SuppressMessage("Performance", "CA1844:Provide memory-based overrides of async methods when subclassing 'Stream'", Justification = "A test stream: the memory-based methods of Stream forward to this array-based override.")]
     private sealed class PendingStream : Stream
     {
         public override bool CanRead => true;
@@ -407,8 +409,8 @@ public sealed partial class WhiteListRetryTest
         var retry = WhiteListRetry.ShouldRetryAsync(response, cts.Token).AsTask();
 
         // Act
-        cts.Cancel();
-        var finished = await Task.WhenAny(retry, Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        await cts.CancelAsync();
+        var finished = await Task.WhenAny(retry, Task.Delay(TimeSpan.FromSeconds(10), TimeProvider.System, TestContext.Current.CancellationToken));
 
         // Assert: it stops soon after the cancellation, long before the read completes
         finished.ShouldBeSameAs(retry);

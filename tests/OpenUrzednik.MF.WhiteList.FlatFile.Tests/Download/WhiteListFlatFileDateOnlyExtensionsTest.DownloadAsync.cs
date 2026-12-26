@@ -42,7 +42,7 @@ public sealed partial class WhiteListFlatFileDateOnlyExtensionsTest
         // Arrange
         var sut = CreateSut(out _);
         using var cts = new CancellationTokenSource();
-        cts.Cancel();
+        await cts.CancelAsync();
 
         // Act & Assert
         await Should.ThrowAsync<OperationCanceledException>(() => sut.DownloadAsync(new DateOnly(2019, 11, 20), cts.Token));

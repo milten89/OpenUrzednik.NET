@@ -41,14 +41,14 @@ internal static class ScenarioCommand
                 return await EndToEndScenario.RunAsync(data, options).ConfigureAwait(false);
             case "readers":
                 PrintEnvironment(data, name);
-                return ReadersScenario.Run(data, options);
+                return ReadersScenario.Run(options);
             case "cold":
                 PrintEnvironment(data, name);
                 return await ColdScenario.RunAsync(data, options).ConfigureAwait(false);
             case "all":
                 PrintEnvironment(data, name);
                 var failed = await EndToEndScenario.RunAsync(data, options).ConfigureAwait(false);
-                failed |= ReadersScenario.Run(data, options);
+                failed |= ReadersScenario.Run(options);
                 failed |= await ColdScenario.RunAsync(data, options).ConfigureAwait(false);
                 return failed;
             case "profiles":
@@ -56,7 +56,7 @@ internal static class ScenarioCommand
                 return Alternatives.Profiles.ProfilesScenario.Run(data, options);
             case "checks":
                 PrintEnvironment(data, name);
-                return Alternatives.Checks.ChecksScenario.Run(data, options);
+                return Alternatives.Checks.ChecksScenario.Run(options);
             case ChildCommand:
                 return await EndToEndScenario.RunChildAsync(data, options).ConfigureAwait(false);
             default:
@@ -81,7 +81,7 @@ internal static class ScenarioCommand
     private static string WithoutUserProfile(string path)
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return home.Length > 0 && path.StartsWith(home, StringComparison.OrdinalIgnoreCase) ? "~" + path.Substring(home.Length) : path;
+        return home.Length > 0 && path.StartsWith(home, StringComparison.OrdinalIgnoreCase) ? Compat.ConcatFrom("~", path, home.Length) : path;
     }
 
     internal static string Milliseconds(TimeSpan time) => time.TotalMilliseconds.ToString("N1", CultureInfo.InvariantCulture);

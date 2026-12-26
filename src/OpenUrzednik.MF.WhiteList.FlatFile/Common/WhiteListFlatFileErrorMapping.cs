@@ -86,11 +86,12 @@ internal static class WhiteListFlatFileErrorMapping
     private static bool TryGetRequestedDay(string path, out DateOnly day)
     {
         day = default;
-        var number = 0;
         var length = path.Length;
-        return length >= NameLength
-            && path.EndsWith(ArchiveExtension, StringComparison.Ordinal)
-            && int.TryParse(path.AsSpan(length - NameLength, DateLength), NumberStyles.None, CultureInfo.InvariantCulture, out number)
-            && DayDate.TryFromNumber(number, out day);
+        if (length < NameLength || !path.EndsWith(ArchiveExtension, StringComparison.Ordinal))
+            return false;
+
+        // The parse in its own statement: inside the condition, a mutant that skips it leaves number unassigned (/stryker section 5).
+        var parsed = int.TryParse(path.AsSpan(length - NameLength, DateLength), NumberStyles.None, CultureInfo.InvariantCulture, out var number);
+        return parsed && DayDate.TryFromNumber(number, out day);
     }
 }

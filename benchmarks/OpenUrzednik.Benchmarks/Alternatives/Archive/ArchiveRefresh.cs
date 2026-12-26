@@ -73,29 +73,19 @@ internal static class ArchiveRefresh
             throw new ArgumentException("A checksum on its own thread needs the pipeline.", nameof(options));
 
         var layout = SevenZipLayout.Read(archivePath);
-        var json = -1;
-        for (var i = 0; i < layout.Entries.Count; i++)
-        {
-            if (layout.Entries[i].Name.EndsWith(".json", StringComparison.Ordinal))
-                json = i;
-        }
-
-        if (json < 0 || layout.Entries.Count != 2)
-            throw new InvalidDataException("The archive doesn't hold the day's JSON and its .sha512sum.");
+        var json = FindJsonEntry(layout);
         var jsonStart = json == 0 ? 0 : layout.Entries[0].Length;
         var jsonLength = layout.Entries[json].Length;
 
         using var source = Open(archivePath, layout, options);
-        using var pipeline = options.Pipelined
-            ? new ChunkPipeline(source.Stream, options.BlockLength, options.Depth, options.Checksum == ArchiveChecksum.Thread ? 2 : 1)
-            : null;
+        using var pipeline = CreatePipeline(source.Stream, options);
         using var pipelineStream = pipeline is null ? null : new PipelineReadStream(pipeline, 0);
 #pragma warning disable IDISP001 // solid is pipelineStream or source.Stream, which their own using declarations dispose.
         var solid = (Stream?)pipelineStream ?? source.Stream;
 #pragma warning restore IDISP001
-        var hashTask = pipeline is not null && options.Checksum == ArchiveChecksum.Thread
-            ? Task.Factory.StartNew(() => HashRange(pipeline, 1, jsonStart, jsonLength), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
-            : null;
+#pragma warning disable CA2025 // The hash task is awaited (below) before the pipeline, which the using declaration disposes at the method's end, goes away.
+        var hashTask = StartHashTask(pipeline, options, jsonStart, jsonLength);
+#pragma warning restore CA2025
 
         byte[]? expected = null;
         byte[]? actual = null;
@@ -111,38 +101,13 @@ internal static class ArchiveRefresh
                 continue;
             }
 
-            switch (options.Checksum)
+            (result, var entryHash) = options.Checksum switch
             {
-                case ArchiveChecksum.Inline:
-                    using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA512))
-                    {
-                        using (var hashing = new HashingReadStream(entry, sha))
-                            result = await DecodeAsync(hashing, outputPath, day, options).ConfigureAwait(false);
-                        actual = sha.GetHashAndReset();
-                    }
-
-                    break;
-                case ArchiveChecksum.SeparatePass:
-                    var jsonPath = Path.Combine(workDirectory, Path.GetFileName(outputPath) + ".json");
-                    try
-                    {
-                        using (var file = new FileStream(jsonPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1))
-                            Copy(entry, file, options.BlockLength);
-                        actual = HashFile(jsonPath, options.BlockLength);
-                        using var input = new FileStream(jsonPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
-                        result = await DecodeAsync(input, outputPath, day, options).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        File.Delete(jsonPath);
-                    }
-
-                    break;
-                default:
-                    result = await DecodeAsync(entry, outputPath, day, options).ConfigureAwait(false);
-                    break;
-            }
-
+                ArchiveChecksum.Inline => await DecodeHashingAsync(entry, outputPath, day, options).ConfigureAwait(false),
+                ArchiveChecksum.SeparatePass => await DecodeSeparatePassAsync(entry, outputPath, day, options, workDirectory).ConfigureAwait(false),
+                _ => (await DecodeAsync(entry, outputPath, day, options).ConfigureAwait(false), null),
+            };
+            actual = entryHash ?? actual;
             if (result.IsFailure)
                 return result;
             // The decoder stops at the JSON's end; whatever the entry still holds (nothing, for a valid file) is skipped.
@@ -152,17 +117,77 @@ internal static class ArchiveRefresh
         source.Finish();
         if (hashTask is not null)
             actual = await hashTask.ConfigureAwait(false);
+        return Verdict(options, result, expected, actual, outputPath);
+    }
+
+    private static ChunkPipeline? CreatePipeline(Stream source, RefreshOptions options)
+        => options.Pipelined ? new ChunkPipeline(source, options.BlockLength, options.Depth, options.Checksum == ArchiveChecksum.Thread ? 2 : 1) : null;
+
+    // The JSON's SHA-512 on a thread of its own, from the pipeline's buffers (only for ArchiveChecksum.Thread).
+    private static Task<byte[]>? StartHashTask(ChunkPipeline? pipeline, RefreshOptions options, long jsonStart, long jsonLength)
+        => pipeline is not null && options.Checksum == ArchiveChecksum.Thread
+            ? Task.Factory.StartNew(() => HashRange(pipeline, 1, jsonStart, jsonLength), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
+            : null;
+
+    // The decoder's result, or a checksum mismatch when the JSON's SHA-512 isn't the one in the .sha512sum entry.
+    private static OpenUrzednikResult<BinaryDayInfo> Verdict(RefreshOptions options, OpenUrzednikResult<BinaryDayInfo> result, byte[]? expected, byte[]? actual, string outputPath)
+    {
         if (options.Checksum == ArchiveChecksum.None)
             return result;
-        if (expected is null || actual is null || !actual.AsSpan().SequenceEqual(expected))
+        return expected is not null && actual is not null && actual.AsSpan().SequenceEqual(expected) ? result : ChecksumMismatch(outputPath, expected, actual);
+    }
+
+    private static int FindJsonEntry(SevenZipLayout layout)
+    {
+        var json = -1;
+        for (var i = 0; i < layout.Entries.Count; i++)
         {
-            File.Delete(outputPath);
-            return new OpenUrzednikResult<BinaryDayInfo>(new WhiteListFlatFileChecksumMismatchError(
-                "The flat file's JSON doesn't match the checksum in its .sha512sum entry.", "SHA-512",
-                LowerHex.ToString(expected ?? []), LowerHex.ToString(actual ?? [])));
+            if (layout.Entries[i].Name.EndsWith(".json", StringComparison.Ordinal))
+                json = i;
         }
 
-        return result;
+        if (json < 0 || layout.Entries.Count != 2)
+            throw new InvalidDataException("The archive doesn't hold the day's JSON and its .sha512sum.");
+        return json;
+    }
+
+    private static OpenUrzednikResult<BinaryDayInfo> ChecksumMismatch(string outputPath, byte[]? expected, byte[]? actual)
+    {
+        File.Delete(outputPath);
+        return new OpenUrzednikResult<BinaryDayInfo>(new WhiteListFlatFileChecksumMismatchError(
+            "The flat file's JSON doesn't match the checksum in its .sha512sum entry.", "SHA-512",
+            LowerHex.ToString(expected ?? []), LowerHex.ToString(actual ?? [])));
+    }
+
+    // The SHA-512 inline on the decoder's reads.
+    private static async Task<(OpenUrzednikResult<BinaryDayInfo> Result, byte[]? Hash)> DecodeHashingAsync(
+        Stream entry, string outputPath, DateOnly day, RefreshOptions options)
+    {
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
+        OpenUrzednikResult<BinaryDayInfo> result;
+        using (var hashing = new HashingReadStream(entry, sha))
+            result = await DecodeAsync(hashing, outputPath, day, options).ConfigureAwait(false);
+        return (result, sha.GetHashAndReset());
+    }
+
+    // The JSON extracted to a work file, hashed in a pass of its own, then decoded from the file.
+    private static async Task<(OpenUrzednikResult<BinaryDayInfo> Result, byte[]? Hash)> DecodeSeparatePassAsync(
+        Stream entry, string outputPath, DateOnly day, RefreshOptions options, string workDirectory)
+    {
+        // codeql[cs/path-combine] The second part is outputPath's file name (Path.GetFileName) with an extension added, never a rooted path.
+        var jsonPath = Path.Combine(workDirectory, Path.GetFileName(outputPath) + ".json");
+        try
+        {
+            using (var file = new FileStream(jsonPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1))
+                Copy(entry, file, options.BlockLength);
+            var hash = HashFile(jsonPath, options.BlockLength);
+            using var input = new FileStream(jsonPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            return (await DecodeAsync(input, outputPath, day, options).ConfigureAwait(false), hash);
+        }
+        finally
+        {
+            File.Delete(jsonPath);
+        }
     }
 
     /// <summary>Decodes the solid block and drops the bytes: the decoder alone. Returns the bytes decoded.</summary>
@@ -187,7 +212,7 @@ internal static class ArchiveRefresh
         var buffer = new byte[blockLength];
         long total = 0;
         int read;
-        while ((read = await source.Stream.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) != 0)
+        while ((read = await source.Stream.ReadAsync(buffer.AsMemory(), CancellationToken.None).ConfigureAwait(false)) != 0)
             total += read;
         source.Finish();
         return total;
@@ -380,6 +405,7 @@ internal static class ArchiveRefresh
                 var read = _entry.Read(buffer, offset, count);
                 if (read != 0)
                     return read;
+                // codeql[cs/dispose-not-called-on-throw] _entry is a field of this stream: when a read or MoveToNextEntry throws, Dispose(bool) disposes the entry still open.
                 _entry.Dispose();
                 _entry = null;
             }
@@ -387,8 +413,15 @@ internal static class ArchiveRefresh
             return 0;
         }
 
+#if NET
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => ReadCoreAsync(buffer, cancellationToken);
+#endif
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            => ReadCoreAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
         // The entries' own ReadAsync (SharpCompress's async decoder), as the package's decoder reaches it.
-        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        private async ValueTask<int> ReadCoreAsync(Memory<byte> buffer, CancellationToken cancellationToken)
         {
             while (!_ended)
             {
@@ -403,10 +436,15 @@ internal static class ArchiveRefresh
                     _entry = reader.OpenEntryStream();
                 }
 
-                var read = await _entry.ReadAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false);
+                var read = await _entry.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
                 if (read != 0)
                     return read;
+#if NET
+                await _entry.DisposeAsync().ConfigureAwait(false);
+#else
+                // codeql[cs/dispose-not-called-on-throw] _entry is a field of this stream: when a read or MoveToNextEntry throws, Dispose(bool) disposes the entry still open.
                 _entry.Dispose();
+#endif
                 _entry = null;
             }
 

@@ -56,7 +56,7 @@ public class HttpStatusExtensionsTest
     public void TryGetHttpStatus_ObsoleteConstructor_FallsBackToTheMetadata()
     {
         // Arrange
-#pragma warning disable CS0618
+#pragma warning disable CS0618 // the obsolete statusCode constructor is what this test checks
         var error = new NotFoundError("message", 404);
 #pragma warning restore CS0618
 

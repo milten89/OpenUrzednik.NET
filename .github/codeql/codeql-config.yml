@@ -1,0 +1,52 @@
+# The one CodeQL configuration (ADR-0030): CI's "CodeQL Advanced" workflow (config-file) and the local step of
+# `check.py --full` (.github/scripts/codeql_local.py, through --codescanning-config) run the same queries.
+name: OpenUrzednik.NET CodeQL
+
+queries:
+  # Security plus reliability and maintainability queries; stands in for GitHub Code Quality, which isn't available here.
+  - uses: security-and-quality
+
+packs:
+  csharp:
+    # Reads `// codeql[cs/<query-id>] reason` comments (on a line of their own, above the result) into the SARIF
+    # `suppressions` of the result, so a justified CodeQL-only finding passes the local step.
+    - codeql/csharp-queries:AlertSuppression.ql
+
+query-filters:
+  # One owner per rule (ADR-0030): a query a build analyzer already enforces as a warning (TreatWarningsAsErrors) is left to
+  # the analyzer, which fails the build at once and is suppressed with [SuppressMessage] or a #pragma with a reason.
+  - exclude:
+      id:
+        - cs/call-to-gc                       # S1215
+        - cs/call-to-object-tostring          # MA0150
+        - cs/catch-nullreferenceexception     # S1696
+        - cs/catch-of-all-exceptions          # CA1031
+        - cs/comparison-of-identical-expressions  # S1764
+        - cs/complex-block                    # MA0051
+        - cs/complex-condition                # S1067
+        - cs/empty-block                      # S108
+        - cs/empty-catch-block                # S108
+        - cs/equality-on-floats               # S1244
+        - cs/inefficient-containskey          # CA1854
+        - cs/local-not-disposed               # CA2000 and IDISP001
+        - cs/local-shadows-member             # S1117
+        - cs/loss-of-precision                # S2184
+        - cs/misleading-indentation           # S2681
+        - cs/missed-readonly-modifier         # IDE0044
+        - cs/non-short-circuit                # S2178
+        - cs/rethrown-exception-variable      # CA2200
+        - cs/self-assignment                  # CS1717
+        - cs/static-field-written-by-instance # S2696
+        - cs/test-for-negative-container-size # S3981
+        - cs/unsafe-sync-on-field             # S2445
+        - cs/unused-property-value            # S3237
+        - cs/useless-assignment-to-local      # IDE0059
+        - cs/useless-cast-to-self             # IDE0004
+        - cs/useless-tostring-call            # S1858
+        - cs/useless-upcast                   # IDE0004
+        - cs/xmldoc/missing-summary           # CS1591 in src/; outside src/ no XML docs are required (ADR-0030)
+  # Noise for this code base: advice that conflicts with performance.md or flags what the code does on purpose.
+  - exclude:
+      id:
+        - cs/linq/missed-where                # a foreach with an if: the library avoids LINQ on per-item paths (performance.md)
+        - cs/linq/missed-select               # the same

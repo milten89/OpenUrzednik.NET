@@ -86,7 +86,7 @@ public sealed class WhiteListClientTracingTest : IDisposable
     {
         // Arrange: one NIP not on the list and one the API rejected, echoing it; the call itself succeeds
         using var httpClient = new HttpClient(new StubHttpMessageHandler(Json(HttpStatusCode.OK,
-            """{"result":{"entries":[{"identifier":"{id}","subjects":[]},{"identifier":"{id}","error":{"message":"Nieprawidłowy NIP {id}.","code":"WL-115"}}],"requestDateTime":"21-11-2026 08:48:50","requestId":"r5wrK-99b0ck2"}}""".Replace("{id}", Nip))));
+            """{"result":{"entries":[{"identifier":"{id}","subjects":[]},{"identifier":"{id}","error":{"message":"Nieprawidłowy NIP {id}.","code":"WL-115"}}],"requestDateTime":"21-11-2026 08:48:50","requestId":"r5wrK-99b0ck2"}}""".Replace("{id}", Nip, StringComparison.Ordinal))));
 
         // Act
         var result = await CreateSut(httpClient).SearchByNipsAsync([Nip, Nip], Date, TestContext.Current.CancellationToken);

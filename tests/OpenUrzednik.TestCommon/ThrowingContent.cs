@@ -15,7 +15,7 @@ public sealed class ThrowingContent : HttpContent
 
     protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
     {
-        await _serializeToStreamDelegate(stream, context);
+        await _serializeToStreamDelegate(stream, context).ConfigureAwait(false);
     }
 
     protected override bool TryComputeLength(out long length)

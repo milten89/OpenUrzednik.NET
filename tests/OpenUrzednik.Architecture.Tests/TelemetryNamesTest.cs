@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.RegularExpressions;
 
@@ -6,6 +7,8 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using Shouldly;
+
+using static System.FormattableString;
 
 namespace OpenUrzednik.Architecture.Tests;
 
@@ -59,7 +62,7 @@ public class TelemetryNamesTest
         // Act
         var violations = names
             .SelectMany(found => found.names
-                .Where(name => name.Value is null || !Regex.IsMatch(name.Value, $@"^{Regex.Escape(found.provider.ShortName)}\.[a-z0-9_]+\.[a-z0-9_]+$"))
+                .Where(name => name.Value is null || !Regex.IsMatch(name.Value, $@"^{Regex.Escape(found.provider.ShortName)}\.[a-z0-9_]+\.[a-z0-9_]+$", RegexOptions.None, RegexTimeouts.Default))
                 .Select(name => $"{found.provider.ShortName}: {name.Describe()}"))
             .ToList();
 
@@ -137,9 +140,10 @@ public class TelemetryNamesTest
     }
 
     /// <summary>The provider's short name (ADR-0016): <c>OpenUrzednik.MF.WhiteList</c> is <c>mf_white_list</c>.</summary>
+    [SuppressMessage("Globalization", "CA1308:Normalize strings to uppercase", Justification = "Telemetry names are lower case (ADR-0016); the lower-case form is what the test builds.")]
     private static string ShortName(string assemblyName)
         => string.Join("_", assemblyName.Substring("OpenUrzednik.".Length).Split('.')
-            .Select(segment => Regex.Replace(segment, "(?<=[a-z])(?=[A-Z])", "_").ToLowerInvariant()));
+            .Select(segment => Regex.Replace(segment, "(?<=[a-z])(?=[A-Z])", "_", RegexOptions.None, RegexTimeouts.Default).ToLowerInvariant()));
 
     private static IEnumerable<string> SourceNameViolations(Provider provider)
     {
@@ -188,18 +192,22 @@ public class TelemetryNamesTest
             yield return Found.At(path, expression, null);
         foreach (var caller in callers)
         {
-            var arguments = caller.Invocation.ArgumentList.Arguments;
-            var argument = arguments.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == parameter.ValueText)
-                ?? (parameter.index < arguments.Count && arguments[parameter.index].NameColon is null ? arguments[parameter.index] : null);
-            if (argument is null)
-            {
-                yield return Found.At(caller.Path, caller.Invocation, null);
-                continue;
-            }
-
-            foreach (var found in Resolve(sources, build, caller.Path, argument.Expression, depth + 1))
+            foreach (var found in ResolveAtCaller(sources, build, caller, parameter, depth))
                 yield return found;
         }
+    }
+
+    // What one caller passes for the parameter: its argument by name or position, resolved further; unknown when it passes none.
+    private static IEnumerable<Found> ResolveAtCaller(IReadOnlyList<SourceFile> sources, int? build,
+        (string Path, InvocationExpressionSyntax Invocation) caller, (string ValueText, int index) parameter, int depth)
+    {
+        var arguments = caller.Invocation.ArgumentList.Arguments;
+        var argument = arguments.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == parameter.ValueText)
+            ?? (parameter.index < arguments.Count && arguments[parameter.index].NameColon is null ? arguments[parameter.index] : null);
+        if (argument is null)
+            return [Found.At(caller.Path, caller.Invocation, null)];
+
+        return Resolve(sources, build, caller.Path, argument.Expression, depth + 1);
     }
 
     // SetTag and SetTagIfRecording calls with their key: a string literal's value, or null.
@@ -308,7 +316,7 @@ public class TelemetryNamesTest
         public bool PassedThrough { get; init; }
 
         public static Found At(string path, SyntaxNode node, string? value)
-            => new($"{path}:{node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}", value, node.ToString().Split('\n')[0].Trim());
+            => new(Invariant($"{path}:{node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}"), value, node.ToString().Split('\n')[0].Trim());
 
         public string Describe() => Value is null ? $"{Location}: {Code} (not a literal)" : $"{Location}: \"{Value}\"";
     }

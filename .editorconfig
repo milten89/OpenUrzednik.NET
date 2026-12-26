@@ -3,9 +3,10 @@
 # Policy:
 # - Only settings that differ from the .NET/Roslyn defaults, or that we want enforced, are listed.
 #   Formatting (spaces, indentation, new lines) uses the Roslyn defaults and is enforced by
-#   `dotnet format` (IDE0055) in CI.
-# - Enforced rules are set with `dotnet_diagnostic.<id>.severity = warning`. `dotnet format --verify-no-changes`
-#   (CI job "format") fails on warnings, and EnforceCodeStyleInBuild shows them during build.
+#   `dotnet format whitespace` (IDE0055) in CI.
+# - Enforced rules are set with `dotnet_diagnostic.<id>.severity = warning`. The build (EnforceCodeStyleInBuild,
+#   TreatWarningsAsErrors in CI and check.py) fails on them; `dotnet format style --verify-no-changes` (CI job "format")
+#   checks the code-style options too (ADR-0030).
 # - Preferences that are only suggestions are written as `option = value` plus `:suggestion` where useful.
 
 root = true
@@ -181,8 +182,6 @@ dotnet_naming_rule.locals_and_parameters_should_be_camel_case.style = camel_case
 dotnet_naming_rule.locals_and_parameters_should_be_camel_case.severity = warning
 
 # Disposal: every IDisposable the code creates (libraries, tests, samples, benchmarks) is disposed on every path, ideally through `using`.
-# `dotnet format` (and the IDE) load the referenced projects' source and can report IDISP findings the build doesn't, so the format
-# step may fail on them: fix the finding like a build warning.
 # CA2000 never reports a local Stream, TextReader, TextWriter, StringReader or IResourceReader, so IDisposableAnalyzers (IDISP rules
 # below, referenced by every project in the root Directory.Build.props) covers every disposable, streams included.
 dotnet_diagnostic.CA2000.severity = warning   # dispose objects before losing scope
@@ -225,6 +224,106 @@ dotnet_diagnostic.IDISP024.severity = warning   # don't call GC.SuppressFinalize
 dotnet_diagnostic.IDISP025.severity = warning   # class with no virtual dispose method should be sealed
 dotnet_diagnostic.IDISP026.severity = warning   # class with no virtual DisposeAsyncCore method should be sealed
 
+#### Build-time quality gate (ADR-0030) ####
+# Every rule below is a build warning in every project (CI and check.py turn warnings into errors). The opt-in packages'
+# other rules are off in the root .globalconfig. One owner per problem: a rule here never duplicates another rule that is on,
+# and .github/codeql/codeql-config.yml excludes the CodeQL queries these rules own. Suppress a finding only with
+# [SuppressMessage("Category", "ID:Title", Justification = "reason")] (SA1404 requires the reason) or a narrow
+# `#pragma warning disable ID // reason` with its restore (PragmaSuppressionTest checks both).
+
+# .NET analyzers: AnalysisMode=All (root Directory.Build.props). Rules off everywhere, each with its reason:
+# CA1716 (names that are keywords in another language): parameter names are released public API (renaming one breaks named
+# arguments, ADR-0029), and `date` clashes only with a Visual Basic keyword that VB callers escape. Types, members and namespaces
+# are still checked.
+dotnet_code_quality.CA1716.analyzed_symbol_kinds = Namespace, NamedType, Method, Property, Event
+# CA1062 (validate arguments of public methods): OpenUrzednikError calls CollectMetadata with its own dictionary (ADR-0021), so
+# an override never receives null.
+dotnet_code_quality.CA1062.excluded_symbol_names = CollectMetadata
+# CA2007 (ConfigureAwait): only a library can't know its caller's synchronization context; an app (the samples, the test and
+# benchmark executables) owns its context, so ConfigureAwait(false) there only adds noise.
+dotnet_code_quality.CA2007.output_kind = DynamicallyLinkedLibrary
+dotnet_diagnostic.CA1303.severity = none   # localized literals: messages and logs are English by convention (code-conventions.md), no resources
+dotnet_diagnostic.CA1502.severity = none   # cyclomatic complexity: S3776 (cognitive complexity) owns method complexity
+dotnet_diagnostic.CA1505.severity = none   # maintainability index: S3776, S134 and MA0051 own complexity and length
+
+# IDE rules (code quality, not taste):
+dotnet_diagnostic.IDE0004.severity = warning   # remove unnecessary cast
+dotnet_diagnostic.IDE0035.severity = warning   # remove unreachable code
+dotnet_diagnostic.IDE0045.severity = warning   # use a conditional expression for an assignment
+dotnet_diagnostic.IDE0051.severity = warning   # remove unused private member
+dotnet_diagnostic.IDE0052.severity = warning   # remove unread private member
+dotnet_diagnostic.IDE0059.severity = warning   # remove unnecessary value assignment (dead store; owner over S1854)
+dotnet_diagnostic.IDE0060.severity = warning   # remove unused parameter
+dotnet_diagnostic.IDE0080.severity = warning   # remove unnecessary null-suppression operator
+dotnet_diagnostic.IDE0082.severity = warning   # convert typeof to nameof
+dotnet_diagnostic.IDE0100.severity = warning   # remove unnecessary equality operator (`== true`)
+dotnet_diagnostic.IDE0110.severity = warning   # remove unnecessary discard
+dotnet_diagnostic.IDE0240.severity = warning   # nullable directive is redundant
+dotnet_diagnostic.IDE0241.severity = warning   # nullable directive is unnecessary
+dotnet_diagnostic.IDE0280.severity = warning   # use nameof in nullable attributes
+dotnet_style_prefer_conditional_expression_over_assignment = true
+dotnet_diagnostic.IDE0046.severity = none      # conditional expression for return: nested ternaries read worse than if/return
+dotnet_diagnostic.IDE0057.severity = none      # range operator: netstandard2.0 has no System.Range, and the polyfill-free code is shared
+
+# SonarAnalyzer.CSharp (default thresholds: S3776 15, S134 3, S107 7, S1067 3):
+dotnet_diagnostic.S107.severity = warning    # too many parameters
+dotnet_diagnostic.S108.severity = warning    # empty block
+dotnet_diagnostic.S127.severity = warning    # for-loop stop condition changed in the body
+dotnet_diagnostic.S134.severity = warning    # control flow nested too deeply
+dotnet_diagnostic.S1067.severity = warning   # expression too complex
+dotnet_diagnostic.S1117.severity = warning   # local shadows a field or property
+dotnet_diagnostic.S1215.severity = warning   # GC.Collect
+dotnet_diagnostic.S1244.severity = warning   # floating-point equality
+dotnet_diagnostic.S1696.severity = warning   # catching NullReferenceException
+dotnet_diagnostic.S1764.severity = warning   # identical expressions on both sides of an operator (owner over MA0172)
+dotnet_diagnostic.S1858.severity = warning   # redundant ToString()
+dotnet_diagnostic.S2178.severity = warning   # non-short-circuit logic in a boolean context
+dotnet_diagnostic.S2184.severity = warning   # integer division assigned to a floating-point variable
+dotnet_diagnostic.S2190.severity = warning   # infinite loop or recursion
+dotnet_diagnostic.S2445.severity = warning   # lock on a field that isn't readonly
+dotnet_diagnostic.S2681.severity = warning   # multi-line block without braces
+dotnet_diagnostic.S2696.severity = warning   # instance member writes a static field
+dotnet_diagnostic.S3237.severity = warning   # setter ignores `value`
+dotnet_diagnostic.S3776.severity = warning   # cognitive complexity over 15
+dotnet_diagnostic.S3981.severity = warning   # collection size compared with a negative number or >= 0
+
+# Meziantou.Analyzer:
+dotnet_diagnostic.MA0009.severity = warning   # regex without a timeout
+dotnet_diagnostic.MA0051.severity = warning   # method too long
+MA0051.maximum_lines_per_method = 60
+MA0051.maximum_statements_per_method = 40
+dotnet_diagnostic.MA0076.severity = warning   # culture-sensitive ToString in an interpolated string
+dotnet_diagnostic.MA0077.severity = warning   # Equals(T) without IEquatable<T>
+dotnet_diagnostic.MA0150.severity = warning   # ToString() that falls back to object.ToString
+dotnet_diagnostic.MA0166.severity = warning   # forward the TimeProvider to a method that takes one
+dotnet_diagnostic.MA0167.severity = warning   # use the overload that takes a TimeProvider
+dotnet_diagnostic.MA0191.severity = warning   # null-forgiving operator `!`
+
+# StyleCop.Analyzers (its documentation rules are on in src/.editorconfig only):
+dotnet_diagnostic.SA0002.severity = warning   # invalid stylecop.json
+dotnet_diagnostic.SA1404.severity = warning   # [SuppressMessage] without a Justification
+
 # Tests: IDISP005 is API-shape advice; it fires on every Should.Throw(() => x.Open()) lambda (object return), and a leak still shows where the value is created.
 [tests/**.cs]
 dotnet_diagnostic.IDISP005.severity = none
+
+# Quality-gate rules that a binding test convention makes impossible to satisfy (ADR-0030), in the xUnit test projects only (not
+# TestCommon, the test hosts or the AotSmoke app): these conventions bind test methods; everything else applies.
+[tests/*.Tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none    # underscores in names: test names are <Method>_<Condition>_<Result> (testing.md, TestConventionsTest)
+dotnet_diagnostic.CA1062.severity = none    # argument checks: xUnit passes the arguments of a public test method; a guard there is dead code
+dotnet_diagnostic.CA1054.severity = none    # URI parameters as strings: [InlineData] can't hold a System.Uri, and the tests feed URL strings to APIs that parse strings
+dotnet_diagnostic.CA2007.severity = none    # ConfigureAwait: xUnit1030 forbids ConfigureAwait(false) in test methods (they must keep xUnit's context)
+dotnet_diagnostic.MA0191.severity = none    # null-forgiving `null!`: ADR-0002 requires tests that pass null to non-nullable parameters, and nullable warnings fail the build
+
+[tests/OpenUrzednik.IntegrationTests/**.cs]
+dotnet_diagnostic.CA1707.severity = none    # as in the test projects above
+dotnet_diagnostic.CA1062.severity = none    # as in the test projects above
+dotnet_diagnostic.CA1054.severity = none    # as in the test projects above
+dotnet_diagnostic.CA2007.severity = none    # as in the test projects above
+dotnet_diagnostic.MA0191.severity = none    # as in the test projects above
+
+# Benchmarks: quality-gate rules that BenchmarkDotNet's requirements make impossible to satisfy there (ADR-0030).
+[benchmarks/**.cs]
+dotnet_diagnostic.CA1515.severity = none    # make types internal: BenchmarkDotNet runs only public benchmark classes, their public [Params] enums and config types
+dotnet_diagnostic.CA5394.severity = none    # insecure randomness: benchmark data is generated from a seeded Random on purpose, for repeatable runs

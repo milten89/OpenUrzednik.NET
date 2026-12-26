@@ -13,7 +13,7 @@ public class DateOnlyTest
 #if NET
     private static readonly Type? DateOnlyType = typeof(DateOnly);
 #else
-    private static readonly Type? DateOnlyType = null;
+    private static readonly Type? DateOnlyType = Type.GetType("System.DateOnly");
 #endif
 
     [Fact]

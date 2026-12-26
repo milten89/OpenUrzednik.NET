@@ -22,6 +22,7 @@ public sealed class CountingSynchronizationContext : SynchronizationContext
     /// <inheritdoc />
     public override void Send(SendOrPostCallback d, object? state)
     {
+        ArgumentNullException.ThrowIfNull(d);
         Interlocked.Increment(ref _posts);
         d(state);
     }
@@ -35,6 +36,7 @@ public sealed class CountingSynchronizationContext : SynchronizationContext
     /// </summary>
     public static async Task<int> CountPostsAsync(Func<Task> call)
     {
+        ArgumentNullException.ThrowIfNull(call);
         var context = new CountingSynchronizationContext();
         var previous = Current;
         Task task;
@@ -48,7 +50,7 @@ public sealed class CountingSynchronizationContext : SynchronizationContext
             SetSynchronizationContext(previous);
         }
 
-        await task;
+        await task.ConfigureAwait(false);
         return context.Posts;
     }
 }

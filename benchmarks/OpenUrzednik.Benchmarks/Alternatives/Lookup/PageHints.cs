@@ -27,6 +27,7 @@ internal static unsafe class PageHints
 
     /// <summary>Linux <c>madvise(MADV_RANDOM)</c>; false where there's no such hint (Windows, macOS untested).</summary>
     internal static bool Random(byte* address, long length)
+        // codeql[cs/call-to-unmanaged-code] #461's page-cache hint: .NET has no managed API for madvise or PrefetchVirtualMemory, and the benchmark measures this call.
         => RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && Madvise(address, (nuint)length, MadviseRandom) == 0;
 
     /// <summary>Asks the operating system to read the range in, and returns whether it took the request.</summary>
@@ -35,9 +36,11 @@ internal static unsafe class PageHints
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
             var range = new MemoryRange { Address = address, Length = (nuint)length };
-            return PrefetchVirtualMemory((IntPtr)(-1), 1, &range, 0);
+            // codeql[cs/call-to-unmanaged-code] #461's page-cache hint: .NET has no managed API for madvise or PrefetchVirtualMemory, and the benchmark measures this call.
+            return PrefetchVirtualMemory(new IntPtr(-1), 1, &range, 0);
         }
 
+        // codeql[cs/call-to-unmanaged-code] #461's page-cache hint: .NET has no managed API for madvise or PrefetchVirtualMemory, and the benchmark measures this call.
         return RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && Madvise(address, (nuint)length, MadviseWillNeed) == 0;
     }
 
@@ -50,11 +53,15 @@ internal static unsafe class PageHints
         return sum;
     }
 
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("libc", EntryPoint = "madvise", SetLastError = true)]
+    // codeql[cs/unmanaged-code] The declaration of a page-cache hint .NET has no managed API for (#461).
     private static extern int Madvise(byte* address, nuint length, int advice);
 
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
+    // codeql[cs/unmanaged-code] The declaration of a page-cache hint .NET has no managed API for (#461).
     private static extern bool PrefetchVirtualMemory(IntPtr process, nuint count, MemoryRange* ranges, uint flags);
 
     [StructLayout(LayoutKind.Sequential)]

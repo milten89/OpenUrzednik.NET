@@ -48,7 +48,7 @@ public sealed class WhiteListReplayContentTest
     // .NET Framework's HttpContent and StreamReader have no overloads with a token.
     private static async Task<Stream> OpenAsync(HttpContent content)
     {
-#pragma warning disable xUnit1051
+#pragma warning disable xUnit1051 // .NET Framework's HttpContent has no overload with a token
         return await content.ReadAsStreamAsync();
 #pragma warning restore xUnit1051
     }
@@ -56,7 +56,7 @@ public sealed class WhiteListReplayContentTest
     private static async Task<string> ReadTextAsync(Stream stream)
     {
         using var reader = new StreamReader(stream, Encoding.UTF8);
-#pragma warning disable xUnit1051
+#pragma warning disable xUnit1051 // .NET Framework's StreamReader has no overload with a token
         return await reader.ReadToEndAsync();
 #pragma warning restore xUnit1051
     }
@@ -103,6 +103,7 @@ public sealed class WhiteListReplayContentTest
     [InlineData(10)]
     [InlineData(11)]
     [InlineData(64)]
+    [SuppressMessage("Performance", "CA1835:Prefer the memory-based overloads of ReadAsync/WriteAsync methods in stream-based classes", Justification = "The test reads through the array-based overload the stream overrides.")]
     public async Task ReadAsync_BufferOfAnySize_ReadsEverythingInOrder(int size)
     {
         // Arrange
@@ -124,6 +125,7 @@ public sealed class WhiteListReplayContentTest
     [InlineData(1)]
     [InlineData(4)]
     [InlineData(64)]
+    [SuppressMessage("Performance", "CA1849:Call async methods when in an async method", Justification = "The test checks the synchronous Read.")]
     public async Task Read_BufferOfAnySize_ReadsEverythingInOrder(int size)
     {
         // Arrange
@@ -142,6 +144,7 @@ public sealed class WhiteListReplayContentTest
     }
 
     [Fact]
+    [SuppressMessage("Performance", "CA1835:Prefer the memory-based overloads of ReadAsync/WriteAsync methods in stream-based classes", Justification = "The test reads through the array-based overload the stream overrides.")]
     public async Task ReadAsync_BufferLargerThanThePrefix_ReturnsThePrefixFirst()
     {
         // Arrange
@@ -159,6 +162,7 @@ public sealed class WhiteListReplayContentTest
     }
 
     [Fact]
+    [SuppressMessage("Performance", "CA1835:Prefer the memory-based overloads of ReadAsync/WriteAsync methods in stream-based classes", Justification = "The test reads through the array-based overload the stream overrides.")]
     public async Task ReadAsync_EmptyBuffer_ReadsNothingAndKeepsThePrefix()
     {
         // Arrange
@@ -176,6 +180,7 @@ public sealed class WhiteListReplayContentTest
     }
 
     [Fact]
+    [SuppressMessage("Performance", "CA1835:Prefer the memory-based overloads of ReadAsync/WriteAsync methods in stream-based classes", Justification = "The test reads through the array-based overload the stream overrides.")]
     public async Task ReadAsync_BufferWithOffset_WritesAtTheOffset()
     {
         // Arrange
@@ -333,6 +338,7 @@ public sealed class WhiteListReplayContentTest
 
     [Fact]
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The explicit Dispose is the step the test checks.")]
+    [SuppressMessage("Performance", "CA1849:Call async methods when in an async method", Justification = "The synchronous Dispose is the step the test checks.")]
     public async Task Dispose_ReadStream_LeavesTheRestToTheContent()
     {
         // Arrange
@@ -348,6 +354,7 @@ public sealed class WhiteListReplayContentTest
     }
 
     [Fact]
+    [SuppressMessage("Performance", "CA1835:Prefer the memory-based overloads of ReadAsync/WriteAsync methods in stream-based classes", Justification = "The test reads through the array-based overload the stream overrides.")]
     public async Task ReadAsync_RestArrivingLater_NeverResumesOnTheCallersSynchronizationContext()
     {
         // Arrange

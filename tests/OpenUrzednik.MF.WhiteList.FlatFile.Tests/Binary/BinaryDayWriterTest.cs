@@ -55,7 +55,7 @@ public class BinaryDayWriterTest
 
         // Assert
         directory.Files().ShouldBe([path]);
-        var file = File.ReadAllBytes(path);
+        var file = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
         file.AsSpan(4096, 192).ToArray().ShouldBe(active.SelectMany(h => h).ToArray());
         file.AsSpan(4096 + 192, 128).ToArray().ShouldBe(exempt.SelectMany(h => h).ToArray());
         using var stream = new MemoryStream(file);
@@ -125,7 +125,7 @@ public class BinaryDayWriterTest
         }
 
         // Assert
-        var file = File.ReadAllBytes(path);
+        var file = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
         file.AsSpan(4096, 128).ToArray().ShouldBe(hashes.Skip(1).SelectMany(h => h).ToArray());
         using var stream = new MemoryStream(file);
         (await BinaryDayValidator.ValidateAsync(stream, SampleDay, TestContext.Current.CancellationToken)).Value.ActiveCount.ShouldBe(2);

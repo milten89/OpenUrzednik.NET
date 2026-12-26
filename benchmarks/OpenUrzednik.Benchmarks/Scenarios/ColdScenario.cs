@@ -39,61 +39,69 @@ internal static class ColdScenario
         Console.WriteLine("| Store | Cache | Open ms | First µs | Median µs | p90 µs | p99 µs | Max µs | Mean µs |");
         Console.WriteLine("|---|---|---:|---:|---:|---:|---:|---:|---:|");
         foreach (var kind in stores)
-        {
-            // JIT and type loading of this store kind happen here, before the cache drop, so "First µs" doesn't include them.
-            WarmUp(kind, data, all, uncached: false);
-            if (dropCaches)
-                ScenarioCommand.DropCaches();
-            Measure(kind, data, all, dropCaches ? "cold" : "as found", uncached: false, queries);
-            if (kind == StoreKind.RandomAccess && windows && !dropCaches)
-                MeasureUncached(data, all, queries);
-        }
+            MeasureStore(kind, data, all, dropCaches, windows, queries);
 
         // #464: the Balanced profile's mapped store without and with #461's hint (random access for the mapping, the indexes and
         // masks touched at open), so the hint is measured cold next to the plain mapped store. Only with every store (--store all).
         if (string.Equals(storeOption, "all", StringComparison.OrdinalIgnoreCase))
-        {
-            foreach (var profile in new[] { ProfileStore.BalancedMapped, ProfileStore.BalancedMappedHint })
-            {
-                WarmUp(() => Profiles.Open(profile, data), all);
-                if (dropCaches)
-                    ScenarioCommand.DropCaches();
-                Measure(() => Profiles.Open(profile, data), profile.ToString(), dropCaches ? "cold" : "as found", all, queries);
-            }
-        }
+            MeasureBalancedProfiles(data, all, dropCaches, queries);
 
         Console.WriteLine();
         Console.WriteLine("### Restore and validation, cold then warm");
         Console.WriteLine();
         Console.WriteLine("| Step | Cache | Wall ms |");
         Console.WriteLine("|---|---|---:|");
-        if (!dropCaches)
-        {
-            Console.WriteLine("| (all) | - | not measured cold: needs --drop-caches (Linux); the warm times are BenchmarkDotNet's (BinaryValidatorBenchmarks, ColdFormatBenchmarks) |");
-        }
+        if (dropCaches)
+            await RestoreRowsAsync(data).ConfigureAwait(false);
         else
+            Console.WriteLine("| (all) | - | not measured cold: needs --drop-caches (Linux); the warm times are BenchmarkDotNet's (BinaryValidatorBenchmarks, ColdFormatBenchmarks) |");
+
+        Console.WriteLine();
+        return 0;
+    }
+
+    private static void MeasureStore(StoreKind kind, DataSet data, WhiteListFlatFileHash[] all, bool dropCaches, bool windows, QuerySet queries)
+    {
+        // JIT and type loading of this store kind happen here, before the cache drop, so "First µs" doesn't include them.
+        WarmUp(kind, data, all, uncached: false);
+        if (dropCaches)
+            ScenarioCommand.DropCaches();
+        Measure(kind, data, all, dropCaches ? "cold" : "as found", uncached: false, queries);
+        if (kind == StoreKind.RandomAccess && windows && !dropCaches)
+            MeasureUncached(data, all, queries);
+    }
+
+    private static void MeasureBalancedProfiles(DataSet data, WhiteListFlatFileHash[] all, bool dropCaches, QuerySet queries)
+    {
+        foreach (var profile in new[] { ProfileStore.BalancedMapped, ProfileStore.BalancedMappedHint })
+        {
+            WarmUp(() => Profiles.Open(profile, data), all);
+            if (dropCaches)
+                ScenarioCommand.DropCaches();
+            Measure(() => Profiles.Open(profile, data), profile.ToString(), dropCaches ? "cold" : "as found", all, queries);
+        }
+    }
+
+    // The validator, then each restore: cold (the page cache dropped first), then warm.
+    private static async Task RestoreRowsAsync(DataSet data)
+    {
+        foreach (var cache in new[] { "cold", "warm" })
+        {
+            if (cache == "cold")
+                ScenarioCommand.DropCaches();
+            Console.WriteLine($"| BinaryDayValidator | {cache} | {ScenarioCommand.Milliseconds(await TimeAsync(() => ValidateAsync(data)).ConfigureAwait(false))} |");
+        }
+
+        foreach (var archive in data.HasArchive ? new[] { true, false } : new[] { false })
         {
             foreach (var cache in new[] { "cold", "warm" })
             {
                 if (cache == "cold")
                     ScenarioCommand.DropCaches();
-                Console.WriteLine($"| BinaryDayValidator | {cache} | {ScenarioCommand.Milliseconds(await TimeAsync(() => ValidateAsync(data)).ConfigureAwait(false))} |");
-            }
-
-            foreach (var archive in data.HasArchive ? new[] { true, false } : new[] { false })
-            {
-                foreach (var cache in new[] { "cold", "warm" })
-                {
-                    if (cache == "cold")
-                        ScenarioCommand.DropCaches();
-                    var label = archive ? "restore from .7z (OpenArchiveAsync)" : "restore from binary (OpenBinaryAsync)";
-                    Console.WriteLine($"| {label} | {cache} | {ScenarioCommand.Milliseconds(await TimeAsync(() => RestoreAsync(data, archive)).ConfigureAwait(false))} |");
-                }
+                var label = archive ? "restore from .7z (OpenArchiveAsync)" : "restore from binary (OpenBinaryAsync)";
+                Console.WriteLine($"| {label} | {cache} | {ScenarioCommand.Milliseconds(await TimeAsync(() => RestoreAsync(data, archive)).ConfigureAwait(false))} |");
             }
         }
-
-        Console.WriteLine();
-        return 0;
     }
 
     // Opens the same kind of store, looks a few hashes up and disposes it, so the JIT has compiled the open, the lookup and the dispose

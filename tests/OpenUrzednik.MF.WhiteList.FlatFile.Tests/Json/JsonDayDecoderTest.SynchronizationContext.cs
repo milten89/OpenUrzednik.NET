@@ -8,6 +8,7 @@ using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
+using static System.FormattableString;
 using static OpenUrzednik.MF.WhiteList.FlatFile.Tests.FlatFileSamples;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Json;
@@ -35,7 +36,7 @@ public sealed partial class JsonDayDecoderTest
             using var scope = directory;
 
             // Assert
-            posts.ShouldBe(0, $"call {yieldAt} of {calls}");
+            posts.ShouldBe(0, Invariant($"call {yieldAt} of {calls}"));
             result.IsSuccess.ShouldBeTrue();
             var (_, readActive, readExempt) = await ReadBackAsync(directory);
             readActive.ShouldBe(active);
@@ -64,7 +65,7 @@ public sealed partial class JsonDayDecoderTest
             using var scope = directory;
 
             // Assert
-            posts.ShouldBe(0, $"call {yieldAt} of {calls}");
+            posts.ShouldBe(0, Invariant($"call {yieldAt} of {calls}"));
             result.Errors.Single().ShouldBeOfType<WhiteListFlatFileNotSortedError>();
         }
 

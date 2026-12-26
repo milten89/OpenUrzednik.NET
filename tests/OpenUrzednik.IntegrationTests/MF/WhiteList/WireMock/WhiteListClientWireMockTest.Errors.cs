@@ -220,7 +220,7 @@ public sealed partial class WhiteListClientWireMockTest
     public async Task SearchByNipAsync_Returns200WithAnUnknownStatus_ReturnsSerializationError()
     {
         // Arrange: the captured answer with a status the contract doesn't list
-        _server.GivenBody(NipPath, Day, WhiteListFixtures.Load("search-nip.json").Replace("\"Czynny\"", "\"Aktywny\""));
+        _server.GivenBody(NipPath, Day, WhiteListFixtures.Load("search-nip.json").Replace("\"Czynny\"", "\"Aktywny\"", StringComparison.Ordinal));
 
         // Act
         var result = await CreateSut().SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);

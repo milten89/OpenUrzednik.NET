@@ -16,7 +16,8 @@
 # J mutation.yml's shard selection (tests/Mutation/run.py --changed-since) on a copy of the repo's projects and configs,
 # K .github/scripts/package_guard.py on generated repositories, L mutation.yml's summary and aggregate check,
 # M the /prepare-release script that moves the unshipped public API to the shipped list, N .github/scripts/check.py, O .github/scripts/agent_config_check.py,
-# P the Claude Code hooks (.claude/hooks/checks.py), Q .github/scripts/install-hooks.py.
+# P the Claude Code hooks (.claude/hooks/checks.py), Q .github/scripts/install-hooks.py, R .github/scripts/codeql_local.py,
+# S .github/scripts/analyzer_globalconfig.py and build.yml's analyzer rule list step.
 # When a script or a workflow step with logic is added or changed, add its cases here: the normal case, then the edge cases
 # (empty or missing input, unusual names and characters, re-runs, failures of the tools it calls). Single-command steps
 # (`dotnet build …`) need none. Exempt: assets/branding/generate.py, a one-off script rerun only for a new provider icon.
@@ -687,8 +688,8 @@ chk="$repo/.github/scripts/check.py"
 nlist() { CHECK_PY_PLATFORM="$1" python3 -I -B "$chk" --list "${@:2}"; }
 expect "N1 check: --fast runs build, test and format on net10.0 only" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list --fast) &&
   [ \"\$(grep -c '^RUN ' <<< \"\$out\")\" = 3 ] && grep -q '^RUN   format' <<< \"\$out\" && ! grep -qE 'net8.0|pack|package_guard' <<< \"\$out\""
-expect "N2 check: the default tier adds package_guard, the agent-config checker, the pack and net8.0, nothing of --full" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list) &&
-  grep -q '^RUN   package_guard' <<< \"\$out\" && grep -q '^RUN   agent config' <<< \"\$out\" && grep -q '^RUN   pack' <<< \"\$out\" && grep -q '^RUN   test net8.0' <<< \"\$out\" && ! grep -qE 'net472|aot|edge|zizmor|mutation' <<< \"\$out\""
+expect "N2 check: the default tier adds package_guard, the analyzer rule list, the agent-config checker, the pack and net8.0, nothing of --full" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list) &&
+  grep -q '^RUN   package_guard' <<< \"\$out\" && grep -q '^RUN   analyzer globalconfig$' <<< \"\$out\" && grep -q 'analyzer_globalconfig.py --check$' <<< \"\$out\" && grep -q '^RUN   agent config' <<< \"\$out\" && grep -q '^RUN   pack' <<< \"\$out\" && grep -q '^RUN   test net8.0' <<< \"\$out\" && ! grep -qE 'net472|aot|edge|zizmor|mutation' <<< \"\$out\""
 expect "N3 check: --full on Linux skips net472" 0 "^SKIP  test net472  \(.NET Framework runs on Windows only" nlist linux --full
 expect "N3b check: --full on Linux runs the edge tests" 0 "^RUN   edge tests" nlist linux --full
 # A stub uvx logs its calls to n-calls and exits 13 (a zizmor finding) when ZFAIL is set; it stands in for a real uvx on PATH.
@@ -729,7 +730,7 @@ expect "N11b check: ... and nothing runs the tests" 0 "" bash -c "! grep -q '^te
 n12() {
   local d="$work/n12 $1"; rm -rf "$d"; mkdir -p "$d/.github/scripts" "$d/tests/Mutation" "$d/tests/Scripts" "$d/artifacts/aot"
   cp "$chk" "$d/.github/scripts/"
-  for f in .github/scripts/package_guard.py .github/scripts/agent_config_check.py tests/Mutation/run.py; do echo 'print("stub")' > "$d/$f"; done
+  for f in .github/scripts/package_guard.py .github/scripts/analyzer_globalconfig.py .github/scripts/agent_config_check.py .github/scripts/codeql_local.py tests/Mutation/run.py; do echo 'print("stub")' > "$d/$f"; done
   printf 'echo stub\n' > "$d/tests/Scripts/edge-tests.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$d/artifacts/aot/OpenUrzednik.AotSmoke"; chmod +x "$d/artifacts/aot/OpenUrzednik.AotSmoke"
   mkdir -p "$d/.github/workflows"; printf 'jobs:\n  scripts:\n    env:\n      ZIZMOR_VERSION: "9.9.9"\n' > "$d/.github/workflows/scripts.yml"
@@ -772,6 +773,18 @@ d=$(n12 moving)
 expect "N15 check: a tree that changes during the run isn't recorded" 0 "3 passed, 0 failed" bash -c "$(declare -f nfast); work='$work'; NTOUCH='$d/new.txt' nfast '$d' >/dev/null && nfast '$d' --skip-if-passed"
 d=$(n12 ignored)
 expect "N16 check: a new file in an ignored folder keeps the pass" 0 "fast tier already passed" bash -c "$(declare -f nfast); work='$work'; nfast '$d' >/dev/null && mkdir -p '$d/artifacts/out' && echo x > '$d/artifacts/out/build.dll' && nfast '$d' --skip-if-passed"
+d=$(n12 codeql)
+expect "N17 check: --full runs the local CodeQL step" 0 "PASS  codeql " nfull "$d"
+echo 'raise SystemExit(3)' > "$d/.github/scripts/codeql_local.py"
+expect "N17b check: the CodeQL step's exit 3 (no bundle) is a SKIP with the reason, not a failure" 0 "SKIP  codeql +the network is unreachable, so the CodeQL bundle couldn't be downloaded" nfull "$d"
+echo 'raise SystemExit(1)' > "$d/.github/scripts/codeql_local.py"
+expect "N17c check: an unsuppressed CodeQL result (exit 1) fails the step" 1 "FAIL  codeql .*exit code 1" nfull "$d"
+echo 'print("stub")' > "$d/.github/scripts/codeql_local.py"
+echo 'raise SystemExit(3)' > "$d/.github/scripts/analyzer_globalconfig.py"
+expect "N17d check: the analyzer rule list's exit 3 (packages not restored) is a SKIP with the reason" 0 "SKIP  analyzer globalconfig +the pinned analyzer packages aren't restored" nfull "$d"
+echo 'raise SystemExit(1)' > "$d/.github/scripts/analyzer_globalconfig.py"
+expect "N17e check: a .globalconfig that differs (exit 1) fails the step" 1 "FAIL  analyzer globalconfig .*exit code 1" nfull "$d"
+expect "N17f check: ... and it is the only failure" 1 "passed, 1 failed," nfull "$d"
 expect "N10 check: no dotnet on PATH fails the steps that need it, without a traceback" 1 "FAIL  build net10.0 .*dotnet not found on PATH" env PATH=/nonexistent "$(command -v python3)" -I -B "$chk" --fast
 
 
@@ -900,6 +913,183 @@ expect "Q6 install-hooks: outside a git repository fails" 2 "not a git repositor
 expect "Q7 install-hooks: --force and --uninstall together are a usage error" 2 "not allowed with" qinst "$d" --force --uninstall
 d=$(q hookspath); mkdir -p "$work/q managed"; printf '#!/bin/sh\necho managed\n' > "$work/q managed/pre-push"; git -C "$d" config core.hooksPath "$work/q managed"
 expect "Q8 install-hooks: with core.hooksPath set, writes .git/hooks and leaves that folder alone" 0 "note: core.hooksPath is" bash -c "$(declare -f qinst); qinst '$d' && [ -x '$d/.git/hooks/pre-push' ] && grep -qx 'echo managed' '$work/q managed/pre-push'"
+
+# ---------- R: .github/scripts/codeql_local.py (check.py --full's CodeQL step), with a stub CodeQL CLI and no network ----------
+cql="$repo/.github/scripts/codeql_local.py"
+rsha=536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+# The stub CLI logs its calls to $RLOG, lists the files of --source-root in $RLOG.src, fails `database create` with exit 5 when
+# RCREATEFAIL is set, and copies $RSARIF to analyze's --output.
+mkdir -p "$work/rbin"
+cat > "$work/rbin/codeql" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "$RLOG"
+case "$2" in
+  create)
+    [ -n "${RCREATEFAIL:-}" ] && exit 5
+    for a in "$@"; do case "$a" in --source-root=*) (cd "${a#--source-root=}" && find . -type f | sort) > "$RLOG.src" ;; esac; done
+    mkdir -p "$3" ;;
+  analyze)
+    for a in "$@"; do case "$a" in --output=*) cp "$RSARIF" "${a#--output=}" ;; esac; done ;;
+esac
+exit 0
+STUB
+chmod +x "$work/rbin/codeql"
+# rsarif <file> <suppressed: 0|1>: a SARIF log with one cs/unsafe-year-construction result at src/A.cs:3
+rsarif() {
+  local supp=""; [ "$2" = 1 ] && supp=', "suppressions": [{"kind": "inSource"}]'
+  printf '{"runs": [{"results": [{"ruleId": "cs/unsafe-year-construction", "message": {"text": "Unsafe year argument"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/A.cs"}, "region": {"startLine": 3}}}]%s}]}]}\n' "$supp" > "$1"
+}
+# r <name> -> a git repo with the script, a workflow pinning codeql-action, the config, a C# file and ignored build output
+r() {
+  local d="$work/r $1"; rm -rf "$d"; mkdir -p "$d/.github/scripts" "$d/.github/workflows" "$d/.github/codeql" "$d/src/bin" "$d/artifacts"
+  cp "$cql" "$d/.github/scripts/"
+  printf 'jobs:\n  analyze:\n    steps:\n    - uses: github/codeql-action/init@%s # v4\n' "$rsha" > "$d/.github/workflows/codeql.yml"
+  printf 'name: test\n' > "$d/.github/codeql/codeql-config.yml"
+  printf 'class A\n{\n}\n' > "$d/src/A.cs"; echo 'built' > "$d/src/bin/Out.cs"; echo 'old' > "$d/artifacts/old.cs"
+  printf 'bin/\nartifacts/\n' > "$d/.gitignore"
+  git -C "$d" init -q && git -C "$d" -c user.name=t -c user.email=t@t add -A && git -C "$d" -c user.name=t -c user.email=t@t commit -qm base
+  echo "untracked" > "$d/src/New.cs"
+  echo "$d"
+}
+# rrun <repo> [env...]: the script with the stub CLI, a cache in the work folder and unreachable download hosts
+rrun() { local d="$1"; shift; env CODEQL_LOCAL_CLI="$work/rbin/codeql" CODEQL_LOCAL_CACHE="$work/r cache" RLOG="$work/r-log" \
+  CODEQL_LOCAL_RAW_BASE=http://127.0.0.1:9 CODEQL_LOCAL_RELEASE_BASE=http://127.0.0.1:9 "$@" python3 -I -B "$d/.github/scripts/codeql_local.py"; }
+rsarif "$work/r-suppressed.sarif" 1; rsarif "$work/r-open.sarif" 0
+d=$(r normal)
+expect "R1 codeql: a suppressed result passes" 0 "0 unsuppressed, 1 suppressed" rrun "$d" RSARIF="$work/r-suppressed.sarif"
+expect "R1b codeql: the database is built without a build, with the shared config and the cached dependency folder" 0 "" bash -c "grep -q -- 'database create .*--language=csharp --build-mode=none .*--codescanning-config=.*codeql-config.yml -O csharp.buildless_dependency_dir=$work/r cache/buildless-dependencies' '$work/r-log'"
+expect "R1c codeql: the analysis names no queries, so the config's run" 0 "" bash -c "grep 'database analyze' '$work/r-log' | tail -1 | grep -q -- '--format=sarif-latest --output=.*csharp.sarif --threads=0\$'"
+expect "R1d codeql: the copy holds tracked and untracked files, not ignored ones" 0 "" bash -c "grep -qx './src/A.cs' '$work/r-log.src' && grep -qx './src/New.cs' '$work/r-log.src' && ! grep -qE 'bin/Out.cs|artifacts/old.cs' '$work/r-log.src'"
+expect "R2 codeql: an unsuppressed result fails and is listed with its place and query" 1 "src/A.cs:3  cs/unsafe-year-construction  Unsafe year argument" rrun "$d" RSARIF="$work/r-open.sarif"
+expect "R2b codeql: ... with the way to suppress it" 1 "codeql\[<query id>\] <reason>" rrun "$d" RSARIF="$work/r-open.sarif"
+expect "R3 codeql: a re-run over an existing database and copy gives the same result" 0 "0 unsuppressed, 1 suppressed" rrun "$d" RSARIF="$work/r-suppressed.sarif"
+expect "R4 codeql: a failing database create fails the step" 1 "FAIL: exit code 5" rrun "$d" RSARIF="$work/r-open.sarif" RCREATEFAIL=1
+expect "R5 codeql: offline with an empty cache is exit 3 (SKIP), not a failure" 3 "SKIP: the CodeQL bundle is unavailable" rrun "$d" CODEQL_LOCAL_CLI= CODEQL_LOCAL_CACHE="$work/r empty cache"
+# A local HTTP server that answers every GET with the status named by the path's first segment (/404/...), and a defaults.json body.
+cat > "$work/rserver.py" <<'PY'
+import http.server, sys
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b'{"bundleVersion": "codeql-bundle-v9.9.9"}'
+        self.send_response(int(self.path.split("/")[1]))
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *args):
+        pass
+server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+open(sys.argv[1], "w").write(str(server.server_address[1]))
+server.serve_forever()
+PY
+rm -f "$work/rport"; python3 -I -B "$work/rserver.py" "$work/rport" & rserver=$!
+for _ in $(seq 50); do [ -s "$work/rport" ] && break; sleep 0.1; done
+rhost="http://127.0.0.1:$(cat "$work/rport" 2>/dev/null)"
+expect "R5b codeql: an HTTP 404 (a missing asset) fails, it isn't SKIP" 1 "FAIL: .*HTTP 404" rrun "$d" CODEQL_LOCAL_CLI= CODEQL_LOCAL_CACHE="$work/r 404 cache" CODEQL_LOCAL_RAW_BASE="$rhost/404"
+expect "R5c codeql: an HTTP 5xx fails" 1 "FAIL: .*HTTP 503" rrun "$d" CODEQL_LOCAL_CLI= CODEQL_LOCAL_CACHE="$work/r 503 cache" CODEQL_LOCAL_RAW_BASE="$rhost/503"
+mkdir -p "$work/r part cache/defaults-$rsha.json.part"
+expect "R5d codeql: a download that can't be written to the cache fails" 1 "FAIL: can't download .*defaults-$rsha.json.part" rrun "$d" CODEQL_LOCAL_CLI= CODEQL_LOCAL_CACHE="$work/r part cache" CODEQL_LOCAL_RAW_BASE="$rhost/200"
+echo 'a file' > "$work/r file cache"
+expect "R5e codeql: a cache path that can't be a folder fails" 1 "FAIL: .*r file cache" rrun "$d" CODEQL_LOCAL_CLI= CODEQL_LOCAL_CACHE="$work/r file cache"
+kill "$rserver" 2>/dev/null; wait "$rserver" 2>/dev/null
+# A cache that already holds the defaults and a (stub) bundle for this OS: no download is needed.
+case "$(uname -s)" in Linux) rplat=linux64 ;; Darwin) rplat=osx64 ;; *) rplat=win64 ;; esac
+mkdir -p "$work/r full cache/codeql-bundle-v9.9.9/$rplat/codeql"
+printf '{"bundleVersion": "codeql-bundle-v9.9.9", "cliVersion": "9.9.9"}\n' > "$work/r full cache/defaults-$rsha.json"
+cp "$work/rbin/codeql" "$work/r full cache/codeql-bundle-v9.9.9/$rplat/codeql/codeql"
+expect "R6 codeql: offline with a filled cache uses the cached bundle of the pinned version" 0 "using the cached codeql-bundle-v9.9.9" rrun "$d" CODEQL_LOCAL_CLI= CODEQL_LOCAL_CACHE="$work/r full cache" RSARIF="$work/r-suppressed.sarif"
+printf '{"cliVersion": "9.9.9"}\n' > "$work/r bad cache.json"; mkdir -p "$work/r bad cache"; cp "$work/r bad cache.json" "$work/r bad cache/defaults-$rsha.json"
+expect "R7 codeql: a cached defaults.json without bundleVersion fails and is removed for the next run" 1 "has no bundleVersion" bash -c "$(declare -f rrun); work='$work'; rrun '$d' CODEQL_LOCAL_CLI= CODEQL_LOCAL_CACHE='$work/r bad cache'; code=\$?; [ -e '$work/r bad cache/defaults-$rsha.json' ] && exit 9; exit \$code"
+d=$(r nopin); printf 'jobs: {}\n' > "$d/.github/workflows/codeql.yml"
+expect "R8 codeql: a workflow without a pinned codeql-action fails" 1 "no pinned github/codeql-action/init@<sha>" rrun "$d"
+d=$(r broken); printf 'not json' > "$work/r-broken.sarif"
+expect "R9 codeql: an unreadable SARIF log fails" 1 "FAIL: can't read" rrun "$d" RSARIF="$work/r-broken.sarif"
+expect "R10 codeql: an unknown argument is a usage error" 2 "Usage" python3 -I -B "$d/.github/scripts/codeql_local.py" --nope
+
+# ---------- S: .github/scripts/analyzer_globalconfig.py and build.yml "Check the analyzer rule list", with generated packages ----------
+agc="$repo/.github/scripts/analyzer_globalconfig.py"
+# sdll <file> <string>...: a minimal PE32 .NET assembly whose metadata holds only a #US heap with these string literals.
+cat > "$work/sdll.py" <<'PY'
+import struct, sys
+from pathlib import Path
+heap = bytearray(b"\0")
+for text in sys.argv[2:]:
+    data = text.encode("utf-16-le") + b"\0"
+    heap += (bytes([len(data)]) if len(data) < 0x80 else struct.pack(">H", 0x8000 | len(data))) + data
+heap += b"\0" * (-len(heap) % 4)
+version = b"v4.0.30319\0\0"
+metadata = b"BSJB" + struct.pack("<HHII", 1, 1, 0, len(version)) + version + struct.pack("<HH", 0, 1)
+metadata += struct.pack("<II", len(metadata) + 12, len(heap)) + b"#US\0" + bytes(heap)
+cli = struct.pack("<IHHII", 72, 2, 5, 0x2000 + 72, len(metadata)).ljust(72, b"\0")
+body = cli + metadata
+optional = bytearray(224); struct.pack_into("<H", optional, 0, 0x10B); struct.pack_into("<II", optional, 96 + 14 * 8, 0x2000, 72)
+section = b".text\0\0\0" + struct.pack("<IIII", len(body), 0x2000, len(body), 0x200).ljust(32, b"\0")
+head = bytearray(b"MZ".ljust(0x40, b"\0")); struct.pack_into("<I", head, 0x3C, 0x40)
+head += b"PE\0\0" + struct.pack("<HHIIIHH", 0x14C, 1, 0, 0, 0, 224, 0x2102) + optional + section
+Path(sys.argv[1]).parent.mkdir(parents=True, exist_ok=True)
+Path(sys.argv[1]).write_bytes(bytes(head.ljust(0x200, b"\0")) + body)
+PY
+sdll() { python3 -I -B "$work/sdll.py" "$@"; }
+# s <name> -> a repo with the script and Directory.Packages.props pinning the three packages, and a packages folder
+# "$work/s <name> packages" with each one's analyzers (rule IDs mixed with other literals, a vb/ assembly and a satellite
+# assembly that must be ignored, Meziantou's two roslyn* folders)
+s() {
+  local d="$work/s $1" pk="$work/s $1 packages"; rm -rf "$d" "$pk"; mkdir -p "$d/.github/scripts"
+  cp "$agc" "$d/.github/scripts/"
+  printf '<Project>\n  <ItemGroup>\n    <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.1.0.1" />\n    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.1" />\n    <PackageVersion Include="StyleCop.Analyzers" Version="1.2.0-beta.1" />\n  </ItemGroup>\n</Project>\n' > "$d/Directory.Packages.props"
+  sdll "$pk/sonaranalyzer.csharp/10.1.0.1/analyzers/SonarAnalyzer.CSharp.dll" S100 S1067 S9999-cpd "Sonar S100 text" S3776
+  sdll "$pk/sonaranalyzer.csharp/10.1.0.1/analyzers/vb/SonarAnalyzer.VisualBasic.dll" S7777
+  sdll "$pk/meziantou.analyzer/3.0.1/analyzers/dotnet/roslyn5.0/cs/Meziantou.Analyzer.dll" MA0009 MA0051
+  sdll "$pk/meziantou.analyzer/3.0.1/analyzers/dotnet/roslyn5.9/cs/Meziantou.Analyzer.dll" MA0009 MA0051 MA0216
+  sdll "$pk/stylecop.analyzers/1.2.0-beta.1/analyzers/dotnet/cs/StyleCop.Analyzers.dll" SA1404 SA0002 SA1119 SA1119_p SX1309S SA1404Title
+  sdll "$pk/stylecop.analyzers/1.2.0-beta.1/analyzers/dotnet/cs/pl-PL/StyleCop.Analyzers.resources.dll" SA9999
+  echo "$d"
+}
+srun() { local d="$1"; shift; python3 -I -B "$d/.github/scripts/analyzer_globalconfig.py" --packages "$d packages" "$@"; }
+d=$(s normal)
+expect "S1 globalconfig: writes every package's rule IDs as none" 0 "SonarAnalyzer.CSharp 10.1.0.1 \(3 rules\), Meziantou.Analyzer 3.0.1 \(3 rules\), StyleCop.Analyzers 1.2.0-beta.1 \(5 rules\)" srun "$d"
+expect "S1b globalconfig: ... sorted by number, without other literals, vb/ or satellite assemblies" 0 "" bash -c "[ \"\$(grep -o '^dotnet_diagnostic\.[^.]*' '$d/.globalconfig' | cut -d. -f2 | tr '\n' ' ')\" = 'S100 S1067 S3776 MA0009 MA0051 MA0216 SA0002 SA1119 SA1119_p SA1404 SX1309S ' ]"
+expect "S1c globalconfig: ... as a global config with each package's heading" 0 "" bash -c "grep -qx 'is_global = true' '$d/.globalconfig' && grep -qx '#### StyleCop.Analyzers 1.2.0-beta.1 (5 rules) ####' '$d/.globalconfig'"
+expect "S2 globalconfig: --check passes on what it wrote" 0 "lists exactly the rules of" srun "$d" --check
+cp "$d/.globalconfig" "$work/s-first"
+expect "S3 globalconfig: a re-run writes the same file" 0 "" bash -c "$(declare -f srun); srun '$d' >/dev/null && cmp -s '$d/.globalconfig' '$work/s-first'"
+sdll "$d packages/meziantou.analyzer/3.0.1/analyzers/dotnet/roslyn5.9/cs/Meziantou.Analyzer.dll" MA0009 MA0051 MA0216 MA0217
+expect "S4 globalconfig: a rule the package gained fails --check and names it" 1 "missing \(they run at their default severity\): MA0217" srun "$d" --check
+expect "S4b globalconfig: ... with the command to run" 1 "Run \`uv run \.github/scripts/analyzer_globalconfig\.py\`" srun "$d" --check
+srun "$d" >/dev/null; printf 'dotnet_diagnostic.S2259.severity = none\n' >> "$d/.globalconfig"
+expect "S5 globalconfig: a rule no pinned package has is stale" 1 "stale \(no pinned package has them\): S2259" srun "$d" --check
+srun "$d" >/dev/null; sed -i 's/Version="3.0.1"/Version="3.0.2"/' "$d/Directory.Packages.props"
+expect "S6 globalconfig: a version that isn't restored is exit 3 (SKIP), naming it" 3 "SKIP: Meziantou.Analyzer 3.0.2 isn't in .*restore first" srun "$d" --check
+mkdir -p "$d packages/meziantou.analyzer/3.0.2/analyzers/dotnet/roslyn5.9/cs"; cp "$d packages/meziantou.analyzer/3.0.1/analyzers/dotnet/roslyn5.9/cs/Meziantou.Analyzer.dll" "$d packages/meziantou.analyzer/3.0.2/analyzers/dotnet/roslyn5.9/cs/"
+expect "S6b globalconfig: a bump with the same rules still fails --check (the heading names the version)" 1 "the same rules, but the header, a package version or the order differs" srun "$d" --check
+d=$(s nofolder)
+expect "S7 globalconfig: a missing packages folder is exit 3 (SKIP)" 3 "SKIP: SonarAnalyzer.CSharp 10.1.0.1 isn't in .*nowhere" python3 -I -B "$d/.github/scripts/analyzer_globalconfig.py" --packages "$work/nowhere" --check
+expect "S7b globalconfig: ... and writes nothing" 0 "" test ! -e "$d/.globalconfig"
+expect "S7c globalconfig: NUGET_PACKAGES is the default folder" 0 "lists exactly|Wrote" env NUGET_PACKAGES="$d packages" python3 -I -B "$d/.github/scripts/analyzer_globalconfig.py"
+# A stub dotnet: `nuget locals global-packages --list` prints $SDOTNET_FOLDER as NuGet does, or fails when it is unset.
+mkdir -p "$work/sbin"
+cat > "$work/sbin/dotnet" <<'STUB'
+#!/usr/bin/env bash
+[ "$*" = "nuget locals global-packages --list" ] && [ -n "${SDOTNET_FOLDER:-}" ] || exit 1
+echo "global-packages: $SDOTNET_FOLDER/"
+STUB
+chmod +x "$work/sbin/dotnet"
+expect "S7d globalconfig: without NUGET_PACKAGES, the folder dotnet nuget locals names" 0 "lists exactly|Wrote" env -u NUGET_PACKAGES PATH="$work/sbin:$PATH" SDOTNET_FOLDER="$d packages" python3 -I -B "$d/.github/scripts/analyzer_globalconfig.py"
+expect "S7e globalconfig: ... and ~/.nuget/packages when dotnet doesn't answer" 3 "SKIP: SonarAnalyzer.CSharp 10.1.0.1 isn't in .*s home/\.nuget/packages" env -u NUGET_PACKAGES -u SDOTNET_FOLDER PATH="$work/sbin:$PATH" HOME="$work/s home" python3 -I -B "$d/.github/scripts/analyzer_globalconfig.py" --check
+d=$(s notdll); printf 'not an assembly' > "$d packages/stylecop.analyzers/1.2.0-beta.1/analyzers/dotnet/cs/StyleCop.Analyzers.dll"
+expect "S8 globalconfig: a file that isn't a .NET assembly fails with its path" 1 "StyleCop.Analyzers.dll: not a .NET assembly" srun "$d"
+d=$(s noids); sdll "$d packages/sonaranalyzer.csharp/10.1.0.1/analyzers/SonarAnalyzer.CSharp.dll" "no rule here"
+expect "S9 globalconfig: an assembly set without a rule ID fails" 1 "no rule ID found in SonarAnalyzer.CSharp.dll" srun "$d"
+d=$(s nopin); printf '<Project><ItemGroup><PackageVersion Include="SonarAnalyzer.CSharp" Version="10.1.0.1" /></ItemGroup></Project>\n' > "$d/Directory.Packages.props"
+expect "S10 globalconfig: a package without a PackageVersion fails" 1 "no PackageVersion for Meziantou.Analyzer" srun "$d"
+d=$(s missingfile); srun "$d" >/dev/null; rm "$d/.globalconfig"
+expect "S11 globalconfig: a missing .globalconfig fails --check" 1 "\.globalconfig is missing or empty" srun "$d" --check
+expect "S12 globalconfig: an unknown argument is a usage error" 2 "Usage" srun "$d" --nope
+d=$(s step); srun "$d" >/dev/null
+agc_step="$(step build.yml build "Check the analyzer rule list")"
+expect "S13 build.yml step: passes on a matching .globalconfig" 0 "lists exactly the rules" run-step --workspace "$d" --env "NUGET_PACKAGES=$d packages" "$agc_step"
+printf 'dotnet_diagnostic.S1.severity = none\n' >> "$d/.globalconfig"
+expect "S13b build.yml step: fails on a stale rule" 1 "stale \(no pinned package has them\): S1$" run-step --workspace "$d" --env "NUGET_PACKAGES=$d packages" "$agc_step"
+expect "S13c build.yml step: fails (exit 3) when the packages aren't restored" 3 "restore first" run-step --workspace "$d" --env "NUGET_PACKAGES=$work/nowhere" "$agc_step"
 
 printf '%s\n' "${results[@]}"
 echo "== $pass passed, $fail failed, $known known failures, $skipped skipped"

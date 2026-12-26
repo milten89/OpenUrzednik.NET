@@ -62,8 +62,7 @@ public sealed class WhiteListFlatFileHashReader : IDisposable
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public ValueTask<int> ReadAsync(Memory<WhiteListFlatFileHash> buffer, CancellationToken cancellationToken = default)
     {
-        if (_disposed)
-            throw new ObjectDisposedException(nameof(WhiteListFlatFileHashReader));
+        ObjectDisposedException.ThrowIf(_disposed, this);
 
         var wanted = (int)Math.Min(buffer.Length, _count - Position);
         if (wanted == 0)

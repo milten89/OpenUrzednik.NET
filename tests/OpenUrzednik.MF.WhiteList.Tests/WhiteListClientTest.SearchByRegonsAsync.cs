@@ -174,7 +174,7 @@ public sealed partial class WhiteListClientTest
     {
         // Arrange
         var telemetry = new RecordingTelemetry();
-        var sut = CreateSut(Json((HttpStatusCode)status, body.Replace("{id}", Regon)), out _, telemetry);
+        var sut = CreateSut(Json((HttpStatusCode)status, body.Replace("{id}", Regon, StringComparison.Ordinal)), out _, telemetry);
 
         // Act
         var result = await sut.SearchByRegonsAsync([Regon], Date, TestContext.Current.CancellationToken);

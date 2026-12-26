@@ -5,6 +5,10 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
+#if !NET
+using OpenUrzednik.MF.WhiteList.FlatFile;
+#endif
+
 namespace OpenUrzednik.Benchmarks.Components;
 
 /// <summary>
@@ -103,16 +107,7 @@ internal sealed class LocalFileServer : IDisposable
                     if (headLength < 0)
                         return;
                     var requestLine = Encoding.ASCII.GetString(buffer, 0, Array.IndexOf(buffer, (byte)'\r', 0, headLength));
-                    if (requestLine.StartsWith("GET /" + PayloadName + " ", StringComparison.Ordinal))
-                    {
-                        await stream.WriteAsync(_payloadHead, 0, _payloadHead.Length).ConfigureAwait(false);
-                        for (var offset = 0; offset < _payload.Length; offset += Chunk)
-                            await stream.WriteAsync(_payload, offset, Math.Min(Chunk, _payload.Length - offset)).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        await stream.WriteAsync(NotFound, 0, NotFound.Length).ConfigureAwait(false);
-                    }
+                    await RespondAsync(stream, requestLine).ConfigureAwait(false);
 
                     // A GET has no body: whatever follows the head is the start of the next request.
                     filled = Shift(buffer, headLength, filled);
@@ -137,6 +132,19 @@ internal sealed class LocalFileServer : IDisposable
         }
     }
 
+    private async Task RespondAsync(NetworkStream stream, string requestLine)
+    {
+        if (!requestLine.StartsWith("GET /" + PayloadName + " ", StringComparison.Ordinal))
+        {
+            await stream.WriteAsync(NotFound.AsMemory(), CancellationToken.None).ConfigureAwait(false);
+            return;
+        }
+
+        await stream.WriteAsync(_payloadHead.AsMemory(), CancellationToken.None).ConfigureAwait(false);
+        for (var offset = 0; offset < _payload.Length; offset += Chunk)
+            await stream.WriteAsync(_payload.AsMemory(offset, Math.Min(Chunk, _payload.Length - offset)), CancellationToken.None).ConfigureAwait(false);
+    }
+
     // Reads until the buffer holds a whole request head. Returns the head's length (up to and including the blank line), or -1 when
     // the client closed the connection between requests, and how many bytes the buffer now holds.
     private static async Task<(int HeadLength, int Filled)> ReadHeadAsync(NetworkStream stream, byte[] buffer, int filled)
@@ -148,7 +156,7 @@ internal sealed class LocalFileServer : IDisposable
                 return (end + HeadEnd.Length, filled);
             if (filled == buffer.Length)
                 throw new IOException("The request head is longer than " + MaxHeadLength.ToString(CultureInfo.InvariantCulture) + " bytes.");
-            var read = await stream.ReadAsync(buffer, filled, buffer.Length - filled).ConfigureAwait(false);
+            var read = await stream.ReadAsync(buffer.AsMemory(filled), CancellationToken.None).ConfigureAwait(false);
             if (read == 0)
                 return (-1, filled);
             filled += read;

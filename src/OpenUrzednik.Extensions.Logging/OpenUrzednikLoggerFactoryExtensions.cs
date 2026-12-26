@@ -16,6 +16,7 @@ public static class OpenUrzednikLoggerFactoryExtensions
     /// </summary>
     /// <typeparam name="TClient">The client the logger is for.</typeparam>
     /// <param name="loggerFactory">The factory that creates the <see cref="ILogger"/>.</param>
+    /// <returns>A logger that writes the client's entries to an <see cref="ILogger"/> of <paramref name="loggerFactory"/>.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="loggerFactory"/> is null.</exception>
     public static IOpenUrzednikLogger CreateOpenUrzednikLogger<TClient>(this ILoggerFactory loggerFactory)
     {

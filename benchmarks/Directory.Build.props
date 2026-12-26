@@ -20,6 +20,12 @@
        imports none of the shared-source props (Dates, Http, Identifiers): their files would reach the assembly twice (CS0436). -->
   <PropertyGroup Condition="$(TargetFramework.StartsWith('net4'))">
     <NoWarn>$(NoWarn);CS0436</NoWarn>
+    <!-- As for netstandard2.0 in src/Directory.Build.props: the SDK sets an analysis level and warning level only for .NET 5+,
+         so the .NET Framework builds (the #if !NET branches) would get no .NET analyzers. Keep both levels equal to the highest
+         .NET target in the root Directory.Build.props (net10.0). -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>10.0</AnalysisLevel>
+    <WarningLevel>10</WarningLevel>
   </PropertyGroup>
 
   <ItemGroup Condition="$(TargetFramework.StartsWith('net4'))">

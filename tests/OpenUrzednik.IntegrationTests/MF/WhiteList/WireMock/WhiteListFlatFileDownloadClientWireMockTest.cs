@@ -46,6 +46,7 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
     {
         var handler = new HttpClientHandler
         {
+            CheckCertificateRevocationList = true,
             ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
         };
         // A plain HttpClient: the directory, timeout and work directory go to the client, the HttpClient isn't configured.
@@ -81,7 +82,7 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
     // Nothing is left in the work directory: the archive is always deleted, and a day's working file only kept on success.
     private string[] WorkFiles() => System.IO.Directory.Exists(_workDirectory) ? System.IO.Directory.GetFiles(_workDirectory) : [];
 
-    private Task<OpenUrzednikResult<WhiteListFlatFileDay>> DownloadAsync(WhiteListFlatFileDownloadClient sut, DateTime? date = null)
+    private static Task<OpenUrzednikResult<WhiteListFlatFileDay>> DownloadAsync(WhiteListFlatFileDownloadClient sut, DateTime? date = null)
         => sut.DownloadAsync(date ?? Day, TestContext.Current.CancellationToken);
 
     [Fact]

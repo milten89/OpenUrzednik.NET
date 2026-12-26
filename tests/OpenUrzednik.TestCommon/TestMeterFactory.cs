@@ -12,6 +12,7 @@ public sealed class TestMeterFactory : IMeterFactory
 
     public Meter Create(MeterOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
         options.Scope = this;
         var meter = new Meter(options);
         lock (_meters)

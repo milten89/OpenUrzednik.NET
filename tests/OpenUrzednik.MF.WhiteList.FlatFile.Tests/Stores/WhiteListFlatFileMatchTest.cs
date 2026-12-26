@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
@@ -15,12 +17,16 @@ public sealed class WhiteListFlatFileMatchTest
     [Fact]
     public void Equals_SameListAndCandidate_IsTrue()
     {
+        // Arrange
+        var left = WhiteListFlatFileMatch.Exempt(2);
+        var right = WhiteListFlatFileMatch.Exempt(2);
+
         // Act & Assert
-        WhiteListFlatFileMatch.Exempt(2).Equals(WhiteListFlatFileMatch.Exempt(2)).ShouldBeTrue();
-        (WhiteListFlatFileMatch.Exempt(2) == WhiteListFlatFileMatch.Exempt(2)).ShouldBeTrue();
-        (WhiteListFlatFileMatch.Exempt(2) != WhiteListFlatFileMatch.Exempt(2)).ShouldBeFalse();
-        WhiteListFlatFileMatch.Exempt(2).Equals((object)WhiteListFlatFileMatch.Exempt(2)).ShouldBeTrue();
-        WhiteListFlatFileMatch.Exempt(2).GetHashCode().ShouldBe(WhiteListFlatFileMatch.Exempt(2).GetHashCode());
+        left.Equals(right).ShouldBeTrue();
+        (left == right).ShouldBeTrue();
+        (left != right).ShouldBeFalse();
+        left.Equals((object)right).ShouldBeTrue();
+        left.GetHashCode().ShouldBe(right.GetHashCode());
     }
 
     [Theory]
@@ -38,6 +44,7 @@ public sealed class WhiteListFlatFileMatchTest
     }
 
     [Fact]
+    [SuppressMessage("Reliability", "CA1508:Avoid dead conditional code", Justification = "The test calls Equals with null on purpose.")]
     public void Equals_ObjectOfAnotherType_IsFalse()
     {
         // Act & Assert

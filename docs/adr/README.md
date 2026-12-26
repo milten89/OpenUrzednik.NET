@@ -33,3 +33,4 @@ Decisions are recorded in [MADR](https://adr.github.io/madr/) format, see [ADR-0
 | [0027](0027-white-list-flat-file-storage-and-lookup.md) | MF White List flat file: packages, caches, store contracts and lookup | accepted |
 | [0028](0028-mutation-testing-in-shards-of-at-most-10-minutes.md) | Mutation testing as a required check before every release, on every target branch, in shards of at most 10 minutes | accepted |
 | [0029](0029-compatibility-policy-with-marked-caller-only-interfaces.md) | Compatibility policy, with caller-only interfaces marked in code | accepted |
+| [0030](0030-build-time-code-quality-gate.md) | Build-time code-quality gate: analyzers with one owner per rule, local CodeQL, reasoned suppressions | accepted |

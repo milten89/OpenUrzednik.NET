@@ -12,6 +12,7 @@ public interface IOpenUrzednikSpan : IDisposable
     bool IsRecording { get; }
 
     /// <summary>Sets a tag, e.g. <c>nbp.top_count</c> or <c>http.response.status_code</c>.</summary>
+    /// <typeparam name="T">The type of the value; generic, so the call doesn't box a value type.</typeparam>
     /// <param name="key">The tag name: <c>&lt;provider&gt;.&lt;parameter&gt;</c>, or an OpenTelemetry semantic-convention name.</param>
     /// <param name="value">The tag value.</param>
     void SetTag<T>(string key, T value);
@@ -30,6 +31,7 @@ public interface IOpenUrzednikSpan : IDisposable
     void AddEvent(string name);
 
     /// <summary>Adds an event with one tag, e.g. <c>error</c> with <c>error.type</c>.</summary>
+    /// <typeparam name="T">The type of the tag value.</typeparam>
     /// <param name="name">The event name.</param>
     /// <param name="tagKey">The tag name.</param>
     /// <param name="tagValue">The tag value.</param>

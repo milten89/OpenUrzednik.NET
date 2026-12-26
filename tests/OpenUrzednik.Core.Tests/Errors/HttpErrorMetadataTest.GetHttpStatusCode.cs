@@ -2,8 +2,7 @@ using OpenUrzednik.Core.Errors;
 
 using Shouldly;
 
-// These tests cover the obsolete HttpErrorMetadata, which keeps working until 2.0 (ADR-0021).
-#pragma warning disable CS0618
+#pragma warning disable CS0618 // these tests cover the obsolete HttpErrorMetadata, which keeps working until 2.0 (ADR-0021)
 
 namespace OpenUrzednik.Core.Tests.Errors;
 
@@ -27,3 +26,5 @@ public partial class HttpErrorMetadataTest
         Should.Throw<ArgumentNullException>(() => error.GetHttpStatusCode()).ParamName.ShouldBe("error");
     }
 }
+
+#pragma warning restore CS0618

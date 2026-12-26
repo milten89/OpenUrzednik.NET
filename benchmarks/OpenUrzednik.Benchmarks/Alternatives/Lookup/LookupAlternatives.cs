@@ -6,6 +6,7 @@ using BenchmarkDotNet.Running;
 using OpenUrzednik.Benchmarks.Benchmarks;
 using OpenUrzednik.Benchmarks.Columns;
 using OpenUrzednik.Benchmarks.Data;
+using OpenUrzednik.Benchmarks.Infrastructure;
 using OpenUrzednik.Benchmarks.Stores;
 using OpenUrzednik.Benchmarks.Verification;
 using OpenUrzednik.MF.WhiteList.FlatFile;
@@ -111,7 +112,7 @@ public class LookupAlternatives : DataBenchmark
 
     internal static BenchmarkVolume Volume(DataSet data, BenchmarkCase benchmarkCase)
     {
-        var method = (LookupMethod)Enum.Parse(typeof(LookupMethod), MethodName(benchmarkCase));
+        var method = Compat.ParseEnum<LookupMethod>(MethodName(benchmarkCase));
         return new BenchmarkVolume(0, 0, DataSet.SizeOf(data.BinaryPath) + LookupStores.ExtraBytes(method, data));
     }
 

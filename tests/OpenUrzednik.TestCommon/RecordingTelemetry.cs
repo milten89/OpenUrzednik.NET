@@ -1,5 +1,7 @@
 using OpenUrzednik.Core.Telemetry;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.TestCommon;
 
 /// <summary>
@@ -59,7 +61,8 @@ public sealed class RecordingTelemetry : IOpenUrzednikLogger, IOpenUrzednikTrace
     public void Log(OpenUrzednikLogLevel level, OpenUrzednikEventId eventId, Exception? exception, string messageTemplate,
         IReadOnlyList<KeyValuePair<string, object?>> properties)
     {
-        var place = $"log {level} {eventId.Id} {eventId.Name}";
+        ArgumentNullException.ThrowIfNull(properties);
+        var place = Invariant($"log {level} {eventId.Id} {eventId.Name}");
         Add($"{place}: template", messageTemplate);
         foreach (var property in properties)
         {

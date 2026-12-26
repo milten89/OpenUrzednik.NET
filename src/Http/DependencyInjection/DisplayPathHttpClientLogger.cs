@@ -80,7 +80,7 @@ internal sealed class DisplayPathHttpClientLogger : IHttpClientLogger
     /// </summary>
     internal static string RedactQuery(string displayUri)
     {
-        var query = displayUri.IndexOf('?');
+        var query = displayUri.IndexOf('?', StringComparison.Ordinal);
         return query < 0 || query == displayUri.Length - 1 ? displayUri : displayUri.Remove(query + 1) + "*";
     }
 

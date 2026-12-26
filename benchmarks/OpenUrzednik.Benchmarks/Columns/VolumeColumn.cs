@@ -28,7 +28,7 @@ internal readonly struct BenchmarkVolume(long bytes, long hashes, long sizeOnDis
 
 /// <summary>
 /// The I/O columns of the summary: throughput (MB/s, millions of hashes/s) from the case's volume and BenchmarkDotNet's mean, and the
-/// size on disk. A benchmark class gives its volume with a static <c>Volume(DataSet, BenchmarkCase)</c> method; the host process reads
+/// size on disk. A benchmark class gives its volume with a static <c>Volume(DataSet)</c> method (or <c>Volume(DataSet, BenchmarkCase)</c>, when the volume depends on the case); the host process reads
 /// the same prepared data set the benchmarks ran on (<c>OUN_BENCH_DATA</c>, <c>OUN_BENCH_CACHE</c>).
 /// </summary>
 internal sealed class VolumeColumn(VolumeColumn.Kind kind) : IColumn
@@ -97,10 +97,15 @@ internal sealed class VolumeColumn(VolumeColumn.Kind kind) : IColumn
     private static BenchmarkVolume VolumeOf(BenchmarkCase benchmarkCase)
     {
         var data = Data.Value;
-        var method = benchmarkCase.Descriptor.Type.GetMethod("Volume", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
-        if (data is null || method is null)
+        if (data is null)
             return default;
-        return (BenchmarkVolume)method.Invoke(null, [data, benchmarkCase])!;
+        var type = benchmarkCase.Descriptor.Type;
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+        var method = type.GetMethod("Volume", flags, null, [typeof(DataSet), typeof(BenchmarkCase)], null);
+        if (method is not null)
+            return (BenchmarkVolume)method.Invoke(null, [data, benchmarkCase])!;
+        method = type.GetMethod("Volume", flags, null, [typeof(DataSet)], null);
+        return method is null ? default : (BenchmarkVolume)method.Invoke(null, [data])!;
     }
 
     private long Value(BenchmarkVolume volume) => kind switch

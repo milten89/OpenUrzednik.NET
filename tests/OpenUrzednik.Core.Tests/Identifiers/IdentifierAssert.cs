@@ -24,6 +24,6 @@ internal static class IdentifierAssert
 
         error.Message.ShouldNotContain(value);
         var masked = error.Metadata[ValidationError.ValueMetadataKey].ShouldBeOfType<string>();
-        masked.ShouldBe(new string('*', value.Length - 4) + value.Substring(value.Length - 4));
+        masked.ShouldBe(string.Concat(new string('*', value.Length - 4), value.AsSpan(value.Length - 4)));
     }
 }

@@ -29,9 +29,15 @@ public static class TraceSourceSubstituteExtensions
 
     /// <summary>Makes <see cref="IOpenUrzednikTraceSource.StartSpan"/> return <paramref name="span"/> for any name.</summary>
     public static void ReturnsSpan(this IOpenUrzednikTraceSource tracer, IOpenUrzednikSpan span)
-        => tracer.StartSpan(Arg.Any<string>()).Returns(span);
+    {
+        ArgumentNullException.ThrowIfNull(tracer);
+        tracer.StartSpan(Arg.Any<string>()).Returns(span);
+    }
 
     /// <summary>Makes <see cref="IOpenUrzednikTraceSource.StartSpan"/> return <paramref name="span"/> for <paramref name="operationName"/>.</summary>
     public static void ReturnsSpan(this IOpenUrzednikTraceSource tracer, string operationName, IOpenUrzednikSpan span)
-        => tracer.StartSpan(operationName).Returns(span);
+    {
+        ArgumentNullException.ThrowIfNull(tracer);
+        tracer.StartSpan(operationName).Returns(span);
+    }
 }

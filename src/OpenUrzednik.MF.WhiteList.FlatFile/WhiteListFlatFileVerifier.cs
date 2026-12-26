@@ -35,7 +35,7 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
     /// <param name="store">The hot store the days are checked in, e.g. a <see cref="WhiteListFlatFileDiskStore"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="store"/> is <see langword="null"/>.</exception>
     public WhiteListFlatFileVerifier(IWhiteListFlatFileStore store)
-        : this(store, options: null) { }
+        : this(store, options: null, timeProvider: null) { }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WhiteListFlatFileVerifier"/> class.

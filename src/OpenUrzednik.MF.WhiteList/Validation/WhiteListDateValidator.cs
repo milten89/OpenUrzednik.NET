@@ -17,8 +17,12 @@ internal sealed class WhiteListDateValidator(string propertyName, DateOnly value
 
     public override string Name => "whiteListDate";
 
-    /// <summary>The earliest date the list covers when it is <paramref name="today"/> in Warsaw.</summary>
-    internal static DateOnly MinDate(DateOnly today) => new(today.Year - YearsBack, 1, 1);
+    /// <summary>
+    /// The earliest date the list covers when it is <paramref name="today"/> in Warsaw; <see cref="DateOnly.MinValue"/> in the years
+    /// 1 to <see cref="YearsBack"/>, which have no year that far back (a clock or <c>TimeProvider</c> set that early).
+    /// </summary>
+    internal static DateOnly MinDate(DateOnly today)
+        => today.Year > YearsBack ? new DateOnly(today.Year, 1, 1).AddYears(-YearsBack) : DateOnly.MinValue;
 
     public override OpenUrzednikResult Validate()
     {

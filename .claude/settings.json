@@ -6,6 +6,8 @@
       "Bash(dotnet test:*)",
       "Bash(dotnet restore:*)",
       "Bash(dotnet format OpenUrzednik.slnx --verify-no-changes:*)",
+      "Bash(dotnet format whitespace OpenUrzednik.slnx --verify-no-changes:*)",
+      "Bash(dotnet format style OpenUrzednik.slnx --verify-no-changes:*)",
       "Bash(dotnet list package:*)",
       "Bash(dotnet --list-sdks)",
       "Bash(dotnet --version)",

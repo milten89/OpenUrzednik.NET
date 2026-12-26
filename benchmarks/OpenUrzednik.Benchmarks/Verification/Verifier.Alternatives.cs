@@ -33,13 +33,22 @@ internal sealed partial class Verifier
         var queries = QuerySet.Load(data.QueriesPath);
         await CheckAlternativesAsync(day, queries, work).ConfigureAwait(false);
 
-        log.WriteLine();
-        log.WriteLine(_failures == 0
+        await log.WriteLineAsync().ConfigureAwait(false);
+        await log.WriteLineAsync(_failures == 0
             ? string.Format(CultureInfo.InvariantCulture, "verify: all checks passed ({0} skipped)", _skipped)
-            : string.Format(CultureInfo.InvariantCulture, "verify: {0} check(s) FAILED", _failures));
+            : string.Format(CultureInfo.InvariantCulture, "verify: {0} check(s) FAILED", _failures)).ConfigureAwait(false);
     }
 
     private async Task CheckAlternativesAsync(DayFile day, QuerySet queries, string work)
+    {
+        await CheckChainAlternativesAsync(day).ConfigureAwait(false);
+        await CheckScannerAlternativesAsync(day, work).ConfigureAwait(false);
+        await CheckArchiveAlternativesAsync(work).ConfigureAwait(false);
+        await CheckStoreAlternativesAsync(queries).ConfigureAwait(false);
+    }
+
+    // The hash chains, the mask candidates and the sort checks.
+    private async Task CheckChainAlternativesAsync(DayFile day)
     {
         await CheckAsync("#464 hash chain: every implementation against the baseline", () => Task.FromResult<string?>(CheckChainsAgree()))
             .ConfigureAwait(false);
@@ -63,8 +72,12 @@ internal sealed partial class Verifier
 
         await CheckAsync("#464 hash compare and sort check: every comparer and sort check against the package's", () =>
             Task.FromResult<string?>(CheckSortChecks(day))).ConfigureAwait(false);
+    }
 
-        foreach (HexDecoderKind hex in Enum.GetValues(typeof(HexDecoderKind)))
+    // The JSON scanner, the day file validators and the writers.
+    private async Task CheckScannerAlternativesAsync(DayFile day, string work)
+    {
+        foreach (HexDecoderKind hex in Compat.EnumValues<HexDecoderKind>())
         {
             if (hex == HexDecoderKind.Simd && !RunsOnAttribute.CanRunHere(Runs.Net))
                 continue;
@@ -93,40 +106,15 @@ internal sealed partial class Verifier
             .ConfigureAwait(false);
 
         await CheckAsync("#464 day file writer: every mode writes day.bin's bytes", () => CheckWritersAsync(day, work)).ConfigureAwait(false);
+    }
 
+    // The 7z paths: the layout, every variant, the refresh profiles, and a wrong .sha512sum.
+    private async Task CheckArchiveAlternativesAsync(string work)
+    {
         if (data.HasArchive)
-        {
-            await CheckAsync("#464 7z layout: the solid block's entries and lengths", () => Task.FromResult<string?>(CheckLayout())).ConfigureAwait(false);
-            foreach (var (name, options) in ArchiveVariants())
-            {
-                await CheckAsync("#464 7z -> day file: " + name, async () =>
-                {
-                    var output = PathUtil.Join(work, "archive.bin");
-                    PathUtil.DeleteQuietly(output);
-                    CheckDay(await ArchiveRefresh.RunAsync(data.ArchivePath, output, data.Day, options, work).ConfigureAwait(false), data, name);
-                    CheckSameFile(data.BinaryPath, output, name);
-                    PathUtil.DeleteQuietly(output);
-                    return "same bytes as day.bin";
-                }).ConfigureAwait(false);
-            }
-
-            foreach (var profile in Profiles.Refreshes)
-            {
-                await CheckAsync("#464 refresh profile " + profile, async () =>
-                {
-                    var output = PathUtil.Join(work, "profile.bin");
-                    PathUtil.DeleteQuietly(output);
-                    CheckDay(await Profiles.RefreshAsync(profile, data, output, work).ConfigureAwait(false), data, profile.ToString());
-                    CheckSameFile(data.BinaryPath, output, profile.ToString());
-                    PathUtil.DeleteQuietly(output);
-                    return "same bytes as day.bin";
-                }).ConfigureAwait(false);
-            }
-        }
+            await CheckArchiveVariantsAsync(work).ConfigureAwait(false);
         else
-        {
             Skip("#464 7z -> day file", "the data set has no .7z");
-        }
 
         if (SevenZip.Find() is { } sevenZip && ChainInputs.FixturePath() is { } testJson)
         {
@@ -137,7 +125,40 @@ internal sealed partial class Verifier
         {
             Skip("#464 7z -> day file: a wrong .sha512sum", "needs 7-Zip and 20191121.json");
         }
+    }
 
+    private async Task CheckArchiveVariantsAsync(string work)
+    {
+        await CheckAsync("#464 7z layout: the solid block's entries and lengths", () => Task.FromResult<string?>(CheckLayout())).ConfigureAwait(false);
+        foreach (var (name, options) in ArchiveVariants())
+        {
+            await CheckAsync("#464 7z -> day file: " + name, async () =>
+            {
+                var output = PathUtil.Join(work, "archive.bin");
+                PathUtil.DeleteQuietly(output);
+                CheckDay(await ArchiveRefresh.RunAsync(data.ArchivePath, output, data.Day, options, work).ConfigureAwait(false), data, name);
+                CheckSameFile(data.BinaryPath, output, name);
+                PathUtil.DeleteQuietly(output);
+                return "same bytes as day.bin";
+            }).ConfigureAwait(false);
+        }
+
+        foreach (var profile in Profiles.Refreshes)
+        {
+            await CheckAsync("#464 refresh profile " + profile, async () =>
+            {
+                var output = PathUtil.Join(work, "profile.bin");
+                PathUtil.DeleteQuietly(output);
+                CheckDay(await Profiles.RefreshAsync(profile, data, output, work).ConfigureAwait(false), data, profile.ToString());
+                CheckSameFile(data.BinaryPath, output, profile.ToString());
+                PathUtil.DeleteQuietly(output);
+                return "same bytes as day.bin";
+            }).ConfigureAwait(false);
+        }
+    }
+
+    private async Task CheckStoreAlternativesAsync(QuerySet queries)
+    {
         foreach (var store in Profiles.Stores)
         {
             await CheckAsync("#464 profile store " + store, () =>
@@ -190,7 +211,7 @@ internal sealed partial class Verifier
         var reference = new byte[maxCount * 64];
         for (var i = 0; i < maxCount; i++)
         {
-            var account = ChainInputs.BenchmarkAccount.Substring(0, 24) + i.ToString("D2", CultureInfo.InvariantCulture);
+            var account = Compat.ConcatPrefix(ChainInputs.BenchmarkAccount, 24, i.ToString("D2", CultureInfo.InvariantCulture));
             ChainInputs.Message("20261214", ChainInputs.BenchmarkNip, account).CopyTo(messages, i * ChainInputs.MessageLength);
             HashChains.Baseline(messages.AsSpan(i * ChainInputs.MessageLength, ChainInputs.MessageLength), fewRounds, reference.AsSpan(i * 64, 64));
         }
@@ -249,12 +270,19 @@ internal sealed partial class Verifier
         Expect(direct == 14 && directActive == 12 && throughMask == 3, string.Format(CultureInfo.InvariantCulture,
             "{0} pairs matched directly ({1} active), {2} through a mask; expected 14 (12 active) and 3", direct, directActive, throughMask));
 
+        CheckImplementationsOnPairs(messages, reference, pairs.Count);
+        return "14 direct (12 active, 2 exempt), 3 through the mask; every implementation agrees";
+    }
+
+    // Every implementation and width gives the reference digests of the test pairs' messages.
+    private static void CheckImplementationsOnPairs(byte[] messages, byte[] reference, int pairCount)
+    {
         var actual = new byte[64];
         foreach (var (name, runs, function) in HashChains.All)
         {
             if (!RunsOnAttribute.CanRunHere(runs))
                 continue;
-            for (var i = 0; i < pairs.Count; i++)
+            for (var i = 0; i < pairCount; i++)
             {
                 function(messages.AsSpan(i * ChainInputs.MessageLength, ChainInputs.MessageLength), ChainInputs.Rounds, actual);
                 Expect(actual.AsSpan().SequenceEqual(reference.AsSpan(i * 64, 64)), name + " differs on a test pair");
@@ -264,11 +292,9 @@ internal sealed partial class Verifier
         foreach (var width in new[] { LaneWidth.V128, LaneWidth.V256, LaneWidth.V512 }.Where(Sha512Fused.IsSupported))
         {
             var digests = new byte[reference.Length];
-            Sha512Fused.Chains(width, messages, ChainInputs.MessageLength, pairs.Count, ChainInputs.Rounds, digests);
+            Sha512Fused.Chains(width, messages, ChainInputs.MessageLength, pairCount, ChainInputs.Rounds, digests);
             Expect(digests.AsSpan().SequenceEqual(reference), "the fused SHA-512 " + width + " differs on the test pairs");
         }
-
-        return "14 direct (12 active, 2 exempt), 3 through the mask; every implementation agrees";
     }
 
     private static string CheckCandidateStrategies()
@@ -304,99 +330,119 @@ internal sealed partial class Verifier
             var count = bytes.Length / WhiteListFlatFileHash.Size;
             foreach (var damage in new[] { "none", "swap", "duplicate" })
             {
-                var at = count / 3;
-                var input = bytes;
-                if (damage != "none")
-                {
-                    input = (byte[])bytes.Clone();
-                    var size = WhiteListFlatFileHash.Size;
-                    if (damage == "swap")
-                    {
-                        Buffer.BlockCopy(bytes, at * size, input, (at + 1) * size, size);
-                        Buffer.BlockCopy(bytes, (at + 1) * size, input, at * size, size);
-                    }
-                    else
-                    {
-                        Buffer.BlockCopy(bytes, at * size, input, (at + 1) * size, size);
-                    }
-                }
-
-                var expected = SortChecks.Scanner(input);
-                Expect(damage == "none" ? expected.IsSorted : !expected.IsSorted && expected.FirstUnsortedIndex == at + 1,
-                    "the package's scanner doesn't see the " + damage + " in the " + list + " list");
-                Expect(SortChecks.Sequence(input).SameAs(expected), "the SequenceCompareTo sort check differs (" + list + ", " + damage + ")");
-                Expect(SortChecks.Ulong(input).SameAs(expected), "the ulong sort check differs (" + list + ", " + damage + ")");
-                Expect(SortChecks.Vector(input).SameAs(expected), "the vector sort check differs (" + list + ", " + damage + ")");
+                CheckSortChecksOn(bytes, count, damage, list);
                 checks += 3;
             }
 
-            var random = new Random(464);
-            for (var i = 0; i < 100_000; i++)
-            {
-                var a = bytes.AsSpan(random.Next(count) * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size);
-                var b = i % 2 == 0 ? bytes.AsSpan(random.Next(count) * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size) : a;
-                var expectedOrder = Math.Sign(a.SequenceCompareTo(b));
-                Expect(Math.Sign(HashComparers.UlongCompare(a, b)) == expectedOrder && Math.Sign(HashComparers.VectorCompare(a, b)) == expectedOrder,
-                    "a comparer orders a pair differently from SequenceCompareTo");
-                Expect(HashComparers.VectorEquals(a, b) == (expectedOrder == 0), "the vector equality disagrees with SequenceCompareTo");
-                Expect(Math.Sign(WhiteListFlatFileHash.FromBytes(a).CompareTo(WhiteListFlatFileHash.FromBytes(b))) == expectedOrder,
-                    "the struct's order disagrees with SequenceCompareTo");
-            }
+            CheckComparers(bytes, count);
         }
 
         return checks.ToString(CultureInfo.InvariantCulture) + " sort checks, 200,000 pairs";
+    }
+
+    // The list's bytes as they are, with two neighbours swapped ("swap") or with a duplicate ("duplicate"), through every sort check.
+    private static void CheckSortChecksOn(byte[] bytes, int count, string damage, WhiteListFlatFileList list)
+    {
+        var at = count / 3;
+        var input = Damage(bytes, at, damage);
+        var expected = SortChecks.Scanner(input);
+        Expect(damage == "none" ? expected.IsSorted : !expected.IsSorted && expected.FirstUnsortedIndex == at + 1,
+            "the package's scanner doesn't see the " + damage + " in the " + list + " list");
+        Expect(SortChecks.Sequence(input).SameAs(expected), "the SequenceCompareTo sort check differs (" + list + ", " + damage + ")");
+        Expect(SortChecks.Ulong(input).SameAs(expected), "the ulong sort check differs (" + list + ", " + damage + ")");
+        Expect(SortChecks.Vector(input).SameAs(expected), "the vector sort check differs (" + list + ", " + damage + ")");
+    }
+
+    private static byte[] Damage(byte[] bytes, int at, string damage)
+    {
+        if (damage == "none")
+            return bytes;
+        var input = (byte[])bytes.Clone();
+        var size = WhiteListFlatFileHash.Size;
+        if (damage == "swap")
+        {
+            Buffer.BlockCopy(bytes, at * size, input, (at + 1) * size, size);
+            Buffer.BlockCopy(bytes, (at + 1) * size, input, at * size, size);
+        }
+        else
+        {
+            Buffer.BlockCopy(bytes, at * size, input, (at + 1) * size, size);
+        }
+
+        return input;
+    }
+
+    // Every comparer orders 100,000 random pairs and equal neighbours as SequenceCompareTo does.
+    private static void CheckComparers(byte[] bytes, int count)
+    {
+        var random = new Random(464);
+        for (var i = 0; i < 100_000; i++)
+        {
+            var a = bytes.AsSpan(random.Next(count) * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size);
+            var b = i % 2 == 0 ? bytes.AsSpan(random.Next(count) * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size) : a;
+            var expectedOrder = Math.Sign(a.SequenceCompareTo(b));
+            Expect(Math.Sign(HashComparers.UlongCompare(a, b)) == expectedOrder && Math.Sign(HashComparers.VectorCompare(a, b)) == expectedOrder,
+                "a comparer orders a pair differently from SequenceCompareTo");
+            Expect(HashComparers.VectorEquals(a, b) == (expectedOrder == 0), "the vector equality disagrees with SequenceCompareTo");
+            Expect(Math.Sign(WhiteListFlatFileHash.FromBytes(a).CompareTo(WhiteListFlatFileHash.FromBytes(b))) == expectedOrder,
+                "the struct's order disagrees with SequenceCompareTo");
+        }
     }
 
     // The scanner and the package's decoder on the ministry's test JSON (tabs, mixed line endings): the same file; and on damaged
     // copies (two hashes swapped, a digit that isn't hex, a list cut short): both fail, with the same kind of error.
     private static async Task<string?> CheckScannerOnFixtureAsync(string fixture, string work)
     {
-        var text = File.ReadAllText(fixture);
+        var text = await Compat.ReadAllTextAsync(fixture).ConfigureAwait(false);
         var first = text.IndexOf("\"3ee8177a", StringComparison.Ordinal);
         var second = text.IndexOf("\"42a381ec", StringComparison.Ordinal);
         Expect(first > 0 && second > first, "the test JSON doesn't start its active list as expected");
-        var swapped = text.Substring(0, first) + text.Substring(second, 130) + text.Substring(first + 130, second - first - 130)
-            + text.Substring(first, 130) + text.Substring(second + 130);
+        var swapped = new System.Text.StringBuilder()
+            .Append(text, 0, first).Append(text, second, 130).Append(text, first + 130, second - first - 130)
+            .Append(text, first, 130).Append(text, second + 130, text.Length - second - 130).ToString();
         var cases = new (string Name, string Json, Type? Error)[]
         {
             ("as published", text, null),
             ("two hashes swapped", swapped, typeof(WhiteListFlatFileNotSortedError)),
-            ("a digit that isn't hex", text.Substring(0, first + 5) + "g" + text.Substring(first + 6), typeof(SerializationError)),
-            ("cut inside a list", text.Substring(0, second + 60), typeof(SerializationError)),
+            ("a digit that isn't hex", new System.Text.StringBuilder(text) { [first + 5] = 'g' }.ToString(), typeof(SerializationError)),
+            ("cut inside a list", text.Remove(second + 60), typeof(SerializationError)),
         };
-        var day = new DateOnly(2019, 11, 21);
         foreach (var (name, json, error) in cases)
-        {
-            var bytes = System.Text.Encoding.UTF8.GetBytes(json);
-            var expectedPath = PathUtil.Join(work, "fixture-expected.bin");
-            var actualPath = PathUtil.Join(work, "fixture-scanner.bin");
-            OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.Binary.BinaryDayInfo> expected;
-            using (var stream = new MemoryStream(bytes))
-                expected = await JsonDayDecoder.DecodeAsync(stream, expectedPath, day, CancellationToken.None).ConfigureAwait(false);
-            foreach (HexDecoderKind hex in Enum.GetValues(typeof(HexDecoderKind)))
-            {
-                OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.Binary.BinaryDayInfo> actual;
-                using (var stream = new MemoryStream(bytes))
-                    actual = await ScannerDayDecoder.DecodeAsync(stream, actualPath, day, 4096, hex, CancellationToken.None).ConfigureAwait(false);
-                if (error is null)
-                {
-                    Expect(expected.IsSuccess && actual.IsSuccess, "a decoder rejects the test JSON " + name);
-                    CheckSameFile(expectedPath, actualPath, "the scanner's output of the test JSON");
-                }
-                else
-                {
-                    Expect(expected.IsFailure && error.IsInstanceOfType(expected.Errors[0]), "the package's decoder doesn't fail on the test JSON " + name);
-                    Expect(actual.IsFailure && error.IsInstanceOfType(actual.Errors[0]), "the scanner (" + hex + ") doesn't fail as the package's decoder on the test JSON " + name);
-                    Expect(!File.Exists(actualPath), "the scanner left its output after a failure");
-                }
-
-                PathUtil.DeleteQuietly(actualPath);
-            }
-
-            PathUtil.DeleteQuietly(expectedPath);
-        }
+            await CheckFixtureCaseAsync(name, System.Text.Encoding.UTF8.GetBytes(json), error, work).ConfigureAwait(false);
 
         return cases.Length.ToString(CultureInfo.InvariantCulture) + " cases, 4 hex decoders";
+    }
+
+    // One test JSON through the package's decoder and the scanner with every hex decoder: both succeed with the same file, or both fail with `error`.
+    private static async Task CheckFixtureCaseAsync(string name, byte[] bytes, Type? error, string work)
+    {
+        var day = new DateOnly(2019, 11, 21);
+        var expectedPath = PathUtil.Join(work, "fixture-expected.bin");
+        var actualPath = PathUtil.Join(work, "fixture-scanner.bin");
+        OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.Binary.BinaryDayInfo> expected;
+        using (var stream = new MemoryStream(bytes))
+            expected = await JsonDayDecoder.DecodeAsync(stream, expectedPath, day, CancellationToken.None).ConfigureAwait(false);
+        foreach (HexDecoderKind hex in Compat.EnumValues<HexDecoderKind>())
+        {
+            OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.Binary.BinaryDayInfo> actual;
+            using (var stream = new MemoryStream(bytes))
+                actual = await ScannerDayDecoder.DecodeAsync(stream, actualPath, day, 4096, hex, CancellationToken.None).ConfigureAwait(false);
+            if (error is null)
+            {
+                Expect(expected.IsSuccess && actual.IsSuccess, "a decoder rejects the test JSON " + name);
+                CheckSameFile(expectedPath, actualPath, "the scanner's output of the test JSON");
+            }
+            else
+            {
+                Expect(expected.IsFailure && error.IsInstanceOfType(expected.Errors[0]), "the package's decoder doesn't fail on the test JSON " + name);
+                Expect(actual.IsFailure && error.IsInstanceOfType(actual.Errors[0]), "the scanner (" + hex + ") doesn't fail as the package's decoder on the test JSON " + name);
+                Expect(!File.Exists(actualPath), "the scanner left its output after a failure");
+            }
+
+            PathUtil.DeleteQuietly(actualPath);
+        }
+
+        PathUtil.DeleteQuietly(expectedPath);
     }
 
     // Each prototype accepts the data set's day.bin with the package's counts and prefix counts and the checksum of the same bytes in
@@ -404,63 +450,13 @@ internal sealed partial class Verifier
     // active neighbours swapped the active list's check fails at the package scanner's index.
     private static async Task<string?> CheckDayValidatorsAsync(DayFile day, string work)
     {
-        var bytes = File.ReadAllBytes(day.Path);
-        var activeBytes = day.ReadListBytes(WhiteListFlatFileList.Active);
-        var expectedActive = SortChecks.Scanner(activeBytes);
-        var runs = 0;
-        foreach (DayChecksum checksum in Enum.GetValues(typeof(DayChecksum)))
-        {
-            var reference = DayValidators.Reference(bytes, checksum);
-            foreach (var parallel in new[] { false, true })
-            {
-                foreach (var check in checksum == DayChecksum.None ? new[] { true } : new[] { true, false })
-                {
-                    var result = await DayValidators.RunAsync(day.Path, checksum, check, parallel, DayValidators.DefaultBuffer).ConfigureAwait(false);
-                    var what = checksum + (parallel ? ", parallel" : ", sequential") + (check ? "" : ", checksum only");
-                    Expect(result.IsValid, "the prototype (" + what + ") rejects day.bin");
-                    Expect(result.Checksum.AsSpan().SequenceEqual(reference), "the prototype's checksum (" + what + ") differs from the bytes' in memory");
-                    if (check)
-                    {
-                        Expect(result.Active.Count == day.ActiveCount && result.Exempt.Count == day.ExemptCount, "the prototype (" + what + ") counts other hashes");
-                        Expect(result.Active.PrefixCounts.AsSpan().SequenceEqual(expectedActive.PrefixCounts), "the prototype's prefix counts (" + what + ") differ");
-                    }
-
-                    runs++;
-                }
-            }
-        }
-
-        var size = WhiteListFlatFileHash.Size;
+        var bytes = await Compat.ReadAllBytesAsync(day.Path).ConfigureAwait(false);
+        var runs = await CheckValidatorsAcceptAsync(day, bytes).ConfigureAwait(false);
         var damaged = PathUtil.Join(work, "damaged-day.bin");
         try
         {
-            var flipped = (byte[])bytes.Clone();
-            flipped[day.ListOffset(WhiteListFlatFileList.Exempt) + (day.ExemptCount / 2 * size) + 7] ^= 1;
-            File.WriteAllBytes(damaged, flipped);
-            using (var file = new FileStream(damaged, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous))
-            {
-                var package = await BinaryDayValidator.ValidateAsync(file, day.Header.Date, CancellationToken.None).ConfigureAwait(false);
-                Expect(package.IsFailure, "the package's validator accepts a changed byte");
-            }
-
-            foreach (var parallel in new[] { false, true })
-            {
-                var result = await DayValidators.RunAsync(damaged, DayChecksum.Sha256, check: true, parallel, DayValidators.DefaultBuffer).ConfigureAwait(false);
-                Expect(!result.ChecksumMatches && !result.IsValid, "the SHA-256 prototype accepts a changed byte");
-            }
-
-            var swapped = (byte[])bytes.Clone();
-            var at = (int)(day.ActiveCount / 2);
-            var offset = (int)day.ListOffset(WhiteListFlatFileList.Active) + (at * size);
-            Buffer.BlockCopy(bytes, offset, swapped, offset + size, size);
-            Buffer.BlockCopy(bytes, offset + size, swapped, offset, size);
-            File.WriteAllBytes(damaged, swapped);
-            foreach (var parallel in new[] { false, true })
-            {
-                var result = await DayValidators.RunAsync(damaged, DayChecksum.None, check: true, parallel, DayValidators.DefaultBuffer).ConfigureAwait(false);
-                Expect(!result.Active.IsSorted && result.Active.FirstUnsortedIndex == at + 1 && !result.IsValid,
-                    "the prototype's checks miss two swapped hashes");
-            }
+            await CheckFlippedByteAsync(day, bytes, damaged).ConfigureAwait(false);
+            await CheckSwappedNeighboursAsync(day, bytes, damaged).ConfigureAwait(false);
         }
         finally
         {
@@ -468,6 +464,80 @@ internal sealed partial class Verifier
         }
 
         return runs.ToString(CultureInfo.InvariantCulture) + " runs, 2 damaged copies";
+    }
+
+    // Every checksum, sequential and parallel, with and without the checks: the prototype accepts day.bin with the package's numbers.
+    private static async Task<int> CheckValidatorsAcceptAsync(DayFile day, byte[] bytes)
+    {
+        var expectedActive = SortChecks.Scanner(day.ReadListBytes(WhiteListFlatFileList.Active));
+        var runs = 0;
+        foreach (DayChecksum checksum in Compat.EnumValues<DayChecksum>())
+        {
+            var reference = DayValidators.Reference(bytes, checksum);
+            foreach (var parallel in new[] { false, true })
+            {
+                foreach (var check in checksum == DayChecksum.None ? new[] { true } : new[] { true, false })
+                {
+                    await CheckValidatorRunAsync(day, checksum, parallel, check, reference, expectedActive).ConfigureAwait(false);
+                    runs++;
+                }
+            }
+        }
+
+        return runs;
+    }
+
+    private static async Task CheckValidatorRunAsync(DayFile day, DayChecksum checksum, bool parallel, bool check, byte[] reference, SortedHashScanner expectedActive)
+    {
+        var result = await DayValidators.RunAsync(day.Path, checksum, check, parallel, DayValidators.DefaultBuffer).ConfigureAwait(false);
+        var what = checksum + (parallel ? ", parallel" : ", sequential") + (check ? "" : ", checksum only");
+        Expect(result.IsValid, "the prototype (" + what + ") rejects day.bin");
+        Expect(result.Checksum.AsSpan().SequenceEqual(reference), "the prototype's checksum (" + what + ") differs from the bytes' in memory");
+        if (check)
+            CheckCounts(result, day, expectedActive, what);
+    }
+
+    private static void CheckCounts(DayCheck result, DayFile day, SortedHashScanner expectedActive, string what)
+    {
+        Expect(result.Active.Count == day.ActiveCount && result.Exempt.Count == day.ExemptCount, "the prototype (" + what + ") counts other hashes");
+        Expect(result.Active.PrefixCounts.AsSpan().SequenceEqual(expectedActive.PrefixCounts), "the prototype's prefix counts (" + what + ") differ");
+    }
+
+    // One byte changed in the exempt list: the package's validator and the SHA-256 prototype both reject it.
+    private static async Task CheckFlippedByteAsync(DayFile day, byte[] bytes, string damaged)
+    {
+        var flipped = (byte[])bytes.Clone();
+        flipped[day.ListOffset(WhiteListFlatFileList.Exempt) + (day.ExemptCount / 2 * WhiteListFlatFileHash.Size) + 7] ^= 1;
+        await Compat.WriteAllBytesAsync(damaged, flipped).ConfigureAwait(false);
+        using (var file = new FileStream(damaged, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous))
+        {
+            var package = await BinaryDayValidator.ValidateAsync(file, day.Header.Date, CancellationToken.None).ConfigureAwait(false);
+            Expect(package.IsFailure, "the package's validator accepts a changed byte");
+        }
+
+        foreach (var parallel in new[] { false, true })
+        {
+            var result = await DayValidators.RunAsync(damaged, DayChecksum.Sha256, check: true, parallel, DayValidators.DefaultBuffer).ConfigureAwait(false);
+            Expect(!result.ChecksumMatches && !result.IsValid, "the SHA-256 prototype accepts a changed byte");
+        }
+    }
+
+    // Two active neighbours swapped: the active list's check fails at the package scanner's index.
+    private static async Task CheckSwappedNeighboursAsync(DayFile day, byte[] bytes, string damaged)
+    {
+        var size = WhiteListFlatFileHash.Size;
+        var swapped = (byte[])bytes.Clone();
+        var at = (int)(day.ActiveCount / 2);
+        var offset = (int)day.ListOffset(WhiteListFlatFileList.Active) + (at * size);
+        Buffer.BlockCopy(bytes, offset, swapped, offset + size, size);
+        Buffer.BlockCopy(bytes, offset + size, swapped, offset, size);
+        await Compat.WriteAllBytesAsync(damaged, swapped).ConfigureAwait(false);
+        foreach (var parallel in new[] { false, true })
+        {
+            var result = await DayValidators.RunAsync(damaged, DayChecksum.None, check: true, parallel, DayValidators.DefaultBuffer).ConfigureAwait(false);
+            Expect(!result.Active.IsSorted && result.Active.FirstUnsortedIndex == at + 1 && !result.IsValid,
+                "the prototype's checks miss two swapped hashes");
+        }
     }
 
     // The archive paths verify runs: each decoder, checksum placement and pipeline the step 8 and 9 classes measure.
@@ -490,7 +560,7 @@ internal sealed partial class Verifier
         var active = day.ReadListBytes(WhiteListFlatFileList.Active);
         var exempt = day.ReadListBytes(WhiteListFlatFileList.Exempt);
         var modes = 0;
-        foreach (WriterMode mode in Enum.GetValues(typeof(WriterMode)))
+        foreach (WriterMode mode in Compat.EnumValues<WriterMode>())
         {
             if (mode == WriterMode.Preallocated && !RunsOnAttribute.CanRunHere(Runs.Net))
                 continue;
@@ -528,6 +598,33 @@ internal sealed partial class Verifier
             + sources.Count.ToString(CultureInfo.InvariantCulture) + " decoders";
     }
 
+    // Every archive variant on the test archive: with a wrong .sha512sum each fails with a checksum mismatch and leaves no day file, with the
+    // right one each writes the file the package wrote. Returns how many variants ran.
+    private static async Task<int> CheckVariantsOnArchiveAsync(string archive, string expected, DateOnly day, string folder, bool wrong)
+    {
+        var cases = 0;
+        foreach (var (variant, options) in ArchiveVariants())
+        {
+            var output = PathUtil.Join(folder, "actual.bin");
+            var result = await ArchiveRefresh.RunAsync(archive, output, day, options, folder).ConfigureAwait(false);
+            if (wrong)
+            {
+                Expect(result.IsFailure && result.Errors[0] is WhiteListFlatFileChecksumMismatchError, variant + " accepts a wrong .sha512sum");
+                Expect(!File.Exists(output), variant + " left its day file after a checksum mismatch");
+            }
+            else
+            {
+                Expect(result.IsSuccess, variant + " rejects the right .sha512sum");
+                CheckSameFile(expected, output, variant + " on the test JSON");
+            }
+
+            PathUtil.DeleteQuietly(output);
+            cases++;
+        }
+
+        return cases;
+    }
+
     // The ministry's test JSON in a 7z with a .sha512sum that doesn't match: the package and every checked variant fail with a checksum
     // mismatch and leave no day file; with the right .sha512sum, every variant writes the package's file.
     private static async Task<string?> CheckWrongChecksumAsync(string sevenZip, string testJson, string work)
@@ -536,42 +633,22 @@ internal sealed partial class Verifier
         Directory.CreateDirectory(folder);
         PathUtil.EmptyDirectory(folder);
         const string name = "20191121.json";
-        var json = File.ReadAllBytes(testJson);
-        File.WriteAllBytes(PathUtil.Join(folder, name), json);
+        var json = await Compat.ReadAllBytesAsync(testJson).ConfigureAwait(false);
+        await Compat.WriteAllBytesAsync(PathUtil.Join(folder, name), json).ConfigureAwait(false);
         var day = new DateOnly(2019, 11, 21);
-        string right;
-        using (var sha = System.Security.Cryptography.SHA512.Create())
-            right = LowerHex.ToString(sha.ComputeHash(json));
+        var right = LowerHex.ToString(Compat.Sha512(json));
         var cases = 0;
         foreach (var wrong in new[] { false, true })
         {
             var digest = wrong ? new string('0', 128) : right;
-            File.WriteAllText(PathUtil.Join(folder, name + ".sha512sum"), digest + "  " + name + "\n");
+            await Compat.WriteAllTextAsync(PathUtil.Join(folder, name + ".sha512sum"), digest + "  " + name + "\n").ConfigureAwait(false);
             SevenZip.Create(sevenZip, folder, "test.7z", name, name + ".sha512sum");
             var archive = PathUtil.Join(folder, "test.7z");
             var expected = PathUtil.Join(folder, "expected.bin");
             var package = await Components.ArchiveReading.StreamAsync(archive, expected, day).ConfigureAwait(false);
             Expect(wrong ? package.IsFailure && package.Errors[0] is WhiteListFlatFileChecksumMismatchError : package.IsSuccess,
                 "the package's decoder " + (wrong ? "accepts a wrong" : "rejects the right") + " .sha512sum");
-            foreach (var (variant, options) in ArchiveVariants())
-            {
-                var output = PathUtil.Join(folder, "actual.bin");
-                var result = await ArchiveRefresh.RunAsync(archive, output, day, options, folder).ConfigureAwait(false);
-                if (wrong)
-                {
-                    Expect(result.IsFailure && result.Errors[0] is WhiteListFlatFileChecksumMismatchError, variant + " accepts a wrong .sha512sum");
-                    Expect(!File.Exists(output), variant + " left its day file after a checksum mismatch");
-                }
-                else
-                {
-                    Expect(result.IsSuccess, variant + " rejects the right .sha512sum");
-                    CheckSameFile(expected, output, variant + " on the test JSON");
-                }
-
-                PathUtil.DeleteQuietly(output);
-                cases++;
-            }
-
+            cases += await CheckVariantsOnArchiveAsync(archive, expected, day, folder, wrong).ConfigureAwait(false);
             PathUtil.DeleteQuietly(expected);
         }
 

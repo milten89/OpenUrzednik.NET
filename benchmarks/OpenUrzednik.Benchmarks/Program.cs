@@ -57,13 +57,13 @@ internal static class Program
         }
         catch (UsageException exception)
         {
-            Console.Error.WriteLine(exception.Message);
-            Console.Error.WriteLine(Usage);
+            await Console.Error.WriteLineAsync(exception.Message).ConfigureAwait(false);
+            await Console.Error.WriteLineAsync(Usage).ConfigureAwait(false);
             return 2;
         }
         catch (InvalidOperationException exception)
         {
-            Console.Error.WriteLine(exception.Message);
+            await Console.Error.WriteLineAsync(exception.Message).ConfigureAwait(false);
             return 1;
         }
     }
@@ -79,16 +79,17 @@ internal static class Program
     private static string[] BenchmarkArguments(string[] args)
     {
         var rest = new List<string>();
-        for (var i = 0; i < args.Length; i++)
+        var index = 0;
+        while (index < args.Length)
         {
-            if ((args[i] == "--cache" || args[i] == "--data") && i + 1 < args.Length)
+            if ((args[index] == "--cache" || args[index] == "--data") && index + 1 < args.Length)
             {
-                DataSet.ApplyOptions(CommandOptions.Parse([args[i], args[i + 1]]));
-                i++;
+                DataSet.ApplyOptions(CommandOptions.Parse([args[index], args[index + 1]]));
+                index += 2;
                 continue;
             }
 
-            rest.Add(args[i]);
+            rest.Add(args[index++]);
         }
 
         return rest.ToArray();
