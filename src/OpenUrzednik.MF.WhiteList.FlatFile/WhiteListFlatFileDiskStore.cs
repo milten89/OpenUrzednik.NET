@@ -49,11 +49,12 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// editor, a restore that writes in place), the next read of a page past the new end crashes the app. On Linux (tested with .NET 10) the
 /// read faults (the kernel sends SIGBUS), and the runtime turns that into a fatal <see cref="AccessViolationException"/> that no <c>catch</c> handles: the
 /// process aborts (exit code 134). The operating system doesn't prevent it, because file locks on Linux and macOS are advisory:
-/// <see cref="FileShare.Read"/> on the mapped file keeps no other process out. On Windows that share mode makes the operating system
-/// refuse the write. A file that another process deletes or renames while it is mapped is harmless on Linux: the mapping stays valid
-/// until the store unmaps it. A file rewritten in place doesn't crash the app, but the lookups read whatever the file holds then. To
-/// restore a day from a backup, import it; don't copy over its file. The store never changes a stored file in place: it writes a new
-/// file under a hidden name, flushes it and renames it into place, and it deletes or renames a day's file, never edits it.
+/// <see cref="FileShare.Read"/> | <see cref="FileShare.Delete"/> on the mapped file keeps no other process out. On Windows that share
+/// mode makes the operating system refuse other writers, but it lets them delete or rename the file. On Linux a file that another process
+/// deletes or renames while it is mapped is harmless: the mapping stays valid until the store unmaps it. A file rewritten in place
+/// doesn't crash the app, but the lookups read whatever the file holds then. To restore a day from a backup, import it; don't copy over
+/// its file. The store never changes a stored file in place: it moves or copies the day into a hidden file that is already flushed, then
+/// renames it into place, and it deletes or renames a day's file, never edits it.
 /// </para>
 /// </remarks>
 public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDisposable
