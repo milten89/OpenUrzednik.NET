@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Mime;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -30,9 +31,6 @@ internal sealed class RestRequestExecutor
     // The number of characters read from an error response body (ErrorResponseContext.ReadMessageAsync, 400 messages).
     internal const int MaxServerMessageLength = 500;
 
-    // Not in netstandard2.0's HttpStatusCode and MediaTypeNames.
-    private const HttpStatusCode TooManyRequests = (HttpStatusCode)429;
-    private const string JsonMediaType = "application/json";
     // A download copies the body as bytes, whatever its media type.
     private const string AnyMediaType = "*/*";
     // The size of a download's copy buffer, rented from the shared pool: Stream.CopyToAsync's default.
@@ -197,7 +195,7 @@ internal sealed class RestRequestExecutor
     {
         var timeout = Timeout;
 
-        using var request = CreateRequest(requestUri, JsonMediaType, displayPath, out var displayUri);
+        using var request = CreateRequest(requestUri, MediaTypeNames.Application.Json, displayPath, out var displayUri);
         using var timeoutSource = CreateTimeoutSource(timeout, cancellationToken);
         var requestToken = timeoutSource.Token;
 
@@ -464,7 +462,7 @@ internal sealed class RestRequestExecutor
     private IOpenUrzednikSpan StartRequestSpan(Uri requestUri, string? displayPath)
     {
         var traceSpan = _telemetry.TraceSource.StartSpan(_spanName);
-        traceSpan.SetTag("http.request.method", "GET");
+        traceSpan.SetTag("http.request.method", HttpMethod.Get.Method);
         traceSpan.SetTag("server.address", _serverAddress);
         traceSpan.SetTag("server.port", _serverPort);
         // Built only while recording: both values allocate (#345).
@@ -607,7 +605,7 @@ internal sealed class RestRequestExecutor
     {
         // The URI the executor sent, not the response's RequestUri: a DelegatingHandler may add a secret to it (an API key in the query).
         var path = displayUri ?? RedactUri(requestUri);
-        var delay = response.StatusCode == TooManyRequests ? GetDelay(response, _timeProvider) : null;
+        var delay = response.StatusCode == HttpStatusCode.TooManyRequests ? GetDelay(response, _timeProvider) : null;
 
         // The body can be read only once, so the override and the default mapping share one read.
         Task<string?>? messageTask = null;
@@ -659,6 +657,20 @@ internal sealed class RestRequestExecutor
         var displayName = _profile.DisplayName;
         var name = _profile.Name;
 
+        // Before the switch: on netstandard2.0, HttpStatusCode.TooManyRequests is a polyfilled property, not a constant for a case label.
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            if (logger.IsEnabled(OpenUrzednikLogLevel.Warning))
+            {
+                if (delay.HasValue)
+                    logger.Log(OpenUrzednikLogLevel.Warning, RestLogEvents.RateLimited, null, "{provider} rate limit hit, retry after {delay}.", "provider", name, "delay", delay);
+                else
+                    logger.Log(OpenUrzednikLogLevel.Warning, RestLogEvents.RateLimited, null, "{provider} rate limit hit.", "provider", name);
+            }
+            traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Rate limited");
+            return new HttpRateLimitExceededError("Too many requests.", delay, response.StatusCode);
+        }
+
         switch (response.StatusCode)
         {
             case HttpStatusCode.NotFound:
@@ -667,18 +679,6 @@ internal sealed class RestRequestExecutor
                         logger.Log(OpenUrzednikLogLevel.Debug, RestLogEvents.NotFound, null, "{provider} resource not found: {path}.", "provider", name, "path", path);
                     traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Not found");
                     return new HttpNotFoundError($"Resource at {path} was not found.", response.StatusCode);
-                }
-            case TooManyRequests:
-                {
-                    if (logger.IsEnabled(OpenUrzednikLogLevel.Warning))
-                    {
-                        if (delay.HasValue)
-                            logger.Log(OpenUrzednikLogLevel.Warning, RestLogEvents.RateLimited, null, "{provider} rate limit hit, retry after {delay}.", "provider", name, "delay", delay);
-                        else
-                            logger.Log(OpenUrzednikLogLevel.Warning, RestLogEvents.RateLimited, null, "{provider} rate limit hit.", "provider", name);
-                    }
-                    traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Rate limited");
-                    return new HttpRateLimitExceededError("Too many requests.", delay, response.StatusCode);
                 }
             case HttpStatusCode.RequestTimeout:
                 {

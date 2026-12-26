@@ -54,9 +54,9 @@ public class GoldDateValidatorTest
         // Assert
         result.IsFailure.ShouldBeTrue();
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<DateTime>>();
-        error.Metadata["ruleName"].ShouldBe(RuleName);
-        error.Metadata["name"].ShouldBe(PropertyName);
-        error.Metadata["value"].ShouldBe(date.ToIso8601String());
+        error.Metadata[ValidationError.RuleNameMetadataKey].ShouldBe(RuleName);
+        error.Metadata[ValidationError.NameMetadataKey].ShouldBe(PropertyName);
+        error.Metadata[ValidationError.ValueMetadataKey].ShouldBe(date.ToIso8601String());
         error.Value.ShouldBe(date.ToPublicDate());
         error.Value.Kind.ShouldBe(DateTimeKind.Unspecified);
     }

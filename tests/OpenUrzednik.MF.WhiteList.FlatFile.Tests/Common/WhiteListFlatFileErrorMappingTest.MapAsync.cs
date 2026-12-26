@@ -86,13 +86,13 @@ public sealed class WhiteListFlatFileErrorMappingTest
     public async Task MapAsync_TooManyRequestsWithoutRetryAfter_EstimatesUntilMidnight()
     {
         // Act
-        var error = await MapAsync((HttpStatusCode)429, Folder + "20261213.7z");
+        var error = await MapAsync(HttpStatusCode.TooManyRequests, Folder + "20261213.7z");
 
         // Assert
         var rateLimit = error.ShouldBeOfType<WhiteListFlatFileRateLimitExceededError>();
         rateLimit.RetryAfter.ShouldBe(TimeSpan.FromHours(1));
         rateLimit.RetryAfterEstimated.ShouldBeTrue();
-        rateLimit.StatusCode.ShouldBe((HttpStatusCode)429);
+        rateLimit.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         rateLimit.Message.ShouldBe("MF White List flat file download limit hit on " + Folder + "20261213.7z.");
     }
 
@@ -100,7 +100,7 @@ public sealed class WhiteListFlatFileErrorMappingTest
     public async Task MapAsync_TooManyRequestsWithRetryAfter_KeepsTheServersDelay()
     {
         // Act
-        var error = await MapAsync((HttpStatusCode)429, Folder + "20261213.7z", TimeSpan.FromMinutes(5));
+        var error = await MapAsync(HttpStatusCode.TooManyRequests, Folder + "20261213.7z", TimeSpan.FromMinutes(5));
 
         // Assert
         var rateLimit = error.ShouldBeOfType<WhiteListFlatFileRateLimitExceededError>();

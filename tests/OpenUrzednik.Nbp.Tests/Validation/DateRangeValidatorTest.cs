@@ -56,7 +56,7 @@ public class DateRangeValidatorTest
         // Assert
         result.IsFailure.ShouldBeTrue();
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RangeValidationError<DateTime>>();
-        error.Metadata["ruleName"].ShouldBe(RuleName);
+        error.Metadata[ValidationError.RuleNameMetadataKey].ShouldBe(RuleName);
         error.Name.ShouldBeNull();
         error.StartName.ShouldBe(StartName);
         error.EndName.ShouldBe(EndName);
@@ -86,7 +86,7 @@ public class DateRangeValidatorTest
         // Assert
         result.IsFailure.ShouldBeTrue();
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RangeValidationError<DateTime>>();
-        error.Metadata["ruleName"].ShouldBe(RuleName);
+        error.Metadata[ValidationError.RuleNameMetadataKey].ShouldBe(RuleName);
         error.Start.ShouldBe(from.ToPublicDate());
         error.End.ShouldBe(to.ToPublicDate());
         error.Message.ShouldContain("greater than end date");
@@ -138,7 +138,7 @@ public class DateRangeValidatorTest
         // Assert
         result.IsFailure.ShouldBeTrue();
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RangeValidationError<DateTime>>();
-        error.Metadata["ruleName"].ShouldBe(RuleName);
+        error.Metadata[ValidationError.RuleNameMetadataKey].ShouldBe(RuleName);
     }
 
     [Fact]

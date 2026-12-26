@@ -1,7 +1,6 @@
 using System.IO.Hashing;
 using System.Security.Cryptography;
 
-using OpenUrzednik.Benchmarks.Infrastructure;
 using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 
@@ -162,9 +161,9 @@ internal static class DayValidators
         switch (checksum)
         {
             case DayChecksum.Sha256:
-                return Compat.Sha256(bytes);
+                return SHA256.HashData(bytes);
             case DayChecksum.Sha512:
-                return Compat.Sha512(bytes);
+                return SHA512.HashData(bytes);
             case DayChecksum.XxHash128:
                 return XxHash128.Hash(bytes);
             default:

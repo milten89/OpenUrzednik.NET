@@ -1,5 +1,7 @@
 #if !NET
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
+using System.Net.Mime;
 using System.Runtime.InteropServices;
 
 // Same namespace as the executor, so the call sites need no #if.
@@ -9,7 +11,8 @@ namespace OpenUrzednik.Http.Infrastructure;
 /// netstandard2.0 has no cancellation token on these reads. The token stops the wait, so the request deadline still
 /// applies, but the read itself goes on in the background until the response is disposed. .NET Framework's network streams also ignore
 /// the token once a read has started, so the stream reads wait through the same bound. It also lacks the span overload of
-/// <c>string.Concat</c> and the memory overload of <c>Stream.WriteAsync</c>.
+/// <c>string.Concat</c>, the memory overload of <c>Stream.WriteAsync</c>, <c>HttpStatusCode.TooManyRequests</c> and
+/// <c>MediaTypeNames.Application.Json</c>.
 /// </summary>
 internal static class HttpPolyfills
 {
@@ -61,6 +64,18 @@ internal static class HttpPolyfills
         }
 
         return await task.ConfigureAwait(false);
+    }
+
+    extension(HttpStatusCode)
+    {
+        /// <summary><c>HttpStatusCode.TooManyRequests</c> (429).</summary>
+        internal static HttpStatusCode TooManyRequests => (HttpStatusCode)429;
+    }
+
+    extension(MediaTypeNames.Application)
+    {
+        /// <summary><c>MediaTypeNames.Application.Json</c>.</summary>
+        internal static string Json => "application/json";
     }
 
     extension(string)

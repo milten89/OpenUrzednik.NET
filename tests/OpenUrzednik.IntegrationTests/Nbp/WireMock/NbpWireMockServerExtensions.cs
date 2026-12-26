@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Mime;
 
 using Shouldly;
 
@@ -31,7 +32,7 @@ internal static class NbpWireMockServerExtensions
         => server.Given(Request.Create().WithPath(path).UsingGet())
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.OK)
-                .WithHeader("Content-Type", "application/json")
+                .WithHeader("Content-Type", MediaTypeNames.Application.Json)
                 .WithBody(body));
 
     public static void GivenFixture(this WireMockServer server, string path, string fixture)
@@ -58,7 +59,7 @@ internal static class NbpWireMockServerExtensions
         => server.Given(Request.Create().WithPath(path).UsingGet())
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.OK)
-                .WithHeader("Content-Type", "application/json")
+                .WithHeader("Content-Type", MediaTypeNames.Application.Json)
                 .WithBody("[]")
                 .WithDelay(SlowResponseDelay));
 
@@ -66,8 +67,13 @@ internal static class NbpWireMockServerExtensions
     public static string ToIso(this DateTime date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     public static void ShouldHaveReceivedGet(this WireMockServer server, string path)
-        => server.LogEntries.ShouldContain(e =>
-            e.RequestMessage!.Method == "GET" &&
+    {
+        // Locals: an expression tree can't hold the .NET Framework polyfill's extension property (CS9296).
+        var get = HttpMethod.Get.Method;
+        var json = MediaTypeNames.Application.Json;
+        server.LogEntries.ShouldContain(e =>
+            e.RequestMessage!.Method == get &&
             e.RequestMessage.Path == path &&
-            e.RequestMessage.Headers!["Accept"].Contains("application/json"));
+            e.RequestMessage.Headers!["Accept"].Contains(json));
+    }
 }

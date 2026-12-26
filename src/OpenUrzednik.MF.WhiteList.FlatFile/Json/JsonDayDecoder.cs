@@ -30,8 +30,6 @@ internal sealed class JsonDayDecoder
 {
     internal const int DefaultBufferLength = 64 * 1024;
 
-    private const int HexLength = WhiteListFlatFileHash.Size * 2;
-
     private readonly DateOnly _expectedDate;
     private readonly long _maxListCount;
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "Borrowed: DecodeAsync creates the writer in a using that outlives the decoder.")]
@@ -373,7 +371,7 @@ internal sealed class JsonDayDecoder
 
         if (_listCount == _maxListCount)
             return Invalid("A list of the flat file's JSON is longer than the limit.");
-        if (reader.TokenType != JsonTokenType.String || reader.ValueSpan.Length != HexLength
+        if (reader.TokenType != JsonTokenType.String || reader.ValueSpan.Length != WhiteListFlatFileHash.HexLength
             || Convert.FromHexString(reader.ValueSpan, _stage.AsSpan(_staged * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size), out _, out _)
                 != OperationStatus.Done)
         {

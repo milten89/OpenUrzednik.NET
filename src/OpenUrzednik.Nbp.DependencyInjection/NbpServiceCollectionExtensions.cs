@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Diagnostics;
 using OpenUrzednik.Extensions.Logging;
+using OpenUrzednik.Http.DependencyInjection;
 using OpenUrzednik.Nbp;
 using OpenUrzednik.Nbp.DependencyInjection;
 

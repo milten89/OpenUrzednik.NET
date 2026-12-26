@@ -1,7 +1,9 @@
 using System.Buffers;
+using System.Text;
 
 #if !NET10_0_OR_GREATER
-// The package's Convert.FromHexString polyfill (an extension member), compiled into its net8.0 and netstandard2.0 builds only.
+// The package's Convert.FromHexString and Convert.ToHexStringLower polyfills (extension members), compiled into its net8.0 and
+// netstandard2.0 builds only.
 using OpenUrzednik.MF.WhiteList.FlatFile;
 #endif
 
@@ -48,18 +50,7 @@ internal static class Hex
     }
 
     /// <summary>Lowercase hex digits of <paramref name="bytes"/>, as UTF-8.</summary>
-    internal static byte[] ToUtf8(ReadOnlySpan<byte> bytes)
-    {
-        const string digits = "0123456789abcdef";
-        var text = new byte[bytes.Length * 2];
-        for (var i = 0; i < bytes.Length; i++)
-        {
-            text[2 * i] = (byte)digits[bytes[i] >> 4];
-            text[(2 * i) + 1] = (byte)digits[bytes[i] & 15];
-        }
-
-        return text;
-    }
+    internal static byte[] ToUtf8(ReadOnlySpan<byte> bytes) => Encoding.ASCII.GetBytes(Convert.ToHexStringLower(bytes));
 
     private static int FromHexDigit(byte c)
     {

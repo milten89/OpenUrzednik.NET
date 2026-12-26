@@ -1,9 +1,12 @@
 using Microsoft.Extensions.Logging;
 
-namespace OpenUrzednik.Nbp.DependencyInjection.Tests;
+namespace OpenUrzednik.TestCommon;
 
-/// <summary>An <see cref="ILoggerProvider"/> that keeps every entry with its category.</summary>
-internal sealed class RecordingLoggerProvider : ILoggerProvider
+/// <summary>
+/// An <see cref="ILoggerProvider"/> that keeps every entry with its category, level, event id and formatted message, for the tests of
+/// what <c>IHttpClientFactory</c> and the DI packages log through Microsoft's <see cref="ILogger"/>.
+/// </summary>
+public sealed class RecordingLoggerProvider : ILoggerProvider
 {
     private readonly List<LogEntry> _entries = [];
 
@@ -31,10 +34,11 @@ internal sealed class RecordingLoggerProvider : ILoggerProvider
         public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => provider.Add(new LogEntry(category, logLevel, formatter(state, exception)));
+            => provider.Add(new LogEntry(category, logLevel, eventId, formatter(state, exception)));
 
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
     }
 }
 
-internal sealed record LogEntry(string Category, LogLevel Level, string Message);
+/// <summary>An entry <see cref="RecordingLoggerProvider"/> kept.</summary>
+public sealed record LogEntry(string Category, LogLevel Level, EventId EventId, string Message);

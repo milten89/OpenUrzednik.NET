@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 using OpenUrzednik.Benchmarks.Alternatives.Profiles;
 using OpenUrzednik.Benchmarks.Data;
@@ -29,7 +30,7 @@ internal static class ColdScenario
         var stores = HashStores.ParseList(storeOption);
         var queries = QuerySet.Load(data.QueriesPath);
         var all = Interleave(queries).Take(lookups).ToArray();
-        var windows = Path.DirectorySeparatorChar == '\\';
+        var windows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
         if (dropCaches)
             ScenarioCommand.DropCaches();
 

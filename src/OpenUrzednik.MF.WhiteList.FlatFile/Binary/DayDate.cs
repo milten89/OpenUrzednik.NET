@@ -1,10 +1,16 @@
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 
 /// <summary>
-/// A day as the number <c>yyyymmdd</c>, the form of the ministry's <c>dataGenerowaniaDanych</c> and of the binary day file's header.
+/// A day as the number <c>yyyymmdd</c>, the form of the ministry's <c>dataGenerowaniaDanych</c> and of the binary day file's header, and as its text <see cref="Format"/>, the form of the ministry's and the store's file names.
 /// </summary>
 internal static class DayDate
 {
+    /// <summary>The day as text, the form of the ministry's file names and of the store's: <c>yyyyMMdd</c>, formatted invariantly.</summary>
+    internal const string Format = "yyyyMMdd";
+
+    /// <summary>The length of <see cref="Format"/>'s text, and of the number's digits.</summary>
+    internal const int Length = 8;
+
     internal static int ToNumber(DateOnly date) => (date.Year * 10_000) + (date.Month * 100) + date.Day;
 
     internal static bool TryFromNumber(int number, out DateOnly date)

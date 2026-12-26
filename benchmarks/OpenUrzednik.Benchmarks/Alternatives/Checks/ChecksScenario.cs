@@ -173,7 +173,7 @@ internal static class ChecksScenario
         var times = Array.Empty<long>();
         if (profileName != "idle")
         {
-            var profile = Compat.ParseEnum<CheckProfile>(profileName);
+            var profile = Enum.Parse<CheckProfile>(profileName);
             var (name, chains) = CheckProfiles.Chains(profile);
             var store = CheckProfiles.Store(profile);
             chainName = name;

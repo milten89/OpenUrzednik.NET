@@ -144,7 +144,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
     public async Task DownloadAsync_RateLimitedWithoutRetryAfter_ReturnsRateLimitErrorUntilMidnight()
     {
         // Arrange
-        var sut = CreateSut(new HttpResponseMessage((HttpStatusCode)429), out _);
+        var sut = CreateSut(new HttpResponseMessage(HttpStatusCode.TooManyRequests), out _);
 
         // Act
         var result = await sut.DownloadAsync(Day, TestContext.Current.CancellationToken);
@@ -153,14 +153,14 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         var error = ShouldFailWith<WhiteListFlatFileRateLimitExceededError>(result);
         error.RetryAfter.ShouldBe(TimeSpan.FromHours(12));
         error.RetryAfterEstimated.ShouldBeTrue();
-        error.StatusCode.ShouldBe((HttpStatusCode)429);
+        error.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
     [Fact]
     public async Task DownloadAsync_RateLimitedWithRetryAfter_ReturnsRateLimitErrorWithTheServersDelay()
     {
         // Arrange
-        var response = new HttpResponseMessage((HttpStatusCode)429);
+        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
         response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(30));
         var sut = CreateSut(response, out _);
 

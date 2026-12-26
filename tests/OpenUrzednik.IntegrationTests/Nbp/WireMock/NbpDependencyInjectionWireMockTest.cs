@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Mime;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
@@ -54,7 +55,7 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
         _server.Given(Request.Create().WithPath(Path).UsingGet()).InScenario(Scenario).WhenStateIs(Recovered)
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.OK)
-                .WithHeader("Content-Type", "application/json")
+                .WithHeader("Content-Type", MediaTypeNames.Application.Json)
                 .WithBody(NbpFixtures.Load("gold-latest.json")));
     }
 

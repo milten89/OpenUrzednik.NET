@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Mime;
 using System.Text;
 
 using Microsoft.Extensions.Time.Testing;
@@ -68,7 +69,7 @@ public sealed partial class WhiteListRetryTest
     private static HttpResponseMessage NetworkResponse(int statusCode, string body)
     {
         var content = new NetworkContent(new OneShotStream(Encoding.UTF8.GetBytes(body)));
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+        content.Headers.ContentType = new MediaTypeHeaderValue(MediaTypeNames.Application.Json) { CharSet = "utf-8" };
         content.Headers.TryAddWithoutValidation("X-Test", "kept");
         return new HttpResponseMessage((HttpStatusCode)statusCode) { Content = content };
     }

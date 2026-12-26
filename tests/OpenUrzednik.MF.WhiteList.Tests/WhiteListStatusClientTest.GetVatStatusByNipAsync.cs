@@ -268,7 +268,7 @@ public sealed partial class WhiteListStatusClientTest
     public async Task GetVatStatusByNipAsync_DailyLimit_ReturnsRateLimitErrorWithTheCodeAndTheDisplayPath()
     {
         // Arrange
-        var sut = CreateSut(Fixture((HttpStatusCode)429, "error-429-wl-191.from-error-table.json"), out _);
+        var sut = CreateSut(Fixture(HttpStatusCode.TooManyRequests, "error-429-wl-191.from-error-table.json"), out _);
 
         // Act
         var result = await sut.GetVatStatusByNipAsync(Nip, Date, TestContext.Current.CancellationToken);

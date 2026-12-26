@@ -17,7 +17,7 @@ public partial class WhiteListErrorTest
 
     public static TheoryData<OpenUrzednikError, Type, string> ErrorsWithCode => new()
     {
-        { new WhiteListRateLimitExceededError("message", TimeSpan.FromSeconds(30), (HttpStatusCode)429, WhiteListCode), typeof(HttpRateLimitExceededError), RateLimitExceededError.ErrorCode },
+        { new WhiteListRateLimitExceededError("message", TimeSpan.FromSeconds(30), HttpStatusCode.TooManyRequests, WhiteListCode), typeof(HttpRateLimitExceededError), RateLimitExceededError.ErrorCode },
         { new WhiteListServiceUnavailableError("message", HttpStatusCode.BadRequest, WhiteListCode), typeof(HttpServiceUnavailableError), ServiceUnavailableError.ErrorCode },
         { new WhiteListBadRequestError("message", HttpStatusCode.BadRequest, WhiteListCode), typeof(HttpBadRequestError), BadRequestError.ErrorCode },
         { new WhiteListUnknownError("message", HttpStatusCode.InternalServerError, WhiteListCode), typeof(HttpUnknownError), UnknownError.ErrorCode },
@@ -27,7 +27,7 @@ public partial class WhiteListErrorTest
 
     public static TheoryData<OpenUrzednikError, Type> ErrorsWithException => new()
     {
-        { new WhiteListRateLimitExceededError("message", TimeSpan.FromSeconds(30), (HttpStatusCode)429, WhiteListCode), typeof(RateLimitExceededException) },
+        { new WhiteListRateLimitExceededError("message", TimeSpan.FromSeconds(30), HttpStatusCode.TooManyRequests, WhiteListCode), typeof(RateLimitExceededException) },
         { new WhiteListServiceUnavailableError("message", HttpStatusCode.BadRequest, WhiteListCode), typeof(ServiceUnavailableException) },
         { new WhiteListBadRequestError("message", HttpStatusCode.BadRequest, WhiteListCode), typeof(BadRequestException) },
         { new WhiteListUnknownError("message", HttpStatusCode.InternalServerError, WhiteListCode), typeof(UnknownException) },
@@ -37,7 +37,7 @@ public partial class WhiteListErrorTest
 
     public static TheoryData<OpenUrzednikError> ErrorsWithCodeOnly => new()
     {
-        new WhiteListRateLimitExceededError("message", null, (HttpStatusCode)429, WhiteListCode),
+        new WhiteListRateLimitExceededError("message", null, HttpStatusCode.TooManyRequests, WhiteListCode),
         new WhiteListServiceUnavailableError("message", HttpStatusCode.ServiceUnavailable, WhiteListCode),
         new WhiteListBadRequestError("message", HttpStatusCode.BadRequest, WhiteListCode),
         new WhiteListUnknownError("message", HttpStatusCode.InternalServerError, WhiteListCode),
@@ -47,7 +47,7 @@ public partial class WhiteListErrorTest
 
     public static TheoryData<OpenUrzednikError, HttpStatusCode> ErrorsWithStatusCode => new()
     {
-        { new WhiteListRateLimitExceededError("message", null, (HttpStatusCode)429, WhiteListCode), (HttpStatusCode)429 },
+        { new WhiteListRateLimitExceededError("message", null, HttpStatusCode.TooManyRequests, WhiteListCode), HttpStatusCode.TooManyRequests },
         { new WhiteListServiceUnavailableError("message", HttpStatusCode.BadRequest, WhiteListCode), HttpStatusCode.BadRequest },
         { new WhiteListBadRequestError("message", HttpStatusCode.BadRequest, WhiteListCode), HttpStatusCode.BadRequest },
         { new WhiteListUnknownError("message", HttpStatusCode.InternalServerError, WhiteListCode), HttpStatusCode.InternalServerError },
@@ -55,7 +55,7 @@ public partial class WhiteListErrorTest
 
     public static TheoryData<OpenUrzednikError> ErrorsWithoutCode => new()
     {
-        new WhiteListRateLimitExceededError("message", null, (HttpStatusCode)429, null),
+        new WhiteListRateLimitExceededError("message", null, HttpStatusCode.TooManyRequests, null),
         new WhiteListServiceUnavailableError("message", HttpStatusCode.ServiceUnavailable, null),
         new WhiteListBadRequestError("message", HttpStatusCode.BadRequest, null),
         new WhiteListUnknownError("message", HttpStatusCode.InternalServerError, null),
@@ -115,7 +115,7 @@ public partial class WhiteListErrorTest
     public void Metadata_RateLimit_KeepsTheConditionsKeys()
     {
         // Act
-        var metadata = new WhiteListRateLimitExceededError("message", TimeSpan.FromMinutes(90), (HttpStatusCode)429, "WL-191").Metadata;
+        var metadata = new WhiteListRateLimitExceededError("message", TimeSpan.FromMinutes(90), HttpStatusCode.TooManyRequests, "WL-191").Metadata;
 
         // Assert
 #pragma warning disable CS0618 // the obsolete 1.0 key is still written until 2.0 (ADR-0021)

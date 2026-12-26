@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 
 using OpenUrzednik.Core.Errors;
+using OpenUrzednik.Http.DependencyInjection;
 using OpenUrzednik.Transport.Http;
 
 using Polly.CircuitBreaker;

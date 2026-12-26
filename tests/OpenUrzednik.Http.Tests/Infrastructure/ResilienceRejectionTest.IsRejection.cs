@@ -2,7 +2,7 @@ using OpenUrzednik.Http.Infrastructure;
 
 using Shouldly;
 
-namespace OpenUrzednik.MF.WhiteList.DependencyInjection.Tests;
+namespace OpenUrzednik.Http.Tests.Infrastructure;
 
 public sealed partial class ResilienceRejectionTest
 {

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using Microsoft.Extensions.Logging;
@@ -47,7 +48,7 @@ public sealed class WhiteListClientLoggingTest
         using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent("""{"result":{"subject":null,"requestDateTime":"20-11-2026 22:44:25","requestId":"rd9zq-99alll1"}}""",
-                Encoding.UTF8, "application/json"),
+                Encoding.UTF8, MediaTypeNames.Application.Json),
         }));
 
         // Act
@@ -88,7 +89,7 @@ public sealed class WhiteListClientLoggingTest
         {
             Content = new StringContent(
                 """{"result":{"entries":[{"identifier":"{id}","error":{"message":"Nieprawidłowy NIP {id}.","code":"WL-115"}}],"requestDateTime":"21-11-2026 08:48:50","requestId":"r5wrK-99b0ck2"}}""".Replace("{id}", Nip, StringComparison.Ordinal),
-                Encoding.UTF8, "application/json"),
+                Encoding.UTF8, MediaTypeNames.Application.Json),
         }));
 
         // Act
@@ -111,7 +112,7 @@ public sealed class WhiteListClientLoggingTest
         var logger = new RecordingLogger();
         using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.BadRequest)
         {
-            Content = new StringContent($$"""{"message":"Nieprawidłowy NIP {{Nip}}.","code":"WL-115"}""", Encoding.UTF8, "application/json"),
+            Content = new StringContent($$"""{"message":"Nieprawidłowy NIP {{Nip}}.","code":"WL-115"}""", Encoding.UTF8, MediaTypeNames.Application.Json),
         }));
 
         // Act
@@ -146,7 +147,7 @@ public sealed class WhiteListClientLoggingTest
         var logger = new RecordingLogger();
         using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.BadRequest)
         {
-            Content = new StringContent("""{"message":"Nieprawidłowy 593728162 lub 61109010140000071219812874.","code":"WL-107"}""", Encoding.UTF8, "application/json"),
+            Content = new StringContent("""{"message":"Nieprawidłowy 593728162 lub 61109010140000071219812874.","code":"WL-107"}""", Encoding.UTF8, MediaTypeNames.Application.Json),
         }));
 
         // Act

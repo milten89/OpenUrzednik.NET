@@ -142,7 +142,7 @@ public sealed partial class WhiteListClientTest
     public async Task SearchByRegonAsync_DailyLimit_ReturnsRateLimitErrorWithTheCode()
     {
         // Arrange
-        var sut = CreateSut(Fixture((HttpStatusCode)429, "error-429-wl-191.from-error-table.json"), out _);
+        var sut = CreateSut(Fixture(HttpStatusCode.TooManyRequests, "error-429-wl-191.from-error-table.json"), out _);
 
         // Act
         var result = await sut.SearchByRegonAsync(Regon, Date, TestContext.Current.CancellationToken);

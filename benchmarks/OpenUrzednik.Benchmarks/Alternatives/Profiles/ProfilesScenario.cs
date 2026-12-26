@@ -131,7 +131,7 @@ internal static class ProfilesScenario
         var queries = QuerySet.Load(data.QueriesPath);
         var all = queries.ActiveHits.Concat(queries.ExemptHits).Concat(queries.Misses).ToArray();
         var stopwatch = Stopwatch.StartNew();
-        using var store = Profiles.Open(Compat.ParseEnum<ProfileStore>(variant), data);
+        using var store = Profiles.Open(Enum.Parse<ProfileStore>(variant), data);
         var milliseconds = stopwatch.Elapsed.TotalMilliseconds;
         var found = 0;
         stopwatch.Restart();
@@ -171,7 +171,7 @@ internal static class ProfilesScenario
                     var output = Path.Join(work, "refresh-" + variant + ".bin");
                     PathUtil.DeleteQuietly(output);
                     stopwatch.Restart();
-                    var result = await Profiles.RefreshAsync(Compat.ParseEnum<RefreshProfile>(variant), data, output, work).ConfigureAwait(false);
+                    var result = await Profiles.RefreshAsync(Enum.Parse<RefreshProfile>(variant), data, output, work).ConfigureAwait(false);
                     milliseconds = stopwatch.Elapsed.TotalMilliseconds;
                     Verifier.CheckDay(result, data, "the " + variant + " refresh");
                     Verifier.CheckSameFile(data.BinaryPath, output, "the " + variant + " refresh's day file");

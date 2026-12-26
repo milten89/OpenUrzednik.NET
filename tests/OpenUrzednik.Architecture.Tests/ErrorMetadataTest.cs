@@ -37,7 +37,7 @@ public class ErrorMetadataTest
         // OpenUrzednik.Transport.Http
         [typeof(HttpBadRequestError)] = () => new HttpBadRequestError("Bad request.", HttpStatusCode.BadRequest),
         [typeof(HttpNotFoundError)] = () => new HttpNotFoundError("Not found.", HttpStatusCode.NotFound),
-        [typeof(HttpRateLimitExceededError)] = () => new HttpRateLimitExceededError("Too many requests.", TimeSpan.FromSeconds(30), (HttpStatusCode)429),
+        [typeof(HttpRateLimitExceededError)] = () => new HttpRateLimitExceededError("Too many requests.", TimeSpan.FromSeconds(30), HttpStatusCode.TooManyRequests),
         [typeof(HttpRequestTimeoutError)] = () => new HttpRequestTimeoutError("Timed out.", HttpStatusCode.RequestTimeout),
         [typeof(HttpServiceUnavailableError)] = () => new HttpServiceUnavailableError("Unavailable.", HttpStatusCode.ServiceUnavailable),
         [typeof(HttpUnauthorizedError)] = () => new HttpUnauthorizedError("Unauthorized.", HttpStatusCode.Unauthorized),
@@ -47,7 +47,7 @@ public class ErrorMetadataTest
         [typeof(WhiteListBadRequestError)] = () => new WhiteListBadRequestError("Bad request.", HttpStatusCode.BadRequest, "WL-113"),
         [typeof(WhiteListNotFoundError)] = () => new WhiteListNotFoundError("Not found.", "abc-123", new DateTimeOffset(Date, TimeSpan.FromHours(1))),
         [typeof(WhiteListQueryRejectedError)] = () => new WhiteListQueryRejectedError("Rejected.", "WL-115"),
-        [typeof(WhiteListRateLimitExceededError)] = () => new WhiteListRateLimitExceededError("Too many requests.", TimeSpan.FromSeconds(30), (HttpStatusCode)429, "WL-190"),
+        [typeof(WhiteListRateLimitExceededError)] = () => new WhiteListRateLimitExceededError("Too many requests.", TimeSpan.FromSeconds(30), HttpStatusCode.TooManyRequests, "WL-190"),
         [typeof(WhiteListServiceInactiveError)] = () => new WhiteListServiceInactiveError("Inactive.", "WL-196"),
         [typeof(WhiteListServiceUnavailableError)] = () => new WhiteListServiceUnavailableError("Unavailable.", HttpStatusCode.ServiceUnavailable, "WL-191"),
         [typeof(WhiteListUnknownError)] = () => new WhiteListUnknownError("Unknown.", HttpStatusCode.InternalServerError, "WL-100"),
@@ -63,7 +63,7 @@ public class ErrorMetadataTest
         [typeof(WhiteListFlatFileHeaderInvalidError)] = () => new WhiteListFlatFileHeaderInvalidError("Bad header.", "magic"),
         [typeof(WhiteListFlatFileNotPublishedError)] = () => new WhiteListFlatFileNotPublishedError("Not published.", HttpStatusCode.NotFound, Date),
         [typeof(WhiteListFlatFileNotSortedError)] = () => new WhiteListFlatFileNotSortedError("Unsorted.", WhiteListFlatFileList.Active, 7),
-        [typeof(WhiteListFlatFileRateLimitExceededError)] = () => new WhiteListFlatFileRateLimitExceededError("Too many requests.", TimeSpan.FromHours(3), (HttpStatusCode)429, true),
+        [typeof(WhiteListFlatFileRateLimitExceededError)] = () => new WhiteListFlatFileRateLimitExceededError("Too many requests.", TimeSpan.FromHours(3), HttpStatusCode.TooManyRequests, true),
     };
 
     public static TheoryData<string> SampleTypes() => new(Samples.Keys.Select(Name));

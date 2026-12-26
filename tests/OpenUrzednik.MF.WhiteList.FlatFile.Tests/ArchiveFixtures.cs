@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Hashing;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 
@@ -50,7 +51,7 @@ internal static class ArchiveFixtures
     {
         var start = NextHeaderStart(archive);
         var size = (int)BinaryPrimitives.ReadUInt64LittleEndian(archive.AsSpan(20));
-        BinaryPrimitives.WriteUInt32LittleEndian(archive.AsSpan(28), SevenZipStartHeader.Crc32(archive.AsSpan(start, size)));
+        BinaryPrimitives.WriteUInt32LittleEndian(archive.AsSpan(28), Crc32.HashToUInt32(archive.AsSpan(start, size)));
         FixStartHeaderCrc(archive);
     }
 
@@ -72,5 +73,5 @@ internal static class ArchiveFixtures
 
     /// <summary>Recomputes the start header's CRC, after a test changed bytes 12 to 31.</summary>
     internal static void FixStartHeaderCrc(byte[] archive)
-        => BinaryPrimitives.WriteUInt32LittleEndian(archive.AsSpan(8), SevenZipStartHeader.Crc32(archive.AsSpan(12, 20)));
+        => BinaryPrimitives.WriteUInt32LittleEndian(archive.AsSpan(8), Crc32.HashToUInt32(archive.AsSpan(12, 20)));
 }

@@ -1,3 +1,5 @@
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Checks;
 
 /// <summary>
@@ -6,12 +8,11 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Checks;
 /// </summary>
 internal static class ChainInput
 {
-    internal const int DateLength = 8;
     internal const int NipLength = 10;
     internal const int AccountLength = 26;
 
     /// <summary>The length of a NIP-only message: date and NIP.</summary>
-    internal const int NipMessageLength = DateLength + NipLength;
+    internal const int NipMessageLength = DayDate.Length + NipLength;
 
     /// <summary>The length of a pair's message: date, NIP and account.</summary>
     internal const int PairMessageLength = NipMessageLength + AccountLength;
@@ -22,7 +23,7 @@ internal static class ChainInput
         WriteNumber(message.Slice(0, 4), date.Year);
         WriteNumber(message.Slice(4, 2), date.Month);
         WriteNumber(message.Slice(6, 2), date.Day);
-        WriteDigits(message.Slice(DateLength, NipLength), nip.AsSpan());
+        WriteDigits(message.Slice(DayDate.Length, NipLength), nip.AsSpan());
     }
 
     /// <summary>Writes the account's 26 digits after the date and the NIP.</summary>

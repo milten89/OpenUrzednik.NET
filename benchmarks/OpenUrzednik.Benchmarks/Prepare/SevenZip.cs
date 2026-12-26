@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 using OpenUrzednik.Benchmarks.Infrastructure;
 
@@ -19,7 +20,7 @@ internal static class SevenZip
         if (!string.IsNullOrWhiteSpace(configured))
             return File.Exists(configured) ? configured : null;
 
-        var windows = Path.DirectorySeparatorChar == '\\';
+        var windows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
         var path = Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (var directory in path.Split(Path.PathSeparator).Where(directory => directory.Length != 0))
         {
@@ -69,5 +70,5 @@ internal static class SevenZip
             throw new InvalidOperationException(FormattableString.Invariant($"7-Zip failed with exit code {process.ExitCode}: {error}{output.Result}"));
     }
 
-    private static string Quote(string argument) => argument.ContainsChar(' ') ? "\"" + argument + "\"" : argument;
+    private static string Quote(string argument) => argument.Contains(' ', StringComparison.Ordinal) ? "\"" + argument + "\"" : argument;
 }

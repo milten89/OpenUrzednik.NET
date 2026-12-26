@@ -57,7 +57,7 @@ public class JsonDecodeAlternatives : DataBenchmark
         {
             queries.ActiveHits[i % queries.ActiveHits.Length].CopyTo(bytes);
             _texts[i] = Hex.ToUtf8(bytes);
-            foreach (HexDecoderKind kind in Compat.EnumValues<HexDecoderKind>())
+            foreach (HexDecoderKind kind in Enum.GetValues<HexDecoderKind>())
             {
                 Verifier.Expect(HexDecoders.Decode(kind, _texts[i], _destination) && _destination.AsSpan().SequenceEqual(bytes), kind + " decodes a hash wrong");
             }

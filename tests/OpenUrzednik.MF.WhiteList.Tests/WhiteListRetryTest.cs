@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 namespace OpenUrzednik.MF.WhiteList.Tests;
@@ -10,7 +11,7 @@ public sealed partial class WhiteListRetryTest
     {
         var response = new HttpResponseMessage((HttpStatusCode)statusCode);
         if (body is not null)
-            response.Content = new StringContent(body, Encoding.UTF8, "application/json");
+            response.Content = new StringContent(body, Encoding.UTF8, MediaTypeNames.Application.Json);
         return response;
     }
 

@@ -1,8 +1,10 @@
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using Microsoft.Extensions.DependencyInjection;
 
+using OpenUrzednik.Http.DependencyInjection;
 using OpenUrzednik.TestCommon;
 
 namespace OpenUrzednik.MF.WhiteList.DependencyInjection.Tests;
@@ -66,5 +68,5 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
 
 
     private static HttpResponseMessage Json(string body)
-        => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, MediaTypeNames.Application.Json) };
 }

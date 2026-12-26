@@ -22,13 +22,13 @@ public sealed partial class WhiteListErrorMappingTest
     public async Task MapAsync_TooManyRequestsWithoutRetryAfter_ReturnsRateLimitUntilMidnightInWarsaw()
     {
         // Act
-        var error = await SendAsync(Response((HttpStatusCode)429, Body("WL-191", "Limit zapytań został wyczerpany.")));
+        var error = await SendAsync(Response(HttpStatusCode.TooManyRequests, Body("WL-191", "Limit zapytań został wyczerpany.")));
 
         // Assert
         var rateLimit = error.ShouldBeOfType<WhiteListRateLimitExceededError>();
         rateLimit.RetryAfter.ShouldBe(TimeSpan.FromHours(1));
         rateLimit.WhiteListCode.ShouldBe("WL-191");
-        rateLimit.StatusCode.ShouldBe((HttpStatusCode)429);
+        rateLimit.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         rateLimit.Message.ShouldBe($"MF White List API rate limit hit on {RequestPath}: WL-191 Limit zapytań został wyczerpany.");
     }
 
@@ -36,7 +36,7 @@ public sealed partial class WhiteListErrorMappingTest
     public async Task MapAsync_TooManyRequestsWithRetryAfter_ReturnsServersDelay()
     {
         // Arrange
-        var response = Response((HttpStatusCode)429, null);
+        var response = Response(HttpStatusCode.TooManyRequests, null);
         response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(120));
 
         // Act
@@ -194,7 +194,7 @@ public sealed partial class WhiteListErrorMappingTest
         { HttpStatusCode.RequestTimeout, typeof(HttpRequestTimeoutError) },
         { (HttpStatusCode)418, typeof(HttpUnknownError) },
         { (HttpStatusCode)499, typeof(HttpUnknownError) },
-        { (HttpStatusCode)302, typeof(HttpUnknownError) },
+        { HttpStatusCode.Found, typeof(HttpUnknownError) },
     };
 
     [Theory]

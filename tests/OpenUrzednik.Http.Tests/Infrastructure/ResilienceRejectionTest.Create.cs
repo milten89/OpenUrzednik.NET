@@ -4,8 +4,8 @@ using Shouldly;
 
 namespace OpenUrzednik.Http.Tests.Infrastructure;
 
-// The providers' copy of src/Http/Infrastructure/ResilienceRejection.cs (reached through OpenUrzednik.Http.TestHost). The DI packages compile
-// their own copy, tested in their test projects; both must write the same marker.
+// src/Http/Infrastructure/ResilienceRejection.cs, reached through OpenUrzednik.Http.TestHost: the providers compile it through Http.props and
+// the DI packages, which mark the rejections, through src/Http/DependencyInjection/Common/Common.props; the same source, tested once here.
 public sealed partial class ResilienceRejectionTest
 {
     [Fact]

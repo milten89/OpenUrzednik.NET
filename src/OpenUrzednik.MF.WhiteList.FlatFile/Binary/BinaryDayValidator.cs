@@ -69,7 +69,7 @@ internal static class BinaryDayValidator
         if (!expectedChecksum.SequenceEqual(actualChecksum))
         {
             return Fail(new WhiteListFlatFileChecksumMismatchError("The binary day file doesn't match its SHA-256.", "SHA-256",
-                LowerHex.ToString(expectedChecksum), LowerHex.ToString(actualChecksum)));
+                Convert.ToHexStringLower(expectedChecksum), Convert.ToHexStringLower(actualChecksum)));
         }
 
         var listError = CheckLists(active, exempt, activeIndexValid, exemptIndexValid);

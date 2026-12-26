@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
+using System.Net.Mime;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
@@ -49,7 +50,7 @@ public partial class DisplayPathHttpClientLoggingTest
         => new(provider.GetRequiredService<IHttpClientFactory>().CreateClient(clientName), new Uri(BaseAddress), new RestProviderProfile("test", "Test API"));
 
     private static StubHttpMessageHandler CreateOkHandler()
-        => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"name\":\"n\"}", System.Text.Encoding.UTF8, "application/json") });
+        => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"name\":\"n\"}", System.Text.Encoding.UTF8, MediaTypeNames.Application.Json) });
 
     private static IReadOnlyList<LogEntry> HttpClientEntries(RecordingLoggerProvider recorder)
         => [.. recorder.Entries.Where(entry => entry.Category.StartsWith("System.Net.Http.HttpClient.", StringComparison.Ordinal))];

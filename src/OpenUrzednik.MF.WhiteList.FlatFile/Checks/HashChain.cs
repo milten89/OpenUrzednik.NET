@@ -14,8 +14,6 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Checks;
 /// </remarks>
 internal static class HashChain
 {
-    private const int HexLength = WhiteListFlatFileHash.Size * 2;
-
     // Each byte's two lowercase hex digits, "000102…ff": constant data in the assembly, read as one ushort per byte (the same byte order
     // in and out, so no endianness matters).
     private static ReadOnlySpan<byte> HexPairs =>
@@ -28,7 +26,7 @@ internal static class HashChain
     internal static WhiteListFlatFileHash Compute(ReadOnlySpan<byte> message, int rounds)
     {
         Span<byte> digest = stackalloc byte[WhiteListFlatFileHash.Size];
-        Span<byte> hex = stackalloc byte[HexLength];
+        Span<byte> hex = stackalloc byte[WhiteListFlatFileHash.HexLength];
         SHA512.HashData(message, digest);
         for (var round = 1; round < rounds; round++)
         {

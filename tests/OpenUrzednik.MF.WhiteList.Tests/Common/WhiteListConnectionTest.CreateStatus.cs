@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using Microsoft.Extensions.Time.Testing;
@@ -71,9 +72,9 @@ public sealed partial class WhiteListConnectionTest
     public async Task CreateStatus_ErrorResponse_MapsItWithTheClientsClock()
     {
         // Arrange
-        var response = new HttpResponseMessage((HttpStatusCode)429)
+        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
         {
-            Content = new StringContent("""{"message":"Limit zapytań został wyczerpany.","code":"WL-191"}""", Encoding.UTF8, "application/json"),
+            Content = new StringContent("""{"message":"Limit zapytań został wyczerpany.","code":"WL-191"}""", Encoding.UTF8, MediaTypeNames.Application.Json),
         };
         using var httpClient = new HttpClient(new StubHttpMessageHandler(response));
         // 23:00 in Warsaw (CET).

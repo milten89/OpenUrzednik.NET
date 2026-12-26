@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Mime;
 using System.Text;
 
 using OpenUrzednik.Core.Telemetry;
@@ -28,7 +29,7 @@ public sealed class NbpClientTracingTest : IDisposable
         // Arrange
         var response = new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent("""[{"data":"2026-10-02","cena":517.55}]""", Encoding.UTF8, "application/json"),
+            Content = new StringContent("""[{"data":"2026-10-02","cena":517.55}]""", Encoding.UTF8, MediaTypeNames.Application.Json),
         };
         using var httpClient = new HttpClient(new StubHttpMessageHandler(response));
 
@@ -44,7 +45,7 @@ public sealed class NbpClientTracingTest : IDisposable
         operation.Status.ShouldBe(ActivityStatusCode.Unset);
         http.OperationName.ShouldBe("nbp.http.get");
         http.ParentSpanId.ShouldBe(operation.SpanId);
-        http.GetTagItem("http.request.method").ShouldBe("GET");
+        http.GetTagItem("http.request.method").ShouldBe(HttpMethod.Get.Method);
         http.GetTagItem("server.address").ShouldBe("api.nbp.pl");
         http.GetTagItem("server.port").ShouldBe(443);
         http.GetTagItem("url.path").ShouldBe("/api/cenyzlota");
@@ -57,7 +58,7 @@ public sealed class NbpClientTracingTest : IDisposable
         // Arrange
         var response = new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent("""[{"data":"2026-10-02","cena":517.55}]""", Encoding.UTF8, "application/json"),
+            Content = new StringContent("""[{"data":"2026-10-02","cena":517.55}]""", Encoding.UTF8, MediaTypeNames.Application.Json),
         };
         using var httpClient = new HttpClient(new StubHttpMessageHandler(response));
         var sut = new NbpGoldPriceClient(httpClient, new NbpOptions { ApiUrl = "https://gateway.example.com:8443/nbp/" },
@@ -117,7 +118,7 @@ public sealed class NbpClientTracingTest : IDisposable
         ActivitySource.AddActivityListener(listener);
         var response = new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent("""[{"data":"2026-10-02","cena":517.55}]""", Encoding.UTF8, "application/json"),
+            Content = new StringContent("""[{"data":"2026-10-02","cena":517.55}]""", Encoding.UTF8, MediaTypeNames.Application.Json),
         };
         using var httpClient = new HttpClient(new StubHttpMessageHandler(response));
 

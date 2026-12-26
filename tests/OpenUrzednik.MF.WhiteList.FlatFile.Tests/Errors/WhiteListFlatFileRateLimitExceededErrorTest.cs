@@ -17,7 +17,7 @@ public class WhiteListFlatFileRateLimitExceededErrorTest
     public void Ctor_Always_KeepsTheDelayAndWhetherItIsEstimated(bool estimated)
     {
         // Act
-        var error = new WhiteListFlatFileRateLimitExceededError("Limited.", TimeSpan.FromHours(3), (HttpStatusCode)429, estimated);
+        var error = new WhiteListFlatFileRateLimitExceededError("Limited.", TimeSpan.FromHours(3), HttpStatusCode.TooManyRequests, estimated);
 
         // Assert
         error.ShouldBeAssignableTo<HttpRateLimitExceededError>();
@@ -26,7 +26,7 @@ public class WhiteListFlatFileRateLimitExceededErrorTest
         error.Message.ShouldBe("Limited.");
         error.RetryAfter.ShouldBe(TimeSpan.FromHours(3));
         error.RetryAfterEstimated.ShouldBe(estimated);
-        error.StatusCode.ShouldBe((HttpStatusCode)429);
+        error.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         error.ToException().ShouldBeOfType<RateLimitExceededException>();
     }
 
@@ -36,7 +36,7 @@ public class WhiteListFlatFileRateLimitExceededErrorTest
     public void Metadata_Always_HoldsWhetherTheDelayIsEstimated(bool estimated)
     {
         // Arrange
-        var error = new WhiteListFlatFileRateLimitExceededError("Limited.", TimeSpan.FromSeconds(30), (HttpStatusCode)429, estimated);
+        var error = new WhiteListFlatFileRateLimitExceededError("Limited.", TimeSpan.FromSeconds(30), HttpStatusCode.TooManyRequests, estimated);
 
         // Act
         var metadata = error.Metadata;

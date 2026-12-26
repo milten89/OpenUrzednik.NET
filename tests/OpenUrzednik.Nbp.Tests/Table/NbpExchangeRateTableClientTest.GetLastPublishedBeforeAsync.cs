@@ -113,7 +113,7 @@ public partial class NbpExchangeRateTableClientTest
 
         // Assert
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<DateTime>>();
-        error.Metadata["name"].ShouldBe("date");
+        error.Metadata[ValidationError.NameMetadataKey].ShouldBe("date");
         error.Message.ShouldBe("'date' should be later than 2002-01-02.");
         handler.Request.ShouldBeNull();
     }

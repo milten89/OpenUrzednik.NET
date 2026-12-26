@@ -251,7 +251,7 @@ public partial class RestRequestExecutorTest
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
-        span.Received(1).SetTag("http.request.method", "GET");
+        span.Received(1).SetTag("http.request.method", HttpMethod.Get.Method);
         span.Received(1).SetTag("server.address", "files.example.com");
         span.Received(1).SetTag("server.port", 8443);
         span.Received(1).SetTag("url.path", "/flat/plikplaski/20261120.7z");

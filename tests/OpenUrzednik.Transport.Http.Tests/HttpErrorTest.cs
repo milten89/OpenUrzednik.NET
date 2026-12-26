@@ -17,7 +17,7 @@ public partial class HttpErrorTest
         { new HttpUnauthorizedError("message", HttpStatusCode.Forbidden), HttpStatusCode.Forbidden },
         { new HttpNotFoundError("message", HttpStatusCode.NotFound), HttpStatusCode.NotFound },
         { new HttpRequestTimeoutError("message", HttpStatusCode.RequestTimeout), HttpStatusCode.RequestTimeout },
-        { new HttpRateLimitExceededError("message", null, (HttpStatusCode)429), (HttpStatusCode)429 },
+        { new HttpRateLimitExceededError("message", null, HttpStatusCode.TooManyRequests), HttpStatusCode.TooManyRequests },
         { new HttpServiceUnavailableError("message", HttpStatusCode.ServiceUnavailable), HttpStatusCode.ServiceUnavailable },
         { new HttpUnknownError("message", HttpStatusCode.Conflict), HttpStatusCode.Conflict },
     };
@@ -28,7 +28,7 @@ public partial class HttpErrorTest
         { new HttpUnauthorizedError("message", HttpStatusCode.Unauthorized), typeof(UnauthorizedError), UnauthorizedError.ErrorCode },
         { new HttpNotFoundError("message", HttpStatusCode.NotFound), typeof(NotFoundError), NotFoundError.ErrorCode },
         { new HttpRequestTimeoutError("message", HttpStatusCode.RequestTimeout), typeof(RequestTimeoutError), RequestTimeoutError.ErrorCode },
-        { new HttpRateLimitExceededError("message", null, (HttpStatusCode)429), typeof(RateLimitExceededError), RateLimitExceededError.ErrorCode },
+        { new HttpRateLimitExceededError("message", null, HttpStatusCode.TooManyRequests), typeof(RateLimitExceededError), RateLimitExceededError.ErrorCode },
         { new HttpServiceUnavailableError("message", HttpStatusCode.BadGateway), typeof(ServiceUnavailableError), ServiceUnavailableError.ErrorCode },
         { new HttpUnknownError("message", (HttpStatusCode)418), typeof(UnknownError), UnknownError.ErrorCode },
     };
@@ -39,7 +39,7 @@ public partial class HttpErrorTest
         { new HttpUnauthorizedError("message", HttpStatusCode.Unauthorized), typeof(UnauthorizedException) },
         { new HttpNotFoundError("message", HttpStatusCode.NotFound), typeof(NotFoundException) },
         { new HttpRequestTimeoutError("message", HttpStatusCode.RequestTimeout), typeof(RequestTimeoutException) },
-        { new HttpRateLimitExceededError("message", null, (HttpStatusCode)429), typeof(RateLimitExceededException) },
+        { new HttpRateLimitExceededError("message", null, HttpStatusCode.TooManyRequests), typeof(RateLimitExceededException) },
         { new HttpServiceUnavailableError("message", HttpStatusCode.BadGateway), typeof(ServiceUnavailableException) },
         { new HttpUnknownError("message", (HttpStatusCode)418), typeof(UnknownException) },
     };
@@ -122,7 +122,7 @@ public partial class HttpErrorTest
     public void Ctor_RateLimitWithRetryAfter_KeepsIt()
     {
         // Act
-        var error = new HttpRateLimitExceededError("message", TimeSpan.FromSeconds(30), (HttpStatusCode)429);
+        var error = new HttpRateLimitExceededError("message", TimeSpan.FromSeconds(30), HttpStatusCode.TooManyRequests);
 
         // Assert
         error.RetryAfter.ShouldBe(TimeSpan.FromSeconds(30));

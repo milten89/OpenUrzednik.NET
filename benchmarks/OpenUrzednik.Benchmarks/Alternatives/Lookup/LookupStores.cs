@@ -3,7 +3,6 @@ using System.IO.MemoryMappedFiles;
 using System.Runtime.CompilerServices;
 
 using OpenUrzednik.Benchmarks.Data;
-using OpenUrzednik.Benchmarks.Infrastructure;
 using OpenUrzednik.Benchmarks.Stores;
 using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
@@ -49,7 +48,7 @@ public enum LookupMethod
 /// <summary>Opens the lookup alternatives over a data set; every one is an <see cref="IHashStore"/>, so <c>verify</c> checks it as a store.</summary>
 internal static class LookupStores
 {
-    internal static readonly LookupMethod[] All = Compat.EnumValues<LookupMethod>();
+    internal static readonly LookupMethod[] All = Enum.GetValues<LookupMethod>();
 
     internal static IHashStore Open(LookupMethod method, DataSet data) => method switch
     {

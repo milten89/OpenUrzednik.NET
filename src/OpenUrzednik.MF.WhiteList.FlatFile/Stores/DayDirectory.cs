@@ -26,14 +26,14 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// <param name="logger">The logger of the damaged files.</param>
 internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay damagedDay, IOpenUrzednikLogger logger) : IDisposable
 {
-    private const string DayExtension = ".bin";
+    private const string DayExtension = BinaryDayFormat.FileExtension;
     private const string ImportPrefix = ".import-";
     private const string TombstonePrefix = ".deleted-";
     private const string DamagedPrefix = ".damaged-";
-    private const string DayNameFormat = "yyyyMMdd";
+    private const string DayNameFormat = DayDate.Format;
 
     // "yyyyMMdd.bin"
-    private const int DayNameLength = 12;
+    private const int DayNameLength = DayDate.Length + 4;
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "SemaphoreSlim.Dispose isn't thread-safe and must run only after every other call on it has ended: a write still running when the directory is disposed releases it later. Without AvailableWaitHandle it holds no unmanaged resource, so the garbage collector frees it.")]
     private readonly SemaphoreSlim _writes = new(1, 1);

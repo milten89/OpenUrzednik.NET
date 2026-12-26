@@ -81,7 +81,7 @@ internal static class ScenarioCommand
     private static string WithoutUserProfile(string path)
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return home.Length > 0 && path.StartsWith(home, StringComparison.OrdinalIgnoreCase) ? Compat.ConcatFrom("~", path, home.Length) : path;
+        return home.Length > 0 && path.StartsWith(home, StringComparison.OrdinalIgnoreCase) ? string.Concat("~", path.AsSpan(home.Length)) : path;
     }
 
     internal static string Milliseconds(TimeSpan time) => time.TotalMilliseconds.ToString("N1", CultureInfo.InvariantCulture);

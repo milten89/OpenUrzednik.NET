@@ -3,7 +3,7 @@ using OpenUrzednik.Http.Infrastructure;
 using Polly;
 using Polly.Timeout;
 
-namespace OpenUrzednik.MF.WhiteList.DependencyInjection;
+namespace OpenUrzednik.Http.DependencyInjection;
 
 /// <summary>
 /// Turns the exceptions a resilience handler throws when it rejects a request into the ones the request executor

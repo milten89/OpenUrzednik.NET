@@ -5,6 +5,8 @@ using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using OpenUrzednik.TestCommon;
+
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.DependencyInjection.Tests;
