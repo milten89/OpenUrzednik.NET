@@ -165,6 +165,18 @@
       ],
       "break": 100
     },
+    "mf-white-list-flat-file-refresh": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-refresh.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Formats/**",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefresher.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFile*ArchiveFormat.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDiskArchiveStore*.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFile*Retention*.cs"
+      ],
+      "break": 100
+    },
     "mf-white-list-di": {
       "workdir": "src/OpenUrzednik.MF.WhiteList.DependencyInjection",
       "config": "tests/Mutation/stryker-mf-white-list-di.json",

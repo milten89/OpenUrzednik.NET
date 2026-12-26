@@ -66,6 +66,8 @@ jobs:
             shards: mf-white-list-flat-file-lookups
           - name: flat-file-mapped-lookups
             shards: mf-white-list-flat-file-mapped-lookups
+          - name: flat-file-refresh
+            shards: mf-white-list-flat-file-refresh
           - name: http
             shards: http
           - name: http-netstandard
