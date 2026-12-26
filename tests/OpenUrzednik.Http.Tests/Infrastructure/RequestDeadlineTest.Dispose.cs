@@ -80,6 +80,20 @@ public partial class RequestDeadlineTest
     }
 
     [Fact]
+    public void Dispose_WithATimeout_DisposesTheSource()
+    {
+        // Arrange
+        CancellationToken token;
+
+        // Act: disposed at the end of the block
+        using (var deadline = new RequestDeadline(TimeSpan.FromSeconds(30), new FakeTimeProvider(), TestContext.Current.CancellationToken))
+            token = deadline.Token;
+
+        // Assert: only a disposed source refuses its wait handle
+        Should.Throw<ObjectDisposedException>(() => token.WaitHandle);
+    }
+
+    [Fact]
     public void Dispose_NoTimeout_LeavesTheCallersTokenAlone()
     {
         // Arrange
