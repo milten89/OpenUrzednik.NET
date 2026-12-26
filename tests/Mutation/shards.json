@@ -121,9 +121,21 @@
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-checks.json",
       "strict": [
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/**",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/AccountFormatValidator.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/ChainInput.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/DayInfoCheck.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/HashChain.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/MaskCandidates.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileVerifier.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileCheckResult.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-sha512": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-sha512.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/FusedSha512.cs"
       ],
       "break": 100
     },
