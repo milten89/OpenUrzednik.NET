@@ -13,6 +13,22 @@ public sealed partial class MappedDayLookupTest : IDisposable
 
     public void Dispose() => _directory.Dispose();
 
+    [Fact]
+    public async Task OpenRead_DayFile_ReadsTheMappedFile()
+    {
+        // Arrange
+        var (path, _, _) = await MinistryCopyAsync();
+        using var lookup = MappedDayLookup.Open(path, ArchiveFixtures.Day).Value;
+
+        // Act
+        using var stream = lookup.OpenRead();
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy, 81920, TestContext.Current.CancellationToken);
+
+        // Assert
+        copy.ToArray().ShouldBe(File.ReadAllBytes(path));
+    }
+
     [Theory]
     [InlineData(0, 0, 0)]
     [InlineData(5, 9, 9)]

@@ -73,6 +73,7 @@
       "strict": [
         "src/OpenUrzednik.MF.WhiteList.FlatFile/I*.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFile*Error.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDamagedDay.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileArchive*.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDateOnlyExtensions.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDay.cs",
@@ -82,9 +83,16 @@
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileLogEvents.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileOptions.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileTelemetry.cs",
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/**",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Common/**",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Validation/**"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-archive": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-archive.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/**"
       ],
       "break": 100
     },
@@ -118,9 +126,16 @@
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-disk-store.json",
       "strict": [
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/DayDirectory.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/DayLease.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDiskStore*.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-day-directory": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-day-directory.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/DayDirectory.cs"
       ],
       "break": 100
     },
@@ -130,11 +145,18 @@
       "strict": [
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/ArrayDayLookup.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/DayLookup.cs",
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/MappedDayLookup.cs",
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/MappedView.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileMemoryStore.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDayInfo.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileMatch.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-mapped-lookups": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-mapped-lookups.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/MappedDayLookup.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/MappedView.cs"
       ],
       "break": 100
     },

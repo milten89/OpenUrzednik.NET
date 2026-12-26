@@ -87,6 +87,13 @@ internal sealed unsafe class MappedView : IDisposable
         return new ReadOnlySpan<byte>(_start + offset, length);
     }
 
+    /// <summary>
+    /// A read-only stream over the whole mapped file, from its first byte, e.g. to check the file through the mapping without reading it
+    /// a second time. It reads through the view's <see cref="System.Runtime.InteropServices.SafeBuffer"/>, which keeps every read inside
+    /// the view; dispose the stream before the view.
+    /// </summary>
+    internal Stream OpenRead() => new UnmanagedMemoryStream(_accessor.SafeMemoryMappedViewHandle, 0, Length);
+
     /// <summary>Whether <see cref="Dispose"/> unmapped the file.</summary>
     internal bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 

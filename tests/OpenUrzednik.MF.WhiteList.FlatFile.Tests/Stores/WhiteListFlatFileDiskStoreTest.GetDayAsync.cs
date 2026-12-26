@@ -119,4 +119,44 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe("masks");
     }
+
+    [Fact]
+    public async Task GetDayAsync_FileChangedAfterImport_ReturnsChecksumMismatchUntilTheFileIsReplaced()
+    {
+        // Arrange
+        var good = await StoredMinistryBytesAsync();
+        var (store, _, path) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Keep);
+        var checks = CountChecks(store);
+
+        // Act
+        var first = await store.GetDayAsync(MinistryDay, Token);
+        var second = await store.GetDayAsync(MinistryDay, Token);
+        var damagedTime = File.GetLastWriteTimeUtc(path);
+        File.WriteAllBytes(path, good);
+        File.SetLastWriteTimeUtc(path, damagedTime.AddMinutes(1));
+        var replaced = await store.GetDayAsync(MinistryDay, Token);
+
+        // Assert
+        ShouldBeDamaged(first);
+        second.Errors.ShouldHaveSingleItem().ShouldBeSameAs(first.Errors[0]);
+        replaced.Value.ActiveCount.ShouldBe(ArchiveFixtures.ActiveCount);
+        checks.Value.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task GetDayAsync_DayMappedAndTokenCancelled_ThrowsOperationCanceledException()
+    {
+        // Arrange: the info of a mapped day would complete at once, but the token is checked first.
+        var (store, _) = await DiskStoreWithAsync(await MinistryAsync());
+        (await store.GetDayAsync(MinistryDay, Token)).IsSuccess.ShouldBeTrue();
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        // Act
+        var info = store.GetDayAsync(MinistryDay, cancellation.Token);
+
+        // Assert
+        info.IsCanceled.ShouldBeTrue();
+        await Should.ThrowAsync<OperationCanceledException>(() => info);
+    }
 }

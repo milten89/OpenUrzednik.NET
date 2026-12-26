@@ -95,4 +95,11 @@ public static class WhiteListFlatFileLogEvents
     /// mask out of the file's limits). Warning. Only the operation, the day and the error code are logged.
     /// </summary>
     public const int StoreFailed = 2004;
+
+    /// <summary>
+    /// <see cref="WhiteListFlatFileDiskStore"/> found a stored day file damaged when it first mapped it: the file fails its check (the
+    /// header, the length against the counts, the checksum, the sort order, an index or the masks). Warning. Only the day, the error code
+    /// and the store's <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> handling are logged.
+    /// </summary>
+    public const int StoredDayDamaged = 2005;
 }

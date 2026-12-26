@@ -36,6 +36,26 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         calls.ShouldBeGreaterThan(2);
     }
 
+    [Fact]
+    public async Task OpenArchiveAsync_CheckOfTheWrittenFileInASynchronizationContext_NeverResumesOnIt()
+    {
+        // Arrange: the decoder writes the day file through the thread pool, so the check of the written file never starts on the
+        // caller's context. The context is set where the check starts (the async methods give the thread its own context back when
+        // their step ends), and every read of the check is late, so each await of the check would resume on it.
+        var context = new CountingSynchronizationContext();
+        var sut = CreateSut(new HttpResponseMessage(HttpStatusCode.NotImplemented), _ => SynchronizationContext.SetSynchronizationContext(context),
+            file => new YieldingStream(file));
+        using var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
+
+        // Act
+        var result = await sut.OpenArchiveAsync(Day, archive, TestContext.Current.CancellationToken);
+
+        // Assert
+        context.Posts.ShouldBe(0);
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Dispose();
+    }
+
     private async Task<(int Posts, OpenUrzednikResult<WhiteListFlatFileDay> Result, YieldSchedule Schedule)> CallOnContextAsync(string method,
         byte[] binary, YieldSchedule schedule)
     {

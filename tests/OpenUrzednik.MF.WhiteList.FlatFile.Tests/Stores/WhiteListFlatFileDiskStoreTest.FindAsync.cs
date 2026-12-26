@@ -1,3 +1,8 @@
+using NSubstitute;
+
+using OpenUrzednik.Core;
+using OpenUrzednik.Core.Telemetry;
+
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
@@ -5,9 +10,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 public sealed partial class WhiteListFlatFileDiskStoreTest
 {
     [Fact]
-    public async Task FindAsync_ActiveIndexDamaged_ReturnsHeaderInvalid()
+    public async Task FindAsync_ActiveIndexChangedOnDisk_ReturnsChecksumMismatch()
     {
-        // Arrange: every slot past the list's end.
+        // Arrange: every slot past the list's end, without a new checksum: the store's check finds it before any lookup.
         var (active, _) = await MinistryHashesAsync();
         var bytes = await StoredMinistryBytesAsync();
         var store = CreateDiskStore(out var directory);
@@ -19,22 +24,24 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var result = await store.FindAsync(MinistryDay, [active[0]], Token);
 
         // Assert
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe("activeIndex");
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
+        error.Expected.ShouldNotBe(error.Actual);
     }
 
     [Fact]
-    public async Task FindAsync_ExemptIndexDamaged_ReturnsHeaderInvalid()
+    public async Task FindAsync_ExemptIndexChangedWithItsChecksum_ReturnsHeaderInvalid()
     {
-        // Arrange: a slot whose bucket ends before it starts.
+        // Arrange: a slot whose bucket ends before it starts, with the checksum written anew: the check of the index finds it.
         var (_, exempt) = await MinistryHashesAsync();
         var bytes = await StoredMinistryBytesAsync();
-        var store = CreateDiskStore(out var directory);
-        var path = directory.File("20191121.bin");
-        File.WriteAllBytes(path, bytes);
         var exemptBytes = new byte[WhiteListFlatFileHash.Size];
         exempt[0].CopyTo(exemptBytes);
         var slot = (exemptBytes[0] << 8) | exemptBytes[1];
-        Overwrite(path, Layout(path).ExemptIndexOffset + (slot * 4L), [2, 0, 0, 0, 1, 0, 0, 0]);
+        var offset = (int)LayoutOf(bytes).ExemptIndexOffset + (slot * 4);
+        new byte[] { 2, 0, 0, 0, 1, 0, 0, 0 }.CopyTo(bytes, offset);
+        RewriteChecksum(bytes);
+        var store = CreateDiskStore(out var directory);
+        File.WriteAllBytes(directory.File("20191121.bin"), bytes);
 
         // Act
         var result = await store.FindAsync(MinistryDay, [exempt[0]], Token);
@@ -87,5 +94,410 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
 
         // Assert
         result.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+    }
+
+    [Fact]
+    public async Task FindAsync_DayMapped_CompletesAtOnce()
+    {
+        // Arrange
+        var (active, _) = await MinistryHashesAsync();
+        var (store, _) = await DiskStoreWithAsync(await MinistryAsync());
+        (await store.FindAsync(MinistryDay, [active[0]], Token)).IsSuccess.ShouldBeTrue();
+
+        // Act
+        var find = store.FindAsync(MinistryDay, [active[1]], Token);
+
+        // Assert
+        find.IsCompleted.ShouldBeTrue();
+        (await find).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+    }
+
+    [Fact]
+    public async Task FindAsync_DayMapped_AnswersWithoutCheckingTheFileAgain()
+    {
+        // Arrange
+        var (active, _) = await MinistryHashesAsync();
+        var (store, _) = await DiskStoreWithAsync(await MinistryAsync());
+        var checks = CountChecks(store);
+        (await store.FindAsync(MinistryDay, [active[0]], Token)).IsSuccess.ShouldBeTrue();
+
+        // Act
+        var second = await store.FindAsync(MinistryDay, [active[1]], Token);
+        var third = await store.FindAsync(MinistryDay, [active[0]], Token);
+        var info = await store.GetDayAsync(MinistryDay, Token);
+        var infoAgain = await store.GetDayAsync(MinistryDay, Token);
+
+        // Assert
+        second.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        third.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        info.Value.ActiveCount.ShouldBe(ArchiveFixtures.ActiveCount);
+        infoAgain.Value.ActiveCount.ShouldBe(ArchiveFixtures.ActiveCount);
+        checks.Value.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task FindAsync_DayMappedAndTokenCancelled_ThrowsOperationCanceledException()
+    {
+        // Arrange: the lookup of a mapped day would complete at once, but the token is checked first.
+        var (active, _) = await MinistryHashesAsync();
+        var (store, _) = await DiskStoreWithAsync(await MinistryAsync());
+        (await store.FindAsync(MinistryDay, [active[0]], Token)).IsSuccess.ShouldBeTrue();
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        // Act
+        var find = store.FindAsync(MinistryDay, [active[0]], cancellation.Token);
+
+        // Assert
+        find.IsCanceled.ShouldBeTrue();
+        await Should.ThrowAsync<OperationCanceledException>(() => find);
+    }
+
+    [Fact]
+    public async Task FindAsync_FileChangedAfterImport_ReturnsChecksumMismatchAndKeepsTheFile()
+    {
+        // Arrange
+        var (active, _) = await MinistryHashesAsync();
+        var (store, directory, path) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Keep);
+
+        // Act
+        var result = await store.FindAsync(MinistryDay, [active[0]], Token);
+
+        // Assert
+        ShouldBeDamaged(result);
+        Names(directory).ShouldBe(["20191121.bin"]);
+        (await store.ListDaysAsync(Token)).Value.ShouldBe([MinistryDay]);
+        MappedFiles.ShouldBeReleased(path);
+    }
+
+    [Fact]
+    public async Task FindAsync_DamagedFileKept_ReturnsTheSameErrorWithoutCheckingAgain()
+    {
+        // Arrange
+        var (active, _) = await MinistryHashesAsync();
+        var (store, _, _) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Keep);
+        var checks = CountChecks(store);
+        var first = await store.FindAsync(MinistryDay, [active[0]], Token);
+
+        // Act
+        var second = await store.FindAsync(MinistryDay, [active[0]], Token);
+        var info = await store.GetDayAsync(MinistryDay, Token);
+
+        // Assert
+        checks.Value.ShouldBe(1);
+        ShouldBeDamaged(second);
+        second.Errors[0].ShouldBeSameAs(first.Errors[0]);
+        info.Errors.ShouldHaveSingleItem().ShouldBeSameAs(first.Errors[0]);
+    }
+
+    [Fact]
+    public async Task FindAsync_DamagedFileReplaced_ChecksTheNewFile()
+    {
+        // Arrange: the kept file is replaced by a good one of the same length; its last write time is set apart, as file systems that
+        // keep the time in ticks of a few milliseconds may give two quick writes the same one.
+        var (active, _) = await MinistryHashesAsync();
+        var good = await StoredMinistryBytesAsync();
+        var (store, _, path) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Keep);
+        var checks = CountChecks(store);
+        ShouldBeDamaged(await store.FindAsync(MinistryDay, [active[0]], Token));
+        var damagedTime = File.GetLastWriteTimeUtc(path);
+        File.WriteAllBytes(path, good);
+        File.SetLastWriteTimeUtc(path, damagedTime.AddMinutes(1));
+
+        // Act
+        var result = await store.FindAsync(MinistryDay, [active[0]], Token);
+
+        // Assert
+        result.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        checks.Value.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task FindAsync_DamagedFileRemoved_ReturnsDayNotFoundUntilTheDayIsImportedAgain()
+    {
+        // Arrange
+        var (active, _) = await MinistryHashesAsync();
+        var (store, directory, _) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Remove);
+        var deleted = RecordDeletes(store);
+
+        // Act
+        var result = await store.FindAsync(MinistryDay, [active[0]], Token);
+
+        // Assert: removed as DeleteDayAsync removes a day, the file unmapped first so even Windows deletes it at once.
+        ShouldBeDamaged(result);
+        deleted.ShouldHaveSingleItem().ShouldStartWith(".deleted-");
+        Names(directory).ShouldBeEmpty();
+        ShouldBeDayNotFound(await store.FindAsync(MinistryDay, [active[0]], Token), MinistryDay);
+        ShouldBeDayNotFound(await store.GetDayAsync(MinistryDay, Token), MinistryDay);
+        (await store.ListDaysAsync(Token)).Value.ShouldBeEmpty();
+        (await store.ImportAsync(await MinistryAsync(), Token)).IsSuccess.ShouldBeTrue();
+        (await store.FindAsync(MinistryDay, [active[0]], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+    }
+
+    [Fact]
+    public async Task FindAsync_DamagedFileQuarantined_KeepsItUnderAHiddenNameTheStoreLeavesAlone()
+    {
+        // Arrange
+        var (active, _) = await MinistryHashesAsync();
+        var (store, directory, path) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Quarantine);
+        var damaged = File.ReadAllBytes(path);
+
+        // Act
+        var result = await store.FindAsync(MinistryDay, [active[0]], Token);
+
+        // Assert
+        ShouldBeDamaged(result);
+        var quarantined = Names(directory).ShouldHaveSingleItem();
+        quarantined.ShouldMatch("^\\.damaged-20191121-[0-9a-f]{32}\\.bin$");
+        File.ReadAllBytes(directory.File(quarantined)).ShouldBe(damaged);
+        ShouldBeDayNotFound(await store.FindAsync(MinistryDay, [active[0]], Token), MinistryDay);
+        (await store.ListDaysAsync(Token)).Value.ShouldBeEmpty();
+        (await store.DeleteDayAsync(MinistryDay, Token)).Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileDayNotFoundError>();
+        (await store.ImportAsync(await MinistryAsync(), Token)).IsSuccess.ShouldBeTrue();
+        (await store.FindAsync(MinistryDay, [active[0]], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (await store.DeleteDayAsync(MinistryDay, Token)).IsSuccess.ShouldBeTrue();
+        (await store.ListDaysAsync(Token)).Value.ShouldBeEmpty();
+        Names(directory).ShouldBe([quarantined]);
+    }
+
+    [Theory]
+    [InlineData(WhiteListFlatFileDamagedDay.Remove)]
+    [InlineData(WhiteListFlatFileDamagedDay.Quarantine)]
+    public async Task FindAsync_DamagedFileReplacedBeforeItsRemoval_LeavesTheNewFile(WhiteListFlatFileDamagedDay damagedDay)
+    {
+        // Arrange: the removal waits for the lock of the writes; meanwhile another process puts a good file in place.
+        var (active, _) = await MinistryHashesAsync();
+        var good = await StoredMinistryBytesAsync();
+        var (logger, damageLogged) = SignalDamage();
+        var (store, directory, path) = await DamagedStoreAsync(damagedDay, logger);
+        var checks = CountChecks(store);
+        await store.Days.Writes.WaitAsync(Token);
+        Task<OpenUrzednikResult<WhiteListFlatFileMatch>> find;
+        try
+        {
+            find = store.FindAsync(MinistryDay, [active[0]], Token);
+            await SignalledAsync(damageLogged, find);
+            var damagedTime = File.GetLastWriteTimeUtc(path);
+            File.Move(path, Work.File("damaged.bin"));
+            File.WriteAllBytes(path, good);
+            File.SetLastWriteTimeUtc(path, damagedTime.AddMinutes(1));
+        }
+        finally
+        {
+            store.Days.Writes.Release();
+        }
+
+        // Act
+        var result = await Within(find);
+
+        // Assert
+        ShouldBeDamaged(result);
+        Names(directory).ShouldBe(["20191121.bin"]);
+        (await store.FindAsync(MinistryDay, [active[0]], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        checks.Value.ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData(WhiteListFlatFileDamagedDay.Remove)]
+    [InlineData(WhiteListFlatFileDamagedDay.Quarantine)]
+    public async Task FindAsync_DamagedFileGoneBeforeItsRemoval_ReturnsTheError(WhiteListFlatFileDamagedDay damagedDay)
+    {
+        // Arrange: the removal waits for the lock of the writes; meanwhile another process takes the file away.
+        var (active, _) = await MinistryHashesAsync();
+        var (logger, damageLogged) = SignalDamage();
+        var (store, directory, path) = await DamagedStoreAsync(damagedDay, logger);
+        await store.Days.Writes.WaitAsync(Token);
+        Task<OpenUrzednikResult<WhiteListFlatFileMatch>> find;
+        try
+        {
+            find = store.FindAsync(MinistryDay, [active[0]], Token);
+            await SignalledAsync(damageLogged, find);
+            File.Move(path, Work.File("damaged.bin"));
+        }
+        finally
+        {
+            store.Days.Writes.Release();
+        }
+
+        // Act
+        var result = await Within(find);
+
+        // Assert
+        ShouldBeDamaged(result);
+        Names(directory).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(WhiteListFlatFileDamagedDay.Remove, ".deleted-", 0)]
+    [InlineData(WhiteListFlatFileDamagedDay.Quarantine, ".damaged-", 1)]
+    public async Task FindAsync_DamagedFileCannotBeRenamed_ThrowsAndLaterTriesOnlyTheRenameAgain(WhiteListFlatFileDamagedDay damagedDay, string prefix,
+        int filesLeft)
+    {
+        // Arrange: ADR-0027's local file-system failures propagate, and the file stays where it was; the store remembers the damage.
+        var (active, _) = await MinistryHashesAsync();
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var (store, directory, _) = await DamagedStoreAsync(damagedDay, logger);
+        var checks = CountChecks(store);
+        var failing = true;
+        FailMoves(store, (_, destination) => failing && Path.GetFileName(destination).StartsWith(prefix, StringComparison.Ordinal),
+            () => new UnauthorizedAccessException("Denied."));
+        await Should.ThrowAsync<UnauthorizedAccessException>(() => store.FindAsync(MinistryDay, [active[0]], Token));
+
+        // Act: the next lookups try the rename again, which fails once more and then goes through.
+        await Should.ThrowAsync<UnauthorizedAccessException>(() => store.FindAsync(MinistryDay, [active[0]], Token));
+        var refused = Names(directory);
+        failing = false;
+        var renamed = await store.FindAsync(MinistryDay, [active[0]], Token);
+
+        // Assert: one check and one log entry in all.
+        refused.ShouldBe(["20191121.bin"]);
+        ShouldBeDamaged(renamed);
+        ShouldBeDayNotFound(await store.FindAsync(MinistryDay, [active[0]], Token), MinistryDay);
+        Names(directory).Length.ShouldBe(filesLeft);
+        checks.Value.ShouldBe(1);
+        logger.ReceivedCalls().Count().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task FindAsync_DamagedFileDeletedWhileItIsQuarantined_ReturnsTheError()
+    {
+        // Arrange: another process deletes the file between the store's look at it and its rename.
+        var (active, _) = await MinistryHashesAsync();
+        var (store, _, _) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Quarantine);
+        FailMoves(store, (_, destination) => Path.GetFileName(destination).StartsWith(".damaged-", StringComparison.Ordinal),
+            () => new FileNotFoundException("Gone."));
+
+        // Act
+        var result = await store.FindAsync(MinistryDay, [active[0]], Token);
+
+        // Assert
+        ShouldBeDamaged(result);
+    }
+
+    [Fact]
+    public async Task FindAsync_ConcurrentFirstLookupsOfADay_ShareOneCheck()
+    {
+        // Arrange
+        var (active, _) = await MinistryHashesAsync();
+        var (store, directory) = await DiskStoreWithAsync(await MinistryAsync());
+        var checks = CountChecks(store);
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        HoldChecks(store, MinistryDay, gate.Task, started);
+        var first = store.FindAsync(MinistryDay, [active[0]], Token);
+        await SignalledAsync(started.Task, first);
+
+        // Act: each call has joined the check in progress by the time it returns its task.
+        var second = store.FindAsync(MinistryDay, [active[1]], Token);
+        var info = store.GetDayAsync(MinistryDay, Token);
+        var waited = first.IsCompleted || second.IsCompleted || info.IsCompleted;
+        gate.SetResult(true);
+
+        // Assert
+        waited.ShouldBeFalse();
+        (await Within(first)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (await Within(second)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (await Within(info)).Value.ActiveCount.ShouldBe(ArchiveFixtures.ActiveCount);
+        checks.Value.ShouldBe(1);
+        store.Dispose();
+        MappedFiles.ShouldBeReleased(directory.File("20191121.bin"));
+    }
+
+    [Fact]
+    public async Task FindAsync_CheckOfAnotherDayRunning_DoesNotWaitForIt()
+    {
+        // Arrange: the ministry's day is being checked, and its check waits.
+        var faker = NewFaker();
+        var hashes = Hashes(faker, 2);
+        var (active, _) = await MinistryHashesAsync();
+        var (store, _) = await DiskStoreWithAsync(await MinistryAsync(), await SyntheticAsync(hashes, []));
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        HoldChecks(store, MinistryDay, gate.Task, started);
+        var ministry = store.FindAsync(MinistryDay, [active[0]], Token);
+        await SignalledAsync(started.Task, ministry);
+        WhiteListFlatFileMatch synthetic;
+        try
+        {
+            // Act
+            synthetic = await FindAsync(store, SyntheticDay, hashes[1]);
+        }
+        finally
+        {
+            gate.TrySetResult(true);
+        }
+
+        // Assert
+        synthetic.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (await Within(ministry)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+    }
+
+    [Fact]
+    public async Task FindAsync_CancelledWhileTheDayIsChecked_ThrowsCancelsTheCheckAndLeavesNoMapping()
+    {
+        // Arrange
+        var (active, _) = await MinistryHashesAsync();
+        var (store, directory) = await DiskStoreWithAsync(await MinistryAsync());
+        var checks = CountChecks(store);
+        var validate = store.Days.Validate;
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        HoldChecks(store, MinistryDay, gate.Task, started, ended);
+        using var cancellation = new CancellationTokenSource();
+        var find = store.FindAsync(MinistryDay, [active[0]], cancellation.Token);
+        await SignalledAsync(started.Task, find);
+
+        // Act
+        cancellation.Cancel();
+
+        // Assert: the check stops, unmaps the day, and doesn't keep the day from a later lookup. The lookup cancels the check before
+        // its own task ends, so the check's token is cancelled by the time the gate opens: a store that never cancels it (a mutant, in
+        // mutation testing) fails here at once instead of leaving the check waiting `Patience` for a cancellation that never comes.
+        await Should.ThrowAsync<OperationCanceledException>(() => Within(find));
+        gate.SetResult(true);
+        (await Within(ended.Task)).ShouldBeTrue();
+        SpinWait.SpinUntil(() => IsReleased(directory.File("20191121.bin")), Patience).ShouldBeTrue();
+        store.Days.Validate = validate;
+        (await store.FindAsync(MinistryDay, [active[0]], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        checks.Value.ShouldBe(1, "the cancelled check stopped before the counted one; the later lookup checks the day itself");
+    }
+
+    [Fact]
+    public async Task FindAsync_OneOfTwoLookupsCancelled_TheOtherGetsTheDay()
+    {
+        // Arrange
+        var (active, _) = await MinistryHashesAsync();
+        var (store, _) = await DiskStoreWithAsync(await MinistryAsync());
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        HoldChecks(store, MinistryDay, gate.Task, started, ended);
+        using var cancellation = new CancellationTokenSource();
+        var cancelled = store.FindAsync(MinistryDay, [active[0]], cancellation.Token);
+        var other = store.FindAsync(MinistryDay, [active[1]], Token);
+        await SignalledAsync(started.Task, cancelled, other);
+
+        // Act
+        cancellation.Cancel();
+        await Should.ThrowAsync<OperationCanceledException>(() => Within(cancelled));
+        var stillChecking = !ended.Task.IsCompleted;
+        gate.SetResult(true);
+
+        // Assert
+        stillChecking.ShouldBeTrue();
+        (await Within(other)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (await Within(ended.Task)).ShouldBeFalse();
+    }
+
+    // A logger whose task completes once the store logs a damaged file: after the check, before the store acts on its result. A file
+    // the mapping already rejects (never checked) is logged too, so a broken store can't leave the test waiting for a check.
+    private static (IOpenUrzednikLogger Logger, Task Logged) SignalDamage()
+    {
+        var logged = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        logger.WhenForAnyArgs(l => l.Log<string, string, WhiteListFlatFileDamagedDay>(default, default, default, default!, default!, default!, default!,
+            default!, default!, default)).Do(_ => logged.TrySetResult(true));
+        return (logger, logged.Task);
     }
 }

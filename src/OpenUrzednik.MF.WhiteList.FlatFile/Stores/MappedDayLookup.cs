@@ -14,9 +14,11 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// system's page cache keeps the pages in use and shares them between processes.
 /// </summary>
 /// <remarks>
-/// Opening checks the header, the file's length against the counts and the masks, not the checksum: the store's files were checked
-/// when their day was imported. Every read goes through <see cref="MappedView.Read"/>, which keeps it inside the file, and a bucket
-/// that an index entry puts outside its list is reported as a damaged index.
+/// Opening checks the header, the file's length against the counts and the masks, not the checksum: the store then checks the whole
+/// file (the checksum, the sort order and the indexes) through <see cref="OpenRead"/> once per process, before the first lookup
+/// (<see cref="DayDirectory"/>). The file can still change on disk while it is mapped, so every read goes through
+/// <see cref="MappedView.Read"/>, which keeps it inside the file, and a bucket that an index entry puts outside its list is reported as
+/// a damaged index.
 /// </remarks>
 internal sealed class MappedDayLookup : DayLookup
 {
@@ -58,6 +60,9 @@ internal sealed class MappedDayLookup : DayLookup
             guard.Release();
         return opened;
     }
+
+    /// <summary>A read-only stream over the whole mapped file (<see cref="MappedView.OpenRead"/>), for the store's check of the file.</summary>
+    internal Stream OpenRead() => _view.OpenRead();
 
     /// <summary>The mapped file's length in bytes.</summary>
     internal long FileLength => _view.Length;

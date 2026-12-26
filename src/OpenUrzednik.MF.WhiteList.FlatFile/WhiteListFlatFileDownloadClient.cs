@@ -94,6 +94,9 @@ public sealed class WhiteListFlatFileDownloadClient
     /// <summary>Wraps each work file the client opens (the identity in production; tests make the I/O asynchronous).</summary>
     internal Func<Stream, Stream> WrapWorkFile { get; init; } = static stream => stream;
 
+    /// <summary>Runs after an archive was decoded into the working file (its path), before the file is checked; tests damage it there.</summary>
+    internal Action<string>? AfterDecoding { get; init; }
+
     /// <summary>
     /// Downloads the archive of <paramref name="date"/> from the ministry (<c>yyyyMMdd.7z</c> under
     /// <see cref="WhiteListFlatFileOptions.DownloadUrl"/>), checks it and decodes it into a working file.
@@ -113,7 +116,8 @@ public sealed class WhiteListFlatFileDownloadClient
     /// <see cref="ConnectionFailedError"/>, other statuses), and a <see cref="SerializationError"/> for an archive over 1 GiB;</description></item>
     /// <item><description>the archive's errors: a <see cref="SerializationError"/> for an archive that can't be read, a
     /// <see cref="WhiteListFlatFileDateMismatchError"/> for another day, and the other <see cref="IntegrityCheckFailedError"/> subclasses of
-    /// this package for a checksum, the sort order or a limit.</description></item>
+    /// this package for a checksum (the archive's, or the written day file's, which is checked before it is returned), the sort order or a
+    /// limit.</description></item>
     /// </list>
     /// </returns>
     /// <exception cref="IOException">The work directory or a work file can't be created or written (e.g. a full disk).</exception>
@@ -131,7 +135,8 @@ public sealed class WhiteListFlatFileDownloadClient
     /// <param name="cancellationToken">Cancels the copy and the decoding.</param>
     /// <returns>The verified day, or a <see cref="SerializationError"/> for an archive over 1 GiB or one that can't be read, a
     /// <see cref="WhiteListFlatFileDateMismatchError"/> for another day, and the other <see cref="IntegrityCheckFailedError"/> subclasses of
-    /// this package for a checksum, the sort order or a limit.</returns>
+    /// this package for a checksum (the archive's, or the written day file's, which is checked before it is returned), the sort order or a
+    /// limit.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="archive"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="archive"/> isn't readable.</exception>
     /// <exception cref="IOException">The work directory or a work file can't be created or written (e.g. a full disk), or
@@ -275,25 +280,24 @@ public sealed class WhiteListFlatFileDownloadClient
         traceSpan.SetTagIfRecording("mf_white_list_flat_file.date", day, static d => d.ToIso8601String());
 
         var path = WorkFilePath(day, DayFileExtension);
-        OpenUrzednikResult<BinaryDayInfo> validated;
         var kept = false;
         try
         {
-            using (var file = CreateWorkFile(path, FileOptions.None))
+            // Closed when the try block ends, before the finally block can delete it; the day only keeps the path. The result is
+            // returned from inside the block, so no local is assigned in it (/stryker section 5: removing the block stays compilable).
+            using var file = CreateWorkFile(path, FileOptions.None);
+            var length = await CopyAsync(source, file, MaxBinaryLength, cancellationToken).ConfigureAwait(false);
+            if (length < 0)
             {
-                var length = await CopyAsync(source, file, MaxBinaryLength, cancellationToken).ConfigureAwait(false);
-                if (length < 0)
-                {
-                    return operation.Complete(Rejected(nameof(OpenBinaryAsync), [new SerializationError("The flat file's binary day file is longer than the limit.")],
-                        day, traceSpan));
-                }
-
-                traceSpan.SetTag("mf_white_list_flat_file.file_length", length);
-                file.Position = 0;
-                validated = await BinaryDayValidator.ValidateAsync(file, day, cancellationToken).ConfigureAwait(false);
+                return operation.Complete(Rejected(nameof(OpenBinaryAsync), [new SerializationError("The flat file's binary day file is longer than the limit.")],
+                    day, traceSpan));
             }
 
+            traceSpan.SetTag("mf_white_list_flat_file.file_length", length);
+            file.Position = 0;
+            var validated = await BinaryDayValidator.ValidateAsync(file, day, cancellationToken).ConfigureAwait(false);
             kept = validated.IsSuccess;
+            return operation.Complete(ToDay(nameof(OpenBinaryAsync), validated, path, day, traceSpan));
         }
         finally
         {
@@ -301,17 +305,42 @@ public sealed class WhiteListFlatFileDownloadClient
             if (!kept)
                 ArchiveDecoder.DeleteOutput(path);
         }
-
-        return operation.Complete(ToDay(nameof(OpenBinaryAsync), validated, path, day, traceSpan));
     }
 
-    // The archive's decoder writes the working file and deletes it itself when the archive fails a check (ArchiveDecoder).
+    // The archive's decoder writes the working file and deletes it itself when the archive fails a check (ArchiveDecoder). The written
+    // file is then checked as OpenBinaryAsync checks one, so every day the client returns, whatever its source, is a checked file.
     private async Task<OpenUrzednikResult<WhiteListFlatFileDay>> DecodeArchiveAsync(string operation, Stream archive, DateOnly day,
         IOpenUrzednikSpan traceSpan, CancellationToken cancellationToken)
     {
         var path = WorkFilePath(day, DayFileExtension);
         var decoded = await ArchiveDecoder.DecodeAsync(archive, path, day, cancellationToken).ConfigureAwait(false);
+        if (decoded.IsSuccess)
+        {
+            AfterDecoding?.Invoke(path);
+            decoded = await ValidateWrittenAsync(path, day, cancellationToken).ConfigureAwait(false);
+        }
+
         return ToDay(operation, decoded, path, day, traceSpan);
+    }
+
+    // Checks the working file the decoder wrote; a failed check, an I/O failure or the caller's cancellation deletes it.
+    private async Task<OpenUrzednikResult<BinaryDayInfo>> ValidateWrittenAsync(string path, DateOnly day, CancellationToken cancellationToken)
+    {
+        var kept = false;
+        try
+        {
+            // Closed when the try block ends, before the finally block can delete it; returned from inside the block, as in
+            // OpenBinaryCoreAsync, so removing the block stays compilable (/stryker section 5).
+            using var file = OpenWorkFile(path);
+            var validated = await BinaryDayValidator.ValidateAsync(file, day, cancellationToken).ConfigureAwait(false);
+            kept = validated.IsSuccess;
+            return validated;
+        }
+        finally
+        {
+            if (!kept)
+                ArchiveDecoder.DeleteOutput(path);
+        }
     }
 
     private OpenUrzednikResult<WhiteListFlatFileDay> ToDay(string operation, OpenUrzednikResult<BinaryDayInfo> checkedFile, string path, DateOnly day,
@@ -344,6 +373,16 @@ public sealed class WhiteListFlatFileDownloadClient
     {
         using var guard = new DisposeGuard<FileStream>(
             new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, BufferSize, FileOptions.Asynchronous | options));
+        var wrapped = WrapWorkFile(guard.Value);
+        guard.Release();
+        return wrapped;
+    }
+
+    // A file of this call that exists, for reading.
+    private Stream OpenWorkFile(string path)
+    {
+        using var guard = new DisposeGuard<FileStream>(
+            new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous));
         var wrapped = WrapWorkFile(guard.Value);
         guard.Release();
         return wrapped;

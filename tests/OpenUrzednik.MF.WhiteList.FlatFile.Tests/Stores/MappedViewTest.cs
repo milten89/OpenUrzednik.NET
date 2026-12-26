@@ -126,6 +126,23 @@ public sealed class MappedViewTest : IDisposable
     }
 
     [Fact]
+    public void OpenRead_Mapped_ReadsTheWholeFileAndNoMore()
+    {
+        // Arrange: longer than a page would round it to on neither system, so the stream's length is the file's.
+        using var view = MappedView.Open(File([1, 2, 3, 4, 5]), 1)!;
+        var bytes = new byte[8];
+
+        // Act
+        using var stream = view.OpenRead();
+        var read = stream.Read(bytes, 0, bytes.Length);
+
+        // Assert
+        (stream.CanRead, stream.CanWrite, stream.Length).ShouldBe((true, false, 5L));
+        read.ShouldBe(5);
+        bytes.ShouldBe(new byte[] { 1, 2, 3, 4, 5, 0, 0, 0 });
+    }
+
+    [Fact]
     public void Dispose_Twice_UnmapsOnce()
     {
         // Arrange
