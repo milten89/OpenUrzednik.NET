@@ -157,6 +157,26 @@ public abstract class WhiteListFlatFileArchiveFormatContractTest : IDisposable
         stored.CanRead.ShouldBeTrue();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DecodeAsync_InASynchronizationContext_NeverResumesOnIt(bool binary)
+    {
+        // Arrange: the first read of the stored archive completes later on the thread pool, after the decode awaits it.
+        var bytes = binary ? await BinaryFileAsync() : MinistryArchive();
+        using var stored = new YieldingStream(new MemoryStream(bytes));
+        var sut = CreateFormat();
+        Task<Core.OpenUrzednikResult<WhiteListFlatFileArchiveContent>>? decode = null;
+
+        // Act
+        var posts = await CountingSynchronizationContext.CountPostsAsync(() => decode = sut.DecodeAsync(Day, stored, Token));
+
+        // Assert
+        posts.ShouldBe(0);
+        using var content = (await decode!).Value;
+        (await ReadAllAsync(content.Stream)).ShouldBe(bytes);
+    }
+
     [Fact]
     public void DecodeAsync_NullStream_ThrowsSynchronously()
     {
@@ -213,6 +233,20 @@ public sealed class WhiteListFlatFileBinaryArchiveFormatTest : WhiteListFlatFile
         // Assert
         using var bytes = encoded.Value;
         (await ReadAllAsync(bytes)).ShouldBe(await File.ReadAllBytesAsync(day.CurrentPath, Token));
+    }
+
+    [Fact]
+    public async Task EncodeAsync_Day_ReturnsAFileThatReadsAsynchronously()
+    {
+        // Arrange
+        using var day = await MinistryDayAsync();
+        using var archive = new MemoryStream(MinistryArchive());
+
+        // Act
+        using var bytes = (await CreateFormat().EncodeAsync(day, archive, Token)).Value;
+
+        // Assert
+        bytes.ShouldBeOfType<FileStream>().IsAsync.ShouldBeTrue();
     }
 
     [Fact]

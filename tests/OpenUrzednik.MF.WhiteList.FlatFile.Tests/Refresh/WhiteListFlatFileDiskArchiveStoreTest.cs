@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 
 using OpenUrzednik.Core.Errors;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
@@ -131,6 +132,84 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         // Act & Assert
         await Should.ThrowAsync<IOException>(async () => await sut.SaveAsync(Day3, archive, Token));
         Names(directory).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task SaveAsync_DefaultFlush_FlushesTheFileToTheDisk()
+    {
+        // Arrange: the store's own flush, on a file that records it.
+        FlushRecordingFileStream? file = null;
+#pragma warning disable IDISP001, IDISP003 // The store disposes the file it creates; the test keeps it only to read what it recorded.
+        var sut = CreateDiskStore(out _, createFile: path => file = new FlushRecordingFileStream(path, FileMode.CreateNew));
+#pragma warning restore IDISP001, IDISP003
+
+        // Act
+        await SaveAsync(sut, Day3, Bytes(1));
+
+        // Assert
+        file.ShouldNotBeNull().Flushes.ShouldContain((true, 40L, 40L));
+    }
+
+    [Fact]
+    public async Task SaveAsync_Cancelled_ThrowsBeforeItCreatesTheDirectory()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out var directory);
+        using var archive = new MemoryStream(Bytes(1));
+
+        // Act & Assert
+        await Should.ThrowAsync<OperationCanceledException>(async () => await sut.SaveAsync(Day3, archive, new CancellationToken(canceled: true)));
+        Directory.Exists(directory).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task SaveAsync_InASynchronizationContext_NeverResumesOnIt()
+    {
+        // Arrange: the archive's first read completes later on the thread pool, after the save awaits the copy.
+        var sut = CreateDiskStore(out _);
+        using var archive = new YieldingStream(new MemoryStream(Bytes(1)));
+        Task<Core.OpenUrzednikResult>? save = null;
+
+        // Act
+        var posts = await CountingSynchronizationContext.CountPostsAsync(() => save = sut.SaveAsync(Day3, archive, Token));
+
+        // Assert
+        posts.ShouldBe(0);
+        (await save!).IsSuccess.ShouldBeTrue();
+        (await ReadAsync(sut, Day3)).ShouldBe(Bytes(1));
+    }
+
+    [Fact]
+    public async Task SaveAsync_AnotherProcessSavedTheDayMeanwhile_LeavesTheSizeLimitToIt()
+    {
+        // Arrange: over the limit with the other process's archive, which that process's own save trims after its rename.
+        var sut = CreateDiskStore(out _, moveFile: (source, destination) =>
+        {
+            File.WriteAllBytes(destination, Bytes(7));
+            File.Move(source, destination);
+        }, maxTotalBytes: 100);
+        await SaveAsync(sut, Day1, Bytes(1));
+        await SaveAsync(sut, Day2, Bytes(2));
+
+        // Act
+        await SaveAsync(sut, Day3, Bytes(3));
+
+        // Assert
+        (await ListAsync(sut)).Select(a => a.Date).ShouldBe([Day1, Day2, Day3]);
+    }
+
+    [Fact]
+    public async Task OpenAsync_StoredDay_ReturnsAFileThatReadsAsynchronously()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out _);
+        await SaveAsync(sut, Day3, Bytes(1));
+
+        // Act
+        using var stream = (await sut.OpenAsync(Day3, Token)).Value;
+
+        // Assert
+        stream.ShouldBeOfType<FileStream>().IsAsync.ShouldBeTrue();
     }
 
     [Fact]

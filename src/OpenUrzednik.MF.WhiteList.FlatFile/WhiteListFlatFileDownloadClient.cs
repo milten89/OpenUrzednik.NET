@@ -8,6 +8,7 @@ using OpenUrzednik.Http.Infrastructure;
 using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 using OpenUrzednik.MF.WhiteList.FlatFile.Common;
+using OpenUrzednik.MF.WhiteList.FlatFile.Json;
 using OpenUrzednik.MF.WhiteList.FlatFile.Validation;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
@@ -108,6 +109,9 @@ public sealed class WhiteListFlatFileDownloadClient
 
     /// <summary>Runs after an archive was decoded into the working file (its path), before the file is checked; tests damage it there.</summary>
     internal Action<string>? AfterDecoding { get; init; }
+
+    /// <summary>The archive decoder's buffer, limits and file wrapper (the defaults in production; tests make its writes asynchronous).</summary>
+    internal DecoderSettings DecoderSettings { get; init; } = new();
 
     /// <summary>
     /// Downloads the archive of <paramref name="date"/> from the ministry (<c>yyyyMMdd.7z</c> under
@@ -350,7 +354,7 @@ public sealed class WhiteListFlatFileDownloadClient
         IOpenUrzednikSpan traceSpan, CancellationToken cancellationToken)
     {
         var path = WorkFilePath(day, DayFileExtension);
-        var decoded = await ArchiveDecoder.DecodeAsync(archive, path, day, cancellationToken).ConfigureAwait(false);
+        var decoded = await ArchiveDecoder.DecodeAsync(archive, path, day, DecoderSettings, cancellationToken).ConfigureAwait(false);
         if (decoded.IsSuccess)
         {
             AfterDecoding?.Invoke(path);

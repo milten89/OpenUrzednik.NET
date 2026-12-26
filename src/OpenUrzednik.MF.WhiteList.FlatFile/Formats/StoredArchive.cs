@@ -3,7 +3,6 @@ using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Http.Infrastructure;
 using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
-using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Formats;
 
@@ -38,13 +37,15 @@ internal static class StoredArchive
             return OpenUrzednikResult.Failure<WhiteListFlatFileArchiveContent>(Unrecognized());
 
         // The content owns the stream it is given and the result hands the content to the caller; the stored stream stays the
-        // caller's (PrefixedReadStream doesn't dispose it).
-        using var guard = new DisposeGuard<WhiteListFlatFileArchiveContent>(kind == WhiteListFlatFileArchiveKind.Binary
+        // caller's (PrefixedReadStream doesn't dispose it). Nothing can throw between the creation and the hand-over (neither factory
+        // throws for a stream, nor does Success), so no DisposeGuard: its Release would be a mutant no test can tell apart, since a
+        // disposed PrefixedReadStream still reads.
+#pragma warning disable CA2000, IDISP001 // Handed to the caller in the result, as above.
+        var content = kind == WhiteListFlatFileArchiveKind.Binary
             ? WhiteListFlatFileArchiveContent.Binary(new PrefixedReadStream(prefix, PrefixLength, stored))
-            : WhiteListFlatFileArchiveContent.MinistryArchive(new PrefixedReadStream(prefix, PrefixLength, stored)));
-        var decoded = OpenUrzednikResult.Success(guard.Value);
-        guard.Release();
-        return decoded;
+            : WhiteListFlatFileArchiveContent.MinistryArchive(new PrefixedReadStream(prefix, PrefixLength, stored));
+#pragma warning restore CA2000, IDISP001
+        return OpenUrzednikResult.Success(content);
     }
 
     /// <summary>The kind of archive a stored file's first bytes name, or <see langword="default"/> for neither.</summary>

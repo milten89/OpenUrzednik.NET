@@ -230,25 +230,25 @@ public sealed class WhiteListFlatFileDiskArchiveStore : IWhiteListFlatFileArchiv
         }
     }
 
-    // Sorted by day whatever order the file system lists the files in (NTFS sorts names, ext4 doesn't).
+    // Sorted by day whatever order the file system lists the files in (NTFS sorts names, ext4 doesn't): the sorted list orders them
+    // as they come, so no sort step depends on the file system to be tested.
     private List<WhiteListFlatFileArchiveInfo> List()
     {
-        var archives = new List<WhiteListFlatFileArchiveInfo>();
-        if (!System.IO.Directory.Exists(_directory))
-            return archives;
-
-        DateOnly day;
-        foreach (var file in new DirectoryInfo(_directory).EnumerateFiles())
+        var archives = new SortedList<DateTime, WhiteListFlatFileArchiveInfo>();
+        if (System.IO.Directory.Exists(_directory))
         {
-            var name = file.Name;
-            if (name.StartsWith(TombstonePrefix, StringComparison.Ordinal))
-                TryDelete(file.FullName);
-            else if (TryParseName(name, out day))
-                archives.Add(new WhiteListFlatFileArchiveInfo(day.ToPublicDate(), file.Length));
+            DateOnly day;
+            foreach (var file in new DirectoryInfo(_directory).EnumerateFiles())
+            {
+                var name = file.Name;
+                if (name.StartsWith(TombstonePrefix, StringComparison.Ordinal))
+                    TryDelete(file.FullName);
+                else if (TryParseName(name, out day))
+                    archives.Add(day.ToPublicDate(), new WhiteListFlatFileArchiveInfo(day.ToPublicDate(), file.Length));
+            }
         }
 
-        archives.Sort(static (left, right) => left.Date.CompareTo(right.Date));
-        return archives;
+        return new List<WhiteListFlatFileArchiveInfo>(archives.Values);
     }
 
     // Renames the day's file to a hidden name and deletes it.

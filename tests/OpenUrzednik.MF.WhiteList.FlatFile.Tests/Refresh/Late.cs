@@ -1,0 +1,72 @@
+using OpenUrzednik.Core;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
+
+/// <summary>
+/// Dependencies of the refresher that count each call on a <see cref="YieldSchedule"/> and complete the scheduled one late, as
+/// <see cref="YieldingStream"/> does for reads: every await of the refresher before it starts on the caller's context.
+/// </summary>
+internal static class Late
+{
+    /// <summary>A task that completes later on the thread pool when the call is the scheduled one, otherwise one that is complete.</summary>
+    internal static Task Call(YieldSchedule? schedule, CancellationToken cancellationToken)
+        => schedule?.Next() == true ? Task.Delay(TimeSpan.FromMilliseconds(1), TimeProvider.System, cancellationToken) : Task.CompletedTask;
+
+    /// <summary>A hot store that delegates to <c>inner</c>, each call counted on the schedule.</summary>
+    internal sealed class Store(IWhiteListFlatFileStore inner, YieldSchedule schedule) : IWhiteListFlatFileStore
+    {
+        public async Task<OpenUrzednikResult> ImportAsync(WhiteListFlatFileDay day, CancellationToken cancellationToken = default)
+        {
+            await Call(schedule, cancellationToken).ConfigureAwait(false);
+            return await inner.ImportAsync(day, cancellationToken).ConfigureAwait(false);
+        }
+
+        public async Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> GetDayAsync(DateTime day, CancellationToken cancellationToken = default)
+        {
+            await Call(schedule, cancellationToken).ConfigureAwait(false);
+            return await inner.GetDayAsync(day, cancellationToken).ConfigureAwait(false);
+        }
+
+        public async Task<OpenUrzednikResult<WhiteListFlatFileMatch>> FindAsync(DateTime day, IReadOnlyList<WhiteListFlatFileHash> hashes,
+            CancellationToken cancellationToken = default)
+        {
+            await Call(schedule, cancellationToken).ConfigureAwait(false);
+            return await inner.FindAsync(day, hashes, cancellationToken).ConfigureAwait(false);
+        }
+
+        public async Task<OpenUrzednikResult<IReadOnlyList<DateTime>>> ListDaysAsync(CancellationToken cancellationToken = default)
+        {
+            await Call(schedule, cancellationToken).ConfigureAwait(false);
+            return await inner.ListDaysAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        public async Task<OpenUrzednikResult> DeleteDayAsync(DateTime day, CancellationToken cancellationToken = default)
+        {
+            await Call(schedule, cancellationToken).ConfigureAwait(false);
+            return await inner.DeleteDayAsync(day, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>An archive format that delegates to <c>inner</c>, each call and each read of an encoded file counted on the schedule.</summary>
+    internal sealed class Format(IWhiteListFlatFileArchiveFormat inner, YieldSchedule schedule) : IWhiteListFlatFileArchiveFormat
+    {
+        public async Task<OpenUrzednikResult<Stream>> EncodeAsync(WhiteListFlatFileDay day, Stream ministryArchive, CancellationToken cancellationToken = default)
+        {
+            await Call(schedule, cancellationToken).ConfigureAwait(false);
+            var encoded = await inner.EncodeAsync(day, ministryArchive, cancellationToken).ConfigureAwait(false);
+
+            // The binary format's file reads asynchronously: wrapped, its reads count on the schedule too.
+#pragma warning disable CA2000, IDISP001, IDISP004 // The result hands the wrapper, which owns the file, to the caller.
+            return encoded.IsSuccess && !ReferenceEquals(encoded.Value, ministryArchive)
+                ? OpenUrzednikResult.Success<Stream>(new YieldingStream(encoded.Value, schedule))
+                : encoded;
+#pragma warning restore CA2000, IDISP001, IDISP004
+        }
+
+        public async Task<OpenUrzednikResult<WhiteListFlatFileArchiveContent>> DecodeAsync(DateTime day, Stream stored, CancellationToken cancellationToken = default)
+        {
+            await Call(schedule, cancellationToken).ConfigureAwait(false);
+            return await inner.DecodeAsync(day, stored, cancellationToken).ConfigureAwait(false);
+        }
+    }
+}
