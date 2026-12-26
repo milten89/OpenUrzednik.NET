@@ -236,7 +236,7 @@ dotnet_diagnostic.IDISP026.severity = warning   # class with no virtual DisposeA
 # arguments, ADR-0029), and `date` clashes only with a Visual Basic keyword that VB callers escape. Types, members and namespaces
 # are still checked.
 dotnet_code_quality.CA1716.analyzed_symbol_kinds = Namespace, NamedType, Method, Property, Event
-# CA1062 (validate arguments of public methods): OpenUrzednikError calls CollectMetadata with its own dictionary (ADR-0021), so
+# CA1062 (validate arguments of public methods): OpenUrzednikError calls CollectMetadata with its own dictionary (ADR-0031), so
 # an override never receives null.
 dotnet_code_quality.CA1062.excluded_symbol_names = CollectMetadata
 # CA2007 (ConfigureAwait): only a library can't know its caller's synchronization context; an app (the samples, the test and
@@ -314,7 +314,7 @@ dotnet_diagnostic.CA1707.severity = none    # underscores in names: test names a
 dotnet_diagnostic.CA1062.severity = none    # argument checks: xUnit passes the arguments of a public test method; a guard there is dead code
 dotnet_diagnostic.CA1054.severity = none    # URI parameters as strings: [InlineData] can't hold a System.Uri, and the tests feed URL strings to APIs that parse strings
 dotnet_diagnostic.CA2007.severity = none    # ConfigureAwait: xUnit1030 forbids ConfigureAwait(false) in test methods (they must keep xUnit's context)
-dotnet_diagnostic.MA0191.severity = none    # null-forgiving `null!`: ADR-0002 requires tests that pass null to non-nullable parameters, and nullable warnings fail the build
+dotnet_diagnostic.MA0191.severity = none    # null-forgiving `null!`: ADR-0031 requires tests that pass null to non-nullable parameters, and nullable warnings fail the build
 
 [tests/OpenUrzednik.IntegrationTests/**.cs]
 dotnet_diagnostic.CA1707.severity = none    # as in the test projects above

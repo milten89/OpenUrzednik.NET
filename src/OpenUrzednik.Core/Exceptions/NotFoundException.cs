@@ -7,7 +7,7 @@ namespace OpenUrzednik.Core.Exceptions;
 /// <summary>
 /// Represents an exception that is thrown when a requested resource is not found.
 /// </summary>
-[SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "An OpenUrzednik exception describes one error condition (ADR-0002): it has the (message) and (message, innerException) constructors, and a parameterless one would create it without that description.")]
+[SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "An OpenUrzednik exception describes one error condition (ADR-0031): it has the (message) and (message, innerException) constructors, and a parameterless one would create it without that description.")]
 public sealed class NotFoundException : OpenUrzednikException
 {
     /// <summary>

@@ -1,5 +1,5 @@
 ---
-status: released
+status: superseded by ADR-0031
 released-in: v1.0.0
 date: 2026-11-05
 confidence: high
@@ -115,6 +115,8 @@ An error caused by a non-success HTTP status carries that status code. The metad
 * Bad, because `DataAnnotations` is an extra package on netstandard2.0.
 
 ## More Information
+
+* Superseded by [ADR-0031](0031-result-pattern-and-error-details-without-the-obsolete-http-members.md).
 
 Supersedes the informal rule in `CONTRIBUTING.md`. Shared HTTP behaviour is implemented once, see [ADR-0006](0006-shared-http-layer.md). Error types describe conditions, not transports: [ADR-0012](0012-error-types-describe-conditions.md).
 

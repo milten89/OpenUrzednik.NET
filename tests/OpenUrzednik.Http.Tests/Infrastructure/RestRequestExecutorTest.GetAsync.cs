@@ -1384,7 +1384,7 @@ public partial class RestRequestExecutorTest
     public async Task GetAsync_OverrideOnServiceUnavailableWithRetryAfter_GetsNoRetryAfter()
     {
         // Arrange
-        // Only a 429's Retry-After is read: it is the rate limit's delay (ADR-0002).
+        // Only a 429's Retry-After is read: it is the rate limit's delay (ADR-0031).
         var faker = new Faker().WithConstantSeed();
         using var response = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
         response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(7));

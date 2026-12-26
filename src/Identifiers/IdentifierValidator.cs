@@ -14,7 +14,7 @@ namespace OpenUrzednik.Identifiers;
 /// <summary>
 /// Base of the identifier validators: removes separators (<see cref="IdentifierNormalizer"/>) and the identifier's country prefix, if it
 /// accepts one, checks that the rest is digits of an allowed length, then the identifier's own rules. Errors never contain the value:
-/// the message names the parameter, and the error's value metadata is masked (<see cref="SensitiveValue.Mask"/>; ADR-0002, ADR-0025).
+/// the message names the parameter, and the error's value metadata is masked (<see cref="SensitiveValue.Mask"/>; ADR-0031, ADR-0025).
 /// </summary>
 internal abstract class IdentifierValidator : ValueValidator<string>
 {
@@ -26,7 +26,7 @@ internal abstract class IdentifierValidator : ValueValidator<string>
     /// number in the IBAN form; <see langword="null"/> when it takes none. Any other country's prefix is rejected, never removed: a foreign
     /// number could otherwise pass as a Polish one.
     /// </param>
-    /// <remarks>The client throws <see cref="ArgumentNullException"/> for <see langword="null"/> before it validates (ADR-0002); a <see langword="null"/>
+    /// <remarks>The client throws <see cref="ArgumentNullException"/> for <see langword="null"/> before it validates (ADR-0031); a <see langword="null"/>
     /// that gets here anyway is reported as empty.</remarks>
     protected IdentifierValidator(string propertyName, string value, string? countryPrefix)
         : base(propertyName, value)

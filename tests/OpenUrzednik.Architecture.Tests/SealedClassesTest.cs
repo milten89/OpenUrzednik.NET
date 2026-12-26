@@ -14,7 +14,7 @@ public class SealedClassesTest
 {
     // The designed extension points that aren't abstract: Core's condition types, which the transport and providers derive
     // from (IntegrityCheckFailedError and its ChecksumMismatchError: ADR-0027), and the HTTP transport's subclasses, which providers derive their own details
-    // from (ADR-0021). The abstract ones (OpenUrzednikError, OpenUrzednikException, ValueValidator<T>, RangeValidationError) need
+    // from (ADR-0031). The abstract ones (OpenUrzednikError, OpenUrzednikException, ValueValidator<T>, RangeValidationError) need
     // no entry.
     private static readonly Type[] DesignedForInheritance =
     [

@@ -9,7 +9,7 @@ using Shouldly;
 
 namespace OpenUrzednik.IntegrationTests.MF.WhiteList.WireMock;
 
-// ADR-0002 error paths and the API's codes of ADR-0023's error table. The client validates every input the API would reject, so a valid
+// ADR-0031 error paths and the API's codes of ADR-0023's error table. The client validates every input the API would reject, so a valid
 // request gets the captured rejection.
 public sealed partial class WhiteListClientWireMockTest
 {

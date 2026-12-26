@@ -7,7 +7,7 @@ paths:
 
 # Code conventions
 
-- Shared internal code ([ADR-0021](../../docs/adr/0021-transport-subclasses-of-condition-errors.md), [ADR-0019](../../docs/adr/0019-shared-http-layer-tested-through-test-host.md)):
+- Shared internal code ([ADR-0031](../../docs/adr/0031-result-pattern-and-error-details-without-the-obsolete-http-members.md), [ADR-0019](../../docs/adr/0019-shared-http-layer-tested-through-test-host.md)):
   - Internal code that several packages need is shared source: a `src/<Area>` folder with a `.props` file that each package imports, tested and mutated through a test-only host (`src/Http`, `src/Identifiers`, `src/Privacy`, `src/Dates`); `src/Compatibility` holds only `CallerOnlyInterfaceAttribute` (ADR-0029), so it has no host.
   - Never move such code into a package that others reach through `InternalsVisibleTo`, and never make it public for that reason: an app can pair packages of different versions, so internals would become a cross-package contract, and on netstandard2.0 the polyfills would clash (CS0436). Core's telemetry internals (ADR-0025) are the one existing exception.
   - Types that apps use belong in a real package, such as `OpenUrzednik.Transport.Http`.
@@ -19,7 +19,7 @@ paths:
 - DTOs are `internal sealed class` in `Dto/`, with `[JsonPropertyName]`. Mark a property `required` **only if the real API always returns it**: check with `/verify-api`.
 - Mappers are `internal static class Mapper` per area.
 - Validators derive from `ValueValidator<T>` in `Validation/` and are `internal sealed`.
-- Polish identifiers (NIP, REGON, KRS number, NRB) use the shared validators in `src/Identifiers`: a provider imports `Identifiers.props` (it brings `Privacy.props`; don't import both), throws `ArgumentNullException` for `null` first (ADR-0002), validates (spaces, hyphens and, for NIP and account numbers, a `PL` prefix are accepted) and sends the validator's `Normalized` digits; the errors carry the value masked.
+- Polish identifiers (NIP, REGON, KRS number, NRB) use the shared validators in `src/Identifiers`: a provider imports `Identifiers.props` (it brings `Privacy.props`; don't import both), throws `ArgumentNullException` for `null` first (ADR-0031), validates (spaces, hyphens and, for NIP and account numbers, a `PL` prefix are accepted) and sends the validator's `Normalized` digits; the errors carry the value masked.
   - Like `src/Privacy`, the files must not reach an assembly twice through `InternalsVisibleTo` (CS0436): a DI package or a test project that sees a provider's internals doesn't import them too.
 - Public API needs `///` XML docs: a missing one is warning CS1591 in `src/`, and CI treats every warning as an error (`TreatWarningsAsErrors` when `ContinuousIntegrationBuild`; NuGet vulnerability warnings excepted). Mention API limits (date ranges, top count, publication schedule).
 - Library code stays trimming- and Native AOT-safe: the .NET targets set `IsAotCompatible`, so reflection-based APIs show up as IL2xxx/IL3xxx warnings.

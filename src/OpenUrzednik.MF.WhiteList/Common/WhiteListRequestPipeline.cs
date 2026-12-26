@@ -164,6 +164,6 @@ internal sealed class WhiteListRequestPipeline
 /// <summary>
 /// Thrown by mappers when a deserialized MF White List payload is missing data the model needs. Its message names the field, never a value.
 /// </summary>
-[SuppressMessage("Design", "CA1064:Exceptions should be public", Justification = "Internal on purpose: the request pipeline catches it and returns a SerializationError (ADR-0002), so it never leaves the package.")]
+[SuppressMessage("Design", "CA1064:Exceptions should be public", Justification = "Internal on purpose: the request pipeline catches it and returns a SerializationError (ADR-0031), so it never leaves the package.")]
 [SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Internal, created only by the mappers with a message that names the missing field; the other constructors would never be called.")]
 internal sealed class InvalidPayloadException(string message) : Exception(message);

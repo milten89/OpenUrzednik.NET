@@ -29,7 +29,7 @@ Work through every step. Do not skip tests. If a step conflicts with an ADR, sto
 
 ## 4. Mapper
 
-- Add it to the area's `internal static class Mapper`. Mappers must not throw on API data (ADR-0002). Handle nulls deliberately.
+- Add it to the area's `internal static class Mapper`. Mappers must not throw on API data (ADR-0031). Handle nulls deliberately.
 
 ## 5. Validation
 
@@ -43,7 +43,7 @@ Work through every step. Do not skip tests. If a step conflicts with an ADR, sto
 - Add it to the interface first, with XML docs that state limits and the publication schedule. `CancellationToken cancellationToken = default` goes last, in both the interface and the class.
 - Follow the existing pattern: start the span (`<provider>.<area>.<operation>`, no `get_` prefix: `latest`, `today`, `top_count`, `date`, `range`) → set tags → combine the validators → the provider's request pipeline with `.ConfigureAwait(false)` (NBP: `await _pipeline.GetAsync(...)` for the whole payload or `GetFirstAsync(...)` for the first item of an array). The pipeline (NBP: `Nbp/Common/NbpRequestPipeline.cs`) logs and records validation failures, builds the path only after validation, sends the request, maps the payload and records failures. Put the URL builder call inside the path lambda (`() => builder.ForDate(date)`), never before it: builders reject invalid input.
 - A path or query that carries a personal identifier goes through the executor's display-path overload, `GetAsync(relativePath, displayPath, typeInfo, …)`, with a route template or masked display path (ADR-0019): it replaces the URI in `url.path`, logs, error messages and `MapErrorAsync`'s `RequestPath`, and the default 400 mapping drops the server's message. The DI package logs the same display path ([ADR-0017](../../../docs/adr/0017-http-client-logging-for-identifier-paths.md)).
-- No `catch (Exception)`. Failures are returned as results; only caller cancellation and argument errors are thrown (ADR-0002). A `null` argument (`ArgumentNullException.ThrowIfNull`) or an undefined enum value (`ArgumentGuard.ThrowIfUndefined`) throws synchronously: the public method is not `async`, checks them and returns `<Method>CoreAsync(...)`. Format and range checks stay validators that return a `ValidationError`.
+- No `catch (Exception)`. Failures are returned as results; only caller cancellation and argument errors are thrown (ADR-0031). A `null` argument (`ArgumentNullException.ThrowIfNull`) or an undefined enum value (`ArgumentGuard.ThrowIfUndefined`) throws synchronously: the public method is not `async`, checks them and returns `<Method>CoreAsync(...)`. Format and range checks stay validators that return a `ValidationError`.
 - An empty array where one item is expected → `NotFoundError`.
 
 ## 7. Tests
@@ -59,7 +59,7 @@ Work through every step. Do not skip tests. If a step conflicts with an ADR, sto
 - **Mapper** tests in `MapperTest.<MapMethod>.cs`; a **validator** test per new validator.
 - **WireMock** (`tests/OpenUrzednik.IntegrationTests/<Provider>/WireMock/`):
   - success with the captured real body; if responses can contain personal data, capture from the provider's test environment or from legal-person records, replace remaining personal fields with fake values of the same format, and never commit API keys, session ids or tokens. Hand-written bodies are only for cases the real API can't produce (an empty answer `[]`, malformed JSON)
-  - every error path in the canonical list in [ADR-0002](../../../docs/adr/0002-result-pattern-and-error-handling.md)'s Confirmation, named by its `<Response>` part (`WireMockErrorPathsTest` checks each client; `.claude/rules/testing.md` lists the names)
+  - every error path in the canonical list in [ADR-0031](../../../docs/adr/0031-result-pattern-and-error-details-without-the-obsolete-http-members.md)'s Confirmation, named by its `<Response>` part (`WireMockErrorPathsTest` checks each client; `.claude/rules/testing.md` lists the names)
   - Assert the request path and `Accept` header.
 - **Real API** test with `[ManualFact]` (explicit: runs with `--explicit on` or when `OPEN_URZEDNIK_INTEGRATION_TEST_ENABLED` is set). Against the provider's test environment when it has one, and never spending a scarce daily quota.
 

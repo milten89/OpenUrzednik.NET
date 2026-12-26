@@ -8,7 +8,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Transport.Http.Tests;
 
-// The seven HTTP subclasses share one shape, so one class covers them, like Core's StatusCodeMetadataTest (ADR-0021).
+// The seven HTTP subclasses share one shape, so one class covers them, like Core's StatusCodeMetadataTest (ADR-0031).
 public partial class HttpErrorTest
 {
     public static TheoryData<OpenUrzednikError, HttpStatusCode> ErrorsWithStatusCode => new()
@@ -87,7 +87,7 @@ public partial class HttpErrorTest
     [MemberData(nameof(ErrorsWithStatusCode))]
     public void Metadata_Always_IsReadByCoresObsoleteAccessors(OpenUrzednikError error, HttpStatusCode statusCode)
     {
-        // Act & Assert: code written against 1.0 keeps reading the status (ADR-0021)
+        // Act & Assert: code written against 1.0 keeps reading the status (ADR-0031)
 #pragma warning disable CS0618 // the obsolete 1.0 accessor is what this test checks
         error.GetHttpStatusCode().ShouldBe((int)statusCode);
 #pragma warning restore CS0618

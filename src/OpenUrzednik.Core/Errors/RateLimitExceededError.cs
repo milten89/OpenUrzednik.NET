@@ -3,7 +3,7 @@ using OpenUrzednik.Core.Exceptions;
 namespace OpenUrzednik.Core.Errors;
 
 /// <summary>
-/// Represents an error indicating that the rate limit has been exceeded, whatever the transport (ADR-0021).
+/// Represents an error indicating that the rate limit has been exceeded, whatever the transport (ADR-0031).
 /// An HTTP response that caused it makes it an <c>HttpRateLimitExceededError</c> (<c>OpenUrzednik.Transport.Http</c>).
 /// </summary>
 public class RateLimitExceededError : OpenUrzednikError
@@ -14,9 +14,9 @@ public class RateLimitExceededError : OpenUrzednikError
     /// <summary>
     /// The <see cref="OpenUrzednikError.Metadata"/> key of <see cref="RetryAfter"/> as a <see cref="TimeSpan"/> (always present;
     /// <see langword="null"/> when the service didn't say). Kept from 1.0 and still written in 1.x; removed in 2.0, with the key itself:
-    /// read <see cref="RetryAfterDurationMetadataKey"/> or <see cref="RetryAfter"/> instead (ADR-0021).
+    /// read <see cref="RetryAfterDurationMetadataKey"/> or <see cref="RetryAfter"/> instead (ADR-0031).
     /// </summary>
-    [Obsolete("The retryAfter metadata key holds a TimeSpan, the one value outside the JSON-shaped metadata rule: read RetryAfterDurationMetadataKey (an ISO 8601 duration) or the RetryAfter property instead (ADR-0021). Removed in 2.0.")]
+    [Obsolete("The retryAfter metadata key holds a TimeSpan, the one value outside the JSON-shaped metadata rule: read RetryAfterDurationMetadataKey (an ISO 8601 duration) or the RetryAfter property instead (ADR-0031). Removed in 2.0.")]
     public const string RetryAfterMetadataKey = "retryAfter";
 
     /// <summary>
@@ -49,7 +49,7 @@ public class RateLimitExceededError : OpenUrzednikError
     /// <param name="message">The message associated with the error.</param>
     /// <param name="retryAfter">How long to wait before retrying, if the server said so.</param>
     /// <param name="statusCode">HTTP status code of the response that caused the error, if any; read it with <see cref="HttpErrorMetadata.GetHttpStatusCode"/>.</param>
-    [Obsolete("A condition type takes no transport details: use RateLimitExceededError(string, TimeSpan?), or HttpRateLimitExceededError (OpenUrzednik.Transport.Http) for an error caused by an HTTP response (ADR-0021). Removed in 2.0.")]
+    [Obsolete("A condition type takes no transport details: use RateLimitExceededError(string, TimeSpan?), or HttpRateLimitExceededError (OpenUrzednik.Transport.Http) for an error caused by an HTTP response (ADR-0031). Removed in 2.0.")]
     public RateLimitExceededError(string message, TimeSpan? retryAfter, int? statusCode = null)
         : this(message, retryAfter)
     {
@@ -63,7 +63,7 @@ public class RateLimitExceededError : OpenUrzednikError
         // Stryker disable once Statement : equivalent, OpenUrzednikError.CollectMetadata adds nothing; the call keeps a later base key
         base.CollectMetadata(metadata);
         var retryAfter = RetryAfter;
-#pragma warning disable CS0618 // the 1.0 key is still written until 2.0 removes it (ADR-0021)
+#pragma warning disable CS0618 // the 1.0 key is still written until 2.0 removes it (ADR-0031)
         metadata[RetryAfterMetadataKey] = retryAfter;
 #pragma warning restore CS0618
         metadata[RetryAfterDurationMetadataKey] = retryAfter.HasValue ? MetadataValue.FormatDuration(retryAfter.Value) : null;

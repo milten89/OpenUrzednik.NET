@@ -8,7 +8,7 @@ namespace OpenUrzednik.Core.Exceptions;
 /// Represents an exception that is thrown when downloaded or stored data failed an integrity check. The details (the algorithm, the
 /// expected and actual values) are on <see cref="OpenUrzednikException.Error"/>.
 /// </summary>
-[SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "An OpenUrzednik exception describes one error condition (ADR-0002): it has the (message) and (message, innerException) constructors, and a parameterless one would create it without that description.")]
+[SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "An OpenUrzednik exception describes one error condition (ADR-0031): it has the (message) and (message, innerException) constructors, and a parameterless one would create it without that description.")]
 public sealed class IntegrityCheckFailedException : OpenUrzednikException
 {
     /// <summary>

@@ -10,7 +10,7 @@ using Shouldly;
 
 namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
-// ADR-0002 error paths, the same set as for the gold price client.
+// ADR-0031 error paths, the same set as for the gold price client.
 public sealed partial class NbpExchangeRateTableClientWireMockTest
 {
     [Fact]

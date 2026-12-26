@@ -10,7 +10,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Architecture.Tests;
 
-// ADR-0021: every error's Metadata follows the JSON-shaped rule (TestCommon's ShouldFollowTheMetadataRule). One sample of each
+// ADR-0031: every error's Metadata follows the JSON-shaped rule (TestCommon's ShouldFollowTheMetadataRule). One sample of each
 // concrete public error type runs through it; a new error type needs a sample here, or the coverage test fails.
 public class ErrorMetadataTest
 {
@@ -96,7 +96,7 @@ public class ErrorMetadataTest
         missing.ShouldBeEmpty("add a sample of each new error type");
     }
 
-    // An app reads an error's details by its type (`is WhiteListNotFoundError`, ADR-0021), and the samples above can only build
+    // An app reads an error's details by its type (`is WhiteListNotFoundError`, ADR-0031), and the samples above can only build
     // public types, so every error type is public.
     [Fact]
     public void ErrorType_InAnyPackage_IsPublic()

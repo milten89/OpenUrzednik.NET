@@ -12,7 +12,7 @@ using Shouldly;
 
 namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
-// GetLastPublishedBeforeAsync and GetBuySellLastPublishedBeforeAsync: the success paths and the ADR-0002 error paths.
+// GetLastPublishedBeforeAsync and GetBuySellLastPublishedBeforeAsync: the success paths and the ADR-0031 error paths.
 // The error tests run for both methods ("a" for the mid rates, "c" for buy and sell); they share the request pipeline.
 public sealed partial class NbpCurrencyExchangeRateClientWireMockTest
 {

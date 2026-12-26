@@ -4,7 +4,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Core.Tests.Errors;
 
-// The codes and metadata keys are part of the 1.0 error contract (ADR-0002): changing one is a breaking change.
+// The codes and metadata keys are part of the 1.0 error contract (ADR-0031): changing one is a breaking change.
 public class ErrorContractTest
 {
     [Theory]
@@ -32,7 +32,7 @@ public class ErrorContractTest
         var error = new RateLimitExceededError("message", TimeSpan.FromSeconds(30));
 
         // Assert
-#pragma warning disable CS0618 // the obsolete 1.0 key is still written until 2.0 (ADR-0021)
+#pragma warning disable CS0618 // the obsolete 1.0 key is still written until 2.0 (ADR-0031)
         RateLimitExceededError.RetryAfterMetadataKey.ShouldBe("retryAfter");
         error.Metadata[RateLimitExceededError.RetryAfterMetadataKey].ShouldBe(TimeSpan.FromSeconds(30));
 #pragma warning restore CS0618

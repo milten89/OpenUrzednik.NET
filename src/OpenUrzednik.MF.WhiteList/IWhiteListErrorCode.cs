@@ -1,7 +1,7 @@
 namespace OpenUrzednik.MF.WhiteList;
 
 /// <summary>
-/// The MF White List API's own error code, carried by every MF White List error type a code can reach (ADR-0021, ADR-0023):
+/// The MF White List API's own error code, carried by every MF White List error type a code can reach (ADR-0031, ADR-0023):
 /// <see cref="WhiteListRateLimitExceededError"/>, <see cref="WhiteListServiceUnavailableError"/>, <see cref="WhiteListBadRequestError"/>,
 /// <see cref="WhiteListUnknownError"/>, <see cref="WhiteListQueryRejectedError"/> and <see cref="WhiteListServiceInactiveError"/>.
 /// One <c>is IWhiteListErrorCode</c> check reads it whatever the condition.
