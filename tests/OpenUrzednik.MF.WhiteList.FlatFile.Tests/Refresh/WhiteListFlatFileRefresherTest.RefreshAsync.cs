@@ -90,7 +90,43 @@ public sealed partial class WhiteListFlatFileRefresherTest
     }
 
     [Fact]
-    public async Task RefreshAsync_ColdCacheArchiveUnknown_ReturnsTheErrorWithoutDownloading()
+    public async Task RefreshAsync_ColdCacheArchiveUnknownWithoutPrevious_ReturnsTheErrorWithoutDownloading()
+    {
+        // Arrange: nothing replaces the unknown archive.
+        _cold.Add(Day, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        var sut = CreateSut(options: KeepPrevious);
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        ShouldFailWith<SerializationError>(result);
+        _requests.ShouldBe(0);
+        (await HotHasDayAsync()).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_DamagedArchive_DownloadsTheDayAgainAndKeepsTheDamagedArchiveAsPrevious()
+    {
+        // Arrange
+        var damaged = await DamagedBinaryFileAsync();
+        _cold.Add(Day, damaged);
+        var sut = CreateSut();
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result);
+        _requests.ShouldBe(1);
+        _cold[Day].ShouldBe(await BinaryFileAsync());
+        _cold.Previous(Day).ShouldBe(damaged);
+        (await HotHasDayAsync()).ShouldBeTrue();
+        _work.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_UnknownArchive_DownloadsTheDayAgain()
     {
         // Arrange
         _cold.Add(Day, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
@@ -100,9 +136,153 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        ShouldFailWith<SerializationError>(result);
-        _requests.ShouldBe(0);
+        ShouldBeTheTestDay(result);
+        _cold.Previous(Day).ShouldBe([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_DamagedArchiveAndDownloadFails_ReturnsBothErrorsAndKeepsTheArchive()
+    {
+        // Arrange
+        var damaged = await DamagedBinaryFileAsync();
+        _cold.Add(Day, damaged);
+        Respond = static () => new HttpResponseMessage(HttpStatusCode.NotFound);
+        var sut = CreateSut();
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        result.Errors.Count.ShouldBe(2);
+        result.Errors[0].ShouldBeOfType<WhiteListFlatFileNotPublishedError>();
+        result.Errors[1].ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
+        _cold[Day].ShouldBe(damaged);
+        _cold.Previous(Day).ShouldBeNull();
         (await HotHasDayAsync()).ShouldBeFalse();
+        _work.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_DamagedArchiveAndDownloadFails_RestoresTheValidPrevious()
+    {
+        // Arrange: the ministry's server fails, so the day comes from the archive before the damaged one.
+        var damaged = await DamagedBinaryFileAsync();
+        _cold.Add(Day, damaged);
+        _cold.AddPrevious(Day, await BinaryFileAsync());
+        Respond = static () => new HttpResponseMessage(HttpStatusCode.NotFound);
+        var sut = CreateSut();
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result);
+        _cold[Day].ShouldBe(damaged);
+        (await HotHasDayAsync()).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_DamagedArchiveDownloadAndPreviousFail_ReturnsEveryError()
+    {
+        // Arrange
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        _cold.AddPrevious(Day, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        Respond = static () => new HttpResponseMessage(HttpStatusCode.NotFound);
+        var sut = CreateSut();
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        result.Errors.Select(e => e.GetType()).ShouldBe([typeof(WhiteListFlatFileNotPublishedError), typeof(WhiteListFlatFileChecksumMismatchError), typeof(SerializationError)]);
+        (await HotHasDayAsync()).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_DamagedArchiveKeepPrevious_RestoresTheValidPreviousWithoutDownloading()
+    {
+        // Arrange
+        var damaged = await DamagedBinaryFileAsync();
+        _cold.Add(Day, damaged);
+        _cold.AddPrevious(Day, await BinaryFileAsync());
+        var sut = CreateSut(options: KeepPrevious);
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result);
+        _requests.ShouldBe(0);
+        _cold[Day].ShouldBe(damaged);
+        (await HotHasDayAsync()).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_DamagedArchiveKeepPreviousAndPreviousDamaged_ReturnsBothErrors()
+    {
+        // Arrange
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        _cold.AddPrevious(Day, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        var sut = CreateSut(options: KeepPrevious);
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        result.Errors.Select(e => e.GetType()).ShouldBe([typeof(WhiteListFlatFileChecksumMismatchError), typeof(SerializationError)]);
+        _requests.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_DamagedArchivePreviousOpenFails_ReturnsTheStoreErrorAfterTheDamage()
+    {
+        // Arrange
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        _cold.OpenPreviousError = new TestError("The cold cache broke.");
+        var sut = CreateSut(options: KeepPrevious);
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        result.Errors.Select(e => e.GetType()).ShouldBe([typeof(WhiteListFlatFileChecksumMismatchError), typeof(TestError)]);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_DamagedArchiveReplaceFails_ReturnsTheStoreErrorWithoutImporting()
+    {
+        // Arrange
+        var damaged = await DamagedBinaryFileAsync();
+        _cold.Add(Day, damaged);
+        _cold.ReplaceError = new TestError("The cold cache broke.");
+        var sut = CreateSut();
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        ShouldFailWith<TestError>(result);
+        _cold[Day].ShouldBe(damaged);
+        (await HotHasDayAsync()).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_ArchiveFormatFails_ReturnsItsErrorWithoutRecovering()
+    {
+        // Arrange: an error that isn't a damaged archive (a format of the app's own that can't reach its key, say).
+        _cold.Add(Day, await BinaryFileAsync());
+        var format = Substitute.For<IWhiteListFlatFileArchiveFormat>();
+        format.DecodeAsync(Arg.Any<DateTime>(), Arg.Any<Stream>(), Arg.Any<CancellationToken>())
+            .Returns(OpenUrzednikResult.Failure<WhiteListFlatFileArchiveContent>(new TestError("The key is gone.")));
+        var sut = CreateSut(archiveFormat: format);
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        ShouldFailWith<TestError>(result);
+        _requests.ShouldBe(0);
+        _cold.Calls.ShouldNotContain(nameof(IWhiteListFlatFileArchiveStore.OpenPreviousAsync));
     }
 
     [Fact]

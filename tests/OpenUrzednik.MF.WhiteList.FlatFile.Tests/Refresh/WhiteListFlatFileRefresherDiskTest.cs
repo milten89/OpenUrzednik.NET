@@ -79,6 +79,30 @@ public sealed class WhiteListFlatFileRefresherDiskTest : IDisposable
     }
 
     [Fact]
+    public async Task RefreshAsync_DamagedArchive_ReplacesItAndKeepsItAsThePreviousArchive()
+    {
+        // Arrange: a refresh kept the day's binary file, which then lost a byte of its first list.
+        var cold = new WhiteListFlatFileDiskArchiveStore(new WhiteListFlatFileDiskArchiveStoreOptions { Directory = _root.File("cold") });
+        using (var first = HotStore("first"))
+            (await CreateSut(first, cold, WhiteListFlatFileArchiveKind.Binary).RefreshAsync(Day, Token)).IsSuccess.ShouldBeTrue();
+        var path = Path.Join(_root.File("cold"), "20191121.archive");
+        var damaged = await File.ReadAllBytesAsync(path, Token);
+        damaged[FlatFile.Binary.BinaryDayFormat.HeaderLength] ^= 0xFF;
+        await File.WriteAllBytesAsync(path, damaged, Token);
+        using var hot = HotStore("hot");
+
+        // Act
+        var result = await CreateSut(hot, cold, WhiteListFlatFileArchiveKind.Binary).RefreshAsync(Day, Token);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue(string.Join("; ", result.Errors.Select(e => e.Message)));
+        _requests.ShouldBe(2);
+        Directory.GetFiles(_root.File("cold")).Select(Path.GetFileName).ShouldBe(["20191121.archive", "20191121.previous"], ignoreOrder: true);
+        (await File.ReadAllBytesAsync(Path.Join(_root.File("cold"), "20191121.previous"), Token)).ShouldBe(damaged);
+        Directory.GetFiles(WorkDirectory).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task RefreshAsync_ArchiveWriteFails_ThrowsAndLeavesTheStoresAsTheyWere()
     {
         // Arrange: the archive store's file fails its writes, as on a full disk.

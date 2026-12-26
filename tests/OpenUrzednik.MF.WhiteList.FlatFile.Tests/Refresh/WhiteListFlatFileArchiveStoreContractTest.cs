@@ -58,6 +58,23 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
         return copy.ToArray();
     }
 
+    protected static async Task ReplaceAsync(IWhiteListFlatFileArchiveStore store, DateTime day, byte[] bytes)
+    {
+        using var archive = new MemoryStream(bytes);
+        var replaced = await store.ReplaceAsync(day, archive, Token);
+        replaced.IsSuccess.ShouldBeTrue(replaced.IsSuccess ? "" : replaced.Errors[0].Message);
+    }
+
+    protected static async Task<byte[]> ReadPreviousAsync(IWhiteListFlatFileArchiveStore store, DateTime day)
+    {
+        var opened = await store.OpenPreviousAsync(day, Token);
+        opened.IsSuccess.ShouldBeTrue(opened.IsSuccess ? "" : opened.Errors[0].Message);
+        using var stream = opened.Value;
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy, 81_920, Token);
+        return copy.ToArray();
+    }
+
     protected static async Task<IReadOnlyList<WhiteListFlatFileArchiveInfo>> ListAsync(IWhiteListFlatFileArchiveStore store)
         => (await store.ListAsync(Token)).Value;
 
@@ -298,5 +315,145 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
 
         // Assert
         (await ReadAsync(sut, Day3)).ShouldBe(Bytes(9, 12));
+    }
+
+    [Fact]
+    public async Task ReplaceAsync_DayStored_KeepsTheOldArchiveAsThePreviousOne()
+    {
+        // Arrange
+        var sut = CreateStore();
+        await SaveAsync(sut, Day3, Bytes(1));
+
+        // Act
+        await ReplaceAsync(sut, new DateTime(2019, 11, 21, 12, 0, 0), Bytes(2, 30));
+
+        // Assert
+        (await ReadAsync(sut, Day3)).ShouldBe(Bytes(2, 30));
+        (await ReadPreviousAsync(sut, Day3)).ShouldBe(Bytes(1));
+        (await ListAsync(sut)).ShouldBe([new WhiteListFlatFileArchiveInfo(Day3, 70)]);
+    }
+
+    [Fact]
+    public async Task ReplaceAsync_Twice_KeepsOnlyTheLastPreviousArchive()
+    {
+        // Arrange
+        var sut = CreateStore();
+        await SaveAsync(sut, Day3, Bytes(1));
+        await ReplaceAsync(sut, Day3, Bytes(2));
+
+        // Act
+        await ReplaceAsync(sut, Day3, Bytes(3));
+
+        // Assert
+        (await ReadAsync(sut, Day3)).ShouldBe(Bytes(3));
+        (await ReadPreviousAsync(sut, Day3)).ShouldBe(Bytes(2));
+        (await ListAsync(sut)).ShouldBe([new WhiteListFlatFileArchiveInfo(Day3, 80)]);
+    }
+
+    [Fact]
+    public async Task ReplaceAsync_NewDay_SavesItWithoutAPreviousArchive()
+    {
+        // Arrange
+        var sut = CreateStore();
+        await SaveAsync(sut, Day2, Bytes(1));
+
+        // Act
+        await ReplaceAsync(sut, Day3, Bytes(2));
+
+        // Assert
+        (await ReadAsync(sut, Day3)).ShouldBe(Bytes(2));
+        (await sut.OpenPreviousAsync(Day3, Token)).Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<NotFoundError>();
+        (await ReadAsync(sut, Day2)).ShouldBe(Bytes(1));
+    }
+
+    [Fact]
+    public void ReplaceAsync_NullOrUnreadableArchive_ThrowsSynchronously()
+    {
+        // Arrange
+        var sut = CreateStore();
+        using var archive = new DelegateStream(canReadFunc: () => false);
+
+        // Act & Assert
+#pragma warning disable CA2025 // The calls throw before they create a task, which is what the test checks; no task uses the stream.
+        Should.Throw<ArgumentNullException>(() => { _ = sut.ReplaceAsync(Day3, null!, Token); }).ParamName.ShouldBe("archive");
+        Should.Throw<ArgumentException>(() => { _ = sut.ReplaceAsync(Day3, archive, Token); }).ParamName.ShouldBe("archive");
+#pragma warning restore CA2025
+    }
+
+    [Fact]
+    public async Task ReplaceAsync_Cancelled_ThrowsAndKeepsTheDay()
+    {
+        // Arrange
+        var sut = CreateStore();
+        await SaveAsync(sut, Day3, Bytes(1));
+
+        // Act & Assert
+        await Should.ThrowAsync<OperationCanceledException>(async () =>
+        {
+            using var archive = new MemoryStream(Bytes(2));
+            await sut.ReplaceAsync(Day3, archive, Cancelled());
+        });
+        (await ReadAsync(sut, Day3)).ShouldBe(Bytes(1));
+        (await sut.OpenPreviousAsync(Day3, Token)).Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<NotFoundError>();
+    }
+
+    [Fact]
+    public async Task OpenPreviousAsync_MissingDay_ReturnsNotFound()
+    {
+        // Arrange
+        var sut = CreateStore();
+        await SaveAsync(sut, Day2, Bytes(1));
+
+        // Act
+        var result = await sut.OpenPreviousAsync(Day3, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<NotFoundError>();
+    }
+
+    [Fact]
+    public async Task OpenPreviousAsync_Cancelled_Throws()
+    {
+        // Arrange
+        var sut = CreateStore();
+        await SaveAsync(sut, Day3, Bytes(1));
+        await ReplaceAsync(sut, Day3, Bytes(2));
+
+        // Act & Assert
+        await Should.ThrowAsync<OperationCanceledException>(() => sut.OpenPreviousAsync(Day3, Cancelled()));
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ReplacedDay_RemovesItsPreviousArchiveToo()
+    {
+        // Arrange
+        var sut = CreateStore();
+        await SaveAsync(sut, Day3, Bytes(1));
+        await ReplaceAsync(sut, Day3, Bytes(2));
+
+        // Act
+        var result = await sut.DeleteAsync(Day3, Token);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        (await sut.OpenAsync(Day3, Token)).Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<NotFoundError>();
+        (await sut.OpenPreviousAsync(Day3, Token)).Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<NotFoundError>();
+        (await ListAsync(sut)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task SaveAsync_ReplacedDay_KeepsTheReplacement()
+    {
+        // Arrange
+        var sut = CreateStore();
+        await SaveAsync(sut, Day3, Bytes(1));
+        await ReplaceAsync(sut, Day3, Bytes(2));
+
+        // Act
+        await SaveAsync(sut, Day3, Bytes(3));
+
+        // Assert
+        (await ReadAsync(sut, Day3)).ShouldBe(Bytes(2));
+        (await ReadPreviousAsync(sut, Day3)).ShouldBe(Bytes(1));
     }
 }

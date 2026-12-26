@@ -20,7 +20,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
 // again for every mutant of the refresher.
 public sealed partial class WhiteListFlatFileRefresherTest
 {
-    public static TheoryData<string> Paths => ["download", "binary", "restore"];
+    public static TheoryData<string> Paths => ["download", "binary", "restore", "redownload", "previous"];
 
     [Theory]
     [MemberData(nameof(Paths))]
@@ -28,8 +28,9 @@ public sealed partial class WhiteListFlatFileRefresherTest
     {
         // Arrange
         var binary = await BinaryFileAsync();
+        var damaged = await DamagedBinaryFileAsync();
         var counted = new YieldSchedule(0);
-        await RefreshOnContextAsync(path, binary, counted, new YieldSchedule(0));
+        await RefreshOnContextAsync(path, binary, damaged, counted, new YieldSchedule(0));
         var calls = counted.Calls;
 
         for (var yieldAt = 0; yieldAt <= calls; yieldAt++)
@@ -37,7 +38,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
             // Act: run 0 makes the client's first call late.
             var schedule = new YieldSchedule(yieldAt);
             var clientSchedule = new YieldSchedule(yieldAt == 0 ? 1 : 0);
-            var (posts, result) = await RefreshOnContextAsync(path, binary, schedule, clientSchedule);
+            var (posts, result) = await RefreshOnContextAsync(path, binary, damaged, schedule, clientSchedule);
 
             // Assert
             var call = Invariant($"{path}: call {yieldAt} of {calls}");
@@ -50,9 +51,10 @@ public sealed partial class WhiteListFlatFileRefresherTest
     }
 
     // The download path saves the original and the cold cache's archive and trims all three stores; the binary path restores the day
-    // from the cold cache's binary day file; the restore path restores it from the archive store's ministry archive.
+    // from the cold cache's binary day file; the restore path restores it from the archive store's ministry archive; the redownload
+    // path replaces a damaged binary day file with a download, and the previous path restores the previous archive instead.
     private async Task<(int Posts, OpenUrzednikResult<WhiteListFlatFileDayInfo> Result)> RefreshOnContextAsync(string path, byte[] binary,
-        YieldSchedule schedule, YieldSchedule clientSchedule)
+        byte[] damaged, YieldSchedule schedule, YieldSchedule clientSchedule)
     {
         var cancellationToken = Token;
         using var served = new YieldingStream(new MemoryStream(MinistryArchive()), clientSchedule);
@@ -74,7 +76,14 @@ public sealed partial class WhiteListFlatFileRefresherTest
 
         IWhiteListFlatFileArchiveFormat format = new WhiteListFlatFileBinaryArchiveFormat();
         if (path == "binary")
+        {
             cold.Add(Day, binary);
+        }
+        else if (path is "redownload" or "previous")
+        {
+            cold.Add(Day, damaged);
+            cold.AddPrevious(Day, binary);
+        }
         else if (path == "restore")
         {
             format = new WhiteListFlatFileMinistryArchiveFormat();
@@ -83,7 +92,13 @@ public sealed partial class WhiteListFlatFileRefresherTest
 
         var store = new Late.Store(HotStore(hasDay: false, D(17), D(18)), schedule);
         var sut = new WhiteListFlatFileRefresher(client, store, cold, new Late.Format(format, schedule), new RecordingPolicy(static _ => [D(17)]),
-            ministry, new WhiteListFlatFileOptions { ColdCacheMaxFiles = 2, MinistryArchiveMaxFiles = 2 }, new FakeTimeProvider(Now));
+            ministry, new WhiteListFlatFileOptions
+            {
+                ColdCacheMaxFiles = 2,
+                MinistryArchiveMaxFiles = 2,
+                DamagedArchive = path == "previous" ? WhiteListFlatFileDamagedArchive.KeepPrevious : WhiteListFlatFileDamagedArchive.Redownload,
+            },
+            new FakeTimeProvider(Now));
 
         Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>>? refresh = null;
         var posts = await CountingSynchronizationContext.CountPostsAsync(

@@ -85,13 +85,13 @@ public sealed partial class WhiteListFlatFileRefresherTest
     }
 
     [Fact]
-    public async Task RestoreAsync_DamagedArchive_ReturnsTheChecksumMismatch()
+    public async Task RestoreAsync_DamagedArchiveWithoutPrevious_ReturnsTheChecksumMismatch()
     {
-        // Arrange
+        // Arrange: nothing replaces the damaged archive.
         var bytes = await BinaryFileAsync();
         bytes[BinaryDayFormat.HeaderLength] ^= 0xFF;
         _cold.Add(Day, bytes);
-        var sut = CreateSut();
+        var sut = CreateSut(options: KeepPrevious);
 
         // Act
         var result = await sut.RestoreAsync(Day, Token);
@@ -103,17 +103,55 @@ public sealed partial class WhiteListFlatFileRefresherTest
     }
 
     [Fact]
-    public async Task RestoreAsync_UnknownArchive_ReturnsSerializationError()
+    public async Task RestoreAsync_UnknownArchiveWithoutPrevious_ReturnsSerializationError()
     {
-        // Arrange
+        // Arrange: nothing replaces the unknown archive.
         _cold.Add(Day, [1, 2, 3]);
-        var sut = CreateSut();
+        var sut = CreateSut(options: KeepPrevious);
 
         // Act
         var result = await sut.RestoreAsync(Day, Token);
 
         // Assert
         ShouldFailWith<SerializationError>(result);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_DamagedArchiveWithTheColdCacheOff_ReplacesItInTheArchiveStore()
+    {
+        // Arrange: the cold cache is off for refreshes, but a restore reads the archive store, so the download replaces it there.
+        var damaged = await DamagedBinaryFileAsync();
+        _cold.Add(Day, damaged);
+        var sut = CreateSut(options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 0 });
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result);
+        _requests.ShouldBe(1);
+        _cold[Day].ShouldBe(await BinaryFileAsync());
+        _cold.Previous(Day).ShouldBe(damaged);
+        (await HotHasDayAsync()).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RestoreAsync_DamagedArchiveAndDownloadFails_RestoresTheValidPrevious()
+    {
+        // Arrange
+        var damaged = await DamagedBinaryFileAsync();
+        _cold.Add(Day, damaged);
+        _cold.AddPrevious(Day, await BinaryFileAsync());
+        Respond = static () => new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+        var sut = CreateSut();
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result);
+        _cold[Day].ShouldBe(damaged);
+        (await HotHasDayAsync()).ShouldBeTrue();
     }
 
     [Fact]

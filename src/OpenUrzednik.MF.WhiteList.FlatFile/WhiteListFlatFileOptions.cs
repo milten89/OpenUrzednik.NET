@@ -67,6 +67,13 @@ public sealed class WhiteListFlatFileOptions
     public int MinistryArchiveMaxFiles { get; set; } = 30;
 
     /// <summary>
+    /// What the refresher does when a day's archive in the archive store fails its check:
+    /// <see cref="WhiteListFlatFileDamagedArchive.Redownload"/> (the default) downloads the day again and keeps the damaged archive as the
+    /// day's previous one, <see cref="WhiteListFlatFileDamagedArchive.KeepPrevious"/> restores the day's previous archive instead.
+    /// </summary>
+    public WhiteListFlatFileDamagedArchive DamagedArchive { get; set; }
+
+    /// <summary>
     /// Checks the values the package would reject, e.g. to fail at startup instead of on the first refresh.
     /// </summary>
     /// <exception cref="ArgumentException"><see cref="DownloadUrl"/> isn't an absolute <c>https</c> URL without a query or fragment,
@@ -74,6 +81,7 @@ public sealed class WhiteListFlatFileOptions
     /// <see cref="int.MaxValue"/> milliseconds) or <see cref="System.Threading.Timeout.InfiniteTimeSpan"/>,
     /// <see cref="HotCacheMaxDays"/> or <see cref="MinistryArchiveMaxFiles"/> is less than 1, or <see cref="ColdCacheMaxFiles"/> is
     /// negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="DamagedArchive"/> isn't a defined value.</exception>
     public void Validate()
     {
         // Locals and `is not null`, not pattern variables, so that mutation testing checks the calls: see RestOptions (ADR-0028).
@@ -101,5 +109,8 @@ public sealed class WhiteListFlatFileOptions
             throw new ArgumentException(
                 $"Invalid {WhiteListFlatFileConnection.DisplayName} ministry archive count: {MinistryArchiveMaxFiles.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 archive.",
                 nameof(MinistryArchiveMaxFiles));
+
+        if (!Enum.IsDefined(DamagedArchive))
+            throw new ArgumentOutOfRangeException(nameof(DamagedArchive), DamagedArchive, $"Invalid {WhiteListFlatFileConnection.DisplayName} damaged-archive handling.");
     }
 }

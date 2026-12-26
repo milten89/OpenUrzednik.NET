@@ -200,4 +200,33 @@ public sealed partial class WhiteListFlatFileOptionsTest
         // Assert
         exception.Message.ShouldStartWith("Invalid MF White List flat file ministry archive count: -1. It must be at least 1 archive.");
     }
+
+    [Theory]
+    [InlineData(WhiteListFlatFileDamagedArchive.Redownload)]
+    [InlineData(WhiteListFlatFileDamagedArchive.KeepPrevious)]
+    public void Validate_DamagedArchiveDefined_DoesNotThrow(WhiteListFlatFileDamagedArchive damagedArchive)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { DamagedArchive = damagedArchive };
+
+        // Act & Assert
+        Should.NotThrow(sut.Validate);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2)]
+    public void Validate_DamagedArchiveUndefined_ThrowsArgumentOutOfRangeException(int value)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { DamagedArchive = (WhiteListFlatFileDamagedArchive)value };
+
+        // Act
+        var exception = Should.Throw<ArgumentOutOfRangeException>(sut.Validate);
+
+        // Assert
+        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.DamagedArchive));
+        exception.ActualValue.ShouldBe((WhiteListFlatFileDamagedArchive)value);
+        exception.Message.ShouldStartWith("Invalid MF White List flat file damaged-archive handling.");
+    }
 }

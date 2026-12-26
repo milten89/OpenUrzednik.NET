@@ -62,6 +62,16 @@ public sealed partial class WhiteListFlatFileRefresherTest : IDisposable
 
     private static byte[] MinistryArchive() => ArchiveFixtures.Bytes("valid.7z");
 
+    private static WhiteListFlatFileOptions KeepPrevious => new() { DamagedArchive = WhiteListFlatFileDamagedArchive.KeepPrevious };
+
+    // The fixtures' binary day file with a byte of its first list changed: its checksum no longer matches.
+    private static async Task<byte[]> DamagedBinaryFileAsync()
+    {
+        var bytes = await BinaryFileAsync();
+        bytes[FlatFile.Binary.BinaryDayFormat.HeaderLength] ^= 0xFF;
+        return bytes;
+    }
+
     // The binary day file of the fixtures' day, as the default archive format keeps it.
     private static async Task<byte[]> BinaryFileAsync()
     {

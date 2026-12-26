@@ -296,6 +296,12 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
     [Theory]
     [InlineData("20191121.archive", true)]
     [InlineData("20191121.archivx", false)]
+    [InlineData("20191121.next", true)]
+    [InlineData("20191121.nexx", false)]
+    [InlineData("201911211.next", false)]
+    [InlineData("20191121.previous", true)]
+    [InlineData("20191121.previouz", false)]
+    [InlineData("2019112.previous", false)]
     [InlineData("2019112.archive", false)]
     [InlineData("201911211.archive", false)]
     [InlineData("2019112a.archive", false)]
@@ -309,6 +315,101 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         // Assert
         parsed.ShouldBe(valid);
         day.ShouldBe(valid ? new DateOnly(2019, 11, 21) : default);
+    }
+
+    [Fact]
+    public async Task ReplaceAsync_DayStored_KeepsTwoFilesNamedByTheDay()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out var directory);
+        await SaveAsync(sut, Day3, Bytes(1));
+
+        // Act
+        await ReplaceAsync(sut, Day3, Bytes(2));
+
+        // Assert
+        Names(directory).ShouldBe(["20191121.archive", "20191121.previous"]);
+        (await File.ReadAllBytesAsync(Path.Join(directory, "20191121.previous"), Token)).ShouldBe(Bytes(1));
+    }
+
+    // A crash at each rename of a replace (the move of the written file to the next name, the old previous archive's discard, the
+    // current archive's move to the previous name, the next archive's move to the current name) leaves the day readable: the old
+    // archives before the first, the new one with the one it replaces after it; the day's next replace completes the steps first.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task ReplaceAsync_CrashAtARename_LeavesTheLastGoodArchives(int crashAt)
+    {
+        // Arrange: archive 2 replaced archive 1; replacing it with archive 3 crashes.
+        var moves = 0;
+        var armed = false;
+        var sut = CreateDiskStore(out var directory, moveFile: (source, destination) =>
+        {
+            if (armed && ++moves == crashAt)
+                throw new IOException("The process stopped.");
+            File.Move(source, destination);
+        });
+        await SaveAsync(sut, Day3, Bytes(1));
+        await ReplaceAsync(sut, Day3, Bytes(2));
+        armed = true;
+        using var archive = new MemoryStream(Bytes(3));
+
+        // Act
+        await Should.ThrowAsync<IOException>(async () => await sut.ReplaceAsync(Day3, archive, Token));
+
+        // Assert
+        var restarted = new WhiteListFlatFileDiskArchiveStore(new WhiteListFlatFileDiskArchiveStoreOptions { Directory = directory });
+        (await ReadAsync(restarted, Day3)).ShouldBe(crashAt == 1 ? Bytes(2) : Bytes(3));
+        (await ReadPreviousAsync(restarted, Day3)).ShouldBe(crashAt == 1 ? Bytes(1) : Bytes(2));
+        (await ListAsync(restarted)).ShouldHaveSingleItem().Date.ShouldBe(Day3);
+        Names(directory).ShouldNotContain(name => name.StartsWith(".save-", StringComparison.Ordinal));
+
+        await ReplaceAsync(restarted, Day3, Bytes(4));
+        (await ReadAsync(restarted, Day3)).ShouldBe(Bytes(4));
+        (await ReadPreviousAsync(restarted, Day3)).ShouldBe(crashAt == 1 ? Bytes(2) : Bytes(3));
+        Names(directory).ShouldBe(["20191121.archive", "20191121.previous"]);
+    }
+
+    [Fact]
+    public async Task SaveAsync_ReplaceInterruptedBeforeItsLastRename_KeepsTheNewArchive()
+    {
+        // Arrange: the crash leaves the new archive under the next name and the old one under the previous name.
+        var armed = false;
+        var sut = CreateDiskStore(out var directory, moveFile: (source, destination) =>
+        {
+            if (armed && destination.EndsWith(".archive", StringComparison.Ordinal) && source.EndsWith(".next", StringComparison.Ordinal))
+                throw new IOException("The process stopped.");
+            File.Move(source, destination);
+        });
+        await SaveAsync(sut, Day3, Bytes(1));
+        armed = true;
+        using var archive = new MemoryStream(Bytes(2));
+        await Should.ThrowAsync<IOException>(async () => await sut.ReplaceAsync(Day3, archive, Token));
+        Names(directory).ShouldBe(["20191121.next", "20191121.previous"]);
+
+        // Act
+        await SaveAsync(sut, Day3, Bytes(3));
+
+        // Assert
+        (await ReadAsync(sut, Day3)).ShouldBe(Bytes(2));
+        Names(directory).ShouldBe(["20191121.next", "20191121.previous"]);
+    }
+
+    [Fact]
+    public async Task SaveAsync_OverTheSizeLimitWithAPreviousArchive_DeletesTheDayWithItsPrevious()
+    {
+        // Arrange: day 1's two archives and day 2's one are 120 bytes, over the 100 limit.
+        var sut = CreateDiskStore(out var directory, maxTotalBytes: 100);
+        await SaveAsync(sut, Day1, Bytes(1));
+        await ReplaceAsync(sut, Day1, Bytes(2));
+
+        // Act
+        await SaveAsync(sut, Day2, Bytes(3));
+
+        // Assert
+        Names(directory).ShouldBe(["20191120.archive"]);
     }
 
     [Fact]

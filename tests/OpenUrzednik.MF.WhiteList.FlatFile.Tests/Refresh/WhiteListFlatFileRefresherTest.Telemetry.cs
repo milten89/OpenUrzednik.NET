@@ -63,6 +63,42 @@ public sealed partial class WhiteListFlatFileRefresherTest
     }
 
     [Fact]
+    public async Task RefreshAsync_DamagedArchiveDownloaded_TagsTheDownloadAsTheSource()
+    {
+        // Arrange
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        var (tracer, refresh, _, _) = Spans();
+        var sut = CreateSut(telemetry: new OpenUrzednikTelemetry { TraceSource = tracer });
+
+        // Act
+        await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        Received.InOrder(() =>
+        {
+            refresh.SetTag("mf_white_list_flat_file.source", "archive");
+            refresh.SetTag("mf_white_list_flat_file.source", "download");
+        });
+    }
+
+    [Fact]
+    public async Task RestoreAsync_PreviousArchiveRestored_TagsThePreviousArchiveAsTheSource()
+    {
+        // Arrange
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        _cold.AddPrevious(Day, await BinaryFileAsync());
+        var (tracer, _, restore, _) = Spans();
+        var sut = CreateSut(options: KeepPrevious, telemetry: new OpenUrzednikTelemetry { TraceSource = tracer });
+
+        // Act
+        await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        restore.Received(1).SetTag("mf_white_list_flat_file.source", "previous_archive");
+        restore.DidNotReceive().SetTag("mf_white_list_flat_file.source", "download");
+    }
+
+    [Fact]
     public async Task RefreshAsync_DayInHotStore_TagsTheHotStoreAsTheSource()
     {
         // Arrange

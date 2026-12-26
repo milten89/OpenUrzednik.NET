@@ -5,12 +5,14 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
 
 /// <summary>
 /// An archive store in memory for the refresher's tests: keeps each day's bytes, returns them through a stream that can't seek (as a
-/// store over the network would), records the calls, lists newest first (so the refresher must sort), and fails a method on request.
+/// store over the network would), keeps a replaced archive as the day's previous one, records the calls, lists newest first (so the
+/// refresher must sort), and fails a method on request.
 /// With a <see cref="Schedule"/>, each call counts on it and the scheduled one completes late; reads of a returned stream complete at once.
 /// </summary>
 internal sealed class FakeArchiveStore : IWhiteListFlatFileArchiveStore
 {
     private readonly SortedDictionary<DateTime, byte[]> _archives = [];
+    private readonly Dictionary<DateTime, byte[]> _previous = [];
 
     /// <summary>The names of the methods called, in order.</summary>
     internal List<string> Calls { get; } = [];
@@ -21,6 +23,10 @@ internal sealed class FakeArchiveStore : IWhiteListFlatFileArchiveStore
     internal OpenUrzednikError? SaveError { get; set; }
 
     internal OpenUrzednikError? OpenError { get; set; }
+
+    internal OpenUrzednikError? ReplaceError { get; set; }
+
+    internal OpenUrzednikError? OpenPreviousError { get; set; }
 
     internal OpenUrzednikError? ListError { get; set; }
 
@@ -34,6 +40,11 @@ internal sealed class FakeArchiveStore : IWhiteListFlatFileArchiveStore
     internal byte[] this[DateTime day] => _archives[day.Date];
 
     internal void Add(DateTime day, byte[] bytes) => _archives[day.Date] = bytes;
+
+    internal void AddPrevious(DateTime day, byte[] bytes) => _previous[day.Date] = bytes;
+
+    /// <summary>The previous archive of the day, or null.</summary>
+    internal byte[]? Previous(DateTime day) => _previous.TryGetValue(day.Date, out var bytes) ? bytes : null;
 
     public async Task<OpenUrzednikResult> SaveAsync(DateTime day, Stream archive, CancellationToken cancellationToken = default)
     {
@@ -50,19 +61,33 @@ internal sealed class FakeArchiveStore : IWhiteListFlatFileArchiveStore
         return OpenUrzednikResult.Success();
     }
 
+    public async Task<OpenUrzednikResult> ReplaceAsync(DateTime day, Stream archive, CancellationToken cancellationToken = default)
+    {
+        Calls.Add(nameof(ReplaceAsync));
+        await LaterAsync(cancellationToken).ConfigureAwait(false);
+        if (ReplaceError is not null)
+            return OpenUrzednikResult.Failure(ReplaceError);
+
+        using var copy = new MemoryStream();
+        await archive.CopyToAsync(copy, 81_920, cancellationToken).ConfigureAwait(false);
+        if (_archives.TryGetValue(day.Date, out var replaced))
+            _previous[day.Date] = replaced;
+        _archives[day.Date] = copy.ToArray();
+        return OpenUrzednikResult.Success();
+    }
+
     public async Task<OpenUrzednikResult<Stream>> OpenAsync(DateTime day, CancellationToken cancellationToken = default)
     {
         Calls.Add(nameof(OpenAsync));
         await LaterAsync(cancellationToken).ConfigureAwait(false);
-        if (OpenError is not null)
-            return OpenUrzednikResult.Failure<Stream>(OpenError);
+        return Opened(OpenError, _archives, day);
+    }
 
-        if (!_archives.TryGetValue(day.Date, out var bytes))
-            return OpenUrzednikResult.Failure<Stream>(new NotFoundError("No archive."));
-
-#pragma warning disable IDISP004, CA2000 // The result hands the stream to the caller, who disposes it, as a store's OpenAsync does.
-        return OpenUrzednikResult.Success<Stream>(new ForwardOnlyStream(bytes));
-#pragma warning restore IDISP004, CA2000
+    public async Task<OpenUrzednikResult<Stream>> OpenPreviousAsync(DateTime day, CancellationToken cancellationToken = default)
+    {
+        Calls.Add(nameof(OpenPreviousAsync));
+        await LaterAsync(cancellationToken).ConfigureAwait(false);
+        return Opened(OpenPreviousError, _previous, day);
     }
 
     public async Task<OpenUrzednikResult<IReadOnlyList<WhiteListFlatFileArchiveInfo>>> ListAsync(CancellationToken cancellationToken = default)
@@ -72,7 +97,9 @@ internal sealed class FakeArchiveStore : IWhiteListFlatFileArchiveStore
         if (ListError is not null)
             return OpenUrzednikResult.Failure<IReadOnlyList<WhiteListFlatFileArchiveInfo>>(ListError);
 
-        IReadOnlyList<WhiteListFlatFileArchiveInfo> listed = _archives.Reverse().Select(pair => new WhiteListFlatFileArchiveInfo(pair.Key, pair.Value.Length)).ToList();
+        IReadOnlyList<WhiteListFlatFileArchiveInfo> listed = _archives.Reverse()
+            .Select(pair => new WhiteListFlatFileArchiveInfo(pair.Key, pair.Value.Length + (Previous(pair.Key)?.Length ?? 0)))
+            .ToList();
         return OpenUrzednikResult.Success(listed);
     }
 
@@ -85,7 +112,21 @@ internal sealed class FakeArchiveStore : IWhiteListFlatFileArchiveStore
             return OpenUrzednikResult.Failure(error);
 
         Deleted.Add(day.Date);
-        return _archives.Remove(day.Date) ? OpenUrzednikResult.Success() : OpenUrzednikResult.Failure(new NotFoundError("No archive."));
+        var hadPrevious = _previous.Remove(day.Date);
+        return _archives.Remove(day.Date) || hadPrevious ? OpenUrzednikResult.Success() : OpenUrzednikResult.Failure(new NotFoundError("No archive."));
+    }
+
+    private static OpenUrzednikResult<Stream> Opened(OpenUrzednikError? error, IDictionary<DateTime, byte[]> archives, DateTime day)
+    {
+        if (error is not null)
+            return OpenUrzednikResult.Failure<Stream>(error);
+
+        if (!archives.TryGetValue(day.Date, out var bytes))
+            return OpenUrzednikResult.Failure<Stream>(new NotFoundError("No archive."));
+
+#pragma warning disable IDISP004, CA2000 // The result hands the stream to the caller, who disposes it, as a store's OpenAsync does.
+        return OpenUrzednikResult.Success<Stream>(new ForwardOnlyStream(bytes));
+#pragma warning restore IDISP004, CA2000
     }
 
     // Late when the schedule says so, otherwise at once.
