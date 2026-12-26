@@ -12,6 +12,10 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 
 public sealed partial class InterpolationSearchTest
 {
+    // The property's cases and seed in CI and local runs (PropertyChecks).
+    private const int FixedCases = 30;
+    private const ulong FixedSeed = 481;
+
     // The bounds of a list that holds every ulong.
     private const ulong Lowest = ulong.MinValue;
     private const ulong Highest = ulong.MaxValue;
@@ -231,20 +235,20 @@ public sealed partial class InterpolationSearchTest
     {
         // Arrange: FsCheck's lists, squeezed into the shapes interpolation finds hard (few distinct keys, a skewed spread), with
         // bounds that are the whole range or exactly the list's, and a key that is in the list or isn't.
-        PropertyChecks.SkipUnderStryker();
+        Assert.SkipWhen(PropertyChecks.UnderStryker, PropertyChecks.SkippedUnderStryker);
         var arbitrary = ArbMap.Default.ArbFor<(DoNotSize<ulong>[] Values, DoNotSize<ulong> Probe, byte Shape, bool Hit, bool Tight)>();
         var property = Prop.ForAll(arbitrary, input => AgreesWithBinarySearch(input.Values.Select(value => value.Item).ToArray(), input.Probe.Item,
             input.Shape, input.Hit, input.Tight));
 
         // Act & Assert: the first failing case throws, shrunk, with its seed.
-        property.Check(PropertyChecks.CreateConfig());
+        property.Check(PropertyChecks.Create(FixedCases, FixedSeed));
     }
 
     [Fact]
     public void LowerBound_RandomUnsortedListsAndBounds_EndInsideTheListWithinTheReadLimit()
     {
         // Arrange
-        PropertyChecks.SkipUnderStryker();
+        Assert.SkipWhen(PropertyChecks.UnderStryker, PropertyChecks.SkippedUnderStryker);
         var arbitrary = ArbMap.Default.ArbFor<(DoNotSize<ulong>[] Values, DoNotSize<ulong> Probe, DoNotSize<ulong> LowKey, DoNotSize<ulong> HighKey)>();
         var property = Prop.ForAll(arbitrary, input =>
         {
@@ -254,7 +258,7 @@ public sealed partial class InterpolationSearchTest
         });
 
         // Act & Assert
-        property.Check(PropertyChecks.CreateConfig());
+        property.Check(PropertyChecks.Create(FixedCases, FixedSeed));
     }
 
     // The most key reads a search of a list of this many keys makes: the interpolation probes, then a binary search of at most all of them.

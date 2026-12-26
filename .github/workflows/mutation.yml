@@ -3,8 +3,8 @@ name: Mutation tests
 # Stryker.NET mutation testing (ADR-0028): every shard before every release (PRs into main and support branches), every Monday on
 # develop and on demand; on a PR into develop, only the shards its changes affect (run.py --changed-since). Shards are listed in
 # tests/Mutation/shards.json and run by tests/Mutation/run.py, which fails a shard on an untested run, an undetected mutant in a
-# strict file, or a score below the shard's break value. The same schedule and a manual run also run the binary day file's property
-# test with a random seed (the job property, #500).
+# strict file, or a score below the shard's break value. The same schedule and a manual run also run the flat file's properties
+# with a random seed (the job property: the binary day file, #500, the managed SHA-512, #477, and the lookups' interpolation search, #481).
 
 on:
   pull_request:
@@ -58,6 +58,8 @@ jobs:
             shards: mf-white-list-flat-file-json
           - name: flat-file-checks
             shards: mf-white-list-flat-file-checks
+          - name: flat-file-sha512
+            shards: mf-white-list-flat-file-sha512
           - name: flat-file-day-directory
             shards: mf-white-list-flat-file-day-directory
           - name: flat-file-disk-store
@@ -182,11 +184,12 @@ jobs:
         fi
 
   property:
-    # The binary day file's FsCheck property (#500, testing.md) with a random seed and 1,000 cases; every other run of it (CI, local)
-    # uses a fixed seed and 30 cases. A failure prints the case, shrunk, and a "Replay directly at failing step with (seed,gamma,size)"
-    # line: set OPEN_URZEDNIK_PROPERTY_REPLAY to those three numbers to replay that step
-    # (tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/Binary/BinaryDayWriterTest.CompleteAsync.cs). It isn't a required check: it
-    # reports, the next weekly run tries other days.
+    # The flat file's FsCheck properties (testing.md: the binary day file's round trip, #500, and the managed SHA-512 against the BCL,
+    # #477) with a random seed and 1,000 cases each; every other run of them (CI, local) uses a fixed seed and the test's own number of
+    # cases. A failure prints the case, shrunk, and a "Replay directly at failing step with (seed,gamma,size)" line: set
+    # OPEN_URZEDNIK_PROPERTY_REPLAY to those three numbers to replay that step
+    # (tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/PropertyChecks.cs). It isn't a required check: it reports, the next weekly run
+    # tries other inputs.
     name: property (random seed)
     if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
@@ -203,9 +206,12 @@ jobs:
       with:
         dotnet-version: 10.0.x
 
-    - name: Run the property with a random seed
+    - name: Run the properties with a random seed
       env:
         OPEN_URZEDNIK_PROPERTY_CASES: '1000'
       run: >-
         dotnet test --project tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests --framework net10.0
         --filter-method "*.CompleteAsync_RandomListsInEitherOrder_ValidatesAndBothLookupsMatchTheReference"
+        --filter-method "*.Compute_RandomMessages_AgreeWithTheBclAndTheHashChain"
+        --filter-method "*.LowerBound_RandomListsAndKeys_AgreesWithABinarySearch"
+        --filter-method "*.LowerBound_RandomUnsortedListsAndBounds_EndInsideTheListWithinTheReadLimit"

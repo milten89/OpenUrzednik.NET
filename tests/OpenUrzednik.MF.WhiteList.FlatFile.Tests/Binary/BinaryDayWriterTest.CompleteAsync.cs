@@ -22,6 +22,10 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
 // edge days random generation rarely reaches are fixed tests.
 public partial class BinaryDayWriterTest
 {
+    // The property's cases and seed in CI and local runs (PropertyChecks).
+    private const int FixedCases = 30;
+    private const ulong FixedSeed = 500;
+
     private const int Rounds = 5000;
 
     private const string EmptyLists = "empty lists";
@@ -91,8 +95,8 @@ public partial class BinaryDayWriterTest
     public async Task CompleteAsync_RandomListsInEitherOrder_ValidatesAndBothLookupsMatchTheReference()
     {
         // Arrange
-        PropertyChecks.SkipUnderStryker();
-        var config = PropertyChecks.CreateConfig();
+        Assert.SkipWhen(PropertyChecks.UnderStryker, PropertyChecks.SkippedUnderStryker);
+        var config = PropertyChecks.Create(FixedCases, FixedSeed);
         var cancellationToken = TestContext.Current.CancellationToken;
         using var directory = new TempDirectory();
         var file = 0;

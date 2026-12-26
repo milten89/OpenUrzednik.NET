@@ -16,6 +16,11 @@
     <EmbeddedResource Include="Fixtures\*.7z" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- A subset of NIST's CAVP SHA-512 vectors for the managed SHA-512 (#477, provenance in Fixtures/PROVENANCE.md). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Fixtures\*.rsp" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- The shared date helpers come with the package's internals (src/Dates); Dates.props gives the package this global using, the tests need it too. -->
   <ItemGroup>
     <Using Include="OpenUrzednik.Dates" />

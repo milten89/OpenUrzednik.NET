@@ -43,9 +43,12 @@ internal static class StoreDays
     /// The hash chain as the ministry's specification writes it: <paramref name="rounds"/> rounds of SHA-512 over the lowercase hex of
     /// the previous round, from the ASCII of <paramref name="message"/>; the last digest's bytes.
     /// </summary>
-    internal static byte[] ReferenceChain(string message, int rounds)
+    internal static byte[] ReferenceChain(string message, int rounds) => ReferenceChain(Encoding.ASCII.GetBytes(message), rounds);
+
+    /// <summary>The same chain from the bytes of <paramref name="message"/>.</summary>
+    internal static byte[] ReferenceChain(byte[] message, int rounds)
     {
-        var digest = SHA512.HashData(Encoding.ASCII.GetBytes(message));
+        var digest = SHA512.HashData(message);
         for (var round = 1; round < rounds; round++)
             digest = SHA512.HashData(Encoding.ASCII.GetBytes(Hex(digest)));
         return digest;
