@@ -16,17 +16,17 @@ dotnet add package OpenUrzednik.Nbp.DependencyInjection
 
 ## Dependencies
 
-| Package | net10.0 and netstandard2.0 | net8.0 |
-|---|---|---|
-| `Microsoft.Extensions.Http` | 10.0.x or later | 8.0.x or later |
-| `Microsoft.Extensions.Options` | 10.0.x or later | 8.0.x or later |
-| `Polly.Core` | 8.x | 8.x |
+| Package | Version |
+|---|---|
+| `Microsoft.Extensions.Http` | 10.0.x or later |
+| `Microsoft.Extensions.Options` | 10.0.x or later |
+| `Polly.Core` | 8.x |
 
-A .NET 8 app therefore stays on Microsoft.Extensions 8.x. `Polly.Core` is there for the exception types the package recognises when a resilience handler rejects a request. The package also depends on [OpenUrzednik.Nbp](https://www.nuget.org/packages/OpenUrzednik.Nbp), [OpenUrzednik.Extensions.Logging](https://www.nuget.org/packages/OpenUrzednik.Extensions.Logging) and [OpenUrzednik.Diagnostics](https://www.nuget.org/packages/OpenUrzednik.Diagnostics), which bring their own dependencies.
+Since 2.0 every app, a .NET 8 or .NET 9 one included, gets Microsoft.Extensions 10.x. `Polly.Core` is there for the exception types the package recognises when a resilience handler rejects a request. The package also depends on [OpenUrzednik.Nbp](https://www.nuget.org/packages/OpenUrzednik.Nbp), [OpenUrzednik.Extensions.Logging](https://www.nuget.org/packages/OpenUrzednik.Extensions.Logging) and [OpenUrzednik.Diagnostics](https://www.nuget.org/packages/OpenUrzednik.Diagnostics), which bring their own dependencies.
 
 ## Trimming and Native AOT
 
-The .NET builds (`net8.0`, `net10.0`) are trimming- and Native AOT-compatible: publishing an app with trimming or Native AOT gives no warning from this package. CI checks it on every change ([ADR-0014](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0014-trimming-and-native-aot.md)). The `netstandard2.0` build (.NET Framework) isn't covered.
+The .NET build (`net10.0`) is trimming- and Native AOT-compatible: publishing an app with trimming or Native AOT gives no warning from this package. CI checks it on every change ([ADR-0014](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0014-trimming-and-native-aot.md)). The `netstandard2.0` build (.NET Framework) isn't covered.
 
 ## Usage
 
@@ -138,7 +138,7 @@ builder.Services.AddHttpClient<INbpGoldPriceClient, NbpGoldPriceClient>((httpCli
     .AddStandardResilienceHandler();
 ```
 
-A bare `AddHttpClient<INbpGoldPriceClient, NbpGoldPriceClient>()` isn't supported: resolving the client throws an `InvalidOperationException` ("A suitable constructor … could not be located"). A client registered this way gets no logger unless you pass one (`loggerFactory.CreateOpenUrzednikLogger<NbpGoldPriceClient>()`), records spans and metrics only on .NET 8 and later unless you pass an `OpenUrzednikTelemetry` with `TraceSource = ActivityTraceSource.GetShared(NbpTelemetry.SourceName)` and `Metrics = MeterMetrics.GetShared(NbpTelemetry.SourceName)`, and a resilience handler's rejections are turned into errors only if you call `AddOpenUrzednikNbpRejectionHandler()` on its builder, as in the example above; the errors are described under [Retries and timeouts](#retries-and-timeouts). Calling it more than once, or on the builder `AddOpenUrzednikNbp()` returns, adds nothing.
+A bare `AddHttpClient<INbpGoldPriceClient, NbpGoldPriceClient>()` isn't supported: resolving the client throws an `InvalidOperationException` ("A suitable constructor … could not be located"). A client registered this way gets no logger unless you pass one (`loggerFactory.CreateOpenUrzednikLogger<NbpGoldPriceClient>()`), records spans and metrics only on .NET 10 and later unless you pass an `OpenUrzednikTelemetry` with `TraceSource = ActivityTraceSource.GetShared(NbpTelemetry.SourceName)` and `Metrics = MeterMetrics.GetShared(NbpTelemetry.SourceName)`, and a resilience handler's rejections are turned into errors only if you call `AddOpenUrzednikNbpRejectionHandler()` on its builder, as in the example above; the errors are described under [Retries and timeouts](#retries-and-timeouts). Calling it more than once, or on the builder `AddOpenUrzednikNbp()` returns, adds nothing.
 
 ## Retries and timeouts
 

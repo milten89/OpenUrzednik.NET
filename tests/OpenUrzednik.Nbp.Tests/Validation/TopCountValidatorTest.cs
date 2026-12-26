@@ -1,7 +1,6 @@
 using Bogus;
 
 using OpenUrzednik.Core.Errors;
-using OpenUrzednik.Nbp.Table;
 using OpenUrzednik.Nbp.Validation;
 using OpenUrzednik.TestCommon.Extensions;
 

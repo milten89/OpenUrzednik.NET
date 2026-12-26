@@ -2,7 +2,6 @@ using System.Diagnostics.Metrics;
 
 using Microsoft.Extensions.DependencyInjection;
 
-using OpenUrzednik.Nbp.Table;
 using OpenUrzednik.TestCommon;
 
 using Shouldly;

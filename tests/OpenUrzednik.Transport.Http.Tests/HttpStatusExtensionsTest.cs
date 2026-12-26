@@ -17,6 +17,7 @@ public class HttpStatusExtensionsTest
         new ConnectionFailedError("message"),
         new ServiceUnavailableError("message", new InvalidOperationException()),
         new MetadataOnlyError(HttpStatusExtensions.StatusCodeMetadataKey, "404"),
+        new MetadataOnlyError(HttpStatusExtensions.StatusCodeMetadataKey, 404),
     };
 
     [Fact]
@@ -50,22 +51,6 @@ public class HttpStatusExtensionsTest
         found.ShouldBeTrue();
         statusCode.ShouldBe(HttpStatusCode.BadGateway);
         error.Metadata.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void TryGetHttpStatus_ObsoleteConstructor_FallsBackToTheMetadata()
-    {
-        // Arrange
-#pragma warning disable CS0618 // the obsolete statusCode constructor is what this test checks
-        var error = new NotFoundError("message", 404);
-#pragma warning restore CS0618
-
-        // Act
-        var found = error.TryGetHttpStatus(out var statusCode);
-
-        // Assert
-        found.ShouldBeTrue();
-        statusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Theory]
@@ -118,7 +103,7 @@ public class HttpStatusExtensionsTest
         protected override OpenUrzednikException CreateException() => new UnknownException(Message);
     }
 
-    // A status key with a value that isn't an int: not an HTTP status.
+    // A status key in the metadata alone, with an int or another value: not an HTTP status, which only the interface gives (ADR-0031).
     private sealed class MetadataOnlyError : OpenUrzednikError
     {
         public MetadataOnlyError(string key, object value)

@@ -13,7 +13,7 @@ using Shouldly;
 
 namespace OpenUrzednik.IntegrationTests.MF.WhiteList.WireMock;
 
-// The two checks of an account number against captured answers and every ADR-0002 error path (ADR-0023). Each test runs for the NIP and
+// The two checks of an account number against captured answers and every ADR-0031 error path (ADR-0023). Each test runs for the NIP and
 // the REGON check: the answers have the same shape, so one fixture serves both, as WireMock answers by path.
 public sealed partial class WhiteListClientWireMockTest
 {

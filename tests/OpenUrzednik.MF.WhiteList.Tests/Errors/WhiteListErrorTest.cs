@@ -10,7 +10,7 @@ using Shouldly;
 namespace OpenUrzednik.MF.WhiteList.Tests.Errors;
 
 // The six error types that carry the API's code share one shape, so one class covers them, like Transport.Http's HttpErrorTest
-// (ADR-0021, ADR-0023). WhiteListNotFoundError, which carries the proof instead, is in WhiteListErrorTest.NotFound.cs.
+// (ADR-0031, ADR-0023). WhiteListNotFoundError, which carries the proof instead, is in WhiteListErrorTest.NotFound.cs.
 public partial class WhiteListErrorTest
 {
     private const string WhiteListCode = "WL-115";
@@ -118,9 +118,6 @@ public partial class WhiteListErrorTest
         var metadata = new WhiteListRateLimitExceededError("message", TimeSpan.FromMinutes(90), HttpStatusCode.TooManyRequests, "WL-191").Metadata;
 
         // Assert
-#pragma warning disable CS0618 // the obsolete 1.0 key is still written until 2.0 (ADR-0021)
-        metadata[RateLimitExceededError.RetryAfterMetadataKey].ShouldBe(TimeSpan.FromMinutes(90));
-#pragma warning restore CS0618
         metadata[RateLimitExceededError.RetryAfterDurationMetadataKey].ShouldBe("PT1H30M");
         metadata[HttpStatusExtensions.StatusCodeMetadataKey].ShouldBe(429);
         metadata[WhiteListErrorMetadata.WhiteListCodeMetadataKey].ShouldBe("WL-191");
@@ -133,9 +130,6 @@ public partial class WhiteListErrorTest
         string[] reserved =
         [
             HttpStatusExtensions.StatusCodeMetadataKey,
-#pragma warning disable CS0618 // the obsolete 1.0 key is still written until 2.0 (ADR-0021)
-            RateLimitExceededError.RetryAfterMetadataKey,
-#pragma warning restore CS0618
             RateLimitExceededError.RetryAfterDurationMetadataKey,
             RequestTimeoutError.TimeoutMetadataKey,
             ValidationError.RuleNameMetadataKey,

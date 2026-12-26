@@ -87,12 +87,8 @@ internal sealed class SharedOpenUrzednikMeter : IOpenUrzednikMetrics
         => _histograms.GetOrAdd(measurement.Name, _ => CreateHistogram(Meter, measurement));
 
     private static Histogram<double> CreateHistogram(Meter meter, IOpenUrzednikHistogramMeasurement measurement)
-#if NET9_0_OR_GREATER || NETSTANDARD2_0
         // InstrumentAdvice exists from System.Diagnostics.DiagnosticSource 9.0: built into net10.0, and in the package
-        // OpenUrzednik.Diagnostics references on netstandard2.0. net8.0's built-in version has none.
+        // OpenUrzednik.Diagnostics references on netstandard2.0.
         => meter.CreateHistogram<double>(measurement.Name, measurement.Unit, measurement.Description, tags: null,
             advice: measurement.BucketBoundaries is { } boundaries ? new InstrumentAdvice<double> { HistogramBucketBoundaries = boundaries } : null);
-#else
-        => meter.CreateHistogram<double>(measurement.Name, measurement.Unit, measurement.Description);
-#endif
 }

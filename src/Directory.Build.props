@@ -9,7 +9,7 @@
     <AnalysisModePerformance>All</AnalysisModePerformance>
     <!-- In CI, analyzer warnings fail the build (ContinuousIntegrationBuild is set on GitHub Actions in the root props). -->
     <CodeAnalysisTreatWarningsAsErrors Condition="'$(ContinuousIntegrationBuild)' == 'true'">true</CodeAnalysisTreatWarningsAsErrors>
-    <!-- Every pack checks that the builds in a package are compatible: what netstandard2.0 has, net8.0 and net10.0 have with the
+    <!-- Every pack checks that the builds in a package are compatible: what netstandard2.0 has, net10.0 has with the
          same signatures (ADR-0005), and that the package doesn't break the latest release (ADR-0029). The back-merge after each
          release or hotfix raises the baseline to the released version (docs/RELEASE-PROCESS.md); a package not released yet
          sets an empty PackageValidationBaselineVersion in its csproj. Suppressions: only CP0006 for a new member of an

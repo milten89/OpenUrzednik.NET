@@ -120,7 +120,7 @@ The clients are thread-safe: create one client per `HttpClient` and share it acr
 
 Minor versions may add methods to the client interfaces, properties to the models and options to `NbpOptions` ([ADR-0029](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0029-compatibility-policy-with-marked-caller-only-interfaces.md)). The clients and `NbpOptions` are `sealed`: to swap or wrap a client, use its interface (`INbpGoldPriceClient` and the others). If you implement an interface yourself, a new method breaks your build until you add it; a `throw new NotImplementedException();` stub is enough for methods you don't call. An implementation compiled against an older version, e.g. in another package, has to be rebuilt. New model properties are `init` properties (set them in an object initializer or with `with`); the positional constructors and `Deconstruct` don't change.
 
-The .NET builds (`net8.0`, `net10.0`) are trimming- and Native AOT-compatible: publishing an app with trimming or Native AOT gives no warning from this package. CI checks it on every change ([ADR-0014](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0014-trimming-and-native-aot.md)). The `netstandard2.0` build (.NET Framework) isn't covered.
+The .NET build (`net10.0`) is trimming- and Native AOT-compatible: publishing an app with trimming or Native AOT gives no warning from this package. CI checks it on every change ([ADR-0014](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0014-trimming-and-native-aot.md)). The `netstandard2.0` build (.NET Framework) isn't covered.
 
 ## API gateways
 
@@ -150,13 +150,13 @@ With `AddOpenUrzednikNbp()`, add the handler with `.AddHttpMessageHandler(() => 
 
 ## Dates and .NET Framework
 
-Dates are `DateTime` on every target: methods take a `DateTime` and the models return one (e.g. `GoldPrice.Date`). Only the date counts: the client ignores the time of day and `DateTime.Kind`, and returned dates have the time `00:00` and `DateTimeKind.Unspecified`. On .NET 8 and later you can also pass a `DateOnly` (extension methods in `OpenUrzednik.Nbp`).
+Dates are `DateTime` on every target: methods take a `DateTime` and the models return one (e.g. `GoldPrice.Date`). Only the date counts: the client ignores the time of day and `DateTime.Kind`, and returned dates have the time `00:00` and `DateTimeKind.Unspecified`. On .NET 10 and later you can also pass a `DateOnly` (extension methods in `OpenUrzednik.Nbp`).
 
 The package also runs on .NET Framework 4.7.2 or later (through `netstandard2.0`) with the same API, so a `netstandard2.0` library that uses it works in .NET Framework and .NET apps alike.
 
 ## Logging and tracing
 
-The clients' last constructor parameter, `telemetry`, takes an `OpenUrzednikTelemetry` with `Logger`, `TraceSource` and `Metrics` properties (pass `null` for `options` and `timeProvider` to keep their defaults); a property you leave `null` keeps its default. Without a logger they log nothing. Without a trace source, on .NET 8 and later they record spans on the `OpenUrzednik.Nbp` `ActivitySource` (`NbpTelemetry.SourceName`), which costs nothing while no one listens to it; on .NET Framework they record none. To use `ILogger` and OpenTelemetry, install the [OpenUrzednik.Extensions.Logging](https://www.nuget.org/packages/OpenUrzednik.Extensions.Logging) and [OpenUrzednik.Diagnostics](https://www.nuget.org/packages/OpenUrzednik.Diagnostics) adapters:
+The clients' last constructor parameter, `telemetry`, takes an `OpenUrzednikTelemetry` with `Logger`, `TraceSource` and `Metrics` properties (pass `null` for `options` and `timeProvider` to keep their defaults); a property you leave `null` keeps its default. Without a logger they log nothing. Without a trace source, on .NET 10 and later they record spans on the `OpenUrzednik.Nbp` `ActivitySource` (`NbpTelemetry.SourceName`), which costs nothing while no one listens to it; on the `netstandard2.0` build (.NET Framework, .NET 8 and .NET 9) they record none. To use `ILogger` and OpenTelemetry, install the [OpenUrzednik.Extensions.Logging](https://www.nuget.org/packages/OpenUrzednik.Extensions.Logging) and [OpenUrzednik.Diagnostics](https://www.nuget.org/packages/OpenUrzednik.Diagnostics) adapters:
 
 ```csharp
 using OpenUrzednik.Core.Telemetry;
@@ -172,11 +172,11 @@ var client = new NbpGoldPriceClient(httpClient, options: null, timeProvider: nul
 });
 ```
 
-On .NET 8 and later the `TraceSource` and `Metrics` lines are optional; to turn spans off, set `TraceSource = NullOpenUrzednikTraceSource.Instance`. Subscribe with `AddSource("OpenUrzednik.*")` or `AddSource(NbpTelemetry.SourceName)`. Logs go to a category named after the client's full type name (e.g. `OpenUrzednik.Nbp.NbpGoldPriceClient`).
+On .NET 10 and later the `TraceSource` and `Metrics` lines are optional; to turn spans off, set `TraceSource = NullOpenUrzednikTraceSource.Instance`. Subscribe with `AddSource("OpenUrzednik.*")` or `AddSource(NbpTelemetry.SourceName)`. Logs go to a category named after the client's full type name (e.g. `OpenUrzednik.Nbp.NbpGoldPriceClient`).
 
-Without `Metrics`, on .NET 8 and later the clients record each operation's duration on the `OpenUrzednik.Nbp` `Meter`, which costs nothing while no one listens to it; on .NET Framework they record none. Set `Metrics = MeterMetrics.GetShared(NbpTelemetry.SourceName)` (OpenUrzednik.Diagnostics) to record on .NET Framework too (the DI package passes metrics for you, [on its container's meter factory when it has one](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.Diagnostics/README.md#with-dependency-injection)), and subscribe with `AddMeter("OpenUrzednik.*")` or `AddMeter(NbpTelemetry.SourceName)`.
+Without `Metrics`, on .NET 10 and later the clients record each operation's duration on the `OpenUrzednik.Nbp` `Meter`, which costs nothing while no one listens to it; on the `netstandard2.0` build (.NET Framework, .NET 8 and .NET 9) they record none. Set `Metrics = MeterMetrics.GetShared(NbpTelemetry.SourceName)` (OpenUrzednik.Diagnostics) to record on the `netstandard2.0` build too (the DI package passes metrics for you, [on its container's meter factory when it has one](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.Diagnostics/README.md#with-dependency-injection)), and subscribe with `AddMeter("OpenUrzednik.*")` or `AddMeter(NbpTelemetry.SourceName)`.
 
-The 1.0 constructor with `logger` and `traceSource` parameters still works, but it is obsolete and is removed in 2.0. The clients use their own interfaces (`IOpenUrzednikLogger`, `IOpenUrzednikTraceSource` and `IOpenUrzednikMetrics` from OpenUrzednik.Core), not `ILogger`, `ActivitySource` and `Meter`. So this package needs neither `Microsoft.Extensions.Logging.Abstractions` nor any other logging or tracing package. Only the adapters connect it to `ILogger`, `ActivitySource` and `Meter`.
+2.0 removed the 1.0 constructor with `logger` and `traceSource` parameters: pass them in an `OpenUrzednikTelemetry`, as above. The clients use their own interfaces (`IOpenUrzednikLogger`, `IOpenUrzednikTraceSource` and `IOpenUrzednikMetrics` from OpenUrzednik.Core), not `ILogger`, `ActivitySource` and `Meter`. So this package needs neither `Microsoft.Extensions.Logging.Abstractions` nor any other logging or tracing package. Only the adapters connect it to `ILogger`, `ActivitySource` and `Meter`.
 
 ## Telemetry reference
 
@@ -225,7 +225,7 @@ Each client method records one measurement on the `OpenUrzednik.Nbp` meter when 
 |---|---|---|
 | `openurzednik.client.operation.duration` | histogram, seconds (`s`) | `openurzednik.operation` (the method's span name above, e.g. `nbp.gold.latest`), `openurzednik.provider` (`nbp`), `error.type` (only on failure), `server.address`, `server.port` |
 
-The duration is exactly the span's when the operation is traced, and otherwise measured with the client's `TimeProvider`. `error.type` is the first error's code (as on the span), or `_OTHER` when the method threw, e.g. because the caller cancelled it. `notFound` is a normal answer, not an outage: a day without a publication (a weekend, a holiday) comes back as a `NotFoundError`, so leave it out of error-rate alerts (`error.type != notFound`). A wrong `ApiUrl` or a gateway that answers 404 is `notFound` too: alert when every call of a working day ends with `notFound`, which publication gaps never cause. The suggested bucket boundaries (OpenTelemetry's for RPC calls, 0.1 ms to 60 s) apply on .NET 10 and .NET Framework; on .NET 8 the listener's defaults apply.
+The duration is exactly the span's when the operation is traced, and otherwise measured with the client's `TimeProvider`. `error.type` is the first error's code (as on the span), or `_OTHER` when the method threw, e.g. because the caller cancelled it. `notFound` is a normal answer, not an outage: a day without a publication (a weekend, a holiday) comes back as a `NotFoundError`, so leave it out of error-rate alerts (`error.type != notFound`). A wrong `ApiUrl` or a gateway that answers 404 is `notFound` too: alert when every call of a working day ends with `notFound`, which publication gaps never cause. The suggested bucket boundaries (OpenTelemetry's for RPC calls, 0.1 ms to 60 s) apply on every target.
 
 ### Log events
 

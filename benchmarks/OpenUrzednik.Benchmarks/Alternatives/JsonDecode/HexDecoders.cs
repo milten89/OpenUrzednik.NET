@@ -10,7 +10,7 @@ using System.Runtime.Intrinsics.X86;
 #endif
 
 #if !NET10_0_OR_GREATER
-// The package's Convert.FromHexString polyfill (an extension member), compiled into its net8.0 and netstandard2.0 builds only.
+// The package's Convert.FromHexString polyfill (an extension member), compiled into its netstandard2.0 build only.
 using OpenUrzednik.MF.WhiteList.FlatFile;
 #endif
 

@@ -765,9 +765,9 @@ chk="$repo/.github/scripts/check.py"
 export CHECK_PY_OUTPUT="$work/check-output"
 nlist() { CHECK_PY_PLATFORM="$1" python3 -I -B "$chk" --list "${@:2}"; }
 expect "N1 check: --fast runs build, test and format on net10.0 only" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list --fast) &&
-  [ \"\$(grep -c '^RUN ' <<< \"\$out\")\" = 3 ] && grep -q '^RUN   format' <<< \"\$out\" && ! grep -qE 'net8.0|pack|package_guard' <<< \"\$out\""
-expect "N2 check: the default tier adds package_guard, the analyzer rule list, the agent-config checker, the pack and net8.0, nothing of --full" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list) &&
-  grep -q '^RUN   package_guard' <<< \"\$out\" && grep -q '^RUN   analyzer globalconfig$' <<< \"\$out\" && grep -q 'analyzer_globalconfig.py --check$' <<< \"\$out\" && grep -q '^RUN   agent config' <<< \"\$out\" && grep -q '^RUN   pack' <<< \"\$out\" && grep -q '^RUN   test net8.0' <<< \"\$out\" && ! grep -qE 'net472|aot|edge|zizmor|mutation' <<< \"\$out\""
+  [ \"\$(grep -c '^RUN ' <<< \"\$out\")\" = 3 ] && grep -q '^RUN   format' <<< \"\$out\" && ! grep -qE 'pack|package_guard' <<< \"\$out\""
+expect "N2 check: the default tier adds package_guard, the analyzer rule list, the agent-config checker and the pack, nothing of --full" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list) &&
+  grep -q '^RUN   package_guard' <<< \"\$out\" && grep -q '^RUN   analyzer globalconfig$' <<< \"\$out\" && grep -q 'analyzer_globalconfig.py --check$' <<< \"\$out\" && grep -q '^RUN   agent config' <<< \"\$out\" && grep -q '^RUN   pack' <<< \"\$out\" && ! grep -qE 'net8.0|net472|aot|edge|zizmor|mutation' <<< \"\$out\""
 expect "N3 check: --full on Linux skips net472" 0 "^SKIP  test net472  \(.NET Framework runs on Windows only" nlist linux --full
 expect "N3b check: --full on Linux runs the edge tests" 0 "^RUN   edge tests" nlist linux --full
 # A stub uvx logs its calls to n-calls and exits 13 (a zizmor finding) when ZFAIL is set; it stands in for a real uvx on PATH.

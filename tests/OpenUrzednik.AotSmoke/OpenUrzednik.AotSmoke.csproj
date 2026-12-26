@@ -4,7 +4,7 @@
        AOT warning (IL2xxx/IL3xxx) fails the publish; the published binary then calls the clients offline and exits non-zero on a
        wrong result. CI runs it in the "aot (net10.0)" job. Not an xUnit project: the test props' runner and net472 don't apply. -->
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>net10.0</TargetFrameworks>
     <IsTestProject>false</IsTestProject>
     <PublishAot>true</PublishAot>
     <TrimmerSingleWarn>false</TrimmerSingleWarn>

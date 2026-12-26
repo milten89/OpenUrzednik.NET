@@ -16,7 +16,7 @@ using WireMock.Server;
 
 namespace OpenUrzednik.IntegrationTests.MF.WhiteList.WireMock;
 
-// The WL2 status client against captured answers and every ADR-0002 error path (ADR-0023). Every outcome of the service is HTTP 200; the
+// The WL2 status client against captured answers and every ADR-0031 error path (ADR-0023). Every outcome of the service is HTTP 200; the
 // NIP in requests is fake, with a valid check digit, and WireMock answers by path, so the captured answer needn't be about it.
 public sealed class WhiteListStatusClientWireMockTest : IDisposable
 {

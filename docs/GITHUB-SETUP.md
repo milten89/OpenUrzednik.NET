@@ -30,11 +30,11 @@ Targets `refs/heads/main`, `refs/heads/develop` and the support branches `refs/h
 | Restrict deletions | on |
 | Block force pushes | on |
 | Require a pull request | 0 approvals, CODEOWNERS review, dismiss stale approvals, resolve all conversations, allowed merge method: merge |
-| Required status checks (strict, up to date; not enforced when a branch is created, `do_not_enforce_on_create`, so a support branch can be made from a release tag) | `build (net8.0)`, `build (net10.0)`, `test (net472)`, `aot (net10.0)`, `format`, `dependency-review`, `release-label` |
+| Required status checks (strict, up to date; not enforced when a branch is created, `do_not_enforce_on_create`, so a support branch can be made from a release tag) | `build (net10.0)`, `test (net472)`, `aot (net10.0)`, `format`, `dependency-review`, `release-label` |
 | Code scanning | CodeQL: alerts threshold `errors`, security alerts `high_or_higher` |
 | Bypass | Repository role **Admin**, mode **pull requests only** (the maintainer can merge their own PRs, but cannot push directly) |
 
-> ⚠️ Required status checks are matched by **job name**; `RequiredChecksTest` (`tests/OpenUrzednik.Architecture.Tests`) reads the "Required status checks" rows of this file and fails when no workflow job has one of the names, so keep the rows in sync with the rulesets. Job names are defined in `.github/workflows/build.yml` (`build (<tfm>)`, from the matrix, `test (net472)` and `aot (net10.0)`), `format.yml` (`format`), `dependency-review.yml` (`dependency-review`) and `release-label.yml` (`release-label`). Renaming a job or changing the TFM matrix (e.g. adding netstandard2.0 or dropping net8.0) requires updating this ruleset, or every PR is blocked:
+> ⚠️ Required status checks are matched by **job name**; `RequiredChecksTest` (`tests/OpenUrzednik.Architecture.Tests`) reads the "Required status checks" rows of this file and fails when no workflow job has one of the names, so keep the rows in sync with the rulesets. Job names are defined in `.github/workflows/build.yml` (`build (<tfm>)`, from the matrix, `test (net472)` and `aot (net10.0)`), `format.yml` (`format`), `dependency-review.yml` (`dependency-review`) and `release-label.yml` (`release-label`). Renaming a job or changing the TFM matrix (e.g. adding netstandard2.0 or dropping a .NET target) requires updating this ruleset, or every PR is blocked:
 >
 > ```bash
 > gh api repos/milten89/OpenUrzednik.NET/rulesets/20632755 > ruleset.json   # edit required_status_checks, then:

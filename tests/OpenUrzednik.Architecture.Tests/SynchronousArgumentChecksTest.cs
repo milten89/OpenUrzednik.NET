@@ -4,7 +4,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Architecture.Tests;
 
-// ADR-0002: in a public method that returns a task, a null argument and an undefined enum value throw synchronously, before the
+// ADR-0031: in a public method that returns a task, a null argument and an undefined enum value throw synchronously, before the
 // task exists. An async method can't do that (its checks run inside the task), so such a method isn't async: it checks its
 // arguments and returns the task of a private ...CoreAsync method.
 public class SynchronousArgumentChecksTest
