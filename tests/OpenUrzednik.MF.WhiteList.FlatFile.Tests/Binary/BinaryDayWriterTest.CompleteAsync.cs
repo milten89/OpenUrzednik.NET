@@ -289,21 +289,6 @@ public partial class BinaryDayWriterTest
         return hash;
     }
 
-    // The hash one above (step 1) or one below (step -1) as a 512-bit big-endian number, wrapping around at the ends.
-    private static byte[] Neighbour(byte[] hash, int step)
-    {
-        var next = (byte[])hash.Clone();
-        for (var i = next.Length - 1; i >= 0; i--)
-        {
-            var carries = next[i] == (step > 0 ? byte.MaxValue : byte.MinValue);
-            next[i] = unchecked((byte)(next[i] + step));
-            if (!carries)
-                break;
-        }
-
-        return next;
-    }
-
     // The highest hash: 64 bytes of 0xFF, the last slot's last possible hash.
     private static byte[] Highest() => Enumerable.Repeat(byte.MaxValue, WhiteListFlatFileHash.Size).ToArray();
 

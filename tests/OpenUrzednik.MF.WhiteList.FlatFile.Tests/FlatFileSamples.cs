@@ -40,6 +40,21 @@ internal static class FlatFileSamples
         return hash;
     }
 
+    /// <summary>The hash one above (<paramref name="step"/> 1) or one below (-1) as a 512-bit big-endian number, wrapping around at the ends.</summary>
+    internal static byte[] Neighbour(byte[] hash, int step)
+    {
+        var next = (byte[])hash.Clone();
+        for (var i = next.Length - 1; i >= 0; i--)
+        {
+            var carries = next[i] == (step > 0 ? byte.MaxValue : byte.MinValue);
+            next[i] = unchecked((byte)(next[i] + step));
+            if (!carries)
+                break;
+        }
+
+        return next;
+    }
+
     /// <summary>A valid mask, a different one for each index up to 99,999,999: its digits are the index.</summary>
     internal static string MaskOf(int index) => "XX" + index.ToString("D8", System.Globalization.CultureInfo.InvariantCulture) + "YYYYYYYYYYYYYYYY";
 

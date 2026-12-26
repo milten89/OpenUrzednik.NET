@@ -60,6 +60,9 @@ public class LookupAlternatives : DataBenchmark
     [GlobalSetup(Target = nameof(InterpolationInBucket))]
     public void SetupInterpolationInBucket() => Open(LookupMethod.InterpolationInBucket);
 
+    [GlobalSetup(Target = nameof(LibraryInterpolation))]
+    public void SetupLibraryInterpolation() => Open(LookupMethod.LibraryInterpolation);
+
     [GlobalSetup(Target = nameof(InterpolationWholeList))]
     public void SetupInterpolationWholeList() => Open(LookupMethod.InterpolationWholeList);
 
@@ -93,6 +96,9 @@ public class LookupAlternatives : DataBenchmark
 
     [Benchmark(OperationsPerInvoke = Lookups)]
     public int InterpolationInBucket() => Run();
+
+    [Benchmark(OperationsPerInvoke = Lookups)]
+    public int LibraryInterpolation() => Run();
 
     [Benchmark(OperationsPerInvoke = Lookups)]
     public int InterpolationWholeList() => Run();
