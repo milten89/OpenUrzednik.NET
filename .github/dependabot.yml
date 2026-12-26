@@ -67,7 +67,7 @@ updates:
       # Every dependency of the published libraries in one PR.
       published-dependencies:
         patterns: [ "Microsoft.Extensions.Http", "Microsoft.Extensions.Options", "System.*", "Microsoft.Bcl.*", "Polly.Core", "SharpCompress" ]
-        # Test-only pins of transitive packages, and benchmark-only packages (#464): updated with the test packages below.
+        # Test-only pins of transitive packages: updated with the test packages below.
         exclude-patterns: [ "Microsoft.Bcl.Cryptography" ]
       test-dependencies:
         patterns: [ "Microsoft.AspNetCore.WebUtilities", "Microsoft.Bcl.Cryptography", "xunit*", "Microsoft.NET.Test.Sdk", "Microsoft.Testing.*", "NSubstitute*", "Shouldly", "Bogus", "WireMock.Net*", "TngTech.ArchUnitNET", "Microsoft.CodeAnalysis.CSharp",

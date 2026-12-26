@@ -302,7 +302,7 @@ public class PolyfillSourcesTest
         var path = ResolveThisFileDirectory(include, declaringFile).Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
         var wildcard = path.IndexOfAny(Wildcard);
         var recursive = path.Contains("**", StringComparison.Ordinal);
-        var directory = Path.GetDirectoryName(wildcard >= 0 ? path.Substring(0, wildcard) : path) ?? string.Empty;
+        var directory = wildcard == 0 ? string.Empty : Path.GetDirectoryName(wildcard > 0 ? path.Substring(0, wildcard) : path) ?? string.Empty;
         var full = Path.IsPathRooted(directory) ? directory : Path.Join(projectDirectory, directory);
         return (Normalize(full), recursive);
     }

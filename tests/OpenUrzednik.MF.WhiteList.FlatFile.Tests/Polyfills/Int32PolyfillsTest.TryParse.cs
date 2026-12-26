@@ -36,6 +36,17 @@ public partial class Int32PolyfillsTest
             foreach (var (value, style, provider, expected) in ValidRows())
                 data.Add(value, 0, value.Length, style, provider, expected);
 
+            // None
+            data.Add("2147483647", 1, 9, NumberStyles.None, null, 147483647);
+            data.Add("2147483647", 1, 1, NumberStyles.None, null, 1);
+            data.Add("123\0\0", 2, 2, NumberStyles.None, null, 3);
+
+            // Hex
+            data.Add("abc", 0, 1, NumberStyles.HexNumber, null, 0xa);
+            data.Add("ABC", 1, 1, NumberStyles.HexNumber, null, 0xB);
+            data.Add("FFFFFFFF", 6, 2, NumberStyles.HexNumber, null, 0xFF);
+
+            // Exponent
             data.Add("1E2", 0, 1, NumberStyles.AllowExponent, null, 1);
             data.Add("1E+2", 3, 1, NumberStyles.AllowExponent, null, 2);
             data.Add("(1E2)", 1, 3, NumberStyles.AllowExponent | NumberStyles.AllowParentheses, null, 100);
@@ -124,13 +135,14 @@ public partial class Int32PolyfillsTest
         // All lengths decimal
         foreach (var neg in new[] { false, true })
         {
-            var s = neg ? "-" : "";
+            // runtime appends a digit per length; each length's string is a prefix of the full one (no concatenation in the loop).
+            var digits = neg ? "-1234567890" : "1234567890";
+            var signLength = neg ? 1 : 0;
             var result = 0;
             for (var i = 1; i <= 10; i++)
             {
                 result = (result * 10) + (i % 10);
-                s += (i % 10).ToString(CultureInfo.InvariantCulture);
-                yield return (s, NumberStyles.Integer, null, neg ? result * -1 : result);
+                yield return (digits.Substring(0, signLength + i), NumberStyles.Integer, null, neg ? result * -1 : result);
             }
         }
     }
@@ -139,13 +151,12 @@ public partial class Int32PolyfillsTest
     {
         // All lengths hexadecimal
         {
-            var s = "";
+            const string digits = "12345678";
             var result = 0;
             for (var i = 1; i <= 8; i++)
             {
                 result = (result * 16) + (i % 16);
-                s += (i % 16).ToString("X", CultureInfo.InvariantCulture);
-                yield return (s, NumberStyles.HexNumber, null, result);
+                yield return (digits.Substring(0, i), NumberStyles.HexNumber, null, result);
             }
         }
 
@@ -308,6 +319,7 @@ public partial class Int32PolyfillsTest
     private static IEnumerable<(string Value, NumberStyles Style, IFormatProvider? Provider)> InvalidWhiteAndGarbageRows()
     {
         // String contains is null, empty or enitrely whitespace.
+        // BinaryNumber: left out of the styles (see the file header).
         foreach (var style in new[] { NumberStyles.Integer, NumberStyles.HexNumber, NumberStyles.Any })
         {
             yield return ("", style, null);
@@ -323,6 +335,7 @@ public partial class Int32PolyfillsTest
         }
 
         // String contains garbage
+        // BinaryNumber: left out of the styles (see the file header).
         foreach (var style in new[] { NumberStyles.Integer, NumberStyles.HexNumber, NumberStyles.Any })
         {
             yield return ("Garbage", style, null);
