@@ -37,29 +37,49 @@ Tiers:
            <base> --all (the shards the committed changes affect; with uncommitted changes, the summary says they weren't
            selected).
 
+Output: one line when a step starts ([3/9] <step> · started · ETA · log) and one when it ends (PASS/FAIL/SKIP and its duration;
+a failed step adds the last lines of its log), a line every two minutes while a step runs, and the summary at the end. Each step's
+full output goes to artifacts/check/logs/<step>.log; --verbose streams it to the terminal instead, as before. The state of the run
+is kept in artifacts/check/status.json (`check.py --status` prints it, also while another run goes on, with the mutation shard in
+progress), and each passed step's duration in artifacts/check/durations.json, which the ETA is computed from.
+
 Every step runs even after another one fails, except a step that needs a failed step's output (the tests and the format check
 need their build): that one is SKIP, with the reason. A step this OS can't run is SKIP, never PASS, and so are the tests of a
 .NET target whose runtime isn't installed (`dotnet --list-runtimes`). CI runs its own jobs; this
 script is for local runs only and changes no required check.
 Exit codes: 0 no step failed (skipped ones don't count), 1 a step failed, 2 a usage error.
-The environment variable CHECK_PY_PLATFORM (win32, linux, darwin) overrides the detected OS; the edge tests use it.
+The environment variable CHECK_PY_PLATFORM (win32, linux, darwin) overrides the detected OS, and CHECK_PY_OUTPUT the folder of
+the logs, status file and durations; the edge tests use both.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import locale
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 TIERS = ("fast", "default", "full")
+# CHECK_PY_OUTPUT moves the logs, the status file and the durations (the edge tests run check.py inside a real run).
+CHECK_OUTPUT = Path(os.environ.get("CHECK_PY_OUTPUT") or ROOT / "artifacts" / "check")
+STATUS_FILE = CHECK_OUTPUT / "status.json"
+DURATIONS_FILE = CHECK_OUTPUT / "durations.json"
+MUTATION_STATUS_FILE = ROOT / "artifacts" / "mutation" / "status.json"
+HEARTBEAT_SECONDS = 120
+FAILED_LOG_LINES = 30
 # The one pin of zizmor's version: the scripts job's env (a second copy here would drift).
 SCRIPTS_WORKFLOW = ".github/workflows/scripts.yml"
 BENCHMARKS_PROJECT = "benchmarks/OpenUrzednik.Benchmarks/OpenUrzednik.Benchmarks.csproj"
@@ -78,6 +98,7 @@ class Step:
     requires: str = ""  # a tool the step can't run without: SKIP when it isn't on PATH
     error: str = ""  # why the step can't be set up: FAIL without running
     skip_code: int | None = None  # an exit code that means "can't run here" (SKIP with skip_reason), not a failure
+    stream: bool = False  # the step prints its own progress lines (run.py): show them, not only the log
     status: str = ""
     detail: str = ""
     seconds: float = 0.0
@@ -146,8 +167,194 @@ def build_steps(base: str) -> list[Step]:
         zizmor_step(),
         Step("codeql", "full", [[py, "-I", ".github/scripts/codeql_local.py"]], skip_code=3,
              skip_reason="the network is unreachable, so the CodeQL bundle couldn't be downloaded, or this OS has none: CI's CodeQL job runs"),
-        Step("mutation (changed shards)", "full", [[py, "-I", "tests/Mutation/run.py", "--changed-since", base, "--all"]], warn_if_dirty=True),
+        Step("mutation (changed shards)", "full", [[py, "-I", "tests/Mutation/run.py", "--changed-since", base, "--all"]], warn_if_dirty=True,
+             stream=True),
     ]
+
+
+def clock(timestamp: float) -> str:
+    return time.strftime("%H:%M", time.localtime(timestamp))
+
+
+def duration(seconds: float) -> str:
+    minutes, rest = divmod(round(seconds), 60)
+    return f"{minutes}m{rest:02d}s" if minutes else f"{rest}s"
+
+
+def read_json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def write_json(path: Path, value: Any) -> None:
+    """Writes through a temporary file, so a reader (`--status`) never sees half a file."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+        temp.write_text(json.dumps(value, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(temp, path)
+    except OSError:
+        pass
+
+
+def decode(raw: bytes) -> str:
+    """A line of a child's output: UTF-8 (dotnet's), else the system's code page (a console tool on Polish Windows writes cp1250)."""
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode(locale.getencoding(), errors="replace")
+
+
+def run_logged(command: list[str], cwd: Path, log: Path, *, env: dict[str, str] | None = None, echo: bool = False,
+               heartbeat: Callable[[float], None] | None = None) -> int:
+    """Runs a command with its output (stdout and stderr) appended to `log`, and also printed when `echo`.
+
+    `heartbeat(elapsed seconds)` is called every HEARTBEAT_SECONDS while the command runs, even when it prints nothing.
+    Raises OSError when the command can't start. tests/Mutation/run.py runs Stryker through this function too.
+    """
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("a", encoding="utf-8", errors="replace") as file:
+        file.write(f"$ {' '.join(command)}\n")
+        file.flush()
+        process = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
+        def copy() -> None:
+            assert process.stdout is not None
+            for raw in process.stdout:
+                line = decode(raw).rstrip("\r\n") + "\n"
+                file.write(line)
+                file.flush()
+                if echo:
+                    sys.stdout.write(line)
+                    sys.stdout.flush()
+
+        reader = threading.Thread(target=copy, daemon=True)
+        reader.start()
+        start = time.monotonic()
+        while True:
+            try:
+                code = process.wait(timeout=HEARTBEAT_SECONDS)
+                break
+            except subprocess.TimeoutExpired:
+                if heartbeat is not None:
+                    heartbeat(time.monotonic() - start)
+        reader.join()
+        return code
+
+
+def log_tail(log: Path, count: int = FAILED_LOG_LINES) -> list[str]:
+    try:
+        with log.open(encoding="utf-8", errors="replace") as file:
+            return [line.rstrip("\n") for line in deque(file, maxlen=count)]
+    except OSError:
+        return []
+
+
+def shown(path: Path) -> str:
+    """A path as the output names it: from the repository root when it's inside."""
+    try:
+        return path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9.]+", "-", name.lower()).strip("-")
+
+
+class Progress:
+    """The progress lines of a run, its status file and the step durations its ETA comes from."""
+
+    def __init__(self, tier: str, steps: list[Step], base: str) -> None:
+        self.tier, self.steps, self.base = tier, steps, base
+        self.started = time.time()
+        history = read_json(DURATIONS_FILE)
+        self.history: dict[str, float] = history if isinstance(history, dict) else {}
+        self.current: Step | None = None
+        self.current_started = 0.0
+
+    def number(self, step: Step) -> str:
+        return f"[{self.steps.index(step) + 1}/{len(self.steps)}]"
+
+    def eta(self, elapsed: float = 0.0) -> str:
+        """The run's expected end: now + the recorded durations of the steps still to run, less the current step's elapsed time."""
+        waiting = [s for s in self.steps if not s.status and s is not self.current]
+        todo = ([self.current] if self.current is not None else []) + waiting
+        if any(s.name not in self.history for s in todo):
+            return "unknown"
+        left = sum(float(self.history[s.name]) for s in todo) - elapsed
+        return clock(time.time() + max(left, 0.0))
+
+    def log(self, step: Step) -> Path:
+        return CHECK_OUTPUT / "logs" / f"{slug(step.name)}.log"
+
+    def start(self, step: Step) -> None:
+        self.current, self.current_started = step, time.time()
+        self.write()
+        log = shown(self.log(step))
+        print(f"{self.number(step)} {step.name} · started {clock(self.current_started)} · ETA {self.eta()} · log {log}", flush=True)
+
+    def heartbeat(self, step: Step, elapsed: float) -> None:
+        self.write()
+        print(f"      … {step.name} running {duration(elapsed)} · ETA {self.eta(elapsed)}", flush=True)
+
+    def end(self, step: Step) -> None:
+        self.current = None
+        took = f" {duration(step.seconds)}" if step.status in ("PASS", "FAIL") else ""
+        detail = f" ({step.detail})" if step.detail else ""
+        print(f"{self.number(step)} {step.status} {step.name}{took}{detail}", flush=True)
+        if step.status == "FAIL" and not step.stream:
+            for line in log_tail(self.log(step)):
+                print(f"      | {line}", flush=True)
+        if step.status == "PASS":
+            self.history[step.name] = round(step.seconds, 1)
+        self.write()
+
+    def finish(self) -> None:
+        self.write(finished=True)
+        write_json(DURATIONS_FILE, self.history)
+
+    def write(self, finished: bool = False) -> None:
+        write_json(STATUS_FILE, {
+            "pid": os.getpid(),
+            "tier": self.tier,
+            "base": self.base,
+            "started": self.started,
+            "finished": time.time() if finished else None,
+            "current": None if self.current is None else self.current.name,
+            "current_started": self.current_started if self.current is not None else None,
+            "eta": None if finished else self.eta(time.time() - self.current_started if self.current is not None else 0.0),
+            "steps": [{"name": s.name, "status": s.status or ("RUN" if s is self.current else "WAIT"), "seconds": round(s.seconds, 1),
+                       "detail": s.detail, "log": shown(self.log(s))} for s in self.steps],
+        })
+
+
+def print_status() -> int:
+    """`--status`: the state of the last or current run, from its status file (and the mutation step's, while it runs)."""
+    status = read_json(STATUS_FILE)
+    if not isinstance(status, dict):
+        print(f"No check.py run recorded ({shown(STATUS_FILE)} is missing).")
+        return 1
+    running = status.get("finished") is None and pid_alive(int(status.get("pid") or 0))
+    state = "running" if running else "finished" if status.get("finished") else "stopped (the run died)"
+    started = float(status.get("started") or 0)
+    ended = float(status.get("finished") or time.time())
+    print(f"check.py {status.get('tier')} tier, {state}: started {clock(started)}, {duration(ended - started)}"
+          + (f", ETA {status.get('eta')}" if running else ""))
+    steps = status.get("steps") or []
+    for number, step in enumerate(steps, 1):
+        took = f" {duration(step.get('seconds') or 0)}" if step.get("status") in ("PASS", "FAIL") else ""
+        detail = f" ({step['detail']})" if step.get("detail") else ""
+        print(f"  [{number}/{len(steps)}] {step.get('status'):<4} {step.get('name')}{took}{detail}")
+        if step.get("status") == "RUN" and running:
+            print(f"        running {duration(time.time() - float(status.get('current_started') or time.time()))}, log {step.get('log')}")
+            shards = read_json(MUTATION_STATUS_FILE) if step.get("name", "").startswith("mutation") else None
+            if isinstance(shards, dict) and shards.get("current"):
+                print(f"        shard {shards.get('index')}/{shards.get('total')} {shards.get('current')}, "
+                      f"started {clock(float(shards.get('current_started') or 0))}, mutation ETA {shards.get('eta')}")
+    return 0
 
 
 def tree_hash() -> str | None:
@@ -289,7 +496,8 @@ def installed_runtimes() -> set[str]:
     return {line.split()[1].split(".")[0] for line in out.splitlines() if line.startswith("Microsoft.NETCore.App ") and len(line.split()) > 1}
 
 
-def run_step(step: Step, done: dict[str, Step], runtimes: set[str] | None = None) -> None:
+def run_step(step: Step, done: dict[str, Step], runtimes: set[str] | None = None, progress: Progress | None = None,
+             verbose: bool = False) -> None:
     if step.status in ("SKIP", "FAIL"):
         return
     if step.runtime and shutil.which("dotnet") is not None and step.runtime not in (runtimes if runtimes is not None else installed_runtimes()):
@@ -298,17 +506,26 @@ def run_step(step: Step, done: dict[str, Step], runtimes: set[str] | None = None
     if step.needs and done.get(step.needs) and done[step.needs].status != "PASS":
         step.status, step.detail = "SKIP", f"needs a passing '{step.needs}'"
         return
+    if progress is not None:
+        progress.start(step)
+        progress.log(step).unlink(missing_ok=True)
     start = time.monotonic()
-    for command in step.commands:
+    for number, command in enumerate(step.commands, 1):
         tool = command[0]
         if tool != sys.executable and not tool.startswith("artifacts/") and shutil.which(tool) is None:
             step.status, step.detail = "FAIL", f"{tool} not found on PATH"
             break
         if tool.startswith("artifacts/"):
             command = [str(ROOT / tool), *command[1:]]
-        print(f"\n=== {step.name}: {' '.join(command)}", flush=True)
         try:
-            code = subprocess.run(command, cwd=ROOT).returncode
+            if verbose or progress is None:
+                print(f"\n=== {step.name}: {' '.join(command)}", flush=True)
+                code = subprocess.run(command, cwd=ROOT).returncode
+            else:
+                if len(step.commands) > 1:
+                    print(f"      ({number}/{len(step.commands)}) {' '.join(command[:3])}", flush=True)
+                code = run_logged(command, ROOT, progress.log(step), echo=step.stream,
+                                  heartbeat=None if step.stream else lambda _: progress.heartbeat(step, time.monotonic() - start))
         except OSError as error:
             step.status, step.detail = "FAIL", f"{command[0]}: {error.strerror or error}"
             break
@@ -348,10 +565,14 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--base", default="origin/develop", help="ref the mutation shards are selected against")
     parser.add_argument("--skip-if-passed", action="store_true", help="exit at once if this tier already passed for this tree")
     parser.add_argument("--tree-hash", action="store_true", help="print the working tree's hash (what a pass records) and exit")
+    parser.add_argument("--verbose", action="store_true", help="stream every step's output to the terminal instead of its log file")
+    parser.add_argument("--status", action="store_true", help="print the state of the current or last run and exit")
     args = parser.parse_args(argv)
     if args.tree_hash:
         print(tree_hash() or "")
         return 0
+    if args.status:
+        return print_status()
     if not args.base.strip():
         parser.error("--base needs a ref")
     tier = "fast" if args.fast else "full" if args.full else "default"
@@ -375,11 +596,20 @@ def main(argv: list[str]) -> int:
         print(f"FAIL  {message}: wait for it to finish")
         return 1
     try:
+        if args.verbose:
+            for s in chosen:
+                if s.stream:
+                    s.commands = [[*command, "--verbose"] for command in s.commands]
+        progress = Progress(tier, chosen, args.base)
+        print(f"check.py {tier} tier: {len(chosen)} steps · started {clock(progress.started)} · ETA {progress.eta()}"
+              f" · `check.py --status` shows the state", flush=True)
         done: dict[str, Step] = {}
         runtimes = installed_runtimes()
         for s in chosen:
-            run_step(s, done, runtimes)
+            run_step(s, done, runtimes, progress, args.verbose)
             done[s.name] = s
+            progress.end(s)
+        progress.finish()
         code = summary(chosen)
         if code == 0:
             record(tier, tree)
