@@ -24,8 +24,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
 public partial class BinaryDayWriterTest
 {
     // CI runs the property with a fixed seed and FixedCases cases, so every run checks the same days (testing.md). The weekly job
-    // (mutation.yml) sets CasesVariable: that many cases from a random seed, which FsCheck's failure message names; ReplayVariable
-    // ("seed,gamma", or "seed,gamma,size" for the failing step, from that message) replays it.
+    // (mutation.yml) sets CasesVariable: that many cases from a random seed. ReplayVariable replays a failure: the "seed,gamma,size" of
+    // FsCheck's "Replay directly at failing step" line (a seed and gamma alone don't: each case's size depends on the case count).
     private const string CasesVariable = "OPEN_URZEDNIK_PROPERTY_CASES";
     private const string ReplayVariable = "OPEN_URZEDNIK_PROPERTY_REPLAY";
     private const int FixedCases = 30;
@@ -43,10 +43,64 @@ public partial class BinaryDayWriterTest
     private const string OneCrowdedPrefix = "one crowded prefix";
     private const string FirstAndLastPrefix = "first and last prefix";
     private const string HashInBothLists = "hash in both lists";
-    private const string MaxMaskCount = "maximum mask count";
 
-    // The characters of a mask (DayMasks): digits, X and Y.
-    private const string MaskCharacters = "0123456789XY";
+    [Fact]
+    public async Task CompleteAsync_ExemptWrittenFirst_CopiesItAfterTheActiveListAndDeletesTheSideFile()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var active = SortedHashes(faker, 3);
+        var exempt = SortedHashes(faker, 2);
+        using var directory = new TempDirectory();
+        var path = directory.File("day.bin");
+
+        // Act
+        using (var writer = new BinaryDayWriter(path, static stream => stream))
+        {
+            writer.BeginExempt();
+            await writer.WriteAsync(exempt.SelectMany(h => h).ToArray(), 0, 128, TestContext.Current.CancellationToken);
+            writer.BeginActive();
+            await writer.WriteAsync(active.SelectMany(h => h).ToArray(), 0, 192, TestContext.Current.CancellationToken);
+            await writer.CompleteAsync(SampleDay, 7, [Mask], TestContext.Current.CancellationToken);
+        }
+
+        // Assert
+        directory.Files().ShouldBe([path]);
+        var file = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
+        file.AsSpan(4096, 192).ToArray().ShouldBe(active.SelectMany(h => h).ToArray());
+        file.AsSpan(4096 + 192, 128).ToArray().ShouldBe(exempt.SelectMany(h => h).ToArray());
+        using var stream = new MemoryStream(file);
+        var validated = await BinaryDayValidator.ValidateAsync(stream, SampleDay, TestContext.Current.CancellationToken);
+        validated.IsSuccess.ShouldBeTrue();
+        validated.Value.TransformationCount.ShouldBe(7);
+    }
+
+    [Fact]
+    public async Task CompleteAsync_Completed_FlushesTheWholeFileToTheDiskAfterTheHeader()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var hashes = SortedHashes(faker, 2).SelectMany(h => h).ToArray();
+        using var directory = new TempDirectory();
+        var path = directory.File("day.bin");
+        var created = new List<FlushRecordingFileStream>();
+        using var writer = new BinaryDayWriter(path, static stream => stream, newPath =>
+        {
+            var file = new FlushRecordingFileStream(newPath, FileMode.CreateNew, options: FileOptions.Asynchronous);
+            created.Add(file);
+            return file;
+        });
+        writer.BeginActive();
+        await writer.WriteAsync(hashes, 0, hashes.Length, TestContext.Current.CancellationToken);
+        writer.BeginExempt();
+
+        // Act
+        await writer.CompleteAsync(SampleDay, 1, [Mask], TestContext.Current.CancellationToken);
+
+        // Assert: one flush to the disk, after the header (written last, at the start) and with the whole file written.
+        var length = new BinaryDayLayout(2, 0, 1).FileLength;
+        created.ShouldHaveSingleItem().Flushes.ShouldBe([(true, BinaryDayFormat.HeaderLength, length)]);
+    }
 
     [Fact]
     public async Task CompleteAsync_RandomListsInEitherOrder_ValidatesAndBothLookupsMatchTheReference()
@@ -61,7 +115,7 @@ public partial class BinaryDayWriterTest
         var days = ArbMap.Default.ArbFor<(DoNotSize<ulong>[] Active, DoNotSize<ulong>[] Exempt, byte[] Masks, DoNotSize<ulong>[] Absent, bool ExemptFirst)>();
         var property = Prop.ForAll(days, async day => await RoundTripAsync(
             directory.File(Invariant($"day-{++file}.bin")),
-            new DaySet(Hashes(day.Active), Hashes(day.Exempt), day.Masks.Select(MaskFrom).ToArray(), day.ExemptFirst),
+            new DaySet(Hashes(day.Active), Hashes(day.Exempt), day.Masks.Select(value => MaskOf(value)).ToArray(), day.ExemptFirst),
             day.Absent.Select(value => HashFrom(value.Item)),
             cancellationToken));
 
@@ -75,7 +129,6 @@ public partial class BinaryDayWriterTest
     [InlineData(OneCrowdedPrefix)]
     [InlineData(FirstAndLastPrefix)]
     [InlineData(HashInBothLists)]
-    [InlineData(MaxMaskCount)]
     public async Task CompleteAsync_EdgeLists_ValidatesAndBothLookupsMatchTheReference(string set)
     {
         // Arrange
@@ -89,7 +142,7 @@ public partial class BinaryDayWriterTest
 
     // The days random generation rarely reaches, each in the list order that adds most: an empty side file, one bucket of 300 hashes whose
     // neighbours are in the other list, the first and the last index slot with the lowest and the highest hash, a hash in both lists
-    // (the active list wins), and the most masks a day may hold.
+    // (the active list wins). A day of the most masks is ValidateAsync_MostMasksTheLimitsAllow_ReturnsTheDay's.
     private static DaySet EdgeSet(string set, Faker faker)
     {
         switch (set)
@@ -110,9 +163,6 @@ public partial class BinaryDayWriterTest
                 var active = SortedHashes(faker, 20);
                 var exempt = StoreDays.Sorted(active.Skip(5).Take(5).Concat(SortedHashes(faker, 5)).ToArray());
                 return new DaySet(active, exempt, [Mask], ExemptFirst: true);
-            case MaxMaskCount:
-                var masks = Enumerable.Range(0, FlatFileLimits.MaxMaskCount).Select(i => MaskFrom((byte)i)).ToArray();
-                return new DaySet(SortedHashes(faker, 3), SortedHashes(faker, 3), masks, ExemptFirst: false);
             default:
                 throw new ArgumentOutOfRangeException(nameof(set), set, "No such edge set.");
         }
@@ -120,7 +170,8 @@ public partial class BinaryDayWriterTest
 
     // Writes the day, validates it, and asks both lookups every probe: each hash of both lists, its neighbours one below and one above
     // (as 512-bit numbers, so they sort right next to it), the absent hashes, and the lowest and the highest hash; one at a time, then all
-    // of them in one call, where the first candidate either list holds wins.
+    // of them in one call, where the first candidate either list holds wins. The day's file is deleted after it, so the weekly run's 1,000
+    // days (about 0.5 GB) don't pile up.
     private static async Task RoundTripAsync(string path, DaySet set, IEnumerable<byte[]> absent, CancellationToken cancellationToken)
     {
         var written = await WriteDayAsync(path, set, cancellationToken);
@@ -138,14 +189,23 @@ public partial class BinaryDayWriterTest
         info.ActiveCount.ShouldBe(set.Active.Length);
         info.ExemptCount.ShouldBe(set.Exempt.Length);
         info.TransformationCount.ShouldBe(Rounds);
-        ShouldBeMasks(info.Masks, set.Masks, "validated");
+        info.Masks.ShouldBe(set.Masks);
 
-        using var day = new WhiteListFlatFileDay(path, info);
+        using (var day = new WhiteListFlatFileDay(path, info))
+            await LookUpAsync(path, day, set, absent, cancellationToken);
+
+        // Disposing the day deletes its file, unless the system refuses; the store's clean-up isn't here to catch that.
+        File.Delete(path);
+    }
+
+    private static async Task LookUpAsync(string path, WhiteListFlatFileDay day, DaySet set, IEnumerable<byte[]> absent,
+        CancellationToken cancellationToken)
+    {
         using var memory = await ArrayDayLookup.ReadAsync(day, cancellationToken);
         var opened = MappedDayLookup.Open(path, SampleDay);
         opened.IsSuccess.ShouldBeTrue(opened.IsSuccess ? "" : opened.Errors[0].Message);
         using var mapped = opened.Value;
-        ShouldBeMasks(mapped.Info.Masks, set.Masks, "mapped");
+        mapped.Info.Masks.ShouldBe(set.Masks);
 
         var active = new HashSet<WhiteListFlatFileHash>(set.Active.Select(StoreDays.Hash));
         var exempt = new HashSet<WhiteListFlatFileHash>(set.Exempt.Select(StoreDays.Hash));
@@ -224,17 +284,6 @@ public partial class BinaryDayWriterTest
         }
     }
 
-    // Shouldly's ShouldBe takes about 70 ms over the most masks a day may hold; a loop finds the first that differs.
-    private static void ShouldBeMasks(IReadOnlyList<string> actual, string[] expected, string source)
-    {
-        actual.Count.ShouldBe(expected.Length, source);
-        for (var i = 0; i < expected.Length; i++)
-        {
-            if (!string.Equals(actual[i], expected[i], StringComparison.Ordinal))
-                actual[i].ShouldBe(expected[i], Invariant($"{source}: mask {i}"));
-        }
-    }
-
     // The distinct hashes of the generated numbers, sorted as a list.
     private static byte[][] Hashes(DoNotSize<ulong>[] values) => StoreDays.Sorted(values.Select(value => value.Item).Distinct().Select(HashFrom).ToArray());
 
@@ -250,15 +299,6 @@ public partial class BinaryDayWriterTest
         hash[0] = (byte)(prefix >> 8);
         hash[1] = (byte)prefix;
         return hash;
-    }
-
-    // A valid mask from a generated byte.
-    private static string MaskFrom(byte value)
-    {
-        var mask = new char[BinaryDayFormat.MaskLength];
-        for (var i = 0; i < mask.Length; i++)
-            mask[i] = MaskCharacters[(value + i) % MaskCharacters.Length];
-        return new string(mask);
     }
 
     // The hash one above (step 1) or one below (step -1) as a 512-bit big-endian number, wrapping around at the ends.
@@ -288,7 +328,9 @@ public partial class BinaryDayWriterTest
         if (!string.IsNullOrEmpty(replay))
         {
             var parts = replay.Split(',').Select(part => ulong.Parse(part.Trim(), CultureInfo.InvariantCulture)).ToArray();
-            return parts.Length == 3 ? config.WithReplay(parts[0], parts[1], (int)parts[2]) : config.WithReplay(parts[0], parts[1]);
+            if (parts.Length != 3)
+                throw new InvalidOperationException(ReplayVariable + " takes the seed, gamma and size of FsCheck's \"Replay directly at failing step\" line.");
+            return config.WithReplay(parts[0], parts[1], checked((int)parts[2]));
         }
 
         return string.IsNullOrEmpty(cases) ? config.WithReplay(FixedSeed, FixedGamma) : config.WithNoReplay();

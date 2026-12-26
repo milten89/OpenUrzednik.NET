@@ -34,64 +34,6 @@ public partial class BinaryDayWriterTest
     }
 
     [Fact]
-    public async Task CompleteAsync_ExemptWrittenFirst_CopiesItAfterTheActiveListAndDeletesTheSideFile()
-    {
-        // Arrange
-        var faker = new Faker().WithConstantSeed();
-        var active = SortedHashes(faker, 3);
-        var exempt = SortedHashes(faker, 2);
-        using var directory = new TempDirectory();
-        var path = directory.File("day.bin");
-
-        // Act
-        using (var writer = new BinaryDayWriter(path, static stream => stream))
-        {
-            writer.BeginExempt();
-            await writer.WriteAsync(exempt.SelectMany(h => h).ToArray(), 0, 128, TestContext.Current.CancellationToken);
-            writer.BeginActive();
-            await writer.WriteAsync(active.SelectMany(h => h).ToArray(), 0, 192, TestContext.Current.CancellationToken);
-            await writer.CompleteAsync(SampleDay, 7, [Mask], TestContext.Current.CancellationToken);
-        }
-
-        // Assert
-        directory.Files().ShouldBe([path]);
-        var file = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
-        file.AsSpan(4096, 192).ToArray().ShouldBe(active.SelectMany(h => h).ToArray());
-        file.AsSpan(4096 + 192, 128).ToArray().ShouldBe(exempt.SelectMany(h => h).ToArray());
-        using var stream = new MemoryStream(file);
-        var validated = await BinaryDayValidator.ValidateAsync(stream, SampleDay, TestContext.Current.CancellationToken);
-        validated.IsSuccess.ShouldBeTrue();
-        validated.Value.TransformationCount.ShouldBe(7);
-    }
-
-    [Fact]
-    public async Task CompleteAsync_Completed_FlushesTheWholeFileToTheDiskAfterTheHeader()
-    {
-        // Arrange
-        var faker = new Faker().WithConstantSeed();
-        var hashes = SortedHashes(faker, 2).SelectMany(h => h).ToArray();
-        using var directory = new TempDirectory();
-        var path = directory.File("day.bin");
-        var created = new List<FlushRecordingFileStream>();
-        using var writer = new BinaryDayWriter(path, static stream => stream, newPath =>
-        {
-            var file = new FlushRecordingFileStream(newPath, FileMode.CreateNew, options: FileOptions.Asynchronous);
-            created.Add(file);
-            return file;
-        });
-        writer.BeginActive();
-        await writer.WriteAsync(hashes, 0, hashes.Length, TestContext.Current.CancellationToken);
-        writer.BeginExempt();
-
-        // Act
-        await writer.CompleteAsync(SampleDay, 1, [Mask], TestContext.Current.CancellationToken);
-
-        // Assert: one flush to the disk, after the header (written last, at the start) and with the whole file written.
-        var length = new BinaryDayLayout(2, 0, 1).FileLength;
-        created.ShouldHaveSingleItem().Flushes.ShouldBe([(true, BinaryDayFormat.HeaderLength, length)]);
-    }
-
-    [Fact]
     public async Task WriteAsync_UnsortedHashes_MarksTheListUnsorted()
     {
         // Arrange

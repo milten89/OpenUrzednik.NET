@@ -2,6 +2,7 @@ using Bogus;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
@@ -322,9 +323,7 @@ public sealed partial class BinaryDayValidatorTest
     public async Task ValidateAsync_MostMasksTheLimitsAllow_ReturnsTheDay()
     {
         // Arrange: the writer and the validator each move the masks through one buffer of an index's length.
-        var masks = Enumerable.Range(0, FlatFileLimits.MaxMaskCount)
-            .Select(i => "XX" + i.ToString("D8", System.Globalization.CultureInfo.InvariantCulture) + "YYYYYYYYYYYYYYYY")
-            .ToArray();
+        var masks = Enumerable.Range(0, FlatFileLimits.MaxMaskCount).Select(MaskOf).ToArray();
         using var directory = new TempDirectory();
         var path = directory.File("day.bin");
         using (var writer = new BinaryDayWriter(path, static stream => stream))
@@ -339,10 +338,12 @@ public sealed partial class BinaryDayValidatorTest
         // Act
         var result = await ValidateAsync(file);
 
-        // Assert: the invariant both buffers rely on, and a day at the limit.
+        // Assert: the invariant both buffers rely on, and a day at the limit, whose masks the disk store's mapped lookup reads back too.
         (FlatFileLimits.MaxMaskCount * BinaryDayFormat.MaskLength).ShouldBeLessThanOrEqualTo(BinaryDayFormat.IndexLength);
         result.IsSuccess.ShouldBeTrue();
         result.Value.Masks.SequenceEqual(masks).ShouldBeTrue();
+        using var mapped = MappedDayLookup.Open(path, SampleDay).Value;
+        mapped.Info.Masks.SequenceEqual(masks).ShouldBeTrue();
     }
 
     private static byte[] Recomputed(byte[] file)

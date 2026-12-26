@@ -40,6 +40,9 @@ internal static class FlatFileSamples
         return hash;
     }
 
+    /// <summary>A valid mask, a different one for each index up to 99,999,999: its digits are the index.</summary>
+    internal static string MaskOf(int index) => "XX" + index.ToString("D8", System.Globalization.CultureInfo.InvariantCulture) + "YYYYYYYYYYYYYYYY";
+
     internal static string Hex(byte[] bytes)
     {
         var text = new StringBuilder(bytes.Length * 2);

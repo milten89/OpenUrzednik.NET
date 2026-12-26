@@ -184,9 +184,10 @@ jobs:
 
   property:
     # The binary day file's FsCheck property (#500, testing.md) with a random seed and 1,000 cases; every other run of it (CI, local)
-    # uses a fixed seed and 30 cases. A failure prints the case, shrunk, and its seed: set OPEN_URZEDNIK_PROPERTY_REPLAY to that seed
-    # to replay it (tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/Binary/BinaryDayWriterTest.CompleteAsync.cs). It isn't a required
-    # check: it reports, the next weekly run tries other days.
+    # uses a fixed seed and 30 cases. A failure prints the case, shrunk, and a "Replay directly at failing step with (seed,gamma,size)"
+    # line: set OPEN_URZEDNIK_PROPERTY_REPLAY to those three numbers to replay that step
+    # (tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/Binary/BinaryDayWriterTest.CompleteAsync.cs). It isn't a required check: it
+    # reports, the next weekly run tries other days.
     name: property (random seed)
     if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
