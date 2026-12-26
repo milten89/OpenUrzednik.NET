@@ -11,8 +11,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
 /// <summary>
 /// A day of <see cref="WhiteListFlatFileDiskStore"/>: its binary day file mapped into memory (ADR-0027). A lookup reads the 16-bit
-/// prefix's slot of a list's index, then searches that bucket of the list (about 51 hashes in today's active list) by interpolation on the hash's
-/// first eight bytes (<see cref="InterpolationSearch"/>) and binary search; the operating system's page cache keeps the pages in use and shares them between processes.
+/// prefix's slot of a list's index, then searches that bucket of the list (about 51 hashes in today's active list) by interpolation on
+/// the hash's first eight bytes (<see cref="InterpolationSearch"/>); the operating system's page cache keeps the pages in use and shares
+/// them between processes.
 /// </summary>
 /// <remarks>
 /// Opening checks the header, the file's length against the counts and the masks, not the checksum: the store then checks the whole

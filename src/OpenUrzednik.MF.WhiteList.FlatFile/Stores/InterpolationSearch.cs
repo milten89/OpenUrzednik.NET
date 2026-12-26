@@ -45,7 +45,6 @@ internal static class InterpolationSearch
     {
         // A key outside the bounds is below every key of the list or above all of them; this also keeps highKey - lowKey from
         // underflowing below.
-        // Stryker disable once Equality : for the key equal to lowKey the answer is 0 too, as every key of the list is at least lowKey
         if (key < lowKey)
             return 0;
         if (key > highKey)
