@@ -77,7 +77,7 @@ Quote the filter in bash, so the shell doesn't expand `*`. Without `--filter`, B
 | `VerifierBenchmarks` | #322 | One check by the package's `WhiteListFlatFileVerifier` on each built-in store (`Store`): a NIP and an account at a bank without masks (one chain), at the bank with the most masks (one chain, then one per mask), and a NIP alone. |
 | `ImportBenchmarks` | 1, 2 | A verified binary day file into each store (`Target`): a rename, a copy, each with the flush to the disk the package adds since #498 (`DiskRenameFlushed`: the just-written file flushed, then renamed; `DiskCopyFlushed`: the copy, then flushed), loading the managed arrays through the reader, a SQLite bulk insert in one transaction (journal and `synchronous` off, as the prototype store builds its image, so the insert time excludes durability). |
 | `ColdFormatBenchmarks` | 3 | A restore through the public API (`Format`): `OpenArchiveAsync` from the `.7z`, `OpenBinaryAsync` from the binary day file, and from its GZip and Brotli images (ideas; Brotli on .NET only). |
-| `JsonDecoderBenchmarks` | | `JsonDayDecoder`, JSON file to binary day file, by read buffer (16, 64, 256 KiB). |
+| `JsonDecoderBenchmarks` | | `JsonDayDecoder`, JSON file to binary day file, by read buffer (16, 64, 128, 256, 512 KiB). |
 | `BinaryWriterBenchmarks` | | `BinaryDayWriter` from memory, active or exempt list first, by batch. |
 | `BinaryValidatorBenchmarks` | | `BinaryDayValidator` over the whole file, unbuffered or with an 80 KiB buffer. |
 | `HashReaderBenchmarks` | | `WhiteListFlatFileHashReader` over the active list, by batch (1, 64, 4096) and buffer (16, 64, 256 KiB). |

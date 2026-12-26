@@ -11,7 +11,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// </remarks>
 public sealed class WhiteListFlatFileHashReader : IDisposable
 {
-    internal const int DefaultBufferLength = 1024 * WhiteListFlatFileHash.Size;
+    internal const int DefaultBufferLength = 4096 * WhiteListFlatFileHash.Size;
 
     private readonly Func<Stream> _open;
     private readonly long _offset;
