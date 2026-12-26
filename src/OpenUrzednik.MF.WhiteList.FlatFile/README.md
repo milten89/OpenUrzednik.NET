@@ -107,7 +107,7 @@ On .NET 10 and later, `WhiteListFlatFileDateOnlyExtensions` adds `DateOnly` over
 
 ## Logging and tracing
 
-The client's last constructor parameter, `telemetry`, takes an `OpenUrzednikTelemetry` with `Logger`, `TraceSource` and `Metrics`, as the [White List clients](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#logging-and-tracing) do. Without them it logs nothing, and on .NET 10 and later it records spans and metrics on the `OpenUrzednik.MF.WhiteList.FlatFile` source and meter (`WhiteListFlatFileTelemetry.SourceName`); on the `netstandard2.0` build (.NET Framework, .NET 8 and .NET 9) it records none. Logs go to a category named after the client's full type name. The disk store's constructor takes an `OpenUrzednikTelemetry` too, for its one log event (`StoredDayDamaged`, below); it records no spans or metrics. No tag, log entry or error carries a hash from the lists: they hold days, sizes, counts and outcomes (a checksum error carries only the file's checksums).
+The client's last constructor parameter, `telemetry`, takes an `OpenUrzednikTelemetry` with `Logger`, `TraceSource` and `Metrics`, as the [White List clients](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#logging-and-tracing) do. Without them it logs nothing, and on .NET 10 and later it records spans and metrics on the `OpenUrzednik.MF.WhiteList.FlatFile` source and meter (`WhiteListFlatFileTelemetry.SourceName`); on the `netstandard2.0` build (.NET Framework, .NET 8 and .NET 9) it records none. Logs go to a category named after the client's full type name. The disk store's constructor takes an `OpenUrzednikTelemetry` too, for its one log event (`StoredDayDamaged`, below); it records no spans or metrics. The refresher's last constructor parameter, `telemetry`, takes one for its spans and metrics on the same source and meter; it writes no log entries, and the download client it's given keeps its own telemetry. No tag, log entry or error carries a hash from the lists: they hold days, sizes, counts and outcomes (a checksum error carries only the file's checksums).
 
 ## Telemetry reference
 
@@ -115,7 +115,7 @@ Within a major version, the names below don't change: the source and meter, span
 
 ### Spans
 
-Each method starts one span on the `OpenUrzednik.MF.WhiteList.FlatFile` source; a download has the HTTP request as its child `mf_white_list_flat_file.http.get`. All spans are of kind `Internal`.
+Each method starts one span on the `OpenUrzednik.MF.WhiteList.FlatFile` source; a download has the HTTP request as its child `mf_white_list_flat_file.http.get`, and a refresh or restore has the download client's span and its own import span as children. All spans are of kind `Internal`.
 
 | Span | Method | Tags |
 |---|---|---|
@@ -124,9 +124,12 @@ Each method starts one span on the `OpenUrzednik.MF.WhiteList.FlatFile` source; 
 | `mf_white_list_flat_file.download.open_binary` | `OpenBinaryAsync` | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.file_length`, `mf_white_list_flat_file.active_count`, `mf_white_list_flat_file.exempt_count` |
 | `mf_white_list_flat_file.check.nip_bank_account` | `CheckNipBankAccountAsync` | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.transformation_count`, `mf_white_list_flat_file.candidate_count`, `mf_white_list_flat_file.list`, `mf_white_list_flat_file.virtual_account` |
 | `mf_white_list_flat_file.check.nip` | `CheckNipAsync` | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.transformation_count`, `mf_white_list_flat_file.list`, `mf_white_list_flat_file.virtual_account` |
+| `mf_white_list_flat_file.refresh.refresh` | `RefreshAsync` of `WhiteListFlatFileRefresher` | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.source` |
+| `mf_white_list_flat_file.refresh.restore` | `RestoreAsync` of `WhiteListFlatFileRefresher` | `mf_white_list_flat_file.date` |
+| `mf_white_list_flat_file.refresh.import` | the refresher's import of a fetched day, a child of the refresh or restore span | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.active_count`, `mf_white_list_flat_file.exempt_count` |
 | `mf_white_list_flat_file.http.get` | the request of `DownloadAsync` | `http.request.method`, `server.address` (e.g. `wykazpodatnikowvat.mf.gov.pl`), `server.port`, `url.path` (e.g. `/plikplaski/20261213.7z`), `http.response.status_code` |
 
-Tag values: `mf_white_list_flat_file.date` is the requested day as `yyyy-MM-dd`; `archive_length` and `file_length` are the bytes downloaded or copied; `active_count` and `exempt_count` are the numbers of hashes in the two lists, set only on success. Of a check: `transformation_count` is the day's number of rounds; `candidate_count` the number of mask candidates, set only after the pair's own hash wasn't found; `list` is `active`, `exempt` or `none`; `virtual_account` whether a mask matched. A failed span has the `Error` status and an `error.type` tag with the error code. A method that throws, a cancelled call included, gets `error.type` `_OTHER`.
+Tag values: `mf_white_list_flat_file.date` is the requested day as `yyyy-MM-dd`; `archive_length` and `file_length` are the bytes downloaded or copied; `active_count` and `exempt_count` are the numbers of hashes in the two lists, set only on success. Of a check: `transformation_count` is the day's number of rounds; `candidate_count` the number of mask candidates, set only after the pair's own hash wasn't found; `list` is `active`, `exempt` or `none`; `virtual_account` whether a mask matched. Of a refresh: `source` is where the day came from, `hot_store` (the store already had it), `archive` (the cold cache) or `download` (the ministry), not set when the hot store returns another error than `NotFoundError`; the import sets `active_count` and `exempt_count` from the day it imports, also when the import fails. A failed span has the `Error` status and an `error.type` tag with the error code. A method that throws, a cancelled call included, gets `error.type` `_OTHER`.
 
 ### Metrics
 
