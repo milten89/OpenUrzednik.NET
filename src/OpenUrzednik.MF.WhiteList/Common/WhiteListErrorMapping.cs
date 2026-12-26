@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -215,6 +216,8 @@ internal static class WhiteListErrorMapping
     /// A body that an app handler already consumed (or disposed) has no code either: it is left as it is, for the caller to fail on.
     /// </remarks>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "The content owns the stream ReadAsStreamAsync returns: it goes with the content, to the response or to the WhiteListReplayContent that takes both.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The method takes the content out of the response and replaces it: the old content is disposed here or handed to WhiteListReplayContent.")]
     internal static async Task<string?> ReadCodeAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         // .NET Framework leaves Content null when there is no body.

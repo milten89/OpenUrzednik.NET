@@ -21,7 +21,7 @@ public sealed partial class ResilienceRejectionHandlerTest
         using var request = CreateRequest();
 
         // Act
-        var result = await sut.SendAsync(request, TestContext.Current.CancellationToken);
+        using var result = await sut.SendAsync(request, TestContext.Current.CancellationToken);
 
         // Assert
         result.ShouldBeSameAs(response);
@@ -35,7 +35,7 @@ public sealed partial class ResilienceRejectionHandlerTest
         // resumed there.
         var pending = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var response = new HttpResponseMessage();
-        using var sut = new HttpMessageInvoker(new ResilienceRejectionHandler { InnerHandler = new PendingHandler(pending.Task) });
+        using var sut = new HttpMessageInvoker(new ResilienceRejectionHandler { InnerHandler = new PendingHandler(pending.Task) }, disposeHandler: true);
         using var request = CreateRequest();
         var context = new CountingSynchronizationContext();
         var previous = SynchronizationContext.Current;
@@ -52,7 +52,7 @@ public sealed partial class ResilienceRejectionHandlerTest
 
         // Act
         pending.SetResult(response);
-        var result = await sending;
+        using var result = await sending;
 
         // Assert
         result.ShouldBeSameAs(response);

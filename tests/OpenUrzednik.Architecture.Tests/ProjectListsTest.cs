@@ -19,7 +19,8 @@ public class ProjectListsTest
     {
         // Arrange
         using var filter = JsonDocument.Parse(RepositoryFiles.Read("OpenUrzednik.Packages.slnf"));
-        var listed = filter.RootElement.GetProperty("solution").GetProperty("projects").EnumerateArray().Select(p => Name(p.GetString()!));
+        using var projects = filter.RootElement.GetProperty("solution").GetProperty("projects").EnumerateArray();
+        var listed = projects.Select(p => Name(p.GetString()!));
 
         // Act & Assert
         Missing(listed).ShouldBeEmpty("add it to OpenUrzednik.Packages.slnf, or it isn't packed and published");
@@ -46,9 +47,9 @@ public class ProjectListsTest
     {
         // Arrange: the shards tests/Mutation/run.py knows (shards.json), each through its Stryker config's project.
         using var shards = JsonDocument.Parse(RepositoryFiles.Read("tests/Mutation/shards.json"));
-        var mutated = shards.RootElement.GetProperty("shards").EnumerateObject()
-            .Select(shard => JsonDocument.Parse(RepositoryFiles.Read(shard.Value.GetProperty("config").GetString()!)))
-            .Select(config => Name(config.RootElement.GetProperty("stryker-config").GetProperty("project").GetString()!))
+        using var shardList = shards.RootElement.GetProperty("shards").EnumerateObject();
+        var mutated = shardList
+            .Select(shard => ConfigProject(shard.Value.GetProperty("config").GetString()!))
             .ToList();
 
         // Act & Assert
@@ -90,7 +91,8 @@ public class ProjectListsTest
     {
         // Arrange
         using var shards = JsonDocument.Parse(RepositoryFiles.Read("tests/Mutation/shards.json"));
-        var defined = shards.RootElement.GetProperty("shards").EnumerateObject().Select(shard => shard.Name).ToList();
+        using var shardList = shards.RootElement.GetProperty("shards").EnumerateObject();
+        var defined = shardList.Select(shard => shard.Name).ToList();
         // A plain, quoted or flow-sequence value: `a b`, "a b", [a, b].
         var inMatrix = MatrixLines(RepositoryFiles.Read(".github/workflows/mutation.yml"))
             .Select(line => Regex.Match(line, @"^[ \t]*(?:-[ \t]+)?shards:[ \t]*(?<names>[^#]*)"))
@@ -114,11 +116,12 @@ public class ProjectListsTest
     {
         // Arrange: the shards of each workdir that has more than one, with their strict globs.
         using var shards = JsonDocument.Parse(RepositoryFiles.Read("tests/Mutation/shards.json"));
-        var groups = shards.RootElement.GetProperty("shards").EnumerateObject()
+        using var shardList = shards.RootElement.GetProperty("shards").EnumerateObject();
+        var groups = shardList
             .Select(shard => (
                 Name: shard.Name,
                 Workdir: shard.Value.GetProperty("workdir").GetString()!,
-                Strict: shard.Value.GetProperty("strict").EnumerateArray().Select(glob => GlobRegex(glob.GetString()!)).ToList()))
+                Strict: StrictGlobs(shard.Value)))
             .GroupBy(shard => shard.Workdir, StringComparer.Ordinal)
             .Where(group => group.Count() > 1)
             .ToList();
@@ -164,7 +167,8 @@ public class ProjectListsTest
     {
         // Arrange
         using var version = JsonDocument.Parse(RepositoryFiles.Read("version.json"));
-        var filters = version.RootElement.GetProperty("pathFilters").EnumerateArray()
+        using var pathFilters = version.RootElement.GetProperty("pathFilters").EnumerateArray();
+        var filters = pathFilters
             .Select(filter => filter.GetString()!.TrimEnd('/'))
             .Select(filter => Directory.Exists(RepositoryFiles.PathOf(filter)) ? filter + "/**" : filter)
             .ToHashSet(StringComparer.Ordinal);
@@ -228,4 +232,17 @@ public class ProjectListsTest
     private static string Name(FileInfo project) => Path.GetFileNameWithoutExtension(project.Name);
 
     private static string Name(string path) => Path.GetFileNameWithoutExtension(path.Replace('\\', '/'));
+
+    // The project a shard's Stryker config mutates.
+    private static string ConfigProject(string configPath)
+    {
+        using var config = JsonDocument.Parse(RepositoryFiles.Read(configPath));
+        return Name(config.RootElement.GetProperty("stryker-config").GetProperty("project").GetString()!);
+    }
+
+    private static List<Regex> StrictGlobs(JsonElement shard)
+    {
+        using var strict = shard.GetProperty("strict").EnumerateArray();
+        return strict.Select(glob => GlobRegex(glob.GetString()!)).ToList();
+    }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Mime;
@@ -89,13 +90,14 @@ public partial class RestRequestExecutorTest
 
         // Assert
         handler.Request.ShouldBeNull();
-        tracer.DidNotReceive().StartSpan(Arg.Any<string>());
+        tracer.DidNotReceiveStartSpan();
     }
 
     public static TheoryData<string> AsynchronousSteps => new() { "send", "body", "error-stream", "error-body", "override" };
 
     [Theory]
     [MemberData(nameof(AsynchronousSteps))]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP013:Await in using", Justification = "The lambda's task completes before the using ends: the test awaits it first.")]
     public async Task GetAsync_CallerHasSynchronizationContext_NeverResumesOnIt(string asynchronousStep)
     {
         // Arrange
@@ -103,12 +105,14 @@ public partial class RestRequestExecutorTest
         // while the caller's context is current.
         var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var sendResponse = CreateJsonResponse(HttpStatusCode.OK, new TestDto("n", 1));
+        using var gatedBody = new GatedStream(gate.Task, Encoding.UTF8.GetBytes("""{"name":"n","value":1}"""));
+        using var gatedErrorBody = new GatedStream(gate.Task, Encoding.UTF8.GetBytes("Invalid date range"));
         HttpMessageHandler handler = asynchronousStep switch
         {
             "send" => new GatedHttpMessageHandler(gate.Task, sendResponse),
             "body" => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StreamContent(new GatedStream(gate.Task, Encoding.UTF8.GetBytes("""{"name":"n","value":1}""")))
+                Content = new StreamContent(gatedBody)
             }),
             "error-stream" => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.BadRequest)
             {
@@ -116,7 +120,7 @@ public partial class RestRequestExecutorTest
             }),
             "error-body" => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.BadRequest)
             {
-                Content = new StreamContent(new GatedStream(gate.Task, Encoding.UTF8.GetBytes("Invalid date range")))
+                Content = new StreamContent(gatedErrorBody)
             }),
             _ => new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.UnprocessableEntity)),
         };
@@ -207,7 +211,7 @@ public partial class RestRequestExecutorTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var retryDelay = TimeSpan.FromSeconds(2);
-        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        using var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
         response.Headers.RetryAfter = new RetryConditionHeaderValue(retryDelay);
         using var httpClient = CreateHttpClient(faker, response);
 
@@ -229,7 +233,7 @@ public partial class RestRequestExecutorTest
         var responseDate = new DateTimeOffset(2026, 10, 21, 7, 0, 0, TimeSpan.Zero);
         var retryDelay = TimeSpan.FromSeconds(2);
         var retryAfterDate = responseDate + retryDelay;
-        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        using var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
         response.Headers.Date = responseDate;
         response.Headers.RetryAfter = new RetryConditionHeaderValue(retryAfterDate);
         using var httpClient = CreateHttpClient(faker, response);
@@ -253,7 +257,7 @@ public partial class RestRequestExecutorTest
         var retryDelay = TimeSpan.FromSeconds(2);
         var retryAfterDate = responseDate + retryDelay;
         var timeProvider = new FakeTimeProvider(responseDate);
-        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        using var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
         response.Headers.RetryAfter = new RetryConditionHeaderValue(retryAfterDate);
         using var httpClient = CreateHttpClient(faker, response);
 
@@ -272,7 +276,7 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        using var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
         using var httpClient = CreateHttpClient(faker, response);
 
         // Act
@@ -322,7 +326,7 @@ public partial class RestRequestExecutorTest
         // Arrange
         const string serverMessage = "400 BadRequest - Błędny zakres dat / Invalid date range";
         var faker = new Faker().WithConstantSeed();
-        var response = new HttpResponseMessage(HttpStatusCode.BadRequest)
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest)
         {
             Content = new StringContent($"{serverMessage}\r\n", Encoding.UTF8, MediaTypeNames.Text.Plain)
         };
@@ -361,7 +365,7 @@ public partial class RestRequestExecutorTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var body = new string('x', 2000);
-        var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(body) };
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(body) };
         using var httpClient = CreateHttpClient(faker, response);
 
         // Act
@@ -381,7 +385,7 @@ public partial class RestRequestExecutorTest
         var faker = new Faker().WithConstantSeed();
         var (telemetryProvider, logger, _) = CreateTelemetrySubstitutes();
         logger.IsEnabled(OpenUrzednikLogLevel.Debug).Returns(true);
-        var response = new HttpResponseMessage(HttpStatusCode.BadRequest)
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest)
         {
             Content = new ThrowingContent((_, _) => throw new IOException("Connection reset."))
         };
@@ -404,7 +408,7 @@ public partial class RestRequestExecutorTest
         var faker = new Faker().WithConstantSeed();
         var (telemetryProvider, logger, _) = CreateTelemetrySubstitutes();
         logger.IsEnabled(OpenUrzednikLogLevel.Debug).Returns(true);
-        var response = new HttpResponseMessage(HttpStatusCode.BadRequest)
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest)
         {
             Content = new ThrowingContent((_, _) => throw new InvalidOperationException("The stream was already consumed. It cannot be read again."))
         };
@@ -428,7 +432,7 @@ public partial class RestRequestExecutorTest
         var faker = new Faker().WithConstantSeed();
         var (telemetryProvider, logger, _) = CreateTelemetrySubstitutes();
         logger.IsEnabled(OpenUrzednikLogLevel.Debug).Returns(true);
-        var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new ClosedStreamContent() };
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new ClosedStreamContent() };
         using var httpClient = CreateHttpClient(faker, response);
 
         // Act
@@ -443,6 +447,8 @@ public partial class RestRequestExecutorTest
     // Content whose read stream is already closed.
     private sealed class ClosedStreamContent : HttpContent
     {
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The content hands out a closed stream on purpose.")]
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The content hands out a closed stream on purpose.")]
         protected override Task<Stream> CreateContentReadStreamAsync()
         {
             var stream = new MemoryStream();
@@ -464,7 +470,7 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        var response = new HttpResponseMessage(HttpStatusCode.OK)
+        using var response = new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new ByteArrayContent(Array.Empty<byte>())
         };
@@ -500,7 +506,7 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("null", Encoding.UTF8, MediaTypeNames.Application.Json) };
+        using var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("null", Encoding.UTF8, MediaTypeNames.Application.Json) };
         using var httpClient = CreateHttpClient(faker, response);
         var (telemetryProvider, logger, span) = CreateTelemetrySubstitutes();
 
@@ -519,7 +525,7 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        var response = new HttpResponseMessage(HttpStatusCode.OK)
+        using var response = new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent("not-valid-json", Encoding.UTF8, MediaTypeNames.Application.Json)
         };
@@ -582,7 +588,8 @@ public partial class RestRequestExecutorTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var timeout = TimeSpan.FromMilliseconds(100);
-        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new NeverEndingStream()) };
+        using var body = new NeverEndingStream();
+        using var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) };
         using var httpClient = CreateHttpClient(faker, response);
         var (telemetryProvider, logger, span) = CreateTelemetrySubstitutes();
 
@@ -709,7 +716,8 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new NeverEndingStream()) };
+        using var body = new NeverEndingStream();
+        using var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) };
         using var httpClient = CreateHttpClient(faker, response);
         httpClient.Timeout = TimeSpan.FromMilliseconds(50);
 
@@ -728,7 +736,8 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new TokenIgnoringStream()) };
+        using var body = new TokenIgnoringStream();
+        using var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) };
         using var httpClient = CreateHttpClient(faker, response);
 
         // Act
@@ -744,7 +753,8 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new TokenIgnoringStream()) };
+        using var body = new TokenIgnoringStream();
+        using var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) };
         using var httpClient = CreateHttpClient(faker, response);
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
 
@@ -770,7 +780,7 @@ public partial class RestRequestExecutorTest
 
         var span = Substitute.For<IOpenUrzednikSpan>();
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
-        tracer.StartSpan(Arg.Any<string>()).Returns(span);
+        tracer.ReturnsSpan(span);
         var logger = Substitute.For<IOpenUrzednikLogger>();
         var telemetryProvider = new ClientTelemetry(logger, tracer);
 
@@ -789,7 +799,7 @@ public partial class RestRequestExecutorTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         using var cts = new CancellationTokenSource();
-        var response = new HttpResponseMessage(HttpStatusCode.OK)
+        using var response = new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new ThrowingContent((_, _) => { cts.Cancel(); throw new OperationCanceledException(); })
         };
@@ -797,7 +807,7 @@ public partial class RestRequestExecutorTest
 
         var span = Substitute.For<IOpenUrzednikSpan>();
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
-        tracer.StartSpan(Arg.Any<string>()).Returns(span);
+        tracer.ReturnsSpan(span);
         var logger = Substitute.For<IOpenUrzednikLogger>();
         var telemetryProvider = new ClientTelemetry(logger, tracer);
 
@@ -816,7 +826,7 @@ public partial class RestRequestExecutorTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var thrown = new IOException("Connection reset");
-        var response = new HttpResponseMessage(HttpStatusCode.OK)
+        using var response = new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new ThrowingContent((_, _) => throw thrown)
         };
@@ -842,7 +852,8 @@ public partial class RestRequestExecutorTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var thrown = new IOException("Connection reset");
-        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new FailingStream(thrown)) };
+        using var body = new FailingStream(thrown);
+        using var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) };
         using var httpClient = CreateHttpClient(faker, response);
         var (telemetryProvider, logger, span) = CreateTelemetrySubstitutes();
 
@@ -1015,7 +1026,7 @@ public partial class RestRequestExecutorTest
         var retryDelay = TimeSpan.FromSeconds(5);
         var (telemetryProvider, logger, _) = CreateTelemetrySubstitutes();
         logger.IsEnabled(OpenUrzednikLogLevel.Warning).Returns(true);
-        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        using var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
         response.Headers.RetryAfter = new RetryConditionHeaderValue(retryDelay);
         using var httpClient = CreateHttpClient(faker, response);
 
@@ -1104,7 +1115,7 @@ public partial class RestRequestExecutorTest
         var faker = new Faker().WithConstantSeed();
         var (telemetryProvider, logger, span) = CreateTelemetrySubstitutes();
         var relativePath = faker.Internet.UrlRootedPath();
-        var response = new HttpResponseMessage(HttpStatusCode.OK)
+        using var response = new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent("not-valid-json", Encoding.UTF8, MediaTypeNames.Application.Json)
         };
@@ -1186,7 +1197,8 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(new NeverEndingStream()) };
+        using var bodyStream = new NeverEndingStream();
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(bodyStream) };
         using var httpClient = CreateHttpClient(faker, response);
         httpClient.Timeout = TimeSpan.FromMilliseconds(50);
 
@@ -1204,12 +1216,12 @@ public partial class RestRequestExecutorTest
         // Arrange
         // A message cut off by the deadline is dropped, not returned truncated.
         var faker = new Faker().WithConstantSeed();
-        var body = new PartialStream(Encoding.UTF8.GetBytes("Invalid"), async ct =>
+        using var body = new PartialStream(Encoding.UTF8.GetBytes("Invalid"), async ct =>
         {
             await Task.Delay(Timeout.InfiniteTimeSpan, ct);
             return 0;
         });
-        var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(body) };
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(body) };
         using var httpClient = CreateHttpClient(faker, response);
 
         // Act
@@ -1223,13 +1235,14 @@ public partial class RestRequestExecutorTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP013:Await in using", Justification = "The lambda's task completes before the using ends: the test awaits it first.")]
     public async Task GetAsync_BadRequestBodyReadFailsAfterPartialData_ReturnsBadRequestErrorWithoutServerMessage()
     {
         // Arrange
         // A message cut off by a broken connection is dropped, not returned truncated.
         var faker = new Faker().WithConstantSeed();
-        var body = new PartialStream(Encoding.UTF8.GetBytes("Invalid"), _ => Task.FromException<int>(new IOException("Connection reset.")));
-        var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(body) };
+        using var body = new PartialStream(Encoding.UTF8.GetBytes("Invalid"), _ => Task.FromException<int>(new IOException("Connection reset.")));
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(body) };
         using var httpClient = CreateHttpClient(faker, response);
 
         // Act
@@ -1248,7 +1261,7 @@ public partial class RestRequestExecutorTest
         // The body is read as UTF-8 unless its byte order mark names another encoding.
         var faker = new Faker().WithConstantSeed();
         byte[] body = [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("Invalid date range")];
-        var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new ByteArrayContent(body) };
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new ByteArrayContent(body) };
         using var httpClient = CreateHttpClient(faker, response);
 
         // Act
@@ -1263,7 +1276,8 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(new NeverEndingStream()) };
+        using var bodyStream = new NeverEndingStream();
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(bodyStream) };
         using var httpClient = CreateHttpClient(faker, response);
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
 
@@ -1277,7 +1291,7 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        var response = new HttpResponseMessage(HttpStatusCode.UnprocessableEntity) { Content = new StringContent("""{"code":"WL-115"}""") };
+        using var response = new HttpResponseMessage(HttpStatusCode.UnprocessableEntity) { Content = new StringContent("""{"code":"WL-115"}""") };
         using var httpClient = CreateHttpClient(faker, response);
         var (telemetry, _, span) = CreateTelemetrySubstitutes();
         span.IsRecording.Returns(true);
@@ -1321,7 +1335,7 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        using var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
         response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(7));
         using var httpClient = CreateHttpClient(faker, response);
         TimeSpan? retryAfter = null;
@@ -1343,7 +1357,7 @@ public partial class RestRequestExecutorTest
         // Arrange
         // Only a 429's Retry-After is read: it is the rate limit's delay (ADR-0002).
         var faker = new Faker().WithConstantSeed();
-        var response = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        using var response = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
         response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(7));
         using var httpClient = CreateHttpClient(faker, response);
         TimeSpan? retryAfter = TimeSpan.MaxValue;
@@ -1514,7 +1528,8 @@ public partial class RestRequestExecutorTest
         var faker = new Faker().WithConstantSeed();
         var (telemetry, logger, span) = CreateTelemetrySubstitutes();
         var thrown = new InvalidDataException("The archive entry was compressed using an unsupported compression method.");
-        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new FailingStream(thrown)) });
+        using var bodyStream = new FailingStream(thrown);
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(bodyStream) });
 
         // Act
         var result = await CreateConnection(httpClient, telemetry, _timeProvider).GetAsync("path", TypeInfo, TestContext.Current.CancellationToken);
@@ -1539,7 +1554,8 @@ public partial class RestRequestExecutorTest
         var (telemetry, logger, _) = CreateTelemetrySubstitutes();
         logger.IsEnabled(OpenUrzednikLogLevel.Debug).Returns(true);
         Exception thrown = failure == "data" ? new InvalidDataException("Corrupt data.") : new ObjectDisposedException("content");
-        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(new FailingStream(thrown)) });
+        using var bodyStream = new FailingStream(thrown);
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(bodyStream) });
 
         // Act
         var result = await CreateConnection(httpClient, telemetry, _timeProvider).GetAsync("path", TypeInfo, TestContext.Current.CancellationToken);
@@ -1575,7 +1591,7 @@ public partial class RestRequestExecutorTest
     {
         // Arrange: the content cancels its own read; the deadline hasn't elapsed, so no limit is known
         var faker = new Faker().WithConstantSeed();
-        var stream = new FailingStream(new OperationCanceledException("The content's own token."));
+        using var stream = new FailingStream(new OperationCanceledException("The content's own token."));
         using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) });
 
         // Act
@@ -1613,13 +1629,13 @@ public partial class RestRequestExecutorTest
         var faker = new Faker().WithConstantSeed();
         using var httpClient = CreateHttpClient(faker, CreateJsonResponse(HttpStatusCode.OK, new TestDto("name", 1)));
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
-        tracer.StartSpan(Arg.Any<string>()).Returns(Substitute.For<IOpenUrzednikSpan>());
+        tracer.ReturnsSpan(Substitute.For<IOpenUrzednikSpan>());
 
         // Act
         await CreateConnection(httpClient, new ClientTelemetry(traceSource: tracer), _timeProvider).GetAsync("path", TypeInfo, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("test.http.get");
+        tracer.ReceivedStartSpan(1, "test.http.get");
     }
 
     [Fact]
@@ -1641,7 +1657,7 @@ public partial class RestRequestExecutorTest
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("400 BadRequest - Błędny zakres dat") };
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("400 BadRequest - Błędny zakres dat") };
         using var httpClient = CreateHttpClient(faker, response);
         string? first = null;
         string? second = null;

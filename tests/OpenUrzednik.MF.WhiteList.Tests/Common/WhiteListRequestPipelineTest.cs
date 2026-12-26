@@ -26,10 +26,11 @@ public sealed partial class WhiteListRequestPipelineTest : IDisposable
             httpClient.Dispose();
     }
 
-    private WhiteListRequestPipeline CreateSut(HttpResponseMessage response, out StubHttpMessageHandler handler, ClientTelemetry? telemetry = null)
+    private WhiteListRequestPipeline CreateSut(HttpResponseMessage response, out SentRequest handler, ClientTelemetry? telemetry = null)
     {
-        handler = new StubHttpMessageHandler(response);
-        var httpClient = new HttpClient(handler);
+        var stub = new StubHttpMessageHandler(response);
+        handler = stub.Sent;
+        var httpClient = new HttpClient(stub);
         _httpClients.Add(httpClient);
         telemetry ??= new ClientTelemetry();
         return new WhiteListRequestPipeline(WhiteListConnection.CreateSearch(httpClient, null, telemetry, new FakeTimeProvider()), telemetry);

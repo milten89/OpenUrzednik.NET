@@ -28,6 +28,5 @@ public sealed partial class NbpCurrencyExchangeRateClientWireMockTest : IDisposa
         foreach (var httpClient in _httpClients)
             httpClient.Dispose();
         _server.Dispose();
-        GC.SuppressFinalize(this);
     }
 }

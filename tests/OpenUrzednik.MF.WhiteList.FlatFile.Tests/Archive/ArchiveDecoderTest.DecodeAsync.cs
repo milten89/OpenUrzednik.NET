@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using Bogus;
 
 using OpenUrzednik.Core.Errors;
@@ -438,6 +440,7 @@ public sealed partial class ArchiveDecoderTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP013:Await in using", Justification = "The lambda's task completes before the using ends: the test awaits it first.")]
     public async Task DecodeAsync_RandomlyDamaged_ReturnsAnErrorOrThePinnedExceptions()
     {
         // Arrange: seeded fuzzing, as the exploration that found the pinned types: bits flipped anywhere after the start header, and

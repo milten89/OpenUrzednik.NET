@@ -18,7 +18,8 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     {
         // Arrange
         using var loggerProvider = new LeakRecordingLoggerProvider();
-        using var provider = BuildProvider(out _, services => services.AddLogging(logging => logging
+        using var handler = Stub();
+        using var provider = BuildProvider(handler, services => services.AddLogging(logging => logging
             .AddProvider(loggerProvider)
             .SetMinimumLevel(LogLevel.Trace)));
 
@@ -57,10 +58,10 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
     {
         // Arrange
         using var loggerProvider = new LeakRecordingLoggerProvider();
-        using var provider = BuildProvider(out _, services => services.AddLogging(logging => logging
+        using var handler = Stub(new HttpResponseMessage(statusCode) { Content = new StringContent(body) });
+        using var provider = BuildProvider(handler, services => services.AddLogging(logging => logging
             .AddProvider(loggerProvider)
-            .SetMinimumLevel(LogLevel.Trace)),
-            new HttpResponseMessage(statusCode) { Content = new StringContent(body) });
+            .SetMinimumLevel(LogLevel.Trace)));
 
         // Act
         var result = await provider.GetRequiredService<IWhiteListClient>().SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);

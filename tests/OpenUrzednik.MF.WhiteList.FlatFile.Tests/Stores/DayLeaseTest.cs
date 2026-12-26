@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
 using Shouldly;
@@ -13,7 +15,7 @@ public sealed class DayLeaseTest
     public void Retire_LeaseHeld_UnmapsAfterTheLastRelease()
     {
         // Arrange
-        var lookup = new CountingLookup();
+        using var lookup = new CountingLookup();
         var lease = new DayLease(lookup, 10, LastWrite);
         lease.TryAcquire().ShouldBeTrue();
 
@@ -31,7 +33,7 @@ public sealed class DayLeaseTest
     public void Retire_Twice_ReleasesTheStoresReferenceOnce()
     {
         // Arrange
-        var lookup = new CountingLookup();
+        using var lookup = new CountingLookup();
         var lease = new DayLease(lookup, 10, LastWrite);
         lease.TryAcquire().ShouldBeTrue();
 
@@ -49,7 +51,7 @@ public sealed class DayLeaseTest
     public void TryAcquire_RetiredWhileHeld_RefusesANewLookup()
     {
         // Arrange: a lookup still holds the lease when the store retires it.
-        var lookup = new CountingLookup();
+        using var lookup = new CountingLookup();
         var lease = new DayLease(lookup, 10, LastWrite);
         lease.TryAcquire().ShouldBeTrue();
         lease.Retire();
@@ -66,7 +68,7 @@ public sealed class DayLeaseTest
     public void TryAcquire_NotRetired_TakesAReference()
     {
         // Arrange
-        var lookup = new CountingLookup();
+        using var lookup = new CountingLookup();
         var lease = new DayLease(lookup, 10, LastWrite);
 
         // Act
@@ -91,17 +93,19 @@ public sealed class DayLeaseTest
         File.WriteAllBytes(path, new byte[10]);
         File.SetLastWriteTimeUtc(path, LastWrite);
         var file = new FileInfo(path);
+        using var lookup = new CountingLookup();
 
         // Act & Assert
-        new DayLease(new CountingLookup(), 10, LastWrite).Maps(file).ShouldBeTrue();
-        new DayLease(new CountingLookup(), 11, LastWrite).Maps(file).ShouldBeFalse();
-        new DayLease(new CountingLookup(), 10, LastWrite.AddSeconds(1)).Maps(file).ShouldBeFalse();
+        new DayLease(lookup, 10, LastWrite).Maps(file).ShouldBeTrue();
+        new DayLease(lookup, 11, LastWrite).Maps(file).ShouldBeFalse();
+        new DayLease(lookup, 10, LastWrite.AddSeconds(1)).Maps(file).ShouldBeFalse();
     }
 
     private sealed class CountingLookup() : DayLookup(new WhiteListFlatFileDayInfo(new DateTime(2026, 12, 12), 5000, [], 0, 0))
     {
         public int Disposals { get; private set; }
 
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP010:Call base.Dispose(disposing)", Justification = "DayLookup.Dispose() is abstract: there is no base implementation to call.")]
         public override void Dispose() => Disposals++;
 
         protected override int Contains(WhiteListFlatFileList list, in WhiteListFlatFileHash hash) => Missing;

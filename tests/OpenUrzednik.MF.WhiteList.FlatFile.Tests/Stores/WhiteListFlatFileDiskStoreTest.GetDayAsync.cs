@@ -30,7 +30,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var second = Hashes(faker, 3);
         var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(first, []));
         (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
-        var replacement = await SyntheticAsync(second, []);
+        using var replacement = await SyntheticAsync(second, []);
         File.Move(directory.File("20261212.bin"), Work.File("moved-away.bin"));
         File.Copy(replacement.CurrentPath, directory.File("20261212.bin"));
 
@@ -47,7 +47,8 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     public async Task GetDayAsync_FileShorterThanItsHeader_ReturnsHeaderInvalid()
     {
         // Arrange
-        var store = CreateDiskStore(out var directory);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
         File.WriteAllBytes(directory.File("20191121.bin"), new byte[4095]);
 
         // Act
@@ -61,7 +62,8 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     public async Task GetDayAsync_DamagedHeader_ReturnsHeaderInvalid()
     {
         // Arrange
-        var store = CreateDiskStore(out var directory);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
         File.WriteAllBytes(directory.File("20191121.bin"), new byte[8192]);
 
         // Act
@@ -92,7 +94,8 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     {
         // Arrange
         var bytes = await StoredMinistryBytesAsync();
-        var store = CreateDiskStore(out var directory);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
         File.WriteAllBytes(directory.File("20191121.bin"), bytes.AsSpan(0, bytes.Length - 1).ToArray());
 
         // Act
@@ -108,7 +111,8 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     {
         // Arrange
         var bytes = await StoredMinistryBytesAsync();
-        var store = CreateDiskStore(out var directory);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
         var path = directory.File("20191121.bin");
         File.WriteAllBytes(path, bytes);
         Overwrite(path, Layout(path).MasksOffset + 25, [(byte)'Z']);

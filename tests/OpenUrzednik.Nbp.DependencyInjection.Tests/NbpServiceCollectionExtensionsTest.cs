@@ -14,13 +14,15 @@ public sealed partial class NbpServiceCollectionExtensionsTest
 
     // Registers the clients with a stub primary handler, so no request leaves the test.
     // The stub returns one response, which the client disposes, so each test makes one request.
-    private static ServiceProvider BuildProvider(out StubHttpMessageHandler handler, Action<IServiceCollection>? configureServices = null,
-        HttpResponseMessage? response = null)
+    // The test owns the handler and disposes it after the provider, whatever IHttpClientFactory does with it first.
+    private static StubHttpMessageHandler Stub(HttpResponseMessage? response = null)
+        => new(response ?? Json(GoldPriceJson));
+
+    private static ServiceProvider BuildProvider(StubHttpMessageHandler handler, Action<IServiceCollection>? configureServices = null)
     {
-        var stub = handler = new StubHttpMessageHandler(response ?? Json(GoldPriceJson));
         var services = new ServiceCollection();
         configureServices?.Invoke(services);
-        services.AddOpenUrzednikNbp().ConfigurePrimaryHttpMessageHandler(() => stub);
+        services.AddOpenUrzednikNbp().ConfigurePrimaryHttpMessageHandler(() => handler);
         return services.BuildServiceProvider();
     }
 

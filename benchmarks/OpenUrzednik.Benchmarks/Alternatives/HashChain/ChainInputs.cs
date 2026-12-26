@@ -112,5 +112,8 @@ internal static class ChainInputs
     }
 
     private static IEnumerable<string> Strings(JsonElement root, string name)
-        => root.GetProperty(name).EnumerateArray().Select(static element => element.GetString()!).ToList();
+    {
+        using var elements = root.GetProperty(name).EnumerateArray();
+        return elements.Select(static element => element.GetString()!).ToList();
+    }
 }

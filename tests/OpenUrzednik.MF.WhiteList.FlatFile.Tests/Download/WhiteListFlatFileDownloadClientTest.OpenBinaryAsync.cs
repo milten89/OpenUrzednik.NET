@@ -162,7 +162,8 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         var sut = CreateSut();
 
         // Act
-        await Should.ThrowAsync<IOException>(() => sut.OpenBinaryAsync(Day, new FailingStream(), TestContext.Current.CancellationToken));
+        using var file = new FailingStream();
+        await Should.ThrowAsync<IOException>(() => sut.OpenBinaryAsync(Day, file, TestContext.Current.CancellationToken));
 
         // Assert
         _directory.Files().ShouldBeEmpty();

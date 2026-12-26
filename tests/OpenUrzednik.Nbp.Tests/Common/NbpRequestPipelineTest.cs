@@ -23,10 +23,11 @@ public sealed partial class NbpRequestPipelineTest : IDisposable
             httpClient.Dispose();
     }
 
-    private NbpRequestPipeline CreateSut(HttpResponseMessage response, out StubHttpMessageHandler handler)
+    private NbpRequestPipeline CreateSut(HttpResponseMessage response, out SentRequest handler)
     {
-        handler = new StubHttpMessageHandler(response);
-        var httpClient = new HttpClient(handler);
+        var stub = new StubHttpMessageHandler(response);
+        handler = stub.Sent;
+        var httpClient = new HttpClient(stub);
         _httpClients.Add(httpClient);
         var telemetry = new ClientTelemetry();
         return new NbpRequestPipeline(NbpConnection.Create(httpClient, null, telemetry, TimeProvider.System), telemetry);

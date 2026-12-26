@@ -48,7 +48,7 @@ public sealed partial class HashingReadStreamTest
     {
         // Arrange
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
-        var inner = new TrickleStream(new byte[10], 10);
+        using var inner = new TrickleStream(new byte[10], 10);
         using var sut = new HashingReadStream(inner, sha);
 
         // Act & Assert
@@ -62,7 +62,7 @@ public sealed partial class HashingReadStreamTest
     {
         // Arrange: the decoder always reads into an array; any other memory is a programmer error.
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
-        var inner = new TrickleStream(new byte[10], 10);
+        using var inner = new TrickleStream(new byte[10], 10);
         using var sut = new HashingReadStream(inner, sha);
         using var manager = new UnmanagedMemory(10);
 
@@ -85,6 +85,7 @@ public sealed partial class HashingReadStreamTest
         {
         }
 
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP010:Call base.Dispose(disposing)", Justification = "MemoryManager<T>.Dispose(bool) is abstract: there is no base implementation to call.")]
         protected override void Dispose(bool disposing)
         {
         }
@@ -96,7 +97,7 @@ public sealed partial class HashingReadStreamTest
     {
         // Arrange
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
-        var inner = new TrickleStream(new byte[10], 10);
+        using var inner = new TrickleStream(new byte[10], 10);
         using var sut = new HashingReadStream(inner, sha);
 
         // Act & Assert

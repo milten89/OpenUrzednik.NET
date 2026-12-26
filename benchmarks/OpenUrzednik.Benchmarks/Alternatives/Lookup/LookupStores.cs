@@ -95,7 +95,9 @@ internal sealed unsafe class MappedFile : IDisposable
 #else
             _map = MemoryMappedFile.CreateFromFile(stream, null, 0, MemoryMappedFileAccess.Read, null, HandleInheritability.None, leaveOpen: false);
 #endif
+#pragma warning disable IDISP003 // The mapping owns the stream now (leaveOpen: false); null only keeps the finally block from disposing it.
             stream = null; // the mapping owns it now
+#pragma warning restore IDISP003
         }
         finally
         {

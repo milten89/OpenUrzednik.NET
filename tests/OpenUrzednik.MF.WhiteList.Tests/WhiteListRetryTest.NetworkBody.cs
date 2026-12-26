@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -18,10 +19,14 @@ public sealed partial class WhiteListRetryTest
     private static readonly DateTime SearchDate = new(2026, 11, 2);
 
     // Content of a network response: the stream can be taken once (to read it or to copy it, which also disposes it); a second attempt,
-    // for example after a buffering that went over its limit, fails as .NET's does.
-    private sealed class NetworkContent(Stream stream) : HttpContent
+    // for example after a buffering that went over its limit, fails as .NET's does. It disposes a stream it never handed out.
+    private sealed class NetworkContent : HttpContent
     {
+        private readonly Stream _stream;
         private bool _consumed;
+
+        public NetworkContent(Stream stream) => _stream = stream;
+
         public bool Disposed { get; private set; }
 
         private Stream Take()
@@ -30,7 +35,7 @@ public sealed partial class WhiteListRetryTest
                 throw new InvalidOperationException("The stream was already consumed. It cannot be read again.");
 
             _consumed = true;
-            return stream;
+            return _stream;
         }
 
         protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromResult(Take());
@@ -47,18 +52,22 @@ public sealed partial class WhiteListRetryTest
             return false;
         }
 
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected",
+            Justification = "The content owns the stream passed to its constructor until it hands the stream out.")]
         protected override void Dispose(bool disposing)
         {
             Disposed = true;
+            if (disposing && !_consumed)
+                _stream.Dispose();
             base.Dispose(disposing);
         }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The content owns the stream and the response owns the content; both go to the caller, who disposes the response.")]
-    private static HttpResponseMessage NetworkResponse(int statusCode, string body, out NetworkContent content)
+    private static HttpResponseMessage NetworkResponse(int statusCode, string body)
     {
-        content = new NetworkContent(new OneShotStream(Encoding.UTF8.GetBytes(body)));
+        var content = new NetworkContent(new OneShotStream(Encoding.UTF8.GetBytes(body)));
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
         content.Headers.TryAddWithoutValidation("X-Test", "kept");
         return new HttpResponseMessage((HttpStatusCode)statusCode) { Content = content };
@@ -85,7 +94,8 @@ public sealed partial class WhiteListRetryTest
     {
         using var handler = new FilterHandler(async () =>
         {
-            var response = NetworkResponse(statusCode, body, out var content);
+            var response = NetworkResponse(statusCode, body);
+            var content = response.Content;
             // An app handler in front of the filter read the body, which network content allows once.
             if (consumedBefore)
                 await content.CopyToAsync(Stream.Null);
@@ -149,7 +159,8 @@ public sealed partial class WhiteListRetryTest
     public async Task ShouldRetryAsync_BodyConsumedBefore_AnswersFromTheStatusAndDoesNotThrow(int statusCode, bool expected)
     {
         // Arrange
-        using var response = NetworkResponse(statusCode, Body("WL-195"), out var original);
+        using var response = NetworkResponse(statusCode, Body("WL-195"));
+        var original = (NetworkContent)response.Content;
 #pragma warning disable xUnit1051 // .NET Framework's HttpContent has no overload with a token
         await original.CopyToAsync(Stream.Null);
 #pragma warning restore xUnit1051
@@ -179,7 +190,8 @@ public sealed partial class WhiteListRetryTest
     {
         // Arrange
         var body = Body("WL-196");
-        using var response = NetworkResponse(400, body, out var original);
+        using var response = NetworkResponse(400, body);
+        var original = (NetworkContent)response.Content;
 
         // Act
         await WhiteListRetry.ShouldRetryAsync(response, TestContext.Current.CancellationToken);
@@ -193,11 +205,13 @@ public sealed partial class WhiteListRetryTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The explicit Dispose is the step the test checks.")]
     public async Task ShouldRetryAsync_BodyOverTheLimit_ReplacesTheContentKeepingTheHeadersAndTheWholeBody()
     {
         // Arrange
         var body = LargeHtml();
-        using var response = NetworkResponse(400, body, out var original);
+        using var response = NetworkResponse(400, body);
+        var original = (NetworkContent)response.Content;
 
         // Act
         await WhiteListRetry.ShouldRetryAsync(response, TestContext.Current.CancellationToken);

@@ -8,6 +8,7 @@ using NSubstitute;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.TestCommon;
+using OpenUrzednik.TestCommon.Extensions;
 
 namespace OpenUrzednik.MF.WhiteList.Tests;
 
@@ -149,17 +150,18 @@ public sealed partial class WhiteListClientTest : IDisposable
             httpClient.Dispose();
     }
 
-    private WhiteListClient CreateSut(HttpResponseMessage response, out StubHttpMessageHandler handler, IOpenUrzednikLogger? logger = null,
+    private WhiteListClient CreateSut(HttpResponseMessage response, out SentRequest handler, IOpenUrzednikLogger? logger = null,
         IOpenUrzednikTraceSource? traceSource = null, IOpenUrzednikMetrics? metrics = null)
     {
-        handler = new StubHttpMessageHandler(response);
-        var httpClient = new HttpClient(handler);
+        var stub = new StubHttpMessageHandler(response);
+        handler = stub.Sent;
+        var httpClient = new HttpClient(stub);
         _httpClients.Add(httpClient);
         return new WhiteListClient(httpClient, null, new FakeTimeProvider(Now),
             new OpenUrzednikTelemetry { Logger = logger, TraceSource = traceSource, Metrics = metrics });
     }
 
-    private WhiteListClient CreateSut(HttpResponseMessage response, out StubHttpMessageHandler handler, RecordingTelemetry telemetry)
+    private WhiteListClient CreateSut(HttpResponseMessage response, out SentRequest handler, RecordingTelemetry telemetry)
         => CreateSut(response, out handler, telemetry, telemetry);
 
     private static HttpResponseMessage Json(HttpStatusCode statusCode, string body)
@@ -178,7 +180,7 @@ public sealed partial class WhiteListClientTest : IDisposable
         var span = Substitute.For<IOpenUrzednikSpan>();
         span.IsRecording.Returns(true);
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
-        tracer.StartSpan(Arg.Any<string>()).Returns(span);
+        tracer.ReturnsSpan(span);
         return (logger, span, tracer);
     }
 }

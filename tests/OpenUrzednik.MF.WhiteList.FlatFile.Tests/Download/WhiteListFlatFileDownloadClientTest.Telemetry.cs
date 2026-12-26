@@ -6,6 +6,7 @@ using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.MF.WhiteList.FlatFile.Common;
+using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -33,7 +34,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
-        tracer.Received(1).StartSpan(spanName);
+        tracer.ReceivedStartSpan(1, spanName);
         span.Received(1).SetTag("mf_white_list_flat_file.date", "2019-11-21");
         span.Received(1).SetTag("mf_white_list_flat_file.active_count", (long)ArchiveFixtures.ActiveCount);
         span.Received(1).SetTag("mf_white_list_flat_file.exempt_count", (long)ArchiveFixtures.ExemptCount);
@@ -53,7 +54,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         await CallAsync(method, Day, traceSource: tracer);
 
         // Assert
-        tracer.Received(1).StartSpan(spanName);
+        tracer.ReceivedStartSpan(1, spanName);
         span.DidNotReceive().SetTag("mf_white_list_flat_file.date", Arg.Any<string>());
     }
 
@@ -83,7 +84,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
 
         // Assert
         span.Received(1).SetTag("mf_white_list_flat_file.archive_length", (long)ArchiveFixtures.Bytes("valid.7z").Length);
-        tracer.DidNotReceive().StartSpan("mf_white_list_flat_file.http.get");
+        tracer.DidNotReceiveStartSpan("mf_white_list_flat_file.http.get");
     }
 
     [Fact]
@@ -116,7 +117,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
             "date", "2019-11-20", "operation", method, "code", IntegrityCheckFailedError.ErrorCode);
         span.Received(1).SetTag("error.type", IntegrityCheckFailedError.ErrorCode);
         span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, error.Message);
-        tracer.Received(1).StartSpan(spanName);
+        tracer.ReceivedStartSpan(1, spanName);
     }
 
     [Fact]
@@ -169,7 +170,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
             "operation", "DownloadAsync");
         span.Received(1).SetTag("error.type", ValidationError.ErrorCode);
         span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, result.Errors[0].Message);
-        tracer.DidNotReceive().StartSpan("mf_white_list_flat_file.http.get");
+        tracer.DidNotReceiveStartSpan("mf_white_list_flat_file.http.get");
     }
 
     [Fact]

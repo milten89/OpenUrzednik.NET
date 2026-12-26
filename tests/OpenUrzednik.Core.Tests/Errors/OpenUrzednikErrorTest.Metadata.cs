@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Exceptions;
 using OpenUrzednik.TestCommon;
@@ -88,6 +90,7 @@ public partial class OpenUrzednikErrorTest
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP013:Await in using", Justification = "The lambda's task completes before the using ends: the test awaits it first.")]
     public async Task Metadata_ReadConcurrently_EveryReaderGetsTheSameInstance()
     {
         // Arrange

@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using Bogus;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
@@ -24,11 +26,15 @@ public sealed class ArrayDayLookupTest
         for (var yieldAt = 1; yieldAt <= 6; yieldAt++)
         {
             var schedule = new YieldSchedule(yieldAt);
+            using var activeReader = Reader(active, schedule);
+            using var exemptReader = Reader(exempt, schedule);
             Task<ArrayDayLookup>? read = null;
 
             // Act
             var posts = await CountingSynchronizationContext.CountPostsAsync(
-                () => read = ArrayDayLookup.ReadAsync(Info(3, 2), Reader(active, schedule), Reader(exempt, schedule), TestContext.Current.CancellationToken));
+#pragma warning disable IDISP003 // read is null until this call; the lookup it completes with is disposed below.
+                () => read = ArrayDayLookup.ReadAsync(Info(3, 2), activeReader, exemptReader, TestContext.Current.CancellationToken));
+#pragma warning restore IDISP003
 
             // Assert
             posts.ShouldBe(0, $"read {yieldAt}");
@@ -61,13 +67,16 @@ public sealed class ArrayDayLookupTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var active = SortedHashes(faker, 2);
+        using var activeReader = Reader(active);
+        using var exemptReader = Reader([]);
 
         // Act & Assert
         await Should.ThrowAsync<EndOfStreamException>(
-            () => ArrayDayLookup.ReadAsync(Info(3, 0), Reader(active), Reader([]), TestContext.Current.CancellationToken));
+            () => ArrayDayLookup.ReadAsync(Info(3, 0), activeReader, exemptReader, TestContext.Current.CancellationToken));
     }
 
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP011:Don't return disposed instance", Justification = "The factory returns the reader before the using ends; the test checks that ReadAsync disposes it.")]
     public async Task ReadAsync_ExemptReaderCantBeOpened_ClosesTheActiveReader()
     {
         // Arrange

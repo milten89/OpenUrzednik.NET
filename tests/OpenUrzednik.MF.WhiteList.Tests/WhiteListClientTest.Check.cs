@@ -11,6 +11,7 @@ using OpenUrzednik.MF.WhiteList.Common;
 #if NET
 using OpenUrzednik.TestCommon;
 #endif
+using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -69,7 +70,7 @@ public sealed partial class WhiteListClientTest
         await CallCheckAsync(sut, method, Date);
 
         // Assert
-        tracer.Received(1).StartSpan(spanName);
+        tracer.ReceivedStartSpan(1, spanName);
         span.Received(1).SetTag(tag, masked);
         span.Received(1).SetTag("mf_white_list.bank_account", "**********************2874");
         span.Received(1).SetTag("mf_white_list.date", "2026-11-02");
@@ -90,7 +91,7 @@ public sealed partial class WhiteListClientTest
         await CallCheckAsync(sut, method, Date);
 
         // Assert
-        tracer.Received(1).StartSpan(spanName);
+        tracer.ReceivedStartSpan(1, spanName);
         span.DidNotReceive().SetTag(tag, Arg.Any<string>());
         span.DidNotReceive().SetTag("mf_white_list.bank_account", Arg.Any<string>());
         span.DidNotReceive().SetTag(Arg.Any<string>(), masked);
@@ -113,7 +114,7 @@ public sealed partial class WhiteListClientTest
         span.DidNotReceive().SetTag("error.type", Arg.Any<string>());
         logger.DidNotReceive().Log(Arg.Any<OpenUrzednikLogLevel>(), WhiteListEvents.NotOnList, Arg.Any<Exception?>(), Arg.Any<string>(),
             Arg.Any<string>(), Arg.Any<string>());
-        tracer.Received(1).StartSpan(spanName);
+        tracer.ReceivedStartSpan(1, spanName);
         span.Received(1).SetTag(tag, masked);
         span.Received(1).SetTag("url.path", displayPath);
     }
@@ -134,7 +135,7 @@ public sealed partial class WhiteListClientTest
             "operation", method == "nip" ? "CheckNipBankAccountAsync" : "CheckRegonBankAccountAsync");
         span.Received(1).SetTag("error.type", ValidationError.ErrorCode);
         handler.Request.ShouldBeNull();
-        tracer.Received(1).StartSpan(spanName);
+        tracer.ReceivedStartSpan(1, spanName);
         span.Received(1).SetTag(tag, masked);
         span.DidNotReceive().SetTag("url.path", displayPath);
     }

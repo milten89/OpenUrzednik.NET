@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 using OpenUrzednik.Benchmarks.Alternatives.HashChain;
@@ -151,6 +152,8 @@ internal static class ChecksScenario
         }
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP004:Don't ignore created IDisposable", Justification = "Each Worker owns the store it gets; the finally block disposes the workers built so far, also when opening a later one throws.")]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Each Worker owns the store it gets; the finally block disposes the workers built so far, also when opening a later one throws.")]
     private static int Measure(string profileName, double seconds, double warmUp, int workerCount)
     {
         var data = DataSet.OpenCurrent();
@@ -169,10 +172,13 @@ internal static class ChecksScenario
             inputs.Check();
             VerifyChains(inputs, chains, name);
 
-            var workers = Enumerable.Range(0, workerCount).Select(i => new Worker(inputs, chains, Profiles.Profiles.Open(store, data), i)).ToArray();
+            var workers = new List<Worker>(workerCount);
             try
             {
-                (checks, checksPerSecond, times) = Run(workers, seconds, warmUp);
+                for (var i = 0; i < workerCount; i++)
+                    workers.Add(new Worker(inputs, chains, Profiles.Profiles.Open(store, data), i));
+
+                (checks, checksPerSecond, times) = Run(workers.ToArray(), seconds, warmUp);
             }
             finally
             {
@@ -267,6 +273,7 @@ internal static class ChecksScenario
             }
         }
 
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The worker owns the store passed to its constructor.")]
         public void Dispose() => store.Dispose();
 
         private void Check()

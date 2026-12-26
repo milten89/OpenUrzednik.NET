@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
 
@@ -38,6 +39,7 @@ internal sealed class JobObject : IDisposable
     internal long CommitLimit { get; }
 
     /// <summary>A job with a commit limit and a working-set maximum of <paramref name="bytes"/> each, if the job takes the latter.</summary>
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP004:Don't ignore created IDisposable", Justification = "The guard owns the new job until Release hands it to the caller.")]
     internal static JobObject Create(long bytes, out string mechanism)
     {
         var handle = CreateJobObjectW(IntPtr.Zero, null);

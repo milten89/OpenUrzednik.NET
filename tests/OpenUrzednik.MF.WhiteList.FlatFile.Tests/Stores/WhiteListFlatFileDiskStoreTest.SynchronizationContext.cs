@@ -13,8 +13,8 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     public async Task ImportAsync_InASynchronizationContext_NeverResumesOnIt()
     {
         // Arrange
-        var store = CreateDiskStore(out _);
-        var day = await MinistryAsync();
+        using var store = CreateDiskStore();
+        using var day = await MinistryAsync();
 
         // Act
         var (posts, result) = await WhileWritesWaitAsync(store, () => store.ImportAsync(day, Token));

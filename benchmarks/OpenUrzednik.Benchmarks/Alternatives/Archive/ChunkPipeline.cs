@@ -329,6 +329,7 @@ internal sealed class WriteBehindStream : Stream
 
     public override void SetLength(long value) => throw new NotSupportedException();
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The wrapper owns the file stream passed to its constructor: BinaryDayWriter disposes only the wrapper.")]
     protected override void Dispose(bool disposing)
     {
         if (disposing)

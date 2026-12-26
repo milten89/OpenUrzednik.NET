@@ -162,6 +162,5 @@ public sealed partial class NbpGoldPriceClientWireMockTest : IDisposable
         foreach (var httpClient in _httpClients)
             httpClient.Dispose();
         _server.Dispose();
-        GC.SuppressFinalize(this);
     }
 }

@@ -181,6 +181,10 @@ dotnet_naming_rule.locals_and_parameters_should_be_camel_case.style = camel_case
 dotnet_naming_rule.locals_and_parameters_should_be_camel_case.severity = warning
 
 # Disposal: every IDisposable the code creates (libraries, tests, samples, benchmarks) is disposed on every path, ideally through `using`.
+# `dotnet format` (and the IDE) load the referenced projects' source and can report IDISP findings the build doesn't, so the format
+# step may fail on them: fix the finding like a build warning.
+# CA2000 never reports a local Stream, TextReader, TextWriter, StringReader or IResourceReader, so IDisposableAnalyzers (IDISP rules
+# below, referenced by every project in the root Directory.Build.props) covers every disposable, streams included.
 dotnet_diagnostic.CA2000.severity = warning   # dispose objects before losing scope
 dotnet_diagnostic.CA2213.severity = warning   # disposable fields are disposed
 dotnet_diagnostic.CA1001.severity = warning   # a type that owns disposable fields is disposable
@@ -189,3 +193,38 @@ dotnet_diagnostic.CA1063.severity = warning   # implement IDisposable correctly
 dotnet_diagnostic.CA1816.severity = warning   # Dispose calls GC.SuppressFinalize
 # An object passed to a constructor belongs to the new object (a wrapper, or a DisposeGuard in a `using` that hands it on).
 dotnet_code_quality.CA2000.dispose_ownership_transfer_at_constructor = true
+# IDisposableAnalyzers sees an ownership transfer only into a constructor (not a primary one) that stores the object in a field of a
+# type in the same project, or into a referenced constructor with a `bool leaveOpen` or `disposeHandler` parameter. The owner then
+# disposes "injected" state (IDISP007), and StreamContent isn't known to own its stream: a test disposes the stream it creates too,
+# and a helper that returns such a response suppresses IDISP004. A genuine transfer is suppressed with
+# [SuppressMessage(..., Justification = "...")] (or a one-line #pragma in a long method) saying who owns the object.
+dotnet_diagnostic.IDISP001.severity = warning   # dispose created
+dotnet_diagnostic.IDISP002.severity = warning   # dispose member
+dotnet_diagnostic.IDISP003.severity = warning   # dispose previous before re-assigning
+dotnet_diagnostic.IDISP004.severity = warning   # don't ignore created IDisposable
+dotnet_diagnostic.IDISP005.severity = warning   # return type should indicate disposal (tests: see the [tests/**.cs] section at the end)
+dotnet_diagnostic.IDISP006.severity = warning   # implement IDisposable to dispose a member
+dotnet_diagnostic.IDISP007.severity = warning   # don't dispose injected
+dotnet_diagnostic.IDISP008.severity = warning   # don't assign a member with both injected and created disposables
+dotnet_diagnostic.IDISP009.severity = warning   # add IDisposable interface
+dotnet_diagnostic.IDISP010.severity = warning   # call base.Dispose(disposing)
+dotnet_diagnostic.IDISP011.severity = warning   # don't return disposed instance
+dotnet_diagnostic.IDISP012.severity = warning   # property should not return created disposable
+dotnet_diagnostic.IDISP013.severity = warning   # await in using
+dotnet_diagnostic.IDISP014.severity = none      # use a single HttpClient: socket-reuse advice, not a leak; the libraries take the app's HttpClient, and tests create one per stub handler on purpose
+dotnet_diagnostic.IDISP015.severity = warning   # member should not return created and cached instance
+dotnet_diagnostic.IDISP016.severity = warning   # don't use disposed instance
+dotnet_diagnostic.IDISP017.severity = warning   # prefer using
+dotnet_diagnostic.IDISP018.severity = warning   # call SuppressFinalize (sealed type with a finalizer)
+dotnet_diagnostic.IDISP019.severity = warning   # call SuppressFinalize (virtual dispose)
+dotnet_diagnostic.IDISP020.severity = warning   # call SuppressFinalize(this)
+dotnet_diagnostic.IDISP021.severity = warning   # call this.Dispose(true)
+dotnet_diagnostic.IDISP022.severity = warning   # call this.Dispose(false)
+dotnet_diagnostic.IDISP023.severity = warning   # don't use reference types in finalizer context
+dotnet_diagnostic.IDISP024.severity = warning   # don't call GC.SuppressFinalize(this) when the type is sealed and has no finalizer
+dotnet_diagnostic.IDISP025.severity = warning   # class with no virtual dispose method should be sealed
+dotnet_diagnostic.IDISP026.severity = warning   # class with no virtual DisposeAsyncCore method should be sealed
+
+# Tests: IDISP005 is API-shape advice; it fires on every Should.Throw(() => x.Open()) lambda (object return), and a leak still shows where the value is created.
+[tests/**.cs]
+dotnet_diagnostic.IDISP005.severity = none

@@ -264,7 +264,7 @@ public partial class NbpCurrencyExchangeRateClientTest
         await sut.GetLastPublishedBeforeAsync("AFN", new DateOnly(2026, 10, 5), TableType.B, TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan("nbp.currency.last_published_before");
+        tracer.ReceivedStartSpan(1, "nbp.currency.last_published_before");
         span.Received(1).SetTag("nbp.currency", "AFN");
         span.Received(1).SetTag("nbp.table", "B");
         span.Received(1).SetTag("nbp.date", "2026-10-05");

@@ -11,6 +11,7 @@ using OpenUrzednik.Nbp.Common;
 using OpenUrzednik.Nbp.Table;
 using OpenUrzednik.Nbp.UrlBuilder;
 using OpenUrzednik.TestCommon;
+using OpenUrzednik.TestCommon.Extensions;
 using OpenUrzednik.Transport.Http;
 
 using Shouldly;
@@ -127,7 +128,7 @@ public partial class NbpExchangeRateTableClientTest
 
         // Assert
         logger.Received(1).Log(OpenUrzednikLogLevel.Debug, NbpEvents.ValidationFailed, null, "Validation failed for {operation}", "operation", Arg.Any<string>());
-        tracer.Received().StartSpan(Arg.Any<string>());
+        tracer.ReceivedStartSpan();
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpNotFoundError>(); // from the stub
         handler.Request.ShouldNotBeNull().RequestUri.ShouldNotBeNull().Host.ShouldBe("gateway.example.com");
     }
@@ -146,7 +147,7 @@ public partial class NbpExchangeRateTableClientTest
         await sut.GetAsync(TableType.A, new DateOnly(1990, 1, 1), TestContext.Current.CancellationToken);
 
         // Assert
-        tracer.Received(1).StartSpan(Arg.Any<string>());
+        tracer.ReceivedStartSpan(1);
         logger.Received(1).Log(OpenUrzednikLogLevel.Debug, NbpEvents.ValidationFailed, null, "Validation failed for {operation}", "operation", Arg.Any<string>());
     }
 

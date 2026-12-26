@@ -25,7 +25,7 @@ public sealed partial class NbpGoldPriceClientWireMockTest
     {
         // Arrange
         GivenGoldPrice("/nbp/cenyzlota");
-        var httpClient = CreatePlainHttpClient();
+        using var httpClient = CreatePlainHttpClient();
         httpClient.BaseAddress = new Uri($"{_server.Urls[0]}/nbp");
 
         // Act
@@ -42,7 +42,7 @@ public sealed partial class NbpGoldPriceClientWireMockTest
         // Arrange
         GivenGoldPrice("/first/cenyzlota");
         GivenGoldPrice("/second/cenyzlota");
-        var httpClient = CreatePlainHttpClient();
+        using var httpClient = CreatePlainHttpClient();
         var first = new NbpGoldPriceClient(httpClient, new NbpOptions { ApiUrl = $"{_server.Urls[0]}/first" });
         var second = new NbpGoldPriceClient(httpClient, new NbpOptions { ApiUrl = $"{_server.Urls[0]}/second" });
 

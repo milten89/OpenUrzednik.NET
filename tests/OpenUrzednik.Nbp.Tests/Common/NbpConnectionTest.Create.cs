@@ -8,6 +8,7 @@ using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Http.Infrastructure;
 using OpenUrzednik.Nbp.Common;
 using OpenUrzednik.TestCommon;
+using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -129,7 +130,7 @@ public partial class NbpConnectionTest
         // Arrange
         using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)));
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
-        tracer.StartSpan(Arg.Any<string>()).Returns(Substitute.For<IOpenUrzednikSpan>());
+        tracer.ReturnsSpan(Substitute.For<IOpenUrzednikSpan>());
         var connection = NbpConnection.Create(httpClient, null, new ClientTelemetry(NullOpenUrzednikLogger.Instance, tracer), new FakeTimeProvider());
 
         // Act
@@ -137,7 +138,7 @@ public partial class NbpConnectionTest
 
         // Assert
         // The span name is part of the telemetry contract (ADR-0025).
-        tracer.Received(1).StartSpan("nbp.http.get");
+        tracer.ReceivedStartSpan(1, "nbp.http.get");
         result.Errors.ShouldHaveSingleItem().Message.ShouldBe("NBP API is unavailable, status 503.");
     }
 

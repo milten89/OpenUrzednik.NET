@@ -28,10 +28,11 @@ public class TestDependenciesTest
             }
 
             using var document = JsonDocument.Parse(File.ReadAllText(assets.FullName));
-            foreach (var target in document.RootElement.GetProperty("targets").EnumerateObject()
-                         .Where(t => t.Name == "net8.0" || t.Name.StartsWith("net8.0/", StringComparison.Ordinal)))
+            using var targets = document.RootElement.GetProperty("targets").EnumerateObject();
+            foreach (var target in targets.Where(t => t.Name == "net8.0" || t.Name.StartsWith("net8.0/", StringComparison.Ordinal)))
             {
-                offenders.AddRange(target.Value.EnumerateObject()
+                using var libraries = target.Value.EnumerateObject();
+                offenders.AddRange(libraries
                     .Where(library => library.Name.StartsWith("System.Text.Json/", StringComparison.OrdinalIgnoreCase))
                     .Select(library => $"{RepositoryFiles.Relative(project)} [{target.Name}]: {library.Name}"));
             }

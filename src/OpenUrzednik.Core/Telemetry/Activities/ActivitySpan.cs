@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 
 namespace OpenUrzednik.Core.Telemetry;
 
@@ -14,6 +15,7 @@ internal sealed class ActivitySpan : IOpenUrzednikSpan, IOpenUrzednikSpanTiming
     internal const string ExceptionMessageTag = "exception.message";
     internal const string ExceptionStackTraceTag = "exception.stacktrace";
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP008:Don't assign member with injected and created disposables", Justification = "The span owns the activity: Start hands over the activity it started, and Dispose stops it.")]
     private readonly Activity _activity;
     // When the span started, as a Stopwatch timestamp: StopTiming sets the end time from the elapsed
     // Stopwatch time, not from DateTime.UtcNow, which moves in ~15.6 ms steps on .NET Framework while the activity's start

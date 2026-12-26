@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using NSubstitute;
 
 using OpenUrzednik.Core.Telemetry;
@@ -9,6 +11,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 public sealed partial class WhiteListFlatFileDiskStoreTest
 {
     [Fact]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
     public async Task Dispose_DayMapped_UnmapsItAndKeepsTheFile()
     {
         // Arrange

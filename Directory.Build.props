@@ -55,4 +55,12 @@
           Condition="!Exists('$(MSBuildProjectDirectory)\README.md')" />
     <None Include="$(MSBuildThisFileDirectory)assets/branding/$(OpenUrzednikPackageIcon)" Pack="true" PackagePath="\icon.png" Visible="false" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Every project (libraries, tests, samples, benchmarks): CA2000 never reports a local Stream, TextReader, TextWriter,
+         StringReader or IResourceReader, so a forgotten `using` on one passed the build. IDisposableAnalyzers (IDISP rules in
+         the root .editorconfig) covers every disposable. Build-only: never a dependency of a package (on the build-only list
+         in src/Directory.Build.targets). -->
+    <PackageReference Include="IDisposableAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
+  </ItemGroup>
 </Project>

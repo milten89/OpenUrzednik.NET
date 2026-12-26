@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
 /// <summary>
@@ -32,6 +34,7 @@ internal sealed class DayLease(DayLookup lookup, long fileLength, DateTime lastW
     }
 
     /// <summary>Gives a reference back; the last one unmaps the day.</summary>
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The lease owns the lookup passed to its constructor: the last reference unmaps it.")]
     internal void Release()
     {
         if (Interlocked.Decrement(ref _references) == 0)

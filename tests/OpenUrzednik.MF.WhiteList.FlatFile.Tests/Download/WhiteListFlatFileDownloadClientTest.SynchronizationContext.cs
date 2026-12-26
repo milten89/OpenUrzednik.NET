@@ -60,9 +60,10 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         byte[] binary, YieldSchedule schedule)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
+        using var served = new YieldingStream(new MemoryStream(ArchiveFixtures.Bytes("valid.7z")), schedule);
         var body = new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StreamContent(new YieldingStream(new MemoryStream(ArchiveFixtures.Bytes("valid.7z")), schedule)),
+            Content = new StreamContent(served),
         };
         var httpClient = new HttpClient(new StubHttpMessageHandler(body));
         _httpClients.Add(httpClient);
