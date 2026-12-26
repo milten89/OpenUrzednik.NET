@@ -42,6 +42,44 @@ public partial class RequestDeadlineTest
     }
 
     [Fact]
+    public void Dispose_RequestEndsBeforeTheDeadline_DisposesTheTimer()
+    {
+        // Arrange
+        var clock = new CountingTimeProvider();
+        var timeout = TimeSpan.FromSeconds(30);
+        CancellationToken token;
+
+        // Act: disposed at the end of the block, before the deadline
+        using (var deadline = new RequestDeadline(timeout, clock, TestContext.Current.CancellationToken))
+            token = deadline.Token;
+
+        // Assert: no timer is left waiting for the deadline
+        clock.Created.ShouldBe(1);
+        clock.Disposed.ShouldBe(1);
+        token.IsCancellationRequested.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Dispose_AfterTheDeadline_DisposesTheTimer()
+    {
+        // Arrange
+        var clock = new CountingTimeProvider();
+        var timeout = TimeSpan.FromSeconds(30);
+        CancellationToken token;
+
+        // Act: disposed at the end of the block, after the deadline cancelled the token
+        using (var deadline = new RequestDeadline(timeout, clock, TestContext.Current.CancellationToken))
+        {
+            clock.Advance(timeout);
+            token = deadline.Token;
+        }
+
+        // Assert
+        token.IsCancellationRequested.ShouldBeTrue();
+        clock.Disposed.ShouldBe(1);
+    }
+
+    [Fact]
     public void Dispose_NoTimeout_LeavesTheCallersTokenAlone()
     {
         // Arrange
