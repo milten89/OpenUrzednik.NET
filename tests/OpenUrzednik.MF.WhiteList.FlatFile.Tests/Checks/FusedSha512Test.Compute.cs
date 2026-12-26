@@ -19,13 +19,12 @@ public sealed partial class FusedSha512Test
     private const ulong FixedSeed = 477;
 
     [Theory]
-    [InlineData("abc", 1, "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f")]
-    [InlineData("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu", 1, "8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909")]
-    [InlineData("a", 1_000_000, "e718483d0ce769644e2e42c7bc15b4638e1f98b13b2044285632a803afa973ebde0ff244877ea60a4cb0432ce577c31beb009c5c2c49aa2e4eadb217ad8cc09b")]
-    public void Compute_FipsExample_IsTheExampleDigest(string text, int repeat, string digest)
+    [InlineData("abc", "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f")]
+    [InlineData("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu", "8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909")]
+    public void Compute_FipsExample_IsTheExampleDigest(string text, string digest)
     {
-        // Arrange: FIPS 180-4's examples (NIST's SHA-512 example values: one block, two blocks) and FIPS 180-2's million times "a".
-        var message = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat(text, repeat)));
+        // Arrange: FIPS 180-4's examples (NIST's SHA-512 example values): one block and two blocks.
+        var message = Encoding.ASCII.GetBytes(text);
 
         // Act
         var hash = Compute(message, 1);
@@ -82,7 +81,6 @@ public sealed partial class FusedSha512Test
     [InlineData(44, 2)]
     [InlineData(44, 3)]
     [InlineData(18, 17)]
-    [InlineData(44, 5000)]
     public void Compute_SeveralRounds_IsTheReferenceChain(int length, int rounds)
     {
         // Arrange
@@ -98,7 +96,7 @@ public sealed partial class FusedSha512Test
     [Theory]
     [InlineData(18, 1)]
     [InlineData(44, 2)]
-    [InlineData(44, 5000)]
+    [InlineData(44, 17)]
     [InlineData(200, 3)]
     public void Compute_SameMessage_AgreesWithTheHashChain(int length, int rounds)
     {
@@ -136,8 +134,11 @@ public sealed partial class FusedSha512Test
         property.Check(config);
     }
 
+    // One direct and one virtual-account pair of the ministry's 17, with the day's 5,000 rounds: the only chains that long here, as the
+    // mutation shard reruns these tests for each mutant (ADR-0028's time budget). All 17 run through HashChainTest and MaskCandidatesTest
+    // on every target, so on netstandard2.0 (net472) through this class.
     [Theory]
-    [MemberData(nameof(MinistryTestPairs.Direct), MemberType = typeof(MinistryTestPairs))]
+    [InlineData("1120000322", "83249000054243980827278527")]
     public async Task Compute_MinistryTestPair_GivesAHashOfTheMinistryDay(string nip, string account)
     {
         // Arrange
@@ -155,7 +156,7 @@ public sealed partial class FusedSha512Test
     }
 
     [Theory]
-    [MemberData(nameof(MinistryTestPairs.Virtual), MemberType = typeof(MinistryTestPairs))]
+    [InlineData("1810004094", "17102055612150976534289857")]
     public async Task Compute_MinistryVirtualAccountPair_GivesAnActiveHashOfTheMinistryDay(string nip, string account)
     {
         // Arrange: the account as the day's one mask shows it.
