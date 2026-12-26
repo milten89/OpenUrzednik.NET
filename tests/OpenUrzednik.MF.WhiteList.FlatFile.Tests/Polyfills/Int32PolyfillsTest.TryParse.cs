@@ -135,13 +135,14 @@ public partial class Int32PolyfillsTest
         // All lengths decimal
         foreach (var neg in new[] { false, true })
         {
-            var s = neg ? "-" : "";
+            // runtime appends a digit per length; each length's string is a prefix of the full one (no concatenation in the loop).
+            var digits = neg ? "-1234567890" : "1234567890";
+            var signLength = neg ? 1 : 0;
             var result = 0;
             for (var i = 1; i <= 10; i++)
             {
                 result = (result * 10) + (i % 10);
-                s += (i % 10).ToString(CultureInfo.InvariantCulture);
-                yield return (s, NumberStyles.Integer, null, neg ? result * -1 : result);
+                yield return (digits.Substring(0, signLength + i), NumberStyles.Integer, null, neg ? result * -1 : result);
             }
         }
     }
@@ -150,13 +151,12 @@ public partial class Int32PolyfillsTest
     {
         // All lengths hexadecimal
         {
-            var s = "";
+            const string digits = "12345678";
             var result = 0;
             for (var i = 1; i <= 8; i++)
             {
                 result = (result * 16) + (i % 16);
-                s += (i % 16).ToString("X", CultureInfo.InvariantCulture);
-                yield return (s, NumberStyles.HexNumber, null, result);
+                yield return (digits.Substring(0, i), NumberStyles.HexNumber, null, result);
             }
         }
 
