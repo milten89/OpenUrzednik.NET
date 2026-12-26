@@ -32,6 +32,13 @@ public sealed partial class HexDigitsTest
     }
 
     [Fact]
+    public void TryDecode_SeveralInvalidBytes_ReturnsFalse()
+    {
+        // Act & Assert
+        CheckSeveralInvalidBytes(HexDigits.TryDecode);
+    }
+
+    [Fact]
     public void TryDecode_EverySize_DecodesTheValidDigitsAndRejectsAnInvalidOne()
     {
         // Act & Assert

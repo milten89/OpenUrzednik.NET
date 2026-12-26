@@ -98,6 +98,40 @@ public sealed partial class HexDigitsTest
         problems.ShouldBeEmpty();
     }
 
+    // Two invalid bytes at every pair of positions of a hash, and four in two pairs: the markers of several invalid digits must not cancel
+    // (0xFF ^ 0xFF is 0), however they sit: in two pairs, or both digits of one pair.
+    private static void CheckSeveralInvalidBytes(HexDecoder decode)
+    {
+        var problems = new List<string>();
+        var bytes = new byte[HashBytes];
+        for (var i = 0; i < bytes.Length; i++)
+            bytes[i] = (byte)((i * 53) + 5);
+
+        var valid = Utf8Digits(bytes, false, false);
+        var destination = new byte[HashBytes];
+        var utf8 = new byte[HashDigits];
+        for (var first = 0; first < HashDigits; first++)
+        {
+            for (var second = first + 1; second < HashDigits; second++)
+            {
+                valid.CopyTo(utf8, 0);
+                utf8[first] = (byte)'g';
+                utf8[second] = (byte)'-';
+                if (decode(utf8, destination))
+                    problems.Add(first.ToString(CultureInfo.InvariantCulture) + " and " + second.ToString(CultureInfo.InvariantCulture));
+            }
+        }
+
+        valid.CopyTo(utf8, 0);
+        foreach (var position in new[] { 0, 1, 40, 41, HashDigits - 2, HashDigits - 1 })
+            utf8[position] = (byte)' ';
+
+        if (decode(utf8, destination))
+            problems.Add("six");
+
+        problems.ShouldBeEmpty();
+    }
+
     // Every size from none to past a hash's, valid and with an invalid digit first, last or in the middle.
     private static void CheckEverySize(HexDecoder decode)
     {
