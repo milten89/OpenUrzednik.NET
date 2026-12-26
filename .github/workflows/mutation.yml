@@ -3,7 +3,8 @@ name: Mutation tests
 # Stryker.NET mutation testing (ADR-0028): every shard before every release (PRs into main and support branches), every Monday on
 # develop and on demand; on a PR into develop, only the shards its changes affect (run.py --changed-since). Shards are listed in
 # tests/Mutation/shards.json and run by tests/Mutation/run.py, which fails a shard on an untested run, an undetected mutant in a
-# strict file, or a score below the shard's break value.
+# strict file, or a score below the shard's break value. The same schedule and a manual run also run the binary day file's property
+# test with a random seed (the job property, #500).
 
 on:
   pull_request:
@@ -180,3 +181,31 @@ jobs:
           echo "::error::At least one mutation shard didn't pass ($RESULT). See the shard jobs' summaries and reports."
           exit 1
         fi
+
+  property:
+    # The binary day file's FsCheck property (#500, testing.md) with a random seed and 1,000 cases; every other run of it (CI, local)
+    # uses a fixed seed and 30 cases. A failure prints the case, shrunk, and its seed: set OPEN_URZEDNIK_PROPERTY_REPLAY to that seed
+    # to replay it (tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/Binary/BinaryDayWriterTest.CompleteAsync.cs). It isn't a required
+    # check: it reports, the next weekly run tries other days.
+    name: property (random seed)
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0   # NBGV needs full history to compute versions
+        persist-credentials: false
+
+    - name: Setup .NET SDK
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Run the property with a random seed
+      env:
+        OPEN_URZEDNIK_PROPERTY_CASES: '1000'
+      run: >-
+        dotnet test --project tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests --framework net10.0
+        --filter-method "*.CompleteAsync_RandomListsInEitherOrder_ValidatesAndBothLookupsMatchTheReference"
