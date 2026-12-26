@@ -15,16 +15,18 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests;
 
 /// <summary>
 /// The corruption sweep of the binary day file (#499): a small valid day (50 active hashes, 20 exempt, 3 masks), damaged copies of it and
-/// the outcomes each may have. Each copy goes through <see cref="BinaryDayValidator.ValidateAsync"/> and the disk store's
-/// <see cref="WhiteListFlatFileDiskStore.FindAsync"/>, which must end in a typed error or the reference answer, never another exception.
+/// the outcomes each may have. Every case goes through <see cref="BinaryDayValidator.ValidateAsync"/>, and a subset of them through the
+/// disk store's <see cref="WhiteListFlatFileDiskStore.FindAsync"/>; each must end in a typed error or the reference answer, never another
+/// exception.
 /// </summary>
 /// <remarks>
 /// The day is about 530 KB (the header, two indexes of 256 KiB, the lists), so a case that gets past the header costs a SHA-256 of the
 /// whole file, and a store case also a file written and mapped. The cases are therefore chosen, not exhaustive over the file: every bit
 /// of the header's fields, a sample of the checksum and the reserved bytes, each section boundary, a stride of truncations, and the
 /// header, index, list and mask changes that reach each check. The mutation shards re-run these tests for every mutant they cover
-/// (ADR-0028), so the store runs a smaller set: one bit per header field (<see cref="SampledHeaderFlips"/>), the boundaries without the
-/// stride, and of the header changes only those that pass the header check it shares with the validator (<see cref="LayoutChanges"/>).
+/// (ADR-0028), so the store runs a smaller set: the header bits whose case gets past the header check it shares with the validator
+/// (<see cref="SampledHeaderFlips"/>), the boundaries without the stride, and of the header changes only those that pass that check
+/// (<see cref="LayoutChanges"/>).
 /// </remarks>
 internal static class DayCorruptions
 {
@@ -142,14 +144,18 @@ internal static class DayCorruptions
     }
 
     /// <summary>
-    /// The header bits the store sweeps: one bit per field, the lowest (a count or a date then stays in range and reaches the store's
-    /// later checks), and the first reserved byte. The validator's sweep covers the other bits of the header check the store shares.
+    /// The header bits the store sweeps: the lowest bit of the date, the rounds, each count and the checksum (the value stays in range
+    /// and reaches the store's own checks: the day, the length, the full check) and of the first reserved byte. The other fields only
+    /// fail the header check the store shares with the validator, whose sweep covers every bit of them.
     /// </summary>
     internal static IEnumerable<(int Offset, byte Bit)> SampledHeaderFlips()
     {
-        foreach (var (_, offset, _, _, _) in Fields)
-            yield return (offset, 0x01);
-
+        yield return (BinaryDayFormat.DateOffset, 0x01);
+        yield return (BinaryDayFormat.TransformationCountOffset, 0x01);
+        yield return (BinaryDayFormat.ActiveCountOffset, 0x01);
+        yield return (BinaryDayFormat.ExemptCountOffset, 0x01);
+        yield return (BinaryDayFormat.MaskCountOffset, 0x01);
+        yield return (BinaryDayFormat.ChecksumOffset, 0x01);
         yield return (BinaryDayFormat.ReservedOffset, 0x01);
     }
 
@@ -194,12 +200,14 @@ internal static class DayCorruptions
         yield return Field("magic changed", copy => copy[7] = 0x0B, HeaderInvalid("magic"));
         yield return Field("version 2", copy => SetUInt32(copy, BinaryDayFormat.VersionOffset, 2), HeaderInvalid("version"));
         yield return Field("version 0", copy => SetUInt32(copy, BinaryDayFormat.VersionOffset, 0), HeaderInvalid("version"));
-        yield return Field("header length 4097", copy => SetUInt32(copy, BinaryDayFormat.HeaderLengthOffset, 4097), HeaderInvalid("headerLength"));
+        yield return Field("header length " + Text(BinaryDayFormat.HeaderLength + 1),
+            copy => SetUInt32(copy, BinaryDayFormat.HeaderLengthOffset, BinaryDayFormat.HeaderLength + 1), HeaderInvalid("headerLength"));
         yield return Field("date 20261313", copy => SetInt32(copy, BinaryDayFormat.DateOffset, 20261313), HeaderInvalid("date"));
         yield return Field("date 0", copy => SetInt32(copy, BinaryDayFormat.DateOffset, 0), HeaderInvalid("date"));
-        yield return Field("date 20261213", copy => SetInt32(copy, BinaryDayFormat.DateOffset, 20261213), DateMismatch);
-        yield return Field("rounds 0", copy => SetInt32(copy, BinaryDayFormat.TransformationCountOffset, 0), HeaderInvalid("transformationCount"));
-        yield return Field("rounds 100001", copy => SetInt32(copy, BinaryDayFormat.TransformationCountOffset, 100_001), HeaderInvalid("transformationCount"));
+        var nextDay = DayDate.ToNumber(SampleDay.AddDays(1));
+        yield return Field("date " + Text(nextDay), copy => SetInt32(copy, BinaryDayFormat.DateOffset, nextDay), DateMismatch);
+        yield return Rounds(FlatFileLimits.MinTransformationCount - 1, HeaderInvalid("transformationCount"));
+        yield return Rounds(FlatFileLimits.MaxTransformationCount + 1, HeaderInvalid("transformationCount"));
         yield return Field("active count -1", copy => SetInt64(copy, BinaryDayFormat.ActiveCountOffset, -1), HeaderInvalid("activeCount"));
         yield return Field("active count 2^26 + 1", copy => SetInt64(copy, BinaryDayFormat.ActiveCountOffset, FlatFileLimits.MaxListCount + 1),
             HeaderInvalid("activeCount"));
@@ -209,20 +217,21 @@ internal static class DayCorruptions
             HeaderInvalid("exemptCount"));
         yield return Field("exempt count - 1", copy => SetInt64(copy, BinaryDayFormat.ExemptCountOffset, ExemptCount - 1), HeaderInvalid("offsets"));
         yield return Field("mask count -1", copy => SetInt32(copy, BinaryDayFormat.MaskCountOffset, -1), HeaderInvalid("maskCount"));
-        yield return Field("mask count 10001", copy => SetInt32(copy, BinaryDayFormat.MaskCountOffset, FlatFileLimits.MaxMaskCount + 1),
-            HeaderInvalid("maskCount"));
+        yield return Field("mask count " + Text(FlatFileLimits.MaxMaskCount + 1),
+            copy => SetInt32(copy, BinaryDayFormat.MaskCountOffset, FlatFileLimits.MaxMaskCount + 1), HeaderInvalid("maskCount"));
         yield return Field("mask count + 1", copy => SetInt32(copy, BinaryDayFormat.MaskCountOffset, DayMasks.Length + 1), HeaderInvalid("fileLength"));
-        yield return Field("mask length 27", copy => SetInt32(copy, BinaryDayFormat.MaskLengthOffset, 27), HeaderInvalid("maskLength"));
+        yield return Field("mask length " + Text(BinaryDayFormat.MaskLength + 1),
+            copy => SetInt32(copy, BinaryDayFormat.MaskLengthOffset, BinaryDayFormat.MaskLength + 1), HeaderInvalid("maskLength"));
         yield return Field("active list offset + 1", copy => SetInt64(copy, BinaryDayFormat.ActiveListOffsetOffset, BinaryDayFormat.ActiveListOffset + 1),
             HeaderInvalid("offsets"));
-        yield return Field("exempt list offset - 64", copy => SetInt64(copy, BinaryDayFormat.ExemptListOffsetOffset, layout.ExemptListOffset - 64),
-            HeaderInvalid("offsets"));
+        yield return Field("exempt list offset one hash early",
+            copy => SetInt64(copy, BinaryDayFormat.ExemptListOffsetOffset, layout.ExemptListOffset - WhiteListFlatFileHash.Size), HeaderInvalid("offsets"));
         yield return Field("active index offset + 1", copy => SetInt64(copy, BinaryDayFormat.ActiveIndexOffsetOffset, layout.ActiveIndexOffset + 1),
             HeaderInvalid("offsets"));
         yield return Field("exempt index offset - 1", copy => SetInt64(copy, BinaryDayFormat.ExemptIndexOffsetOffset, layout.ExemptIndexOffset - 1),
             HeaderInvalid("offsets"));
-        yield return Field("masks offset + 26", copy => SetInt64(copy, BinaryDayFormat.MasksOffsetOffset, layout.MasksOffset + 26),
-            HeaderInvalid("offsets"));
+        yield return Field("masks offset one mask late",
+            copy => SetInt64(copy, BinaryDayFormat.MasksOffsetOffset, layout.MasksOffset + BinaryDayFormat.MaskLength), HeaderInvalid("offsets"));
         yield return Field("file length - 1", copy => SetInt64(copy, BinaryDayFormat.FileLengthOffset, layout.FileLength - 1),
             HeaderInvalid("fileLength"));
         yield return Field("reserved byte 128", copy => copy[BinaryDayFormat.ReservedOffset] = 1, HeaderInvalid("reserved"));
@@ -233,29 +242,34 @@ internal static class DayCorruptions
     /// Header changes that pass the header check, with the checksum written anew: values the format allows (the file stays valid), and
     /// counts with their whole layout (a length that no longer matches, or the same length with the sections moved).
     /// </summary>
-    internal static IEnumerable<Corruption> LayoutChanges()
+    internal static IEnumerable<Corruption> LayoutChanges(SweepDay day)
     {
-        yield return Field("rounds 1", copy => SetInt32(copy, BinaryDayFormat.TransformationCountOffset, 1), Valid);
-        yield return Field("rounds 100000", copy => SetInt32(copy, BinaryDayFormat.TransformationCountOffset, 100_000), Valid);
+        yield return Rounds(FlatFileLimits.MinTransformationCount, Valid);
+        yield return Rounds(FlatFileLimits.MaxTransformationCount, Valid);
 
         // The counts with their whole layout: the file is then too short or too long for them.
         yield return Field("active count + 1 with its layout", copy => Recount(copy, ActiveCount + 1, ExemptCount, DayMasks.Length), CountMismatch);
         yield return Field("exempt count - 1 with its layout", copy => Recount(copy, ActiveCount, ExemptCount - 1, DayMasks.Length), CountMismatch);
         yield return Field("mask count - 1 with its layout", copy => Recount(copy, ActiveCount, ExemptCount, DayMasks.Length - 1), CountMismatch);
 
-        // The same length with the sections moved: the first exempt hash joins the active list, whose order or index then fails.
-        yield return Field("one hash moved to the active list", copy => Recount(copy, ActiveCount + 1, ExemptCount - 1, DayMasks.Length),
-            NotSorted(WhiteListFlatFileList.Active), HeaderInvalid("activeIndex"));
+        // The same length with the sections moved. Whether the last active hash and the first exempt one, now next to each other in one
+        // list, are in order decides which check fails: the list's order, or else its index (the seed fixes which).
+        var listsInOrder = day.Exempt[0].AsSpan().SequenceCompareTo(day.Active[day.Active.Length - 1]) > 0;
 
-        // 13 hashes (832 bytes) fewer and 32 masks (832 bytes) more: every later section moves. The validator stops at the exempt list or
-        // the active index; the store reads the masks first, which now start inside the exempt index.
+        // The first exempt hash joins the active list.
+        yield return Field("one hash moved to the active list", copy => Recount(copy, ActiveCount + 1, ExemptCount - 1, DayMasks.Length),
+            listsInOrder ? HeaderInvalid("activeIndex") : NotSorted(WhiteListFlatFileList.Active));
+
+        // 13 hashes (832 bytes) fewer and 32 masks (832 bytes) more: every later section moves, and the exempt list now starts with the last
+        // 13 active hashes. The validator stops at the exempt list or the active index; the store reads the masks first, which now start
+        // inside the exempt index.
         yield return new Corruption("13 hashes traded for 32 masks",
             file => Changed(file, copy =>
             {
                 Recount(copy, ActiveCount - 13, ExemptCount, DayMasks.Length + 32);
                 RewriteChecksum(copy);
             }),
-            [NotSorted(WhiteListFlatFileList.Exempt), HeaderInvalid("activeIndex")], [HeaderInvalid("masks")]);
+            [listsInOrder ? HeaderInvalid("activeIndex") : NotSorted(WhiteListFlatFileList.Exempt)], [HeaderInvalid("masks")]);
     }
 
     /// <summary>
@@ -370,20 +384,27 @@ internal static class DayCorruptions
         throw new InvalidOperationException("The day has no hash alone in its bucket: choose another seed.");
     }
 
-    private static int Prefix(byte[] hash) => (hash[0] << 8) | hash[1];
+    /// <summary>The 16-bit prefix of a hash (its first two bytes, big-endian): its slot in a list's index.</summary>
+    internal static int Prefix(byte[] hash) => (hash[0] << 8) | hash[1];
 
-    private static void Swap(byte[] file, int first, int second)
+    /// <summary>Swaps the 64-byte hashes at <paramref name="first"/> and <paramref name="second"/>.</summary>
+    internal static void Swap(byte[] file, int first, int second)
     {
         var copy = file.AsSpan(first, WhiteListFlatFileHash.Size).ToArray();
         file.AsSpan(second, WhiteListFlatFileHash.Size).CopyTo(file.AsSpan(first, WhiteListFlatFileHash.Size));
         copy.CopyTo(file.AsSpan(second, WhiteListFlatFileHash.Size));
     }
 
-    private static void SetInt32(byte[] file, int offset, int value) => BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(offset), value);
+    internal static void SetInt32(byte[] file, int offset, int value) => BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(offset), value);
 
-    private static void SetUInt32(byte[] file, int offset, uint value) => BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(offset), value);
+    internal static void SetUInt32(byte[] file, int offset, uint value) => BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(offset), value);
 
-    private static void SetInt64(byte[] file, int offset, long value) => BinaryPrimitives.WriteInt64LittleEndian(file.AsSpan(offset), value);
+    internal static void SetInt64(byte[] file, int offset, long value) => BinaryPrimitives.WriteInt64LittleEndian(file.AsSpan(offset), value);
+
+    private static Corruption Rounds(int rounds, string outcome)
+        => Field("rounds " + Text(rounds), copy => SetInt32(copy, BinaryDayFormat.TransformationCountOffset, rounds), outcome);
+
+    private static string Text(long value) => value.ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>A damaged copy of the sweep's day: its name, how it is made from the valid file and the outcomes it may have.</summary>

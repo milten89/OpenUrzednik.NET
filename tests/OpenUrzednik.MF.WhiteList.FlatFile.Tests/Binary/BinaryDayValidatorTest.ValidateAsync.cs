@@ -163,7 +163,7 @@ public sealed partial class BinaryDayValidatorTest
         // Arrange: hashes 1 and 2 swapped without a new checksum.
         var faker = new Faker().WithConstantSeed();
         var file = await FileAsync(faker);
-        Swap(file, 4096 + 64, 4096 + 128);
+        DayCorruptions.Swap(file, BinaryDayFormat.ActiveListOffset + WhiteListFlatFileHash.Size, BinaryDayFormat.ActiveListOffset + (2 * WhiteListFlatFileHash.Size));
 
         // Act
         var result = await ValidateAsync(file);
@@ -180,8 +180,8 @@ public sealed partial class BinaryDayValidatorTest
         // Arrange: the hashes at index - 1 and index swapped, with a new checksum; the prefix counts, so the index, stay valid.
         var faker = new Faker().WithConstantSeed();
         var file = await FileAsync(faker);
-        var start = active ? 4096 : (int)ReadInt64(file, BinaryDayFormat.ExemptListOffsetOffset);
-        Swap(file, start + (int)((index - 1) * 64), start + (int)(index * 64));
+        var start = active ? BinaryDayFormat.ActiveListOffset : (int)ReadInt64(file, BinaryDayFormat.ExemptListOffsetOffset);
+        DayCorruptions.Swap(file, start + (int)((index - 1) * WhiteListFlatFileHash.Size), start + (int)(index * WhiteListFlatFileHash.Size));
         DayCorruptions.RewriteChecksum(file);
 
         // Act
@@ -276,9 +276,10 @@ public sealed partial class BinaryDayValidatorTest
     }
 
     [Fact]
-    public async Task ValidateAsync_CutOrExtended_IsHeaderInvalidOrCountMismatch()
+    public async Task ValidateAsync_CutOrExtended_ReturnsTheErrorOfTheLengthOrTheDay()
     {
-        // Arrange: cut at each section boundary and one byte either side, every 32,771 bytes, and one byte longer.
+        // Arrange: cut at each section boundary and one byte either side (the whole file among them), every 32,771 bytes, and one byte
+        // longer.
         var faker = new Faker().WithConstantSeed();
         var day = await DayCorruptions.CreateAsync(faker);
 
@@ -297,7 +298,7 @@ public sealed partial class BinaryDayValidatorTest
         var day = await DayCorruptions.CreateAsync(faker);
 
         // Act
-        var mismatches = await SweepAsync(day, DayCorruptions.HeaderFieldChanges(day).Concat(DayCorruptions.LayoutChanges()));
+        var mismatches = await SweepAsync(day, DayCorruptions.HeaderFieldChanges(day).Concat(DayCorruptions.LayoutChanges(day)));
 
         // Assert
         mismatches.ShouldBeEmpty();
@@ -342,13 +343,6 @@ public sealed partial class BinaryDayValidatorTest
         (FlatFileLimits.MaxMaskCount * BinaryDayFormat.MaskLength).ShouldBeLessThanOrEqualTo(BinaryDayFormat.IndexLength);
         result.IsSuccess.ShouldBeTrue();
         result.Value.Masks.SequenceEqual(masks).ShouldBeTrue();
-    }
-
-    private static void Swap(byte[] file, int first, int second)
-    {
-        var copy = file.AsSpan(first, 64).ToArray();
-        file.AsSpan(second, 64).CopyTo(file.AsSpan(first, 64));
-        copy.CopyTo(file.AsSpan(second, 64));
     }
 
     private static byte[] Recomputed(byte[] file)
