@@ -1,10 +1,10 @@
-using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Json;
 
@@ -372,8 +372,7 @@ internal sealed class JsonDayDecoder
         if (_listCount == _maxListCount)
             return Invalid("A list of the flat file's JSON is longer than the limit.");
         if (reader.TokenType != JsonTokenType.String || reader.ValueSpan.Length != WhiteListFlatFileHash.HexLength
-            || Convert.FromHexString(reader.ValueSpan, _stage.AsSpan(_staged * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size), out _, out _)
-                != OperationStatus.Done)
+            || !HexDigits.TryDecode(reader.ValueSpan, _stage.AsSpan(_staged * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size)))
         {
             return Invalid("A list of the flat file's JSON holds a value that isn't a hash of 128 hex digits.");
         }

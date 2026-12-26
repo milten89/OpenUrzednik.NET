@@ -1,4 +1,4 @@
-using System.Buffers;
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 
@@ -20,7 +20,7 @@ internal static class Sha512Sum
         if (content.Length < HexLength || (content.Length > HexLength && !IsSeparator(content[HexLength])))
             return false;
 
-        return Convert.FromHexString(content.Slice(0, HexLength), hash, out _, out _) == OperationStatus.Done;
+        return HexDigits.TryDecode(content.Slice(0, HexLength), hash);
     }
 
     private static bool IsSeparator(byte c) => c is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n';
