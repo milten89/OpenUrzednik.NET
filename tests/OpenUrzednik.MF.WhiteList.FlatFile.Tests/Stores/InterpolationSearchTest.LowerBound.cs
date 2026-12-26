@@ -83,21 +83,21 @@ public sealed partial class InterpolationSearchTest
     }
 
     [Fact]
-    public void LowerBound_WindowOfHashes_ReadsOnlyTheBinarySearchsMiddles()
+    public void LowerBound_WindowOfHashes_ScansFromTheFirstWithoutInterpolating()
     {
-        // Arrange: keys 0 to 7, bounds that would send an interpolation to the first hash.
+        // Arrange: keys 0 to 7, bounds that would send an interpolation to the key's place, the fourth hash.
         var keys = Evenly(InterpolationSearch.Window);
 
         // Act
-        var (index, reads) = Search(keys, Lowest, Highest, 3);
+        var (index, reads) = Search(keys, 0, 10, 5);
 
-        // Assert: no interpolation (it would read the first hash first); the lower bound of [0, 8) reads 4, 2 and 3.
-        index.ShouldBe(3);
-        reads.ShouldBe([4, 2, 3]);
+        // Assert: the scan reads each hash from the first up to the key's.
+        index.ShouldBe(5);
+        reads.ShouldBe([0, 1, 2, 3, 4, 5]);
     }
 
     [Fact]
-    public void LowerBound_OneMoreThanTheWindow_InterpolatesFirst()
+    public void LowerBound_OneMoreThanTheWindow_InterpolatesThenScans()
     {
         // Arrange: keys 0 to 8, bounds that send an interpolation to the first hash.
         var keys = Evenly(InterpolationSearch.Window + 1);
@@ -105,9 +105,9 @@ public sealed partial class InterpolationSearchTest
         // Act
         var (index, reads) = Search(keys, Lowest, 26, 2);
 
-        // Assert: the probe at 0 leaves [1, 9), a window for the binary search: 5, 3, 2 and 1.
+        // Assert: the probe at 0 leaves [1, 9), a window for the scan: 1 and 2.
         index.ShouldBe(2);
-        reads.ShouldBe([0, 5, 3, 2, 1]);
+        reads.ShouldBe([0, 1, 2]);
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public sealed partial class InterpolationSearchTest
     }
 
     [Fact]
-    public void LowerBound_SkewedKeys_GivesUpAfterTheMostProbesAndFinishesWithTheBinarySearch()
+    public void LowerBound_SkewedKeys_GivesUpAfterTheMostProbesAndFinishesWithTheBinarySearchAndAScan()
     {
         // Arrange: 999 keys one apart and one far away, so every probe lands at the bottom of the range and narrows it by one hash.
         var keys = Evenly(999).Append(Highest).ToArray();
@@ -197,11 +197,12 @@ public sealed partial class InterpolationSearchTest
         // Act
         var (index, reads) = Search(keys, Lowest, Highest, 998);
 
-        // Assert: eight probes at the bottom, then the middle of what is left ([8, 1000)), and the binary search's ten steps.
+        // Assert: eight probes at the bottom, then the middle of what is left ([8, 1000)), seven halvings down to a window ([994, 1000)),
+        // and the scan of the five hashes from 994 to the key's.
         index.ShouldBe(998);
         reads.Take(InterpolationSearch.MaxProbes).ShouldBe(Enumerable.Range(0, InterpolationSearch.MaxProbes).ToList());
         reads[InterpolationSearch.MaxProbes].ShouldBe(504);
-        reads.Count.ShouldBe(InterpolationSearch.MaxProbes + 10);
+        reads.Count.ShouldBe(InterpolationSearch.MaxProbes + 7 + 5);
     }
 
     [Fact]
@@ -261,13 +262,14 @@ public sealed partial class InterpolationSearchTest
         property.Check(PropertyChecks.Create(FixedCases, FixedSeed));
     }
 
-    // The most key reads a search of a list of this many keys makes: the interpolation probes, then a binary search of at most all of them.
+    // The most key reads a search of a list of this many keys makes: the interpolation probes, the halvings of what is left, and a scan
+    // of a window.
     private static int MostReads(int count)
     {
         var steps = 0;
         for (var rest = count; rest > 0; rest >>= 1)
             steps++;
-        return InterpolationSearch.MaxProbes + steps;
+        return InterpolationSearch.MaxProbes + steps + InterpolationSearch.Window;
     }
 
     // The keys the shape gives (the values themselves, a handful of distinct ones, a few bits, or spread over the magnitudes), sorted;

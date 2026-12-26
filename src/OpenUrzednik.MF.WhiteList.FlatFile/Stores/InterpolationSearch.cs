@@ -14,13 +14,17 @@ internal interface IHashKeys<TItem>
 
 /// <summary>
 /// The search of the flat file's lookups inside a sorted list of hashes (#481): interpolation on the hash's first eight bytes, which a
-/// digest spreads evenly, then a binary search of what is left, both on the keys alone. Both hot stores share it (ADR-0027). It ends
-/// and stays inside the list for any data, even a list that isn't sorted (a mapped file can change on disk): every probe narrows the
-/// range by at least the probe itself, and after <see cref="MaxProbes"/> probes the rest is the binary search's.
+/// digest spreads evenly, then a binary search that halves what is left to a window and a scan of the window, all on the keys alone.
+/// Both hot stores share it (ADR-0027). It ends and stays inside the list for any data, even a list that isn't sorted (a mapped file can
+/// change on disk): every probe narrows the range by at least the probe itself, and after <see cref="MaxProbes"/> probes the rest is the
+/// binary search's and the scan's.
 /// </summary>
 internal static class InterpolationSearch
 {
-    /// <summary>A range this narrow or narrower is left to the binary search: its few steps cost less than another interpolation.</summary>
+    /// <summary>
+    /// A range this narrow or narrower is scanned: reading its neighbouring hashes in order costs less than another interpolation or
+    /// halving.
+    /// </summary>
     internal const int Window = 8;
 
     /// <summary>
@@ -72,7 +76,9 @@ internal static class InterpolationSearch
             }
         }
 
-        while (low != high)
+        // A range the probes left wide (they gave up) is halved to a window; the window is then scanned for the first key not below
+        // the key, which reads the neighbouring hashes in order.
+        while (high - low > Window)
         {
             // A list holds at most 2^26 hashes, so the sum doesn't overflow.
             var middle = (int)((uint)(low + high) / 2);
@@ -81,6 +87,9 @@ internal static class InterpolationSearch
             else
                 high = middle;
         }
+
+        while (low != high && keys.KeyAt(items, low) < key)
+            low++;
 
         return low;
     }
