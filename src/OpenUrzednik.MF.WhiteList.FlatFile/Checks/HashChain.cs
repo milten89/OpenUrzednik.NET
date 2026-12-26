@@ -29,13 +29,29 @@ internal static class HashChain
 #if NET
         Span<byte> hex = stackalloc byte[WhiteListFlatFileHash.HexLength];
         var sha = Sha ??= IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
-        sha.AppendData(message);
-        sha.GetHashAndReset(digest);
-        for (var round = 1; round < rounds; round++)
+        var completed = false;
+        try
         {
-            Convert.TryToHexStringLower(digest, hex, out _);
-            sha.AppendData(hex);
+            sha.AppendData(message);
             sha.GetHashAndReset(digest);
+            for (var round = 1; round < rounds; round++)
+            {
+                Convert.TryToHexStringLower(digest, hex, out _);
+                sha.AppendData(hex);
+                sha.GetHashAndReset(digest);
+            }
+
+            completed = true;
+        }
+        finally
+        {
+            // A chain that threw may have left input in the hash: the thread's next chain starts with a new one.
+            if (!completed)
+            {
+                // Stryker disable once Statement : equivalent, disposing only frees the dropped hash's native handle before its finalizer does
+                Sha?.Dispose();
+                Sha = null;
+            }
         }
 #else
         FusedSha512.Compute(message, rounds, digest);

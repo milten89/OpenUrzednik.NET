@@ -56,6 +56,23 @@ public sealed partial class HashChainTest
         Bytes(hash).ShouldBe(StoreDays.ReferenceChain("20191121" + "1120000322" + "83249000054243980827278527", 3));
     }
 
+    [Fact]
+    public void Compute_ChainAfterOneThatThrew_StartsWithANewHash()
+    {
+        // Arrange: the thread's IncrementalHash, disposed, so the next chain throws in AppendData.
+        var message = Ascii("20191121" + "1120000322");
+        HashChain.Compute(message, 2);
+        var field = typeof(HashChain).GetField("Sha", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        ((IDisposable)field.GetValue(null)!).Dispose();
+        Should.Throw<ObjectDisposedException>(() => HashChain.Compute(message, 2));
+
+        // Act
+        var hash = HashChain.Compute(message, 2);
+
+        // Assert
+        Bytes(hash).ShouldBe(StoreDays.ReferenceChain("20191121" + "1120000322", 2));
+    }
+
 #endif
     [Theory]
     [MemberData(nameof(MinistryTestPairs.Direct), MemberType = typeof(MinistryTestPairs))]
