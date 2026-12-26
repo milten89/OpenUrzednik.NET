@@ -95,6 +95,9 @@ public readonly struct WhiteListFlatFileHash : IEquatable<WhiteListFlatFileHash>
     /// <remarks>The bytes are a digest, so their first eight are already evenly spread.</remarks>
     public override int GetHashCode() => _h0.GetHashCode();
 
+    /// <summary>The first eight bytes as a big-endian number: hashes sort by it first, and it is evenly spread, so a lookup interpolates on it.</summary>
+    internal ulong Key => _h0;
+
     /// <summary>
     /// Compares the bytes of both hashes in order (big-endian), the sort order of the ministry's lists.
     /// </summary>

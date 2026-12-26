@@ -6,8 +6,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
 /// The default hot store (ADR-0027): each day is its binary day file, <c>yyyyMMdd.bin</c> in a directory on the local disk, mapped into
-/// memory for lookups. A lookup reads one slot of a prefix index and binary-searches a bucket of about 50 hashes; the operating system's
-/// page cache keeps the pages in use, so the process holds little memory of its own and processes on one machine share the pages.
+/// memory for lookups. A lookup reads one slot of a prefix index and searches a bucket of about 50 hashes by interpolation on their first
+/// eight bytes; the operating system's page cache keeps the pages in use, so the process holds little memory of its own and processes on
+/// one machine share the pages.
 /// </summary>
 /// <remarks>
 /// <para>

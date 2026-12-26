@@ -25,6 +25,7 @@
       "!**/Stores/DayDirectory.cs",
       "!**/Stores/DayLease.cs",
       "!**/Stores/DayLookup.cs",
+      "!**/Stores/InterpolationSearch.cs",
       "!**/Stores/MappedDayLookup.cs",
       "!**/Stores/MappedView.cs",
       "!**/WhiteListFlatFileVerifier.cs",
