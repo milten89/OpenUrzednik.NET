@@ -105,7 +105,7 @@ Every class has `[MemoryDiagnoser]` (allocated bytes and GC counts per operation
 
 ## Scenarios
 
-`scenario <name>` measures what BenchmarkDotNet can't, printing Markdown tables after an environment block. Redirect the output into a file to keep it with a run.
+`scenario <name>` measures what BenchmarkDotNet can't, printing Markdown tables after an environment block. `--out <file>` also writes the output into that file, to keep it with a run.
 
 ```bash
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario end-to-end --runs 3
@@ -113,7 +113,7 @@ dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario r
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario cold [--store all] [--lookups 1000] [--drop-caches]
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario profiles [--lookups 4] [--drop-caches] [--cap 64,128,256]
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario checks [--seconds 10] [--workers N] [--mode both] [--cap 64,128,256]
-dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario all > scenario.md
+dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario all --out scenario.md
 ```
 
 - **end-to-end** (`--source archive|binary|all`, `--runs N`): a kept `.7z` or binary day file to a checked day file through `OpenArchiveAsync` or `OpenBinaryAsync`, each run in a fresh process. It reports the wall clock, the peak working set (`Process.PeakWorkingSet64`), the managed heap's peak and the bytes allocated, and the work folder's peak disk use. Disk use is taken twice: the folder's size sampled every 10 ms, and the drop of the volume's free space, which also counts files whose size the sampler can't read but also counts other processes' writes.
