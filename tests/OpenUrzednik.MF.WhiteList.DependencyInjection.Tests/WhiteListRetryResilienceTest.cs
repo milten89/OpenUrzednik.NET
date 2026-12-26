@@ -17,7 +17,7 @@ public sealed class WhiteListRetryResilienceTest
 {
     private const string Nip = "3245174504";
     private static readonly DateTime Date = new(2026, 11, 2);
-    private static readonly string SearchNipJson = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "search-nip.json"));
+    private static readonly string SearchNipJson = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "search-nip.json"));
 
     private static HttpResponseMessage Response(HttpStatusCode statusCode, string body)
         => new(statusCode) { Content = new StringContent(body, Encoding.UTF8, "application/json") };

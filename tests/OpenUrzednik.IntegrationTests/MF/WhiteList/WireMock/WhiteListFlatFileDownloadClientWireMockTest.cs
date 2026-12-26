@@ -31,7 +31,7 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
 
     private readonly WireMockServer _server = LoopbackWireMockServer.StartHttps();
     private readonly List<HttpClient> _httpClients = [];
-    private readonly string _workDirectory = Path.GetTempPath() + "oun-flat-file-wiremock-" + Guid.NewGuid().ToString("N");
+    private readonly string _workDirectory = Path.Join(Path.GetTempPath(), "oun-flat-file-wiremock-" + Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {

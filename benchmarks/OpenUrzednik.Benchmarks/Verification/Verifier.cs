@@ -182,7 +182,7 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
 
         await CheckAsync("JSON -> binary day file (JsonDayDecoder)", async () =>
         {
-            var output = PathUtil.Join(work, "json.bin");
+            var output = Path.Join(work, "json.bin");
             await DayImages.DecodeJsonAsync(data.JsonPath, output, data.Day).ConfigureAwait(false);
             CheckSameFile(data.BinaryPath, output, "the decoded JSON");
             PathUtil.DeleteQuietly(output);
@@ -211,7 +211,7 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
 
         await CheckAsync("7z -> binary day file, streaming (ArchiveDecoder)", async () =>
         {
-            var output = PathUtil.Join(work, "archive.bin");
+            var output = Path.Join(work, "archive.bin");
             CheckDay(await ArchiveReading.StreamAsync(data.ArchivePath, output, data.Day).ConfigureAwait(false), data, "the archive decoder");
             CheckSameFile(data.BinaryPath, output, "the decoded archive");
             PathUtil.DeleteQuietly(output);
@@ -220,8 +220,8 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
 
         await CheckAsync("7z -> JSON on disk -> binary day file (SharpCompress, then JsonDayDecoder)", async () =>
         {
-            var json = PathUtil.Join(work, "extracted.json");
-            var output = PathUtil.Join(work, "extracted.bin");
+            var json = Path.Join(work, "extracted.json");
+            var output = Path.Join(work, "extracted.bin");
             CheckDay(await ArchiveReading.ExtractThenDecodeAsync(data.ArchivePath, json, output, data.Day).ConfigureAwait(false), data, "extract, then decode");
             CheckSameFile(data.JsonPath, json, "the extracted JSON");
             CheckSameFile(data.BinaryPath, output, "the decoded extracted JSON");
@@ -293,7 +293,7 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
             var exempt = day.ReadListBytes(WhiteListFlatFileList.Exempt);
             foreach (var exemptFirst in BothOrders)
             {
-                var output = PathUtil.Join(work, exemptFirst ? "exempt-first.bin" : "active-first.bin");
+                var output = Path.Join(work, exemptFirst ? "exempt-first.bin" : "active-first.bin");
                 await DayWriting.WriteAsync(output, active, exempt, exemptFirst, 1024, day).ConfigureAwait(false);
                 CheckSameFile(data.BinaryPath, output, exemptFirst ? "exempt first" : "active first");
                 PathUtil.DeleteQuietly(output);
@@ -351,7 +351,7 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
             var executor = Downloads.CreateExecutor(http, server.BaseAddress);
             foreach (var method in new[] { DownloadMethod.Executor, DownloadMethod.HttpClient16KiB, DownloadMethod.HttpClient80KiB, DownloadMethod.HttpClient256KiB })
             {
-                var output = PathUtil.Join(work, "download.bin");
+                var output = Path.Join(work, "download.bin");
                 using (var file = new FileStream(output, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81_920, FileOptions.Asynchronous))
                     await Downloads.DownloadAsync(method, http, executor, server.PayloadAddress, file).ConfigureAwait(false);
                 Expect(Sha256Of(output).AsSpan().SequenceEqual(expected), method + " downloaded other bytes");
@@ -385,7 +385,7 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
     private async Task<string?> CheckDecompressedAsync(string path, Func<Stream, Stream> decompressor, string work)
     {
         Expect(File.Exists(path), path + " is missing: run prepare again");
-        var output = PathUtil.Join(work, "decompressed.bin");
+        var output = Path.Join(work, "decompressed.bin");
         using (var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20))
         using (var stream = decompressor(input))
         using (var file = new FileStream(output, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))

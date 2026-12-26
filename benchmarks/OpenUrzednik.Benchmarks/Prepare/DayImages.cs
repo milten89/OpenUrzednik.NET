@@ -45,17 +45,17 @@ internal static class DayImages
         queries.Save(DataSet.QueriesPathIn(directory));
         Step(log, "queries", stopwatch, DataSet.QueriesPathIn(directory));
 
-        var sqlite = PathUtil.Join(directory, "day.sqlite");
+        var sqlite = Path.Join(directory, "day.sqlite");
         stopwatch.Restart();
         await SqliteImage.BuildAsync(day, sqlite).ConfigureAwait(false);
         Step(log, "SQLite image", stopwatch, sqlite);
 
-        var gzip = PathUtil.Join(directory, "day.bin.gz");
+        var gzip = Path.Join(directory, "day.bin.gz");
         stopwatch.Restart();
         Compress(day.Path, gzip, static output => new GZipStream(output, CompressionLevel.Optimal));
         Step(log, "GZip image", stopwatch, gzip);
 
-        var brotli = PathUtil.Join(directory, "day.bin.br");
+        var brotli = Path.Join(directory, "day.bin.br");
 #if NET
         stopwatch.Restart();
         Compress(day.Path, brotli, static output => new BrotliStream(output, CompressionLevel.Optimal));

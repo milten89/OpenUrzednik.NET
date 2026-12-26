@@ -73,7 +73,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         var sut = new WhiteListFlatFileDownloadClient(httpClient);
 
         // Assert
-        sut.WorkDirectory.ShouldBe(WhiteListFlatFileDownloadClient.DefaultWorkDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)));
+        sut.WorkDirectory.ShouldBe(WhiteListFlatFileDownloadClient.DefaultWorkDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify)));
     }
 
     [Fact]

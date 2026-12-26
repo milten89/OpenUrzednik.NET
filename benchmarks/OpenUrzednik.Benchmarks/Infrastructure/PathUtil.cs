@@ -1,30 +1,14 @@
 namespace OpenUrzednik.Benchmarks.Infrastructure;
 
-/// <summary>
-/// Joins paths by concatenation, as the package does (CodeQL cs/path-combine): <c>Path.Join</c> isn't on .NET Framework, and
-/// <c>Path.Combine</c> drops the directory when the name is rooted.
-/// </summary>
+/// <summary>File helpers of the benchmarks.</summary>
 internal static class PathUtil
 {
-    internal static string Join(string directory, string name)
-    {
-        if (directory.Length == 0)
-            return name;
-
-        var last = directory[directory.Length - 1];
-        return last == Path.DirectorySeparatorChar || last == Path.AltDirectorySeparatorChar
-            ? directory + name
-            : directory + Path.DirectorySeparatorChar + name;
-    }
-
-    internal static string Join(string directory, string name, string name2) => Join(Join(directory, name), name2);
-
     /// <summary>The repository root (the folder with <c>OpenUrzednik.slnx</c>) above <paramref name="start"/>, or null.</summary>
     internal static string? FindRepositoryRoot(string start)
     {
         for (var directory = new DirectoryInfo(start); directory is not null; directory = directory.Parent)
         {
-            if (File.Exists(Join(directory.FullName, "OpenUrzednik.slnx")))
+            if (File.Exists(Path.Join(directory.FullName, "OpenUrzednik.slnx")))
                 return directory.FullName;
         }
 

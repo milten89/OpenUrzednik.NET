@@ -10,7 +10,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     public void Ctor_NoOptions_UsesTheDefaultDirectoryWithoutCreatingIt()
     {
         // Arrange
-        var expected = DayDirectory.DefaultDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        var expected = DayDirectory.DefaultDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify));
         var existed = Directory.Exists(expected);
 
         // Act

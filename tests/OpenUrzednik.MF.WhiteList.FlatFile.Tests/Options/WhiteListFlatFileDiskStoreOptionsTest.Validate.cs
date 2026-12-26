@@ -18,7 +18,7 @@ public sealed partial class WhiteListFlatFileDiskStoreOptionsTest
     public void Validate_DamagedDayDefined_DoesNotThrow(WhiteListFlatFileDamagedDay damagedDay)
     {
         // Arrange
-        var sut = new WhiteListFlatFileDiskStoreOptions { Directory = Path.GetTempPath() + "disk-store", DamagedDay = damagedDay };
+        var sut = new WhiteListFlatFileDiskStoreOptions { Directory = Path.Join(Path.GetTempPath(), "disk-store"), DamagedDay = damagedDay };
 
         // Act & Assert
         Should.NotThrow(sut.Validate);

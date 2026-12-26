@@ -153,6 +153,6 @@ internal static class BenchmarkRunner
     private static string DefaultArtifactsPath()
     {
         var root = PathUtil.FindRepositoryRoot(AppContext.BaseDirectory) ?? PathUtil.FindRepositoryRoot(Directory.GetCurrentDirectory());
-        return root is null ? Path.GetFullPath("BenchmarkDotNet.Artifacts") : PathUtil.Join(root, "artifacts", "benchmarks");
+        return root is null ? Path.GetFullPath("BenchmarkDotNet.Artifacts") : Path.Join(root, "artifacts", "benchmarks");
     }
 }

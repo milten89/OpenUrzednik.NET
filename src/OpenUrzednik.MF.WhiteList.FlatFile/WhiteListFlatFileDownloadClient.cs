@@ -70,6 +70,8 @@ public sealed class WhiteListFlatFileDownloadClient
     /// <exception cref="ArgumentNullException"><paramref name="httpClient"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="options"/> or the <see cref="HttpClient.BaseAddress"/> is invalid (see
     /// <see cref="WhiteListFlatFileOptions.Validate"/>).</exception>
+    /// <exception cref="InvalidOperationException">No <see cref="WhiteListFlatFileOptions.WorkDirectory"/> is set and the machine has no
+    /// <see cref="Environment.SpecialFolder.LocalApplicationData"/> folder for the default one.</exception>
     public WhiteListFlatFileDownloadClient(HttpClient httpClient, WhiteListFlatFileOptions? options = null, TimeProvider? timeProvider = null,
         OpenUrzednikTelemetry? telemetry = null)
     {
@@ -79,7 +81,8 @@ public sealed class WhiteListFlatFileDownloadClient
         _timeProvider = timeProvider ?? TimeProvider.System;
         _telemetry = new ClientTelemetry(telemetry?.Logger, telemetry?.TraceSource, WhiteListFlatFileTelemetry.SourceName, telemetry?.Metrics);
         _connection = WhiteListFlatFileConnection.Create(httpClient, options, _telemetry, _timeProvider);
-        WorkDirectory = options?.WorkDirectory ?? DefaultWorkDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        WorkDirectory = options?.WorkDirectory ?? DefaultWorkDirectory(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify));
     }
 
     /// <summary>The directory the work files go to: the options' or the default one.</summary>
@@ -178,10 +181,12 @@ public sealed class WhiteListFlatFileDownloadClient
     /// The default work directory, under the user's local application data, never the temp folder (ADR-0027):
     /// <c>&lt;LocalApplicationData&gt;/OpenUrzednik/MF.WhiteList.FlatFile/work</c>.
     /// </summary>
-    // Concatenation, not Path.Combine (CodeQL cs/path-combine); the segments are constants.
+    /// <exception cref="InvalidOperationException"><paramref name="localApplicationData"/> is empty: the machine has no such folder.</exception>
     internal static string DefaultWorkDirectory(string localApplicationData)
-        => localApplicationData + Path.DirectorySeparatorChar + "OpenUrzednik" + Path.DirectorySeparatorChar + "MF.WhiteList.FlatFile"
-            + Path.DirectorySeparatorChar + "work";
+        => localApplicationData.Length == 0
+            ? throw new InvalidOperationException(
+                "The local application data folder isn't known on this machine; set WhiteListFlatFileOptions.WorkDirectory.")
+            : Path.Join(localApplicationData, "OpenUrzednik", "MF.WhiteList.FlatFile", "work");
 
     /// <summary>
     /// Copies <paramref name="source"/> to its end into <paramref name="destination"/>, at most <paramref name="maxLength"/> bytes.
@@ -393,6 +398,6 @@ public sealed class WhiteListFlatFileDownloadClient
     {
         var directory = WorkDirectory;
         Directory.CreateDirectory(directory);
-        return directory + Path.DirectorySeparatorChar + day.ToString(FileDateFormat, CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N") + extension;
+        return Path.Join(directory, day.ToString(FileDateFormat, CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N") + extension);
     }
 }

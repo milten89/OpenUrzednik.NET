@@ -168,7 +168,7 @@ internal static class ProfilesScenario
             case "refresh":
                 {
                     var work = data.PrepareWorkDirectory("profiles");
-                    var output = PathUtil.Join(work, "refresh-" + variant + ".bin");
+                    var output = Path.Join(work, "refresh-" + variant + ".bin");
                     PathUtil.DeleteQuietly(output);
                     stopwatch.Restart();
                     var result = await Profiles.RefreshAsync(Compat.ParseEnum<RefreshProfile>(variant), data, output, work).ConfigureAwait(false);

@@ -213,7 +213,7 @@ using (var httpClient = new HttpClient(new FixtureHandler(HttpStatusCode.OK, "wl
 
 // The White List flat file offline: a 7z archive built from the ministry's test JSON, downloaded and decoded as native code
 // (SharpCompress, ADR-0024), one hash read back, and a 404 of today as "not published yet".
-var flatFileWork = Path.GetTempPath() + "oun-aot-flat-file-" + Guid.NewGuid().ToString("N");
+var flatFileWork = Path.Join(Path.GetTempPath(), "oun-aot-flat-file-" + Guid.NewGuid().ToString("N"));
 try
 {
     using (var httpClient = new HttpClient(new FixtureHandler()))
@@ -254,7 +254,7 @@ try
     using (var httpClient = new HttpClient(new FixtureHandler()))
     {
         var flatFile = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = flatFileWork });
-        using var diskStore = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = flatFileWork + Path.DirectorySeparatorChar + "hot" });
+        using var diskStore = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = Path.Join(flatFileWork, "hot") });
         IWhiteListFlatFileStore[] stores = [diskStore, new WhiteListFlatFileMemoryStore()];
         foreach (var store in stores)
         {

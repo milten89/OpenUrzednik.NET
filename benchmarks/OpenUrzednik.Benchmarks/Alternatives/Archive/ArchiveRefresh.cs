@@ -174,8 +174,7 @@ internal static class ArchiveRefresh
     private static async Task<(OpenUrzednikResult<BinaryDayInfo> Result, byte[]? Hash)> DecodeSeparatePassAsync(
         Stream entry, string outputPath, DateOnly day, RefreshOptions options, string workDirectory)
     {
-        // codeql[cs/path-combine] The second part is outputPath's file name (Path.GetFileName) with an extension added, never a rooted path.
-        var jsonPath = Path.Combine(workDirectory, Path.GetFileName(outputPath) + ".json");
+        var jsonPath = Path.Join(workDirectory, Path.GetFileName(outputPath) + ".json");
         try
         {
             using (var file = new FileStream(jsonPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1))

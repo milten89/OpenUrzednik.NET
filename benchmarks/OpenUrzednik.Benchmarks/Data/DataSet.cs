@@ -58,24 +58,24 @@ internal sealed class DataSet
 
     internal string DayName => Day.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
 
-    internal string JsonPath => PathUtil.Join(Directory, DayName + ".json");
+    internal string JsonPath => Path.Join(Directory, DayName + ".json");
 
     internal string ChecksumPath => JsonPath + ".sha512sum";
 
-    internal string ArchivePath => PathUtil.Join(Directory, DayName + ".7z");
+    internal string ArchivePath => Path.Join(Directory, DayName + ".7z");
 
     internal string BinaryPath => BinaryPathIn(Directory);
 
-    internal string SqlitePath => PathUtil.Join(Directory, "day.sqlite");
+    internal string SqlitePath => Path.Join(Directory, "day.sqlite");
 
-    internal string GzipPath => PathUtil.Join(Directory, "day.bin.gz");
+    internal string GzipPath => Path.Join(Directory, "day.bin.gz");
 
-    internal string BrotliPath => PathUtil.Join(Directory, "day.bin.br");
+    internal string BrotliPath => Path.Join(Directory, "day.bin.br");
 
     internal string QueriesPath => QueriesPathIn(Directory);
 
     /// <summary>The scratch folder of benchmarks and scenarios, on the same volume as the data (a rename stays a rename).</summary>
-    internal string WorkDirectory => PathUtil.Join(Directory, "work");
+    internal string WorkDirectory => Path.Join(Directory, "work");
 
     internal bool HasArchive => File.Exists(ArchivePath);
 
@@ -91,7 +91,7 @@ internal sealed class DataSet
             if (!string.IsNullOrWhiteSpace(configured))
                 return Path.GetFullPath(configured);
 
-            return PathUtil.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenUrzednik", "benchmarks");
+            return Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenUrzednik", "benchmarks");
         }
     }
 
@@ -104,11 +104,11 @@ internal sealed class DataSet
         }
     }
 
-    internal static string DirectoryOf(string name) => PathUtil.Join(CacheRoot, name);
+    internal static string DirectoryOf(string name) => Path.Join(CacheRoot, name);
 
-    internal static string BinaryPathIn(string directory) => PathUtil.Join(directory, "day.bin");
+    internal static string BinaryPathIn(string directory) => Path.Join(directory, "day.bin");
 
-    internal static string QueriesPathIn(string directory) => PathUtil.Join(directory, "queries.bin");
+    internal static string QueriesPathIn(string directory) => Path.Join(directory, "queries.bin");
 
     /// <summary>Applies <c>--cache</c> and <c>--data</c> to this process and the processes it starts.</summary>
     internal static void ApplyOptions(CommandOptions options)
@@ -132,7 +132,7 @@ internal sealed class DataSet
     internal static DataSet Open(string name)
     {
         var directory = DirectoryOf(name);
-        var manifest = PathUtil.Join(directory, ManifestName);
+        var manifest = Path.Join(directory, ManifestName);
         if (!File.Exists(manifest))
         {
             throw new InvalidOperationException(
@@ -160,17 +160,17 @@ internal sealed class DataSet
         var text = new StringBuilder();
         foreach (var pair in values)
             text.Append(pair.Key).Append('=').Append(pair.Value).Append('\n');
-        File.WriteAllText(PathUtil.Join(directory, ManifestName), text.ToString(), new UTF8Encoding(false));
+        File.WriteAllText(Path.Join(directory, ManifestName), text.ToString(), new UTF8Encoding(false));
     }
 
-    internal static void DeleteManifest(string directory) => PathUtil.DeleteQuietly(PathUtil.Join(directory, ManifestName));
+    internal static void DeleteManifest(string directory) => PathUtil.DeleteQuietly(Path.Join(directory, ManifestName));
 
     internal static long SizeOf(string path) => File.Exists(path) ? new FileInfo(path).Length : -1;
 
     /// <summary>Creates a folder under the work folder, emptied of what an earlier run left.</summary>
     internal string PrepareWorkDirectory(string subfolder)
     {
-        var directory = PathUtil.Join(WorkDirectory, subfolder);
+        var directory = Path.Join(WorkDirectory, subfolder);
         System.IO.Directory.CreateDirectory(directory);
         PathUtil.EmptyDirectory(directory);
         return directory;

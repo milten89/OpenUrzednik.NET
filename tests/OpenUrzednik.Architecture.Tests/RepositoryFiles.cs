@@ -10,7 +10,7 @@ internal static class RepositoryFiles
 
     /// <summary>The full path of <paramref name="relativePath"/> (with <c>/</c> separators) under the root.</summary>
     public static string PathOf(string relativePath)
-        => Root.FullName + Path.DirectorySeparatorChar + relativePath.Replace('/', Path.DirectorySeparatorChar);
+        => Path.Join(Root.FullName, relativePath.Replace('/', Path.DirectorySeparatorChar));
 
     public static string Read(string relativePath) => File.ReadAllText(PathOf(relativePath));
 

@@ -16,4 +16,12 @@ public sealed partial class DayDirectoryTest
         var separator = Path.DirectorySeparatorChar;
         directory.ShouldBe($"root{separator}OpenUrzednik{separator}MF.WhiteList.FlatFile{separator}hot");
     }
+
+    [Fact]
+    public void DefaultDirectory_EmptyBase_ThrowsInvalidOperation()
+    {
+        // Act & Assert
+        Should.Throw<InvalidOperationException>(() => DayDirectory.DefaultDirectory(string.Empty))
+            .Message.ShouldContain("WhiteListFlatFileDiskStoreOptions.Directory");
+    }
 }

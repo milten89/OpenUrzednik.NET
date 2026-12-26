@@ -45,6 +45,7 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDispo
     /// Initializes a new instance of the <see cref="WhiteListFlatFileDiskStore"/> class in the default directory, a fixed folder under
     /// <see cref="Environment.SpecialFolder.LocalApplicationData"/>.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The machine has no <see cref="Environment.SpecialFolder.LocalApplicationData"/> folder.</exception>
     public WhiteListFlatFileDiskStore()
         : this(options: null) { }
 
@@ -58,11 +59,14 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDispo
     /// metrics: a check's span is current when the verifier calls it. Concurrent first lookups of a day share one check, so its warning
     /// is written in the context (span) of the lookup that started the check, which may have stopped waiting by then.</param>
     /// <exception cref="ArgumentException"><paramref name="options"/> is invalid.</exception>
+    /// <exception cref="InvalidOperationException">No <see cref="WhiteListFlatFileDiskStoreOptions.Directory"/> is set and the machine has
+    /// no <see cref="Environment.SpecialFolder.LocalApplicationData"/> folder for the default one.</exception>
     public WhiteListFlatFileDiskStore(WhiteListFlatFileDiskStoreOptions? options = null, OpenUrzednikTelemetry? telemetry = null)
     {
         options?.Validate();
         _days = new DayDirectory(
-            options?.Directory ?? DayDirectory.DefaultDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)),
+            options?.Directory ?? DayDirectory.DefaultDirectory(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify)),
             options?.DamagedDay ?? WhiteListFlatFileDamagedDay.Keep,
             telemetry?.Logger ?? NullOpenUrzednikLogger.Instance);
     }
