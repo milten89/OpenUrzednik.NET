@@ -1,5 +1,6 @@
-using System.Runtime.InteropServices;
+#if NET
 using System.Security.Cryptography;
+#endif
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Checks;
 
@@ -9,31 +10,36 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Checks;
 /// </summary>
 /// <remarks>
 /// <see cref="ComputeAll"/> is the one entry point of a lookup's candidates, so a faster implementation of several chains at once
-/// (multi-buffer SHA-512, #478) replaces its body only. Each round hashes into a stack buffer and writes the hex digits from a table of
-/// byte pairs: no allocation per round on .NET (netstandard2.0's polyfill of <c>SHA512.HashData</c> allocates the digest).
+/// (multi-buffer SHA-512, #478) replaces its body only. Each target runs the fastest chain #464 measured (#477), with no allocation per
+/// chain: on .NET one <c>IncrementalHash</c> per thread, reused for every round of every chain, and the BCL's hex into a stack
+/// buffer; on netstandard2.0 the managed <see cref="FusedSha512"/>, which never leaves the 128-byte block.
 /// </remarks>
 internal static class HashChain
 {
-    // Each byte's two lowercase hex digits, "000102…ff": constant data in the assembly, read as one ushort per byte (the same byte order
-    // in and out, so no endianness matters).
-    private static ReadOnlySpan<byte> HexPairs =>
-        "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"u8 +
-        "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"u8 +
-        "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf"u8 +
-        "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"u8;
+#if NET
+    // The thread's SHA-512, reset by every GetHashAndReset: the chain runs synchronously, so a thread's chains never overlap.
+    [ThreadStatic]
+    private static IncrementalHash? Sha;
+#endif
 
     /// <summary>Computes one chain of <paramref name="rounds"/> rounds (at least 1) from <paramref name="message"/>.</summary>
     internal static WhiteListFlatFileHash Compute(ReadOnlySpan<byte> message, int rounds)
     {
         Span<byte> digest = stackalloc byte[WhiteListFlatFileHash.Size];
+#if NET
         Span<byte> hex = stackalloc byte[WhiteListFlatFileHash.HexLength];
-        SHA512.HashData(message, digest);
+        var sha = Sha ??= IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
+        sha.AppendData(message);
+        sha.GetHashAndReset(digest);
         for (var round = 1; round < rounds; round++)
         {
-            WriteHex(digest, hex);
-            SHA512.HashData(hex, digest);
+            Convert.TryToHexStringLower(digest, hex, out _);
+            sha.AppendData(hex);
+            sha.GetHashAndReset(digest);
         }
-
+#else
+        FusedSha512.Compute(message, rounds, digest);
+#endif
         return WhiteListFlatFileHash.FromBytes(digest);
     }
 
@@ -45,13 +51,5 @@ internal static class HashChain
     {
         for (var i = 0; i < hashes.Length; i++)
             hashes[i] = Compute(messages.Slice(i * messageLength, messageLength), rounds);
-    }
-
-    private static void WriteHex(ReadOnlySpan<byte> digest, Span<byte> hex)
-    {
-        var pairs = MemoryMarshal.Cast<byte, ushort>(HexPairs);
-        var destination = MemoryMarshal.Cast<byte, ushort>(hex);
-        for (var i = 0; i < digest.Length; i++)
-            destination[i] = pairs[digest[i]];
     }
 }
