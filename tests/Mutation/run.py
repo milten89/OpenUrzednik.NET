@@ -24,7 +24,9 @@ With --changed-since <commit>, it keeps only the shards that the files changed b
 test projects' folders, what those projects compile or import from outside their folders (the files they name directly, not
 the items of an imported file), and the tooling every shard uses (TOOLING). Polyfills, which no shard mutates, and a dependency the
 shard neither mutates nor tests (Core under a provider, TestCommon, the other Directory.* files) don't count: the release and weekly
-runs cover them. With no shard affected, it runs nothing and exits 0.
+runs cover them. A C# file whose code didn't change (only comments, XML docs or whitespace) doesn't count either: Roslyn compares
+both versions (.github/scripts/CodeChanges.cs; directives, inactive #if branches and Stryker comments count as code). If that
+comparison can't run, every changed file counts. With no shard affected, it runs nothing and exits 0.
 Exit codes: 0 every shard passed, 1 a gate failed, 2 a shard couldn't run or its report is missing.
 """
 
@@ -37,6 +39,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree
@@ -174,6 +177,53 @@ def changed_files(since: str) -> list[str]:
     return [path for path in completed.stdout.split("\0") if path]
 
 
+CODE_CHANGES = ROOT / ".github" / "scripts" / "CodeChanges.cs"
+
+
+def git_show(revision: str, path: str) -> bytes | None:
+    """The file at `revision`, or None when it doesn't exist there."""
+    completed = subprocess.run(["git", "show", f"{revision}:{path}"], cwd=ROOT, capture_output=True, check=False)
+    return completed.stdout if completed.returncode == 0 else None
+
+
+def code_changes(since: str, changed: list[str]) -> list[str]:
+    """`changed` without the C# files whose code is the same on both sides (only comments, XML docs or whitespace changed)."""
+    base = subprocess.run(["git", "merge-base", since, "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False)
+    if base.returncode != 0:
+        return changed
+    pairs: list[tuple[str, bytes, bytes]] = []
+    for path in changed:
+        if path.endswith(".cs"):
+            old, new = git_show(base.stdout.strip(), path), git_show("HEAD", path)
+            if old is not None and new is not None:
+                pairs.append((path, old, new))
+    if not pairs:
+        return changed
+    with tempfile.TemporaryDirectory() as temp:
+        arguments = []
+        for index, (_, old, new) in enumerate(pairs):
+            for side, content in (("old", old), ("new", new)):
+                file = Path(temp) / f"{index}.{side}.cs"
+                file.write_bytes(content)
+                arguments.append(str(file))
+        try:
+            completed = subprocess.run(
+                ["dotnet", "run", str(CODE_CHANGES), "--", *arguments],
+                cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+            )
+        except OSError as error:
+            completed = subprocess.CompletedProcess([], 1, "", str(error))
+    if completed.returncode != 0:
+        print(f"warning: can't compare the C# files' code ({CODE_CHANGES.name} exited {completed.returncode}), so every changed file "
+              f"counts:\n{(completed.stdout + completed.stderr).strip()[-2000:]}", file=sys.stderr)
+        return changed
+    differ = {pairs[int(line)][0] for line in completed.stdout.split() if line.isdigit()}
+    unchanged = {path for path, _, _ in pairs} - differ
+    if unchanged:
+        print(f"Only comments or whitespace changed in: {', '.join(sorted(unchanged))}", file=sys.stderr)
+    return [path for path in changed if path not in unchanged]
+
+
 def affected(shard: Shard, changed: list[str]) -> bool:
     regexes = [glob_to_regex(pattern) for pattern in TOOLING + inputs(shard)]
     return any(regex.match(path) for path in changed for regex in regexes)
@@ -279,7 +329,7 @@ def main(argv: list[str]) -> int:
         return 2
     if since is not None:
         try:
-            changed = changed_files(since)
+            changed = code_changes(since, changed_files(since))
         except ValueError as error:
             print(error, file=sys.stderr)
             return 2

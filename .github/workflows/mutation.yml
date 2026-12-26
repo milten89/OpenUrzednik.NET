@@ -84,6 +84,15 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
 
+    # Stryker 5 needs the .NET 10 runtime; the projects multi-target, so restore needs the newest SDK. Before the selection: it
+    # compares the changed C# files' code with Roslyn (.github/scripts/CodeChanges.cs), so a comment-only change selects no shard.
+    - name: Setup .NET SDKs
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: |
+          8.0.x
+          10.0.x
+
     # On a PR into develop, only the job's shards that the PR's changes affect run; the steps below skip when none does, and the
     # job passes. Every other run takes all of them. A failed selection (exit 2) fails the job, never skips it.
     - name: Select the shards
@@ -100,15 +109,6 @@ jobs:
         selected=$(echo $selected)
         echo "shards=$selected" >> "$GITHUB_OUTPUT"
         echo "Shards to run: ${selected:-none}"
-
-    # Stryker 5 needs the .NET 10 runtime; the projects multi-target, so restore needs the newest SDK.
-    - name: Setup .NET SDKs
-      if: ${{ steps.select.outputs.shards != '' }}
-      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-      with:
-        dotnet-version: |
-          8.0.x
-          10.0.x
 
     - name: Cache NuGet packages
       if: ${{ steps.select.outputs.shards != '' }}
