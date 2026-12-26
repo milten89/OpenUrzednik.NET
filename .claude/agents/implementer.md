@@ -20,7 +20,7 @@ The brief names the issue (or task), the base branch, the scope and what is out 
 
 ## Stop and report instead of working around
 
-Report back without the change, with what you found, when the work needs any of these: a new or corrected ADR (a decision that contradicts an ADR or shapes the architecture: public API shape, the error or telemetry contract, dependencies, target frameworks, the release flow); a `PackageReference` in `src/`; a change to an enforcement list (a package allow-list, `BannedSymbols.Repository.txt`, `src/BannedSymbols.txt`, the RS0030 exemptions, the exemption lists of `tests/OpenUrzednik.Architecture.Tests`, `package_guard.py`, a rule turned off or an area exception in an `.editorconfig`, `.globalconfig`, `stylecop.json`, the CodeQL configuration); a public API change the issue doesn't ask for; or a decision the brief leaves to the maintainer. Never edit `CLAUDE.md`, `.claude/settings.json` or `.claude/agents/` unless the brief asks for that file.
+Report back without the change, with what you found, when the work needs any of these: a new or corrected ADR (a decision that contradicts an ADR or shapes the architecture: public API shape, the error or telemetry contract, dependencies, target frameworks, the release flow); a `PackageReference` in `src/`; a change to an enforcement list (a package allow-list, `BannedSymbols.Repository.txt`, `src/BannedSymbols.txt`, `BannedSymbols.Time.txt`, the RS0030 exemptions, the exemption lists of `tests/OpenUrzednik.Architecture.Tests`, `package_guard.py`, a rule turned off or an area exception in an `.editorconfig`, `.globalconfig`, `stylecop.json`, the CodeQL configuration); a public API change the issue doesn't ask for; or a decision the brief leaves to the maintainer. Never edit `CLAUDE.md`, `.claude/settings.json` or `.claude/agents/` unless the brief asks for that file.
 
 ## While you write code
 
@@ -37,12 +37,12 @@ The rule files hold the details. These are the ones delegated work has missed be
 
 ## Verify before you report
 
-Save every long output to a file in the scratchpad and grep it; never sleep while waiting for a run.
+Run long commands (`check.py`, `run.py`, a solution-wide build or test) in the background without redirecting their output (`> file`): the maintainer follows their progress lines in the shell view. Read the results from the files the scripts write: each step's log in `artifacts/check/logs/`, `check.py --status`, Stryker's `artifacts/mutation/<shard>/stryker.log` and reports. One short command per call, with a plain description; never sleep while waiting for a run. Use the repository's scripts (`check.py`, `run.py`, `pr_status.py`) instead of building their commands again, and extend one when it lacks something.
 
 1. `dotnet build OpenUrzednik.slnx -p:TreatWarningsAsErrors=true`: every target, zero warnings.
-2. `uv run .github/scripts/check.py`: every step passes. When the change touches a target, packaging, a script or a workflow, run `check.py --full --base <base>` instead; it also runs net472 and the affected shards (in this worktree, so build nothing meanwhile), which then run steps 3 and 4 (still triage each undetected mutant as step 4 says; off Windows, net472 is a SKIP that CI runs).
+2. `uv run .github/scripts/check.py`: every step passes. Don't run `check.py --full` or mutation shards locally unless the brief asks: CI's shard jobs run them in parallel in about 10 minutes after the push, where the laptop needs over an hour.
 3. `dotnet test tests/<project> -f net472` for every test project your change affects (`check.py`'s default tier runs net10.0 and net8.0 only).
-4. The mutation shards your branch affects, unless the brief says the delegating session runs the `mutation-runner` agent on your commit instead: follow `.claude/agents/mutation-runner.md` (a detached worktree of your commit, so no build replaces assemblies while a shard runs; `uv run tests/Mutation/run.py --changed-since <base> --all`; each undetected mutant triaged with the stryker skill), and kill every real gap with a test before you report. A CI shard job has a 10-minute budget with setup (5-minute goal, ADR-0028); report a shard that runs near it locally.
+4. Mutation: new strict code comes with tests that kill its mutants (above); CI runs the affected shards. Run one shard locally only when the brief gives you an undetected mutant CI reported: follow `.claude/agents/mutation-runner.md` (a detached worktree of your commit; `uv run tests/Mutation/run.py <shard>`; the mutant triaged with the stryker skill) and kill a real gap with a test.
 
 A step your machine can't run (another OS, a missing runtime) is a SKIP: say so; CI runs it.
 
@@ -57,6 +57,6 @@ Keep it to about 400–900 words:
 1. **Summary**: branch, base, commits (SHA and subject).
 2. **Changes**: what changed and why, with `file:line`; decisions you made inside the scope and the alternatives you rejected.
 3. **Tests**: what each new test proves.
-4. **Checks**: the build, `check.py`'s summary, the net472 counts, each mutation shard's score and time.
+4. **Checks**: the build, `check.py`'s summary, the net472 counts, and the score and time of any shard you ran.
 5. **Stopped or open**: anything you stopped on (above), with what you found.
 6. **Failed or skipped steps**: every one, with its cause. Never leave one out.
