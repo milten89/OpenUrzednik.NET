@@ -1,4 +1,3 @@
-
 namespace OpenUrzednik.Nbp.Extensions;
 
 internal static class TableTypeExtensions

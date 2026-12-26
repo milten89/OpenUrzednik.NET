@@ -8,7 +8,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Transport.Http.Tests;
 
-// The seven HTTP subclasses share one shape, so one class covers them, like Core's StatusCodeMetadataTest (ADR-0031).
+// The seven HTTP subclasses share one shape, so one class covers them (ADR-0031).
 public partial class HttpErrorTest
 {
     public static TheoryData<OpenUrzednikError, HttpStatusCode> ErrorsWithStatusCode => new()

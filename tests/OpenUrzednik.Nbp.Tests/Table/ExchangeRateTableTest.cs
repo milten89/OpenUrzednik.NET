@@ -1,4 +1,3 @@
-
 namespace OpenUrzednik.Nbp.Tests.Table;
 
 // Shared helpers; tests are in one file per method.
