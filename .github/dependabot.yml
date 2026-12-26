@@ -50,10 +50,6 @@ updates:
       # (11.x targets net11.0 only, and would fail the whole test group's restore).
       - dependency-name: "Microsoft.AspNetCore.WebUtilities"
         update-types: [ "version-update:semver-major" ]
-      # Test-only pin of a transitive WireMock.Net dependency: 10.0.x supports net10.0 and net472; 11.x supports net10.0 and later
-      # only (the net472 build fails on its "doesn't support" warning, #433).
-      - dependency-name: "Microsoft.Bcl.Cryptography"
-        update-types: [ "version-update:semver-major" ]
       # benchmarks/ only (#362): 10.0.x supports .NET Framework, which the benchmarks run on; 11.x targets net10.0 only.
       - dependency-name: "Microsoft.Data.Sqlite"
         update-types: [ "version-update:semver-major" ]
