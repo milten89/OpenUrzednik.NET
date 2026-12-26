@@ -72,6 +72,17 @@ public sealed partial class WhiteListFlatFileDownloadClientTest : IDisposable
         };
     }
 
+    // A client that creates its work files with `createWorkFile` (the path, the options besides asynchronous I/O).
+    private WhiteListFlatFileDownloadClient CreateSut(Func<string, FileOptions, FileStream> createWorkFile)
+    {
+        var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotImplemented)));
+        _httpClients.Add(httpClient);
+        return new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _directory.FullPath }, new FakeTimeProvider(Now))
+        {
+            CreateWorkFileStream = createWorkFile,
+        };
+    }
+
     // Flips the first byte of the active list of a written day file: the checksum no longer matches.
     private static void Damage(string path)
     {

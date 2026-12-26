@@ -97,6 +97,9 @@ public sealed class WhiteListFlatFileDownloadClient
     /// <summary>Wraps each work file the client opens (the identity in production; tests make the I/O asynchronous).</summary>
     internal Func<Stream, Stream> WrapWorkFile { get; init; } = static stream => stream;
 
+    /// <summary>Creates a new work file (its path, the options besides asynchronous I/O); tests record its flushes.</summary>
+    internal Func<string, FileOptions, FileStream> CreateWorkFileStream { get; init; } = NewWorkFile;
+
     /// <summary>Runs after an archive was decoded into the working file (its path), before the file is checked; tests damage it there.</summary>
     internal Action<string>? AfterDecoding { get; init; }
 
@@ -290,7 +293,8 @@ public sealed class WhiteListFlatFileDownloadClient
         {
             // Closed when the try block ends, before the finally block can delete it; the day only keeps the path. The result is
             // returned from inside the block, so no local is assigned in it (/stryker section 5: removing the block stays compilable).
-            using var file = CreateWorkFile(path, FileOptions.None);
+            using var disk = CreateWorkFileStream(path, FileOptions.None);
+            using var file = WrapWorkFile(disk);
             var length = await CopyAsync(source, file, MaxBinaryLength, cancellationToken).ConfigureAwait(false);
             if (length < 0)
             {
@@ -298,6 +302,11 @@ public sealed class WhiteListFlatFileDownloadClient
                     day, traceSpan));
             }
 
+            // The copy goes from the operating system's cache to the disk before a store can rename it into place (#498), as the
+            // archive's writer does with the file it writes (BinaryDayWriter).
+#pragma warning disable CA1849 // FlushAsync empties only the stream's own buffer, not the operating system's; .NET has no asynchronous flush to the disk.
+            disk.Flush(flushToDisk: true);
+#pragma warning restore CA1849
             traceSpan.SetTag("mf_white_list_flat_file.file_length", length);
             file.Position = 0;
             var validated = await BinaryDayValidator.ValidateAsync(file, day, cancellationToken).ConfigureAwait(false);
@@ -376,12 +385,14 @@ public sealed class WhiteListFlatFileDownloadClient
     // A new file of this call only: the work directory is created first; another call's files have other names.
     private Stream CreateWorkFile(string path, FileOptions options)
     {
-        using var guard = new DisposeGuard<FileStream>(
-            new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, BufferSize, FileOptions.Asynchronous | options));
+        using var guard = new DisposeGuard<FileStream>(CreateWorkFileStream(path, options));
         var wrapped = WrapWorkFile(guard.Value);
         guard.Release();
         return wrapped;
     }
+
+    private static FileStream NewWorkFile(string path, FileOptions options)
+        => new(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, BufferSize, FileOptions.Asynchronous | options);
 
     // A file of this call that exists, for reading.
     private Stream OpenWorkFile(string path)
