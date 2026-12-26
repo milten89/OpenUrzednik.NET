@@ -14,7 +14,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 /// <remarks>
 /// It checks the order through each list's <see cref="SortedHashScanner"/>; the caller reads it after each write and stops at the first
 /// hash out of order. I/O failures of the work directory propagate (ADR-0027). The completed file is flushed to the disk, so a store that
-/// renames it into place after a power loss finds the whole file, not one with a valid header over data the disk never got (#498).
+/// renamed it into place finds the whole file after a power loss, not one with a valid header over data the disk never got (#498).
 /// </remarks>
 internal sealed class BinaryDayWriter : IDisposable
 {
