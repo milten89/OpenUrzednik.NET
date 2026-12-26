@@ -11,7 +11,7 @@ using static OpenUrzednik.MF.WhiteList.FlatFile.Tests.FlatFileSamples;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
 
-public class BinaryDayWriterTest
+public partial class BinaryDayWriterTest
 {
     [Fact]
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The explicit Dispose is the step the test checks.")]
