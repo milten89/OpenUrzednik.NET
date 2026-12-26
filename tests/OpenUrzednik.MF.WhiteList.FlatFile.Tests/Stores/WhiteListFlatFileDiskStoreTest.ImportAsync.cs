@@ -33,6 +33,31 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Fact]
+    public async Task ImportAsync_DayOpenedFromABinaryFile_IsTakenOverAndAnswersLookups()
+    {
+        // Arrange: a day the download client opened from a kept binary day file (OpenBinaryAsync), as a restart restores one.
+        var (active, _) = await MinistryHashesAsync();
+        var bytes = await StoredMinistryBytesAsync();
+        using var work = new TempDirectory();
+        using var httpClient = new HttpClient();
+        var client = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = work.FullPath });
+        using var file = new MemoryStream(bytes);
+        using var day = (await client.OpenBinaryAsync(MinistryDay, file, Token)).Value;
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
+
+        // Act
+        var result = await store.ImportAsync(day, Token);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        work.Files().ShouldBeEmpty();
+        Names(directory).ShouldBe(["20191121.bin"]);
+        (await File.ReadAllBytesAsync(directory.File("20191121.bin"), Token)).ShouldBe(bytes);
+        (await store.FindAsync(MinistryDay, [active[0]], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+    }
+
+    [Fact]
     public async Task ImportAsync_DamagedDayKeptAndRestoredWithItsTimestamp_ChecksTheDayAgain()
     {
         // Arrange: a good copy restored over the kept damaged file with its length and last write time (a bit flip changes neither)
@@ -314,6 +339,35 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         (await File.ReadAllBytesAsync(directory.File("20191121.bin"), Token)).ShouldBe(theirs);
         File.Exists(day.CurrentPath).ShouldBeTrue();
         Path.GetFileName(day.CurrentPath).ShouldStartWith(".import-");
+    }
+
+    [Fact]
+    public async Task ImportAsync_DayStoredElsewhere_FlushesTheWholeCopyToTheDiskBeforeTheRename()
+    {
+        // Arrange: the day's file already belongs to another store, so this import copies it.
+        using var day = await MinistryAsync();
+        var (_, other) = await DiskStoreWithAsync(day);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
+        var opened = new List<(string Name, FlushRecordingFileStream File)>();
+        store.Days.OpenCopy = path =>
+        {
+            var file = new FlushRecordingFileStream(path, FileMode.Open);
+            opened.Add((Path.GetFileName(path), file));
+            return file;
+        };
+
+        // Act
+        var result = await store.ImportAsync(day, Token);
+
+        // Assert: the hidden copy, whole, went to the disk; then it became the stored day.
+        result.IsSuccess.ShouldBeTrue();
+        var length = new FileInfo(other.File("20191121.bin")).Length;
+        opened.Count.ShouldBe(1);
+        opened[0].Name.ShouldStartWith(".import-");
+        opened[0].File.Flushes.ShouldContain((true, 0L, length));
+        Names(directory).ShouldBe(["20191121.bin"]);
+        (await File.ReadAllBytesAsync(directory.File("20191121.bin"), Token)).ShouldBe(await File.ReadAllBytesAsync(other.File("20191121.bin"), Token));
     }
 
     [Fact]

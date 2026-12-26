@@ -22,6 +22,19 @@ public enum ImportTarget
     /// </summary>
     DiskCopy,
 
+    /// <summary>
+    /// <see cref="DiskRename"/> with the flush the package adds before it (#498): a day file just written (in the page cache, as the
+    /// writer leaves it) flushed to the disk with <see cref="FileStream.Flush(bool)"/>, then renamed. The difference to
+    /// <see cref="DiskRename"/> is what the writer's flush adds to a refresh.
+    /// </summary>
+    DiskRenameFlushed,
+
+    /// <summary>
+    /// <see cref="DiskCopy"/> with the flush the disk store adds after it (#498): the copy, then <see cref="FileStream.Flush(bool)"/> on
+    /// it, as the store imports a day another store already took over.
+    /// </summary>
+    DiskCopyFlushed,
+
     /// <summary>The in-memory store: both lists through the package's reader into managed arrays.</summary>
     ManagedArray,
 
@@ -47,7 +60,7 @@ public class ImportBenchmarks : DataBenchmark
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "BenchmarkDotNet's [IterationCleanup] (AfterImport) disposes it.")]
     private ManagedArrayStore? _loaded;
 
-    [Params(ImportTarget.DiskRename, ImportTarget.DiskCopy, ImportTarget.ManagedArray, ImportTarget.Sqlite)]
+    [Params(ImportTarget.DiskRename, ImportTarget.DiskCopy, ImportTarget.DiskRenameFlushed, ImportTarget.DiskCopyFlushed, ImportTarget.ManagedArray, ImportTarget.Sqlite)]
     public ImportTarget Target { get; set; }
 
     [GlobalSetup]
@@ -65,13 +78,13 @@ public class ImportBenchmarks : DataBenchmark
     public void BeforeImport()
     {
         _target = NextWorkFile(Target == ImportTarget.Sqlite ? ".sqlite" : ".bin");
-        if (Target == ImportTarget.DiskCopy && Environment.GetEnvironmentVariable(CopyDirectoryVariable) is { Length: > 0 } copyDirectory)
+        if (Target is ImportTarget.DiskCopy or ImportTarget.DiskCopyFlushed && Environment.GetEnvironmentVariable(CopyDirectoryVariable) is { Length: > 0 } copyDirectory)
         {
             Directory.CreateDirectory(copyDirectory);
             _target = Path.Join(copyDirectory, "oun-bench-" + Guid.NewGuid().ToString("N") + ".bin");
         }
 
-        if (Target == ImportTarget.DiskRename)
+        if (Target is ImportTarget.DiskRename or ImportTarget.DiskRenameFlushed)
         {
             // The working file the download client leaves, on the store's volume.
             _source = NextWorkFile(".bin");
@@ -89,6 +102,14 @@ public class ImportBenchmarks : DataBenchmark
                 break;
             case ImportTarget.DiskCopy:
                 File.Copy(Data.BinaryPath, _target);
+                break;
+            case ImportTarget.DiskRenameFlushed:
+                FlushToDisk(_source);
+                File.Move(_source, _target);
+                break;
+            case ImportTarget.DiskCopyFlushed:
+                File.Copy(Data.BinaryPath, _target);
+                FlushToDisk(_target);
                 break;
             case ImportTarget.ManagedArray:
 #pragma warning disable IDISP003 // AfterImport disposes the store and clears the field after each iteration; a Dispose here would be measured.
@@ -123,6 +144,13 @@ public class ImportBenchmarks : DataBenchmark
 
         Infrastructure.PathUtil.DeleteQuietly(_target);
         Infrastructure.PathUtil.DeleteQuietly(_source);
+    }
+
+    // What the package does to a finished day file before a store renames it into place (#498).
+    private static void FlushToDisk(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None, 1);
+        file.Flush(flushToDisk: true);
     }
 
     internal static BenchmarkVolume Volume(DataSet data, BenchmarkCase benchmarkCase)
