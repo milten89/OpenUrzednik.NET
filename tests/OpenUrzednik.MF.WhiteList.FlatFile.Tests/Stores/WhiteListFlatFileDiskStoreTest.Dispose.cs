@@ -38,7 +38,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         store.Days.AfterMapping = () =>
         {
             dispose = Task.Run(store.Dispose, Token);
-            SpinWait.SpinUntil(() => store.Days.IsDisposed || dispose.IsCompleted, TimeSpan.FromSeconds(30));
+            PollUntil(() => store.Days.IsDisposed || dispose.IsCompleted);
         };
 
         // Act
@@ -72,7 +72,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         waited.ShouldBeFalse();
         (await Should.ThrowAsync<ObjectDisposedException>(() => Within(find))).ObjectName.ShouldBe(typeof(WhiteListFlatFileDiskStore).FullName);
         await Should.ThrowAsync<ObjectDisposedException>(() => Within(getDay));
-        SpinWait.SpinUntil(() => IsReleased(directory.File("20191121.bin")), Patience).ShouldBeTrue();
+        PollUntil(() => IsReleased(directory.File("20191121.bin"))).ShouldBeTrue();
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         (await Should.ThrowAsync<ObjectDisposedException>(() => Within(find))).ObjectName.ShouldBe(typeof(WhiteListFlatFileDiskStore).FullName);
         Names(directory).ShouldBe(["20191121.bin"]);
         logger.ReceivedCalls().ShouldBeEmpty();
-        SpinWait.SpinUntil(() => IsReleased(path), Patience).ShouldBeTrue();
+        PollUntil(() => IsReleased(path)).ShouldBeTrue();
     }
 
     [Fact]

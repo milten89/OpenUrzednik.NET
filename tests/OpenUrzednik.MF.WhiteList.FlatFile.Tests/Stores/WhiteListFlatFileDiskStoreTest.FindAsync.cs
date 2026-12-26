@@ -463,7 +463,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         await Should.ThrowAsync<OperationCanceledException>(() => Within(find));
         gate.SetResult(true);
         (await Within(ended.Task)).ShouldBeTrue();
-        SpinWait.SpinUntil(() => IsReleased(directory.File("20191121.bin")), Patience).ShouldBeTrue();
+        PollUntil(() => IsReleased(directory.File("20191121.bin"))).ShouldBeTrue();
         store.Days.Validate = validate;
         (await store.FindAsync(MinistryDay, [active[0]], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
         checks.Value.ShouldBe(1, "the cancelled check stopped before the counted one; the later lookup checks the day itself");
