@@ -1,6 +1,7 @@
 using System.Diagnostics.Metrics;
 
 using Microsoft.Extensions.DependencyInjection;
+
 using OpenUrzednik.TestCommon;
 
 using Shouldly;
