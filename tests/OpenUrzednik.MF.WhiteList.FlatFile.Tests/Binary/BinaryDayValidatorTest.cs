@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Security.Cryptography;
 
 using Bogus;
 
@@ -30,15 +29,6 @@ public sealed partial class BinaryDayValidatorTest
     {
         using var stream = new MemoryStream(file);
         return await BinaryDayValidator.ValidateAsync(stream, expected ?? SampleDay, TestContext.Current.CancellationToken);
-    }
-
-    // A file changed after it was written gets a new SHA-256, so the check after the checksum sees the change.
-    private static void RewriteChecksum(byte[] file)
-    {
-        var data = new byte[file.Length - BinaryDayFormat.HeaderLength + BinaryDayFormat.ChecksumOffset];
-        Array.Copy(file, BinaryDayFormat.HeaderLength, data, 0, file.Length - BinaryDayFormat.HeaderLength);
-        Array.Copy(file, 0, data, file.Length - BinaryDayFormat.HeaderLength, BinaryDayFormat.ChecksumOffset);
-        SHA256.HashData(data).CopyTo(file, BinaryDayFormat.ChecksumOffset);
     }
 
     private static long ReadInt64(byte[] file, int offset) => BinaryPrimitives.ReadInt64LittleEndian(file.AsSpan(offset));

@@ -182,7 +182,7 @@ public sealed partial class BinaryDayValidatorTest
         var file = await FileAsync(faker);
         var start = active ? 4096 : (int)ReadInt64(file, BinaryDayFormat.ExemptListOffsetOffset);
         Swap(file, start + (int)((index - 1) * 64), start + (int)(index * 64));
-        RewriteChecksum(file);
+        DayCorruptions.RewriteChecksum(file);
 
         // Act
         var result = await ValidateAsync(file);
@@ -202,7 +202,7 @@ public sealed partial class BinaryDayValidatorTest
         var faker = new Faker().WithConstantSeed();
         var file = await FileAsync(faker);
         file[(int)ReadInt64(file, offsetField) + 262_140] ^= 0x01;
-        RewriteChecksum(file);
+        DayCorruptions.RewriteChecksum(file);
 
         // Act
         var result = await ValidateAsync(file);
@@ -220,7 +220,7 @@ public sealed partial class BinaryDayValidatorTest
         var faker = new Faker().WithConstantSeed();
         var file = await FileAsync(faker);
         file[(int)ReadInt64(file, BinaryDayFormat.MasksOffsetOffset) + position] = (byte)'Z';
-        RewriteChecksum(file);
+        DayCorruptions.RewriteChecksum(file);
 
         // Act
         var result = await ValidateAsync(file);
@@ -354,7 +354,7 @@ public sealed partial class BinaryDayValidatorTest
     private static byte[] Recomputed(byte[] file)
     {
         var copy = (byte[])file.Clone();
-        RewriteChecksum(copy);
+        DayCorruptions.RewriteChecksum(copy);
         return copy.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength).ToArray();
     }
 }

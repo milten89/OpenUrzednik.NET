@@ -46,7 +46,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var slot = (exemptBytes[0] << 8) | exemptBytes[1];
         var offset = (int)LayoutOf(bytes).ExemptIndexOffset + (slot * 4);
         new byte[] { 2, 0, 0, 0, 1, 0, 0, 0 }.CopyTo(bytes, offset);
-        RewriteChecksum(bytes);
+        DayCorruptions.RewriteChecksum(bytes);
         using var directory = new TempDirectory();
         using var store = CreateDiskStore(directory);
         await File.WriteAllBytesAsync(directory.File("20191121.bin"), bytes, Token);
