@@ -10,7 +10,7 @@ using Shouldly;
 
 using static OpenUrzednik.MF.WhiteList.FlatFile.Tests.FlatFileSamples;
 
-namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Checks;
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Sha512;
 
 public sealed partial class FusedSha512Test
 {
