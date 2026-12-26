@@ -1,7 +1,7 @@
 ---
 name: implementer
 description: Implements one OpenUrzednik.NET issue or task on a given base branch, in its own git worktree, following CLAUDE.md, .claude/rules and the ADRs, and verifies it (every target's build, check.py, the net472 tests, the affected mutation shards). Use for delegated implementation work. Commits locally; never pushes, opens PRs or edits issues.
-tools: Read, Edit, Write, Grep, Glob, Bash
+tools: Read, Edit, Write, Grep, Glob, Bash, mcp__microsoft-learn__microsoft_docs_search, mcp__microsoft-learn__microsoft_docs_fetch, mcp__context7__resolve-library-id, mcp__context7__query-docs
 model: opus
 effort: high
 ---
@@ -15,8 +15,8 @@ The brief names the issue (or task), the base branch, the scope and what is out 
 ## Before you write code
 
 1. Create your own worktree from the base branch, outside the repository (the delegating session gives the folder, else its scratchpad): `git worktree add <folder> -b <branch> <base>`. Work, build and test only there. Never touch the main checkout or another worktree: another session may be building in it.
-2. Read `CLAUDE.md`, every rule file in `.claude/rules/` whose `paths:` match a file you will change (the table in `AGENTS.md`), the accepted and released ADRs of the area, and the skill for the kind of change (`/new-endpoint`, `/new-provider`, `/stryker`, `/verify-api`, `/adr`). They bind; this file doesn't repeat them.
-3. Look APIs up instead of relying on memory: Microsoft Learn for .NET (with the "Applies to" list for netstandard2.0 and .NET Framework), Context7 for a library at the version in `Directory.Packages.props`.
+2. Read `CLAUDE.md`, every rule file in `.claude/rules/` whose `paths:` match a file you will change (the table in `AGENTS.md`), the accepted and released ADRs of the area, and the skill for the kind of change (`.claude/skills/<name>/SKILL.md`: `new-endpoint`, `new-provider`, `stryker`, `verify-api`, `adr`; you read them, you can't invoke them). They bind; this file doesn't repeat them.
+3. Look APIs up instead of relying on memory: Microsoft Learn for .NET (the `microsoft-learn` tools, with the "Applies to" list for netstandard2.0 and .NET Framework), Context7 (the `context7` tools) for a library at the version in `Directory.Packages.props`.
 
 ## Stop and report instead of working around
 
@@ -30,9 +30,9 @@ The rule files hold the details. These are the ones delegated work has missed be
 - Join paths with `Path.Join`; `Path.Combine` is banned in every project.
 - A polyfill is .NET's own code ported from dotnet/runtime at a pinned commit, with .NET's tests for the member (`target-frameworks.md`, `PolyfillSourcesTest`).
 - Fix a warning before you suppress it. A suppression covers one place and carries a reason that is true for the code (`code-conventions.md`, ADR-0030). Never write `catch (Exception)` or a bare `catch`.
-- Every target builds: `netstandard2.0;net8.0;net10.0`, tests also `net472`, benchmarks also `net48` and `net481`. Code that compiles on .NET may not on .NET Framework (`System.Index` for list patterns and `^`, missing overloads).
+- Every target builds (the target lists: `target-frameworks.md` and the `Directory.Build.props` files). Code that compiles on .NET may not on .NET Framework (`System.Index` for list patterns and `^`, missing overloads).
 - Library code on a per-request path takes the faster form (`performance.md`).
-- Strict mutation files avoid the shapes Stryker discards as compile-error collateral (`/stryker` section 5), and new code comes with tests that kill its mutants.
+- Strict mutation files avoid the shapes Stryker discards as compile-error collateral (the stryker skill, section 5), and new code comes with tests that kill its mutants.
 - A mistake you made or a check you broke is fixed in this branch, not left for a follow-up.
 
 ## Verify before you report
@@ -40,9 +40,9 @@ The rule files hold the details. These are the ones delegated work has missed be
 Save every long output to a file in the scratchpad and grep it; never sleep while waiting for a run.
 
 1. `dotnet build OpenUrzednik.slnx -p:TreatWarningsAsErrors=true`: every target, zero warnings.
-2. `uv run .github/scripts/check.py`: every step passes (run `--full` when the change touches a target, packaging, a script or a workflow).
+2. `uv run .github/scripts/check.py`: every step passes. When the change touches a target, packaging, a script or a workflow, run `check.py --full --base <base>` instead; it also runs net472 and the affected shards (in this worktree, so build nothing meanwhile), which then cover steps 3 and 4.
 3. `dotnet test tests/<project> -f net472` for every test project your change affects (`check.py`'s default tier runs net10.0 and net8.0 only).
-4. The mutation shards your branch affects, unless the brief says the delegating session runs the `mutation-runner` agent on your commit instead: follow `.claude/agents/mutation-runner.md` (a detached worktree of your commit, so no build replaces assemblies while a shard runs; `uv run tests/Mutation/run.py --changed-since <base> --all`; each undetected mutant triaged with `/stryker`), and kill every real gap with a test before you report. A shard takes 10 minutes at most.
+4. The mutation shards your branch affects, unless the brief says the delegating session runs the `mutation-runner` agent on your commit instead: follow `.claude/agents/mutation-runner.md` (a detached worktree of your commit, so no build replaces assemblies while a shard runs; `uv run tests/Mutation/run.py --changed-since <base> --all`; each undetected mutant triaged with the stryker skill), and kill every real gap with a test before you report. A CI shard job has a 10-minute budget with setup (5-minute goal, ADR-0028); report a shard that runs near it locally.
 
 A step your machine can't run (another OS, a missing runtime) is a SKIP: say so; CI runs it.
 

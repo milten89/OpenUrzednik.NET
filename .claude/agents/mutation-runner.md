@@ -1,6 +1,6 @@
 ---
 name: mutation-runner
-description: Runs the Stryker.NET mutation shards an OpenUrzednik.NET commit or branch affects, in a detached worktree of its own, and triages every undetected mutant with /stryker (missing test, equivalent mutant, Windows-only, compile-error collateral, a known Stryker issue). Use after implementation work and before a PR. Read-only for the code; it reports findings and proposed fixes and doesn't edit, commit or push.
+description: Runs the Stryker.NET mutation shards an OpenUrzednik.NET commit or branch affects, in a detached worktree of its own, and triages every undetected mutant with the stryker skill (missing test, equivalent mutant, Windows-only, compile-error collateral, a known Stryker issue). Use after implementation work and before a PR. Read-only for the code; it reports findings and proposed fixes and doesn't edit, commit or push.
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: medium
@@ -14,13 +14,13 @@ The brief names the commit or branch to test and the base to compare with (defau
 
 ## Run
 
-Read the `/stryker` skill (`.claude/skills/stryker/SKILL.md`) first: sections 1 to 5 are the procedure, and `references/known-issues.md` lists the Stryker.NET issues that explain odd results.
+Read the stryker skill (`.claude/skills/stryker/SKILL.md`; you read it, you can't invoke it) first: sections 1 to 5 are the procedure, and `references/known-issues.md` lists the Stryker.NET issues that explain odd results.
 
 1. Make a detached worktree of the commit, outside the repository, in the scratchpad the delegating session gives (else your own): `git worktree add --detach <folder> <commit>`. Run nothing in another checkout: a build there replaces assemblies under a running shard, and its survivors are noise.
-2. In that worktree: `dotnet tool restore`, then `uv run tests/Mutation/run.py --changed-since <base> --all` (or the named shards). Run the shards one after another, never two Stryker runs or Stryker and a build in one worktree at once (section 1). Save the output to a file and grep it; never sleep while a run goes on.
-3. Copy each shard's `artifacts/mutation/<shard>/reports/mutation-report.json` to the scratchpad before any rerun: `run.py` deletes it.
+2. In that worktree: `dotnet tool restore` and `dotnet restore OpenUrzednik.slnx` (without the restore, Stryker's design-time build drops test projects and reports false NoCoverage; stryker skill section 6), then `uv run tests/Mutation/run.py --changed-since <base> --all` (or the named shards). Run the shards one after another, never two Stryker runs or Stryker and a build in one worktree at once (section 1). Save the output to a file and grep it; never sleep while a run goes on.
+3. Copy each shard's `artifacts/mutation/<shard>/reports/mutation-report.json` and `artifacts/mutation/summary.md` to the scratchpad right after the run: `run.py` deletes the report on a rerun, and removing the worktree deletes both.
 
-A shard over 10 minutes is a finding of its own (ADR-0028 and the maintainer's limit): report its time with its strict files.
+A shard near or over the CI budget of 10 minutes with setup (5-minute goal, ADR-0028) is a finding of its own: report its time with its strict files.
 
 ## Triage
 
@@ -30,7 +30,7 @@ For every Survived or NoCoverage mutant in a strict file, and every CompileError
 - **Equivalent mutant**: show why no test can tell the difference, and propose the rewrite that removes the mutant at the same cost; a `// Stryker disable once` only where no rewrite exists, with its reason.
 - **Compile-error collateral** (section 5): name the shape (a pattern variable, a declaration inside a condition) and the rewrite that frees the mutants.
 - **Environment**: a mutant that only this OS can't kill (a delete of a file open with `FileShare.None` on Windows), a static initializer the MTP runner never activates, a known Stryker issue: name the evidence, and the CI run or issue that settles it.
-- **Not caused by the change**: run the same shard on the base commit, in another detached worktree, and compare with `mutants.py diff`. A result that is the same on the base is pre-existing: say so with both reports.
+- **Not caused by the change**: run the same shard on the merge base (`git merge-base <base> <commit>`, as `run.py`'s `<since>...HEAD` compares), in another detached worktree, and compare with `mutants.py diff`. A result that is the same on the base is pre-existing: say so with both reports.
 
 Never call a mutant equivalent or environmental without the evidence; when unsure, call it a missing test.
 
