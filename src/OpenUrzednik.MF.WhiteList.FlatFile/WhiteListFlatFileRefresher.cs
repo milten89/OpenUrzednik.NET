@@ -289,7 +289,7 @@ public sealed class WhiteListFlatFileRefresher
         }
 
         span.SetTag("mf_white_list_flat_file.source", "download");
-        return await DownloadAsync(day, replaced: null, cancellationToken).ConfigureAwait(false);
+        return await DownloadAsync(day, cancellationToken).ConfigureAwait(false);
     }
 
     // Restores the day from the archive the store opened, or as DamagedArchive says when the archive fails its check. The caller
@@ -320,7 +320,7 @@ public sealed class WhiteListFlatFileRefresher
             if (downloaded.IsSuccess)
             {
                 using var downloadedDay = downloaded.Value;
-                return await SaveAndImportAsync(downloadedDay, kept.Archive!, store, cancellationToken).ConfigureAwait(false);
+                return await SaveAndImportAsync(downloadedDay, kept.Archive!, store, replace: true, cancellationToken).ConfigureAwait(false);
             }
 
             errors = [.. downloaded.Errors, .. errors];
@@ -371,8 +371,7 @@ public sealed class WhiteListFlatFileRefresher
     private static bool IsDamage(IReadOnlyList<OpenUrzednikError> errors) => errors[0] is IntegrityCheckFailedError or SerializationError;
 
     // Downloads the day, saves the ministry's original and the encoded archive, and imports the day.
-    private async Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> DownloadAsync(DateOnly day, IWhiteListFlatFileArchiveStore? replaced,
-        CancellationToken cancellationToken)
+    private async Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> DownloadAsync(DateOnly day, CancellationToken cancellationToken)
     {
         var date = day.ToPublicDate();
         using var kept = new KeptArchive();
@@ -381,14 +380,15 @@ public sealed class WhiteListFlatFileRefresher
             return OpenUrzednikResult.Failure<WhiteListFlatFileDayInfo>(downloaded.Errors);
 
         using var downloadedDay = downloaded.Value;
-        return await SaveAndImportAsync(downloadedDay, kept.Archive!, replaced, cancellationToken).ConfigureAwait(false);
+        return await SaveAndImportAsync(downloadedDay, kept.Archive!, _coldCache, replace: false, cancellationToken).ConfigureAwait(false);
     }
 
-    // Saves the downloaded day to the archive stores (replacing a damaged archive in `replaced`), then imports it.
+    // Saves the downloaded day to the archive stores (replacing a damaged archive in `archiveStore` when `replace` is set), then
+    // imports it.
     private async Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> SaveAndImportAsync(WhiteListFlatFileDay day, Stream archive,
-        IWhiteListFlatFileArchiveStore? replaced, CancellationToken cancellationToken)
+        IWhiteListFlatFileArchiveStore? archiveStore, bool replace, CancellationToken cancellationToken)
     {
-        var saved = await SaveAsync(day, archive, replaced, cancellationToken).ConfigureAwait(false);
+        var saved = await SaveAsync(day, archive, archiveStore, replace, cancellationToken).ConfigureAwait(false);
         if (saved.IsFailure)
             return OpenUrzednikResult.Failure<WhiteListFlatFileDayInfo>(saved.Errors);
 
@@ -396,10 +396,10 @@ public sealed class WhiteListFlatFileRefresher
     }
 
     // The ministry's original first: a failure there leaves the cold cache and the hot store as they were, so the next refresh
-    // downloads the day again and saves the original then (the cold cache would otherwise answer it). A damaged archive in `replaced`
-    // is replaced; otherwise the cold cache, when it is on, saves the archive.
-    private async Task<OpenUrzednikResult> SaveAsync(WhiteListFlatFileDay day, Stream archive, IWhiteListFlatFileArchiveStore? replaced,
-        CancellationToken cancellationToken)
+    // downloads the day again and saves the original then (the cold cache would otherwise answer it). Then the archive store (none
+    // when the cold cache is off) saves the encoded archive, or replaces the damaged one.
+    private async Task<OpenUrzednikResult> SaveAsync(WhiteListFlatFileDay day, Stream archive, IWhiteListFlatFileArchiveStore? archiveStore,
+        bool replace, CancellationToken cancellationToken)
     {
         var ministryArchiveStore = _ministryArchiveStore;
         if (ministryArchiveStore is not null)
@@ -412,8 +412,7 @@ public sealed class WhiteListFlatFileRefresher
             archive.Position = 0;
         }
 
-        var coldCache = replaced ?? _coldCache;
-        if (coldCache is null)
+        if (archiveStore is null)
             return OpenUrzednikResult.Success();
 
         var encoded = await _archiveFormat.EncodeAsync(day, archive, cancellationToken).ConfigureAwait(false);
@@ -422,9 +421,9 @@ public sealed class WhiteListFlatFileRefresher
 
         // The format may return the archive itself, which the download's KeptArchive disposes again: a second Dispose does nothing.
         using var bytes = encoded.Value;
-        return replaced is null
-            ? await coldCache.SaveAsync(day.Date, bytes, cancellationToken).ConfigureAwait(false)
-            : await coldCache.ReplaceAsync(day.Date, bytes, cancellationToken).ConfigureAwait(false);
+        return replace
+            ? await archiveStore.ReplaceAsync(day.Date, bytes, cancellationToken).ConfigureAwait(false)
+            : await archiveStore.SaveAsync(day.Date, bytes, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> ImportAsync(WhiteListFlatFileDay day, CancellationToken cancellationToken)

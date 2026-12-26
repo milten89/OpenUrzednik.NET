@@ -382,18 +382,22 @@ public sealed class WhiteListFlatFileDiskArchiveStore : IWhiteListFlatFileArchiv
     private static bool IsDayName(string name, string extension)
         => name.Length == DayDate.Length + extension.Length && name.EndsWith(extension, StringComparison.Ordinal);
 
-    // The file, shared for reading and deleting, or null when there is none. The result hands the stream to the caller.
+    // The file, shared for reading and deleting, or null when there is none. The result hands the stream to the caller. The catch
+    // block returns nothing of its own: a `return null` there would be an equivalent block-removal mutant (ADR-0028).
     private static FileStream? TryOpen(string path)
     {
+        FileStream? stream = null;
         try
         {
-            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, BufferSize,
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, BufferSize,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
         }
         catch (IOException exception) when (IsNotFound(exception))
         {
-            return null;
+            // No such file: null.
         }
+
+        return stream;
     }
 
     private static OpenUrzednikResult<Stream> Opened(Stream? stream)

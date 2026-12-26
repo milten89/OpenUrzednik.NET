@@ -318,6 +318,64 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
     }
 
     [Fact]
+    public async Task ReplaceAsync_FirstWrite_CreatesTheDirectoryWithOneFileNamedByTheDay()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out var directory);
+
+        // Act
+        await ReplaceAsync(sut, Day3, Bytes(1));
+
+        // Assert
+        Names(directory).ShouldBe(["20191121.archive"]);
+    }
+
+    [Fact]
+    public async Task ReplaceAsync_Cancelled_ThrowsBeforeItCreatesTheDirectory()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out var directory);
+        using var archive = new MemoryStream(Bytes(1));
+
+        // Act & Assert
+        await Should.ThrowAsync<OperationCanceledException>(async () => await sut.ReplaceAsync(Day3, archive, new CancellationToken(canceled: true)));
+        Directory.Exists(directory).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task ReplaceAsync_InASynchronizationContext_NeverResumesOnIt()
+    {
+        // Arrange: the archive's first read completes later on the thread pool, after the replace awaits the copy.
+        var sut = CreateDiskStore(out _);
+        await SaveAsync(sut, Day3, Bytes(1));
+        using var archive = new YieldingStream(new MemoryStream(Bytes(2)));
+        Task<Core.OpenUrzednikResult>? replace = null;
+
+        // Act
+        var posts = await CountingSynchronizationContext.CountPostsAsync(() => replace = sut.ReplaceAsync(Day3, archive, Token));
+
+        // Assert
+        posts.ShouldBe(0);
+        (await replace!).IsSuccess.ShouldBeTrue();
+        (await ReadAsync(sut, Day3)).ShouldBe(Bytes(2));
+    }
+
+    [Fact]
+    public async Task ReplaceAsync_OverTheSizeLimit_DeletesTheOldestUntilTheRestFit()
+    {
+        // Arrange: 40 bytes each, at most 100.
+        var sut = CreateDiskStore(out _, maxTotalBytes: 100);
+        await SaveAsync(sut, Day1, Bytes(1));
+        await SaveAsync(sut, Day2, Bytes(2));
+
+        // Act
+        await ReplaceAsync(sut, Day3, Bytes(3));
+
+        // Assert
+        (await ListAsync(sut)).Select(a => a.Date).ShouldBe([Day2, Day3]);
+    }
+
+    [Fact]
     public async Task ReplaceAsync_DayStored_KeepsTwoFilesNamedByTheDay()
     {
         // Arrange
