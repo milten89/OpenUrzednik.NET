@@ -9,8 +9,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Checks;
 /// first message (<see cref="ChainInput"/>); the lists hold the last round's hex, so the result is the last digest's 64 bytes.
 /// </summary>
 /// <remarks>
-/// <see cref="ComputeAll"/> is the one entry point of a lookup's candidates, so a faster implementation of several chains at once
-/// (multi-buffer SHA-512, #478) replaces its body only. Each target runs the fastest chain #464 measured (#477), with no allocation per
+/// <see cref="ComputeAll"/> is the one entry point of a lookup's candidates: on .NET it runs several chains at once in vector lanes
+/// (<c>MultiBufferSha512</c>, #478). For one chain, each target runs the fastest chain #464 measured (#477), with no allocation per
 /// chain: on .NET one <c>IncrementalHash</c> per thread, reused for every round of every chain, and the BCL's hex into a stack
 /// buffer; on netstandard2.0 the managed <see cref="FusedSha512"/>, which never leaves the 128-byte block.
 /// </remarks>
@@ -63,9 +63,17 @@ internal static class HashChain
     /// Computes the chain of each message: <paramref name="messages"/> holds them one after another, <paramref name="messageLength"/>
     /// bytes each, and <paramref name="hashes"/> gets one hash per message, in their order.
     /// </summary>
+    /// <remarks>
+    /// On .NET several chains run at once where the CPU has hardware vectors (<c>MultiBufferSha512</c>, #478: eight with
+    /// AVX-512, four with AVX2), each other one through <see cref="Compute"/>; on netstandard2.0 each through <see cref="Compute"/>.
+    /// </remarks>
     internal static void ComputeAll(ReadOnlySpan<byte> messages, int messageLength, int rounds, Span<WhiteListFlatFileHash> hashes)
     {
+#if NET
+        MultiBufferSha512.ComputeAll(messages, messageLength, rounds, hashes, MultiBufferSha512.Widest);
+#else
         for (var i = 0; i < hashes.Length; i++)
             hashes[i] = Compute(messages.Slice(i * messageLength, messageLength), rounds);
+#endif
     }
 }
