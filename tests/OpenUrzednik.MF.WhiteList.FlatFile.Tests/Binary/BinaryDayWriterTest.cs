@@ -143,6 +143,27 @@ public partial class BinaryDayWriterTest
     }
 
     [Fact]
+    public async Task Ctor_Started_DoesNotDeleteTheFile()
+    {
+        // Arrange: the new file shares deletes, so a delete the constructor attempted after it opened the file succeeds on Windows too
+        // (#502); with the writer's own FileShare.None, Windows refuses it and only other systems would show it.
+        using var directory = new TempDirectory();
+        var path = directory.File("day.bin");
+
+        // Act
+        using (var writer = new BinaryDayWriter(path, static stream => stream, static newPath =>
+            new FileStream(newPath, FileMode.CreateNew, FileAccess.Write, FileShare.Delete, 1, FileOptions.Asynchronous)))
+        {
+            writer.BeginActive();
+            writer.BeginExempt();
+            await writer.CompleteAsync(SampleDay, 1, [], TestContext.Current.CancellationToken);
+        }
+
+        // Assert: completed and closed, so a file deleted while it was open is gone on every system by now.
+        directory.Files().ShouldBe([path]);
+    }
+
+    [Fact]
     public void Ctor_PositionThrows_DeletesTheFile()
     {
         // Arrange: a wrapper whose Position setter throws (the file it wraps is already closed).
