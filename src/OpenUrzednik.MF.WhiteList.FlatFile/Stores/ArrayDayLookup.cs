@@ -68,24 +68,20 @@ internal sealed class ArrayDayLookup(WhiteListFlatFileDayInfo info, WhiteListFla
         return hashes;
     }
 
-    // Interpolation on the key (the first eight bytes), whose bounds are the whole range of a ulong: the list has no prefix index. It
-    // narrows the list to the range that holds the key; then the struct's own comparison (eight integers), without the generic comparer of
-    // Array.BinarySearch: a lower-bound search (the first hash not below `hash`), then one comparison, with no branch on equality inside
-    // the loop, so no comparison has an equivalent mutant (ADR-0028). A list holds at most 2^26 hashes, so the sum doesn't overflow.
+    // Interpolation on the key (the first eight bytes) finds the first hash whose key isn't below the hash's, with bounds of the whole
+    // range of a ulong: the list has no prefix index. The hashes with that key, which their other bytes tell apart, follow it.
     private static bool Search(WhiteListFlatFileHash[] hashes, in WhiteListFlatFileHash hash)
     {
-        var (low, end) = InterpolationSearch.Narrow(default(Keys), hashes, hashes.Length, ulong.MinValue, ulong.MaxValue, hash.Key);
-        var high = end;
-        while (low != high)
+        var key = hash.Key;
+        for (var i = InterpolationSearch.LowerBound(default(Keys), hashes, hashes.Length, ulong.MinValue, ulong.MaxValue, key);
+            i < hashes.Length && hashes[i].Key == key;
+            i++)
         {
-            var middle = (int)((uint)(low + high) / 2);
-            if (hashes[middle].CompareTo(hash) < 0)
-                low = middle + 1;
-            else
-                high = middle;
+            if (hashes[i].Equals(hash))
+                return true;
         }
 
-        return low != end && hashes[low].Equals(hash);
+        return false;
     }
 
     // The keys of an array of hashes: each hash's first eight bytes are a field of the struct.

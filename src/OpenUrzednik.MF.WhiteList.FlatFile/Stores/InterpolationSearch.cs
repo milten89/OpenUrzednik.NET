@@ -14,26 +14,25 @@ internal interface IHashKeys<TItem>
 
 /// <summary>
 /// The search of the flat file's lookups inside a sorted list of hashes (#481): interpolation on the hash's first eight bytes, which a
-/// digest spreads evenly, then the caller's binary search over what is left. Both hot stores share it (ADR-0027). It ends and stays
-/// inside the list for any data, even a list that isn't sorted (a mapped file can change on disk): every probe narrows the range by at
-/// least the probe itself, and after <see cref="MaxProbes"/> probes the rest is the binary search's.
+/// digest spreads evenly, then a binary search of what is left, both on the keys alone. Both hot stores share it (ADR-0027). It ends
+/// and stays inside the list for any data, even a list that isn't sorted (a mapped file can change on disk): every probe narrows the
+/// range by at least the probe itself, and after <see cref="MaxProbes"/> probes the rest is the binary search's.
 /// </summary>
 internal static class InterpolationSearch
 {
-    /// <summary>A range this narrow or narrower is left to the caller's binary search: its few steps cost less than another probe.</summary>
+    /// <summary>A range this narrow or narrower is left to the binary search: its few steps cost less than another interpolation.</summary>
     internal const int Window = 8;
 
     /// <summary>
-    /// The most probes. Uniform keys need a few, but a skewed list (many keys close together, a few far apart) narrows the range by one
-    /// hash per probe, so the search gives up and leaves the range to the binary search, which takes at most 26 steps for a list of
-    /// 2^26 hashes (<c>FlatFileLimits.MaxListCount</c>).
+    /// The most interpolation probes. Uniform keys need a few, but a skewed list (many keys close together, a few far apart) narrows the
+    /// range by one hash per probe, so the search gives up and leaves the range to the binary search, which takes at most 26 steps for a
+    /// list of 2^26 hashes (<c>FlatFileLimits.MaxListCount</c>).
     /// </summary>
     internal const int MaxProbes = 8;
 
     /// <summary>
-    /// Narrows [0, <paramref name="count"/>) to the range that holds the hashes with <paramref name="key"/>, if the list has any: every
-    /// hash before the range has a lower key, every hash from its end on a higher one. The caller searches the range for the whole hash;
-    /// the range is empty when the key lies outside the bounds.
+    /// The first index of the list whose key isn't below <paramref name="key"/>: <paramref name="count"/> when every key is below it.
+    /// The caller looks at the hashes from there on while their key is <paramref name="key"/>, which the other bytes tell apart.
     /// </summary>
     /// <param name="keys">The layout of <paramref name="items"/>.</param>
     /// <param name="items">The list, sorted by its hashes' bytes, so by their keys.</param>
@@ -41,17 +40,20 @@ internal static class InterpolationSearch
     /// <param name="lowKey">The lowest key the list can hold (its bucket's, or 0).</param>
     /// <param name="highKey">The highest key the list can hold.</param>
     /// <param name="key">The key of the hash searched.</param>
-    /// <returns>The range: its first index and its end.</returns>
-    internal static (int Low, int High) Narrow<TKeys, TItem>(TKeys keys, ReadOnlySpan<TItem> items, int count, ulong lowKey, ulong highKey, ulong key)
+    internal static int LowerBound<TKeys, TItem>(TKeys keys, ReadOnlySpan<TItem> items, int count, ulong lowKey, ulong highKey, ulong key)
         where TKeys : struct, IHashKeys<TItem>
     {
-        // A hash outside the bounds isn't in the list; the check also keeps highKey - lowKey from underflowing below.
-        if (key < lowKey || key > highKey)
-            return (0, 0);
+        // A key outside the bounds is below every key of the list or above all of them; this also keeps highKey - lowKey from
+        // underflowing below.
+        // Stryker disable once Equality : for the key equal to lowKey the answer is 0 too, as every key of the list is at least lowKey
+        if (key < lowKey)
+            return 0;
+        if (key > highKey)
+            return count;
 
+        // The answer lies in [low, high]: every hash before low has a lower key, and the hash at high, if any, a key that isn't lower.
         var low = 0;
         var high = count;
-
         for (var probes = 0; high - low > Window && probes < MaxProbes; probes++)
         {
             // The key's place between the bounds, as a fraction of the range: with lowKey <= key <= highKey it is in [0, 1], and
@@ -64,18 +66,23 @@ internal static class InterpolationSearch
                 low = position + 1;
                 lowKey = stored;
             }
-            else if (stored > key)
+            else
             {
                 high = position;
                 highKey = stored;
             }
-            else
-            {
-                // The probed hash has the key: the whole hashes decide from here, and the key may repeat on both sides.
-                break;
-            }
         }
 
-        return (low, high);
+        while (low != high)
+        {
+            // A list holds at most 2^26 hashes, so the sum doesn't overflow.
+            var middle = (int)((uint)(low + high) / 2);
+            if (keys.KeyAt(items, middle) < key)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+
+        return low;
     }
 }

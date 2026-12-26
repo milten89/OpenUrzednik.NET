@@ -161,25 +161,21 @@ internal sealed class MappedDayLookup : DayLookup
     /// <summary>The highest key of the bucket whose lowest key is <paramref name="lowKey"/>: the prefix, then ones.</summary>
     internal static ulong BucketHighKey(ulong lowKey) => lowKey | ((1UL << KeyBitsAfterPrefix) - 1);
 
-    // The bucket's hashes, 64 bytes each, are sorted by their bytes. Interpolation on the first eight bytes narrows the bucket to the range
-    // that holds the key; then a lower-bound search (the first hash not below `hash`) and one comparison: no branch on equality inside the
-    // loop, so no comparison has an equivalent mutant (ADR-0028).
+    // The bucket's hashes, 64 bytes each, are sorted by their bytes. Interpolation on the first eight bytes finds the first hash whose
+    // key isn't below the hash's; the hashes with that key, which their other bytes tell apart, follow it.
     private static bool Search(ReadOnlySpan<byte> bucket, ReadOnlySpan<byte> hash, ulong lowKey, ulong highKey)
     {
-        var (low, end) = InterpolationSearch.Narrow(default(Keys), bucket, bucket.Length / WhiteListFlatFileHash.Size, lowKey, highKey,
-            BinaryPrimitives.ReadUInt64BigEndian(hash));
-        var high = end;
-        while (low != high)
+        var count = bucket.Length / WhiteListFlatFileHash.Size;
+        var key = BinaryPrimitives.ReadUInt64BigEndian(hash);
+        for (var i = InterpolationSearch.LowerBound(default(Keys), bucket, count, lowKey, highKey, key);
+            i < count && default(Keys).KeyAt(bucket, i) == key;
+            i++)
         {
-            // A bucket holds at most 2^26 hashes (FlatFileLimits), so the sum doesn't overflow.
-            var middle = (int)((uint)(low + high) / 2);
-            if (bucket.Slice(middle * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size).SequenceCompareTo(hash) < 0)
-                low = middle + 1;
-            else
-                high = middle;
+            if (bucket.Slice(i * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size).SequenceEqual(hash))
+                return true;
         }
 
-        return low != end && bucket.Slice(low * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size).SequenceEqual(hash);
+        return false;
     }
 
     // The keys of a bucket's bytes: each hash's first eight bytes, big-endian, as the file holds them.

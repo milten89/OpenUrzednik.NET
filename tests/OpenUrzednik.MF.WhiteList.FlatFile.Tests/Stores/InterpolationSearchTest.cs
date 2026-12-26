@@ -2,25 +2,25 @@ using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 
-// The interpolation search both hot stores share (#481): it narrows a sorted list of keys to a range for the caller's binary search.
+// The interpolation search both hot stores share (#481): the first index of a sorted list of keys that isn't below a key.
 public sealed partial class InterpolationSearchTest
 {
-    // The keys of a plain array of numbers, recording the index of every probe.
-    private readonly struct RecordingKeys(List<int> probes) : IHashKeys<ulong>
+    // The keys of a plain array of numbers, recording the index of every read: first the interpolation's probes, then the binary search's.
+    private readonly struct RecordingKeys(List<int> reads) : IHashKeys<ulong>
     {
         public ulong KeyAt(ReadOnlySpan<ulong> items, int index)
         {
-            probes.Add(index);
+            reads.Add(index);
             return items[index];
         }
     }
 
-    // The range Narrow leaves of the whole array, with the probes it made.
-    private static (int Low, int High, List<int> Probes) Narrow(ulong[] keys, ulong lowKey, ulong highKey, ulong key)
+    // The first index not below the key, with the indexes of every key read.
+    private static (int Index, List<int> Reads) Search(ulong[] keys, ulong lowKey, ulong highKey, ulong key)
     {
-        var probes = new List<int>();
-        var (low, high) = InterpolationSearch.Narrow(new RecordingKeys(probes), keys, keys.Length, lowKey, highKey, key);
-        return (low, high, probes);
+        var reads = new List<int>();
+        var index = InterpolationSearch.LowerBound(new RecordingKeys(reads), keys, keys.Length, lowKey, highKey, key);
+        return (index, reads);
     }
 
     // keys[i] = start + i * step, for a count of them.
