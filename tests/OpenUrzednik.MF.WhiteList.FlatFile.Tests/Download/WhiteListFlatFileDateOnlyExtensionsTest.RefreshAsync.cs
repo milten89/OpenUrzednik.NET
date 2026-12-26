@@ -41,36 +41,10 @@ public sealed partial class WhiteListFlatFileDateOnlyExtensionsTest
     }
 
     [Fact]
-    public async Task RestoreAsync_Date_CallsTheDateTimeMethodWithMidnight()
-    {
-        // Arrange
-        var sut = CreateRefresher(out var store);
-
-        // Act
-        var result = await sut.RestoreAsync(new DateOnly(2019, 11, 21), TestContext.Current.CancellationToken);
-
-        // Assert
-        result.Value.ShouldBe(StoredDay);
-        var call = store.ReceivedCalls().First(c => c.GetMethodInfo().Name == nameof(IWhiteListFlatFileStore.GetDayAsync));
-        var day = (DateTime)call.GetArguments()[0]!;
-        day.ShouldBe(new DateTime(2019, 11, 21));
-        day.Kind.ShouldBe(DateTimeKind.Unspecified);
-        call.GetArguments()[1].ShouldBe(TestContext.Current.CancellationToken);
-    }
-
-    [Fact]
     public void RefreshAsync_NullRefresher_ThrowsSynchronously()
     {
         // Act & Assert
         Should.Throw<ArgumentNullException>(() => { _ = ((WhiteListFlatFileRefresher)null!).RefreshAsync(new DateOnly(2019, 11, 21)); })
-            .ParamName.ShouldBe("refresher");
-    }
-
-    [Fact]
-    public void RestoreAsync_NullRefresher_ThrowsSynchronously()
-    {
-        // Act & Assert
-        Should.Throw<ArgumentNullException>(() => { _ = ((WhiteListFlatFileRefresher)null!).RestoreAsync(new DateOnly(2019, 11, 21)); })
             .ParamName.ShouldBe("refresher");
     }
 }

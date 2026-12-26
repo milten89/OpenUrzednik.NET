@@ -109,7 +109,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
     }
 
     [Fact]
-    public async Task ImportFails_RecordsTheErrorOnTheImportSpan()
+    public async Task RefreshAsync_ImportFails_RecordsTheErrorOnTheImportSpan()
     {
         // Arrange
         var store = HotStore(hasDay: false);
