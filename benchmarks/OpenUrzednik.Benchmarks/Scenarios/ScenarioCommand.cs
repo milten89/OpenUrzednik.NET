@@ -9,7 +9,7 @@ namespace OpenUrzednik.Benchmarks.Scenarios;
 
 /// <summary>
 /// <c>scenario end-to-end|readers|cold|all</c>: the measurements BenchmarkDotNet can't make, each printed as a Markdown table after an
-/// environment block (redirect it into a file to keep it with a run).
+/// environment block; <c>--out &lt;file&gt;</c> also writes it into a file, to keep it with a run.
 /// </summary>
 internal static class ScenarioCommand
 {
@@ -21,16 +21,38 @@ internal static class ScenarioCommand
 
     internal static async Task<int> RunAsync(CommandOptions options)
     {
+        // The tables use µs: UTF-8 also when the output is redirected into a file. Set before the tee below: setting it replaces
+        // Console.Out.
+        Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+        var path = options.Get("--out");
+        if (path is null || (options.Positional.Count == 1 && options.Positional[0] is ChildCommand or ReaderCommand))
+            return await RunScenarioAsync(options).ConfigureAwait(false);
+
+        // The console keeps the output (an agent or a person watching the run sees it), and the file gets the same text.
+        var console = Console.Out;
+        using var file = new StreamWriter(path, append: false, new System.Text.UTF8Encoding(false));
+        using var tee = new TeeWriter(console, file); // its Dispose leaves both writers open
+        Console.SetOut(tee);
+        try
+        {
+            return await RunScenarioAsync(options).ConfigureAwait(false);
+        }
+        finally
+        {
+            Console.SetOut(console);
+        }
+    }
+
+    private static async Task<int> RunScenarioAsync(CommandOptions options)
+    {
         if (options.Positional.Count != 1)
             throw new UsageException("scenario needs one name: end-to-end, readers, cold, profiles, checks or all.");
 
         var name = options.Positional[0];
 
-        // The tables use µs: UTF-8 also when the output is redirected into a file.
-        Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 
         // Every scenario's options, so `all` takes them together and a typo fails before anything runs.
-        foreach (var option in new[] { "--source", "--runs", "--processes", "--store", "--seconds", "--prefault", "--drop-caches", "--lookups", "--cap", "--workers", "--mode", "--warmup" })
+        foreach (var option in new[] { "--source", "--runs", "--processes", "--store", "--seconds", "--prefault", "--drop-caches", "--lookups", "--cap", "--workers", "--mode", "--warmup", "--out" })
             _ = options.Has(option);
         options.ThrowIfUnknown();
         var data = DataSet.OpenCurrent();
@@ -104,5 +126,35 @@ internal static class ScenarioCommand
         process.WaitForExit();
         if (process.ExitCode != 0)
             throw new InvalidOperationException("Dropping the page cache failed (it needs passwordless sudo for that command): " + error);
+    }
+}
+
+/// <summary>Writes every character to two writers: the console and the <c>--out</c> file.</summary>
+internal sealed class TeeWriter(TextWriter first, TextWriter second) : TextWriter
+{
+    public override System.Text.Encoding Encoding => first.Encoding;
+
+    public override void Write(char value)
+    {
+        first.Write(value);
+        second.Write(value);
+    }
+
+    public override void Write(char[] buffer, int index, int count)
+    {
+        first.Write(buffer, index, count);
+        second.Write(buffer, index, count);
+    }
+
+    public override void Write(string? value)
+    {
+        first.Write(value);
+        second.Write(value);
+    }
+
+    public override void Flush()
+    {
+        first.Flush();
+        second.Flush();
     }
 }
