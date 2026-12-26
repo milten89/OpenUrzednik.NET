@@ -38,9 +38,9 @@
     <PackageVersion Include="Polly.Core" Version="8.8.1" />
     <!-- The 7z reader of OpenUrzednik.MF.WhiteList.FlatFile only (ADR-0024). Still 0.x: its minors break its API, so a minor raise is deliberate and checked against its release notes; Dependabot proposes patches only. -->
     <PackageVersion Include="SharpCompress" Version="0.50.12" />
-    <!-- The checksums of OpenUrzednik.MF.WhiteList.FlatFile only (ADR-0027), also used by the benchmarks: the 10.0 line, which has
-         builds for net8.0 and net10.0 (11.x has no net8.0 build); Dependabot proposes patches only. -->
-    <PackageVersion Include="System.IO.Hashing" Version="10.0.16" />
+    <!-- The checksums of OpenUrzednik.MF.WhiteList.FlatFile only (ADR-0027), also used by the benchmarks: the 11.0 line (#528), with a
+         net10.0 build without dependencies and System.Memory and System.Buffers on netstandard2.0; Dependabot proposes patches only. -->
+    <PackageVersion Include="System.IO.Hashing" Version="11.0.1" />
   </ItemGroup>
 
   <!-- Build tooling and tests: latest version. -->

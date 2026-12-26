@@ -43,7 +43,7 @@ updates:
         update-types: [ "version-update:semver-major", "version-update:semver-minor" ]
       - dependency-name: "SharpCompress"
         update-types: [ "version-update:semver-major", "version-update:semver-minor" ]
-      # The flat-file package's checksums (ADR-0027): the 10.0 line, patches only; 11.x has no net8.0 build.
+      # The flat-file package's checksums (ADR-0027): the 11.0 line (#528), patches only.
       - dependency-name: "System.IO.Hashing"
         update-types: [ "version-update:semver-major", "version-update:semver-minor" ]
       # Test-only pin of a transitive WireMock.Net dependency: its 2.3.x line is the one that still supports net10.0 and net472
