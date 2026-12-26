@@ -1,0 +1,402 @@
+using System.Diagnostics.CodeAnalysis;
+
+using OpenUrzednik.Core.Errors;
+
+using Shouldly;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
+
+// Runs the archive store contract on the disk archive store, each store in a directory of its own that the first save creates, and
+// adds the store's own cases: file names, failing writes and renames, refused deletes, other files and the size limit.
+public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArchiveStoreContractTest
+{
+    protected override IWhiteListFlatFileArchiveStore CreateStore() => CreateDiskStore(out _);
+
+    // A store in a directory "cold" that doesn't exist yet, inside a temp directory the fixture disposes.
+    private WhiteListFlatFileDiskArchiveStore CreateDiskStore(out string directory, Func<string, Stream>? createFile = null,
+        Action<Stream>? flushToDisk = null, Action<string, string>? moveFile = null, Action<string>? deleteFile = null, long? maxTotalBytes = null)
+    {
+        var parent = new TempDirectory();
+        Disposables.Add(parent);
+        directory = parent.File("cold");
+        var store = new WhiteListFlatFileDiskArchiveStore(new WhiteListFlatFileDiskArchiveStoreOptions { Directory = directory })
+        {
+            MaxTotalBytes = maxTotalBytes,
+        };
+        return new WhiteListFlatFileDiskArchiveStore(new WhiteListFlatFileDiskArchiveStoreOptions { Directory = directory })
+        {
+            CreateFile = createFile ?? store.CreateFile,
+            FlushToDisk = flushToDisk ?? store.FlushToDisk,
+            MoveFile = moveFile ?? store.MoveFile,
+            DeleteFile = deleteFile ?? store.DeleteFile,
+            MaxTotalBytes = maxTotalBytes,
+        };
+    }
+
+    private static string[] Names(string directory) => Directory.GetFiles(directory).Select(path => Path.GetFileName(path)!).OrderBy(name => name, StringComparer.Ordinal).ToArray();
+
+    [Fact]
+    public async Task SaveAsync_FirstSave_CreatesTheDirectoryWithOneFileNamedByTheDay()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out var directory);
+        Directory.Exists(directory).ShouldBeFalse();
+
+        // Act
+        await SaveAsync(sut, Day3, Bytes(1));
+
+        // Assert
+        Names(directory).ShouldBe(["20191121.archive"]);
+        (await File.ReadAllBytesAsync(Path.Join(directory, "20191121.archive"), Token)).ShouldBe(Bytes(1));
+    }
+
+    [Fact]
+    public async Task SaveAsync_Always_FlushesTheFileToTheDiskBeforeTheRename()
+    {
+        // Arrange
+        string? flushedWhile = null;
+        var directory = "";
+        var sut = CreateDiskStore(out var created, flushToDisk: file =>
+        {
+            file.ShouldBeOfType<FileStream>();
+            flushedWhile = string.Join(",", Names(directory));
+        });
+        directory = created;
+
+        // Act
+        await SaveAsync(sut, Day3, Bytes(1));
+
+        // Assert: one hidden save file, no day file yet.
+        flushedWhile.ShouldNotBeNull().ShouldMatch("^\\.save-[0-9a-f]{32}\\.archive$");
+        Names(directory).ShouldBe(["20191121.archive"]);
+    }
+
+    [Fact]
+    public async Task SaveAsync_WriteFails_ThrowsAndLeavesTheStoredArchivesAsTheyWere()
+    {
+        // Arrange
+        var failing = false;
+        var sut = CreateDiskStore(out var directory, createFile: path =>
+        {
+            var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
+            return failing ? new FullDiskStream(file) : file;
+        });
+        await SaveAsync(sut, Day2, Bytes(1));
+        failing = true;
+        using var archive = new MemoryStream(Bytes(2));
+
+        // Act & Assert
+        await Should.ThrowAsync<IOException>(async () => await sut.SaveAsync(Day3, archive, Token));
+        Names(directory).ShouldBe(["20191120.archive"]);
+    }
+
+    [Fact]
+    public async Task SaveAsync_ArchiveReadFails_ThrowsAndLeavesNoFile()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out var directory);
+        await SaveAsync(sut, Day2, Bytes(1));
+        using var archive = new OpenUrzednik.TestCommon.DelegateStream(canReadFunc: () => true, readFunc: (_, _, _) => throw new IOException("The store broke."));
+
+        // Act & Assert
+        await Should.ThrowAsync<IOException>(async () => await sut.SaveAsync(Day3, archive, Token));
+        Names(directory).ShouldBe(["20191120.archive"]);
+    }
+
+    [Fact]
+    public async Task SaveAsync_AnotherProcessSavedTheDayMeanwhile_KeepsItsArchive()
+    {
+        // Arrange: the other process's file appears just before the rename, which then fails.
+        var sut = CreateDiskStore(out var directory, moveFile: (source, destination) =>
+        {
+            File.WriteAllBytes(destination, Bytes(7));
+            File.Move(source, destination);
+        });
+
+        // Act
+        await SaveAsync(sut, Day3, Bytes(1));
+
+        // Assert
+        Names(directory).ShouldBe(["20191121.archive"]);
+        (await ReadAsync(sut, Day3)).ShouldBe(Bytes(7));
+    }
+
+    [Fact]
+    public async Task SaveAsync_RenameFails_ThrowsAndLeavesNoFile()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out var directory, moveFile: static (_, _) => throw new IOException("The file system refused."));
+        using var archive = new MemoryStream(Bytes(1));
+
+        // Act & Assert
+        await Should.ThrowAsync<IOException>(async () => await sut.SaveAsync(Day3, archive, Token));
+        Names(directory).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task DeleteAsync_FileNotDeletableYet_HidesItAndTheNextListDeletesIt()
+    {
+        // Arrange: the first delete is refused, as Windows does while another process has the file open without delete sharing.
+        var refusals = 0;
+        var sut = CreateDiskStore(out var directory, deleteFile: path =>
+        {
+            if (refusals++ == 0)
+                throw new IOException("In use.");
+            File.Delete(path);
+        });
+        await SaveAsync(sut, Day3, Bytes(1));
+
+        // Act
+        var result = await sut.DeleteAsync(Day3, Token);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        (await sut.OpenAsync(Day3, Token)).Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<NotFoundError>();
+        Names(directory).ShouldHaveSingleItem().ShouldMatch("^\\.deleted-[0-9a-f]{32}\\.archive$");
+        (await ListAsync(sut)).ShouldBeEmpty();
+        Names(directory).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task DeleteAsync_DeleteNotPermittedYet_HidesTheFile()
+    {
+        // Arrange
+        var refusals = 0;
+        var sut = CreateDiskStore(out var directory, deleteFile: path =>
+        {
+            if (refusals++ == 0)
+                throw new UnauthorizedAccessException("Read-only.");
+            File.Delete(path);
+        });
+        await SaveAsync(sut, Day3, Bytes(1));
+
+        // Act
+        var result = await sut.DeleteAsync(Day3, Token);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        Names(directory).ShouldHaveSingleItem().ShouldStartWith(".deleted-");
+    }
+
+    [Fact]
+    public async Task DeleteAsync_RenameRefused_ThrowsAndKeepsTheDay()
+    {
+        // Arrange
+        var refuse = false;
+        var sut = CreateDiskStore(out var directory, moveFile: (source, destination) =>
+        {
+            if (refuse)
+                throw new IOException("Locked.");
+            File.Move(source, destination);
+        });
+        await SaveAsync(sut, Day3, Bytes(1));
+        refuse = true;
+
+        // Act & Assert
+        await Should.ThrowAsync<IOException>(async () => await sut.DeleteAsync(Day3, Token));
+        Names(directory).ShouldBe(["20191121.archive"]);
+    }
+
+    [Fact]
+    public async Task ListAsync_OtherFiles_ListsOnlyTheArchivesAndLeavesTheOthers()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out var directory);
+        await SaveAsync(sut, Day3, Bytes(1));
+        string[] others = [".save-0123.archive", "notes.txt", "2019112.archive", "201911211.archive", "2019112a.archive", "20191321.archive",
+            "20191121.archivx", "+2019112.archive"];
+        foreach (var other in others)
+            await File.WriteAllBytesAsync(Path.Join(directory, other), [1], Token);
+
+        // Act
+        var listed = await ListAsync(sut);
+
+        // Assert
+        listed.ShouldBe([new WhiteListFlatFileArchiveInfo(Day3, 40)]);
+        Names(directory).Length.ShouldBe(others.Length + 1);
+    }
+
+    [Theory]
+    [InlineData("20191121.archive", true)]
+    [InlineData("20191121.archivx", false)]
+    [InlineData("2019112.archive", false)]
+    [InlineData("201911211.archive", false)]
+    [InlineData("2019112a.archive", false)]
+    [InlineData("+2019112.archive", false)]
+    [InlineData("20191131.archive", false)]
+    public void TryParseName_Name_ReadsOnlyAValidDay(string name, bool valid)
+    {
+        // Act
+        var parsed = WhiteListFlatFileDiskArchiveStore.TryParseName(name, out var day);
+
+        // Assert
+        parsed.ShouldBe(valid);
+        day.ShouldBe(valid ? new DateOnly(2019, 11, 21) : default);
+    }
+
+    [Fact]
+    public async Task SaveAsync_OverTheSizeLimit_DeletesTheOldestUntilTheRestFit()
+    {
+        // Arrange: 40 bytes each, at most 100.
+        var sut = CreateDiskStore(out _, maxTotalBytes: 100);
+        await SaveAsync(sut, Day1, Bytes(1));
+        await SaveAsync(sut, Day2, Bytes(2));
+
+        // Act
+        await SaveAsync(sut, Day3, Bytes(3));
+
+        // Assert
+        (await ListAsync(sut)).Select(a => a.Date).ShouldBe([Day2, Day3]);
+    }
+
+    [Fact]
+    public async Task SaveAsync_AtTheSizeLimit_DeletesNothing()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out _, maxTotalBytes: 120);
+        await SaveAsync(sut, Day1, Bytes(1));
+        await SaveAsync(sut, Day2, Bytes(2));
+
+        // Act
+        await SaveAsync(sut, Day3, Bytes(3));
+
+        // Assert
+        (await ListAsync(sut)).Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task SaveAsync_OlderDayOverTheSizeLimit_KeepsTheSavedDay()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out _, maxTotalBytes: 100);
+        await SaveAsync(sut, Day2, Bytes(2));
+        await SaveAsync(sut, Day3, Bytes(3));
+
+        // Act
+        await SaveAsync(sut, Day1, Bytes(1));
+
+        // Assert
+        (await ListAsync(sut)).Select(a => a.Date).ShouldBe([Day1, Day3]);
+    }
+
+    [Fact]
+    public async Task SaveAsync_OneArchiveOverTheSizeLimit_KeepsIt()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out _, maxTotalBytes: 10);
+
+        // Act
+        await SaveAsync(sut, Day3, Bytes(3));
+
+        // Assert
+        (await ListAsync(sut)).ShouldHaveSingleItem().Date.ShouldBe(Day3);
+    }
+
+    [Fact]
+    public async Task SaveAsync_NoSizeLimit_KeepsEveryArchive()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out _);
+        await SaveAsync(sut, Day1, Bytes(1, 1000));
+        await SaveAsync(sut, Day2, Bytes(2, 1000));
+
+        // Act
+        await SaveAsync(sut, Day3, Bytes(3, 1000));
+
+        // Assert
+        (await ListAsync(sut)).Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public void Constructor_Options_TakesTheDirectoryAndTheSizeLimit()
+    {
+        // Arrange
+        var directory = Path.Join(Path.GetTempPath(), "cold-" + Guid.NewGuid().ToString("N"));
+
+        // Act
+        var sut = new WhiteListFlatFileDiskArchiveStore(new WhiteListFlatFileDiskArchiveStoreOptions { Directory = directory, MaxTotalBytes = 2_000_000_000 });
+
+        // Assert
+        sut.Directory.ShouldBe(directory);
+        sut.MaxTotalBytes.ShouldBe(2_000_000_000);
+        Directory.Exists(directory).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Constructor_NoOptions_UsesTheDefaultDirectoryWithoutALimit()
+    {
+        // Act
+        var sut = new WhiteListFlatFileDiskArchiveStore();
+
+        // Assert
+        sut.Directory.ShouldBe(WhiteListFlatFileDiskArchiveStore.DefaultDirectory(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify)));
+        sut.MaxTotalBytes.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Constructor_InvalidOptions_Throws()
+    {
+        // Act & Assert
+        Should.Throw<ArgumentException>(() => new WhiteListFlatFileDiskArchiveStore(new WhiteListFlatFileDiskArchiveStoreOptions { Directory = "relative" }))
+            .ParamName.ShouldBe(nameof(WhiteListFlatFileDiskArchiveStoreOptions.Directory));
+    }
+
+    [Fact]
+    public void DefaultDirectory_Folder_IsTheColdFolderUnderIt()
+    {
+        // Arrange
+        var root = Path.Join(Path.GetTempPath(), "local");
+
+        // Act & Assert
+        WhiteListFlatFileDiskArchiveStore.DefaultDirectory(root).ShouldBe(Path.Join(root, "OpenUrzednik", "MF.WhiteList.FlatFile", "cold"));
+    }
+
+    [Fact]
+    public void DefaultDirectory_NoFolder_ThrowsInvalidOperationException()
+    {
+        // Act & Assert
+        Should.Throw<InvalidOperationException>(() => WhiteListFlatFileDiskArchiveStore.DefaultDirectory(""))
+            .Message.ShouldContain("WhiteListFlatFileDiskArchiveStoreOptions.Directory");
+    }
+
+    /// <summary>A file whose writes fail as on a full disk; disposing it closes the file.</summary>
+    private sealed class FullDiskStream(FileStream file) : Stream
+    {
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override void Flush() { }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new IOException("There is not enough space on the disk.");
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            => throw new IOException("There is not enough space on the disk.");
+
+#if NET
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+            => throw new IOException("There is not enough space on the disk.");
+#endif
+
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The stream stands in for the store's own file and owns it, so the store's using closes the file.")]
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                file.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+}

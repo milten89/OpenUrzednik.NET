@@ -42,7 +42,6 @@ public sealed class WhiteListFlatFileDiskArchiveStore : IWhiteListFlatFileArchiv
     private const int BufferSize = 81_920;
 
     private readonly string _directory;
-    private readonly long? _maxTotalBytes;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WhiteListFlatFileDiskArchiveStore"/> class in the default directory, a fixed folder
@@ -65,11 +64,14 @@ public sealed class WhiteListFlatFileDiskArchiveStore : IWhiteListFlatFileArchiv
         options?.Validate();
         _directory = options?.Directory ?? DefaultDirectory(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify));
-        _maxTotalBytes = options?.MaxTotalBytes;
+        MaxTotalBytes = options?.MaxTotalBytes;
     }
 
     /// <summary>The directory of the archives.</summary>
     internal string Directory => _directory;
+
+    /// <summary>The size limit from the options; tests set one below the options' 1 GB minimum, to trim archives of a few bytes.</summary>
+    internal long? MaxTotalBytes { get; init; }
 
     /// <summary>Creates a new file for a save; tests replace it to make the write fail on any operating system.</summary>
     internal Func<string, Stream> CreateFile { get; init; } = static path
@@ -204,7 +206,7 @@ public sealed class WhiteListFlatFileDiskArchiveStore : IWhiteListFlatFileArchiv
     // Deletes the oldest archives, never the one just saved, until the rest fit in MaxTotalBytes.
     private void TrimToSize(DateOnly saved)
     {
-        var maxTotalBytes = _maxTotalBytes;
+        var maxTotalBytes = MaxTotalBytes;
         if (maxTotalBytes is null)
             return;
 
