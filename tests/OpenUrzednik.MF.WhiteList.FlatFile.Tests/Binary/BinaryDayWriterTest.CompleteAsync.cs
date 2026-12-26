@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Globalization;
 
 using Bogus;
 
@@ -23,20 +22,6 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
 // edge days random generation rarely reaches are fixed tests.
 public partial class BinaryDayWriterTest
 {
-    // CI runs the property with a fixed seed and FixedCases cases, so every run checks the same days (testing.md). The weekly job
-    // (mutation.yml) sets CasesVariable: that many cases from a random seed. ReplayVariable replays a failure: the "seed,gamma,size" of
-    // FsCheck's "Replay directly at failing step" line (a seed and gamma alone don't: each case's size depends on the case count).
-    private const string CasesVariable = "OPEN_URZEDNIK_PROPERTY_CASES";
-    private const string ReplayVariable = "OPEN_URZEDNIK_PROPERTY_REPLAY";
-    private const int FixedCases = 30;
-    private const ulong FixedSeed = 500;
-    private const ulong FixedGamma = 0x9E3779B97F4A7C15;
-
-    // Stryker.NET's Microsoft Testing Platform runner sets this variable for every test host it starts (5.2.0,
-    // Stryker.TestRunner.MicrosoftTestPlatform/MicrosoftTestingPlatformRunner.cs, BuildEnvironmentVariables). The mutation shards rerun
-    // each test that covers a mutant for that mutant (ADR-0028), so the property stays out of them: the fixed tests kill the mutants.
-    private const string StrykerMutantFileVariable = "STRYKER_MUTANT_FILE";
-
     private const int Rounds = 5000;
 
     private const string EmptyLists = "empty lists";
@@ -106,9 +91,8 @@ public partial class BinaryDayWriterTest
     public async Task CompleteAsync_RandomListsInEitherOrder_ValidatesAndBothLookupsMatchTheReference()
     {
         // Arrange
-        Assert.SkipWhen(Environment.GetEnvironmentVariable(StrykerMutantFileVariable) is not null,
-            "Under Stryker.NET: the fixed tests kill the mutants, the property would only rerun for each of them.");
-        var config = PropertyConfig();
+        PropertyChecks.SkipUnderStryker();
+        var config = PropertyChecks.CreateConfig();
         var cancellationToken = TestContext.Current.CancellationToken;
         using var directory = new TempDirectory();
         var file = 0;
@@ -318,23 +302,6 @@ public partial class BinaryDayWriterTest
 
     // The highest hash: 64 bytes of 0xFF, the last slot's last possible hash.
     private static byte[] Highest() => Enumerable.Repeat(byte.MaxValue, WhiteListFlatFileHash.Size).ToArray();
-
-    private static Config PropertyConfig()
-    {
-        var config = Config.QuickThrowOnFailure.WithQuietOnSuccess(true);
-        var cases = Environment.GetEnvironmentVariable(CasesVariable);
-        var replay = Environment.GetEnvironmentVariable(ReplayVariable);
-        config = config.WithMaxTest(string.IsNullOrEmpty(cases) ? FixedCases : int.Parse(cases, CultureInfo.InvariantCulture));
-        if (!string.IsNullOrEmpty(replay))
-        {
-            var parts = replay.Split(',').Select(part => ulong.Parse(part.Trim(), CultureInfo.InvariantCulture)).ToArray();
-            if (parts.Length != 3)
-                throw new InvalidOperationException(ReplayVariable + " takes the seed, gamma and size of FsCheck's \"Replay directly at failing step\" line.");
-            return config.WithReplay(parts[0], parts[1], checked((int)parts[2]));
-        }
-
-        return string.IsNullOrEmpty(cases) ? config.WithReplay(FixedSeed, FixedGamma) : config.WithNoReplay();
-    }
 
     // A day's lists (sorted, distinct), its masks, and the order the writer gets the lists in.
     private sealed record DaySet(byte[][] Active, byte[][] Exempt, string[] Masks, bool ExemptFirst);
