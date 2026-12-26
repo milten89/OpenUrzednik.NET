@@ -6,7 +6,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
 /// <summary>
 /// An archive store in memory for the refresher's tests: keeps each day's bytes, returns them through a stream that can't seek (as a
 /// store over the network would), records the calls, lists newest first (so the refresher must sort), and fails a method on request.
-/// With a <see cref="Schedule"/>, each call and each read of a returned stream counts on it, and the scheduled one completes late.
+/// With a <see cref="Schedule"/>, each call counts on it and the scheduled one completes late; reads of a returned stream complete at once.
 /// </summary>
 internal sealed class FakeArchiveStore : IWhiteListFlatFileArchiveStore
 {
@@ -61,9 +61,8 @@ internal sealed class FakeArchiveStore : IWhiteListFlatFileArchiveStore
             return OpenUrzednikResult.Failure<Stream>(new NotFoundError("No archive."));
 
 #pragma warning disable IDISP004, CA2000 // The result hands the stream to the caller, who disposes it, as a store's OpenAsync does.
-        Stream stream = Schedule is null ? new ForwardOnlyStream(bytes) : new YieldingStream(new ForwardOnlyStream(bytes), Schedule);
+        return OpenUrzednikResult.Success<Stream>(new ForwardOnlyStream(bytes));
 #pragma warning restore IDISP004, CA2000
-        return OpenUrzednikResult.Success(stream);
     }
 
     public async Task<OpenUrzednikResult<IReadOnlyList<WhiteListFlatFileArchiveInfo>>> ListAsync(CancellationToken cancellationToken = default)

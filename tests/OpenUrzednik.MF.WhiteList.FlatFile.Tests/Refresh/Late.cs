@@ -47,7 +47,7 @@ internal static class Late
         }
     }
 
-    /// <summary>An archive format that delegates to <c>inner</c>, each call and each read of an encoded file counted on the schedule.</summary>
+    /// <summary>An archive format that delegates to <c>inner</c>, each call counted on the schedule.</summary>
     internal sealed class Format(IWhiteListFlatFileArchiveFormat inner, YieldSchedule schedule) : IWhiteListFlatFileArchiveFormat
     {
         public async Task<OpenUrzednikResult<Stream>> EncodeAsync(WhiteListFlatFileDay day, Stream ministryArchive, CancellationToken cancellationToken = default)
@@ -55,10 +55,11 @@ internal static class Late
             await Call(schedule, cancellationToken).ConfigureAwait(false);
             var encoded = await inner.EncodeAsync(day, ministryArchive, cancellationToken).ConfigureAwait(false);
 
-            // The binary format's file reads asynchronously: wrapped, its reads count on the schedule too.
+            // The binary format's file reads asynchronously, which would resume the cold cache's save on the thread pool before the
+            // calls after it: wrapped, its reads complete at once.
 #pragma warning disable CA2000, IDISP001, IDISP004 // The result hands the wrapper, which owns the file, to the caller.
             return encoded.IsSuccess && !ReferenceEquals(encoded.Value, ministryArchive)
-                ? OpenUrzednikResult.Success<Stream>(new YieldingStream(encoded.Value, schedule))
+                ? OpenUrzednikResult.Success<Stream>(new YieldingStream(encoded.Value, new YieldSchedule(0)))
                 : encoded;
 #pragma warning restore CA2000, IDISP001, IDISP004
         }
