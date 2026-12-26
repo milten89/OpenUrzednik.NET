@@ -49,25 +49,6 @@ public class TelemetryConstructorsTest
         violations.ShouldBeEmpty();
     }
 
-    [Fact]
-    public void Clients_WithAnObsoleteConstructor_HaveNoOtherOptionalParameters()
-    {
-        // Arrange: the obsolete constructor keeps the 1.0 default values; OptionalParametersTest skips obsolete members, but
-        // overload resolution doesn't
-        var clients = Clients().Where(type => PublicSurface.Constructors(type).Any(IsObsolete)).ToList();
-
-        // Act
-        var violations = clients
-            .SelectMany(PublicSurface.Constructors)
-            .Where(constructor => !IsObsolete(constructor) && constructor.GetParameters().Any(parameter => parameter.IsOptional))
-            .Select(constructor => constructor.DeclaringType!.FullName)
-            .ToList();
-
-        // Assert: 2.0 removes the obsolete constructors, and this guard with them
-        clients.ShouldNotBeEmpty("no client with an obsolete constructor found: the discovery broke");
-        violations.ShouldBeEmpty();
-    }
-
     private static bool IsObsolete(MemberInfo member) => member.GetCustomAttribute<ObsoleteAttribute>() is not null;
 
     private static bool Takes(MethodBase member, Type type) => member.GetParameters().Any(parameter => parameter.ParameterType == type);
