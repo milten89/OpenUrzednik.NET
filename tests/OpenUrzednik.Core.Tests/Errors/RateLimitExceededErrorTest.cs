@@ -8,30 +8,25 @@ namespace OpenUrzednik.Core.Tests.Errors;
 public class RateLimitExceededErrorTest
 {
     [Fact]
-    public void Metadata_WithRetryAfter_HasTheTimeSpanAndTheIsoDuration()
+    public void Metadata_WithRetryAfter_HasOnlyTheIsoDuration()
     {
         // Act
         var error = new RateLimitExceededError("message", TimeSpan.FromSeconds(90));
 
         // Assert
-#pragma warning disable CS0618 // the obsolete 1.0 key is still written until 2.0 (ADR-0021)
-        error.Metadata[RateLimitExceededError.RetryAfterMetadataKey].ShouldBe(TimeSpan.FromSeconds(90));
-#pragma warning restore CS0618
+        error.Metadata.Keys.ShouldBe([RateLimitExceededError.RetryAfterDurationMetadataKey]);
         error.Metadata[RateLimitExceededError.RetryAfterDurationMetadataKey].ShouldBe("PT1M30S");
         error.ShouldFollowTheMetadataRule();
     }
 
     [Fact]
-    public void Metadata_WithoutRetryAfter_HasBothKeysWithNull()
+    public void Metadata_WithoutRetryAfter_HasTheDurationKeyWithNull()
     {
         // Act
         var error = new RateLimitExceededError("message", null);
 
         // Assert
-#pragma warning disable CS0618 // the obsolete 1.0 key is still written until 2.0 (ADR-0021)
-        error.Metadata.TryGetValue(RateLimitExceededError.RetryAfterMetadataKey, out var retryAfter).ShouldBeTrue();
-#pragma warning restore CS0618
-        retryAfter.ShouldBeNull();
+        error.Metadata.Keys.ShouldBe([RateLimitExceededError.RetryAfterDurationMetadataKey]);
         error.Metadata.TryGetValue(RateLimitExceededError.RetryAfterDurationMetadataKey, out var retryAfterDuration).ShouldBeTrue();
         retryAfterDuration.ShouldBeNull();
     }

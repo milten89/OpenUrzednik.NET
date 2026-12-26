@@ -44,7 +44,7 @@ internal sealed class WhiteListBatchValidator(string propertyName, IReadOnlyList
 
     /// <summary>
     /// Throws <see cref="ArgumentNullException"/> when <paramref name="identifiers"/> or one of its elements is <see langword="null"/>
-    /// (ADR-0002); the message names the element's position, never a value.
+    /// (ADR-0031); the message names the element's position, never a value.
     /// </summary>
     internal static void ThrowIfAnyNull(IReadOnlyList<string> identifiers, string parameterName)
     {

@@ -7,15 +7,15 @@
 // (src/libraries/Common/src/System/HexConverter.cs: TryDecodeFromUtf8_Scalar, FromChar and CharToHexLookup; the SIMD path is left
 // out, it gives the same results). Math.DivRem's tuple overload is .NET-only, so the quotient and remainder are computed in place.
 // tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/Polyfills/ConvertPolyfillsTest.FromHexString.cs runs .NET's tests of the member on
-// it (net472 and net8.0) and on the BCL (net10.0).
-#if !NET10_0_OR_GREATER
+// it (net472) and on the BCL (net10.0).
+#if !NET
 using System.Buffers;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
 /// <c>Convert.FromHexString(ReadOnlySpan&lt;byte&gt;, Span&lt;byte&gt;, out int, out int)</c> came in .NET 10: this member gives
-/// netstandard2.0 and net8.0 the same signature, so the decoder's call site needs no <c>#if</c>. Like .NET's, it accepts upper- and
+/// netstandard2.0 the same signature, so the decoder's call site needs no <c>#if</c>. Like .NET's, it accepts upper- and
 /// lowercase hex digits. <c>Convert.ToHexStringLower(ReadOnlySpan&lt;byte&gt;)</c> came in .NET 9: the checksum errors' hex (error paths
 /// only) has the same call site on every target.
 /// </summary>
@@ -70,7 +70,6 @@ internal static class ConvertPolyfills
             return result;
         }
 
-#if !NET9_0_OR_GREATER
         internal static string ToHexStringLower(ReadOnlySpan<byte> bytes)
         {
             if (bytes.Length == 0)
@@ -89,10 +88,8 @@ internal static class ConvertPolyfills
 
             return result.ToString();
         }
-#endif
     }
 
-#if !NET9_0_OR_GREATER
     // HexConverter.Casing.Lower: the bits that turn 'A'-'F' into 'a'-'f' (digits keep them already).
     private const uint LowerCasing = 0x2020U;
 
@@ -105,7 +102,6 @@ internal static class ConvertPolyfills
         buffer[startingIndex + 1] = (char)(packedResult & 0xFF);
         buffer[startingIndex] = (char)(packedResult >> 8);
     }
-#endif
 
     // HexConverter.TryDecodeFromUtf8_Scalar: utf8Source holds exactly two digits per byte of destination.
     private static bool TryDecodeFromUtf8(ReadOnlySpan<byte> utf8Source, Span<byte> destination, out int bytesProcessed)

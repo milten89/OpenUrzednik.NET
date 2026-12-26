@@ -1,7 +1,7 @@
 namespace OpenUrzednik.MF.WhiteList;
 
 /// <summary>
-/// The <see cref="OpenUrzednik.Core.Errors.OpenUrzednikError.Metadata"/> key several MF White List error types share (ADR-0021). A key only
+/// The <see cref="OpenUrzednik.Core.Errors.OpenUrzednikError.Metadata"/> key several MF White List error types share (ADR-0031). A key only
 /// one type adds is a constant on that type (<see cref="WhiteListNotFoundError.RequestIdMetadataKey"/>,
 /// <see cref="WhiteListNotFoundError.RequestDateTimeMetadataKey"/>). None reuses a key of Core or the transport (<c>statusCode</c>,
 /// <c>retryAfter</c>, …), whose entries the errors keep.

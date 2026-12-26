@@ -16,7 +16,7 @@ namespace OpenUrzednik.Core;
 /// reflection-based <see cref="ValueType.Equals(object)"/>. Compare <see cref="IsSuccess"/>, the value or the errors' <see cref="OpenUrzednikError.Code"/> instead.
 /// </para>
 /// </remarks>
-[SuppressMessage("Performance", "CA1815:Override equals and operator equals on value types", Justification = "Results are deliberately not comparable (ADR-0002); compare IsSuccess, the value or the error codes instead.")]
+[SuppressMessage("Performance", "CA1815:Override equals and operator equals on value types", Justification = "Results are deliberately not comparable (ADR-0031); compare IsSuccess, the value or the error codes instead.")]
 public readonly struct OpenUrzednikResult
 {
     private readonly OpenUrzednikError[]? _errors;
@@ -209,7 +209,7 @@ public readonly struct OpenUrzednikResult
 /// reflection-based <see cref="ValueType.Equals(object)"/>. Compare <see cref="IsSuccess"/>, the value or the errors' <see cref="OpenUrzednikError.Code"/> instead.
 /// </para>
 /// </remarks>
-[SuppressMessage("Performance", "CA1815:Override equals and operator equals on value types", Justification = "Results are deliberately not comparable (ADR-0002); compare IsSuccess, the value or the error codes instead.")]
+[SuppressMessage("Performance", "CA1815:Override equals and operator equals on value types", Justification = "Results are deliberately not comparable (ADR-0031); compare IsSuccess, the value or the error codes instead.")]
 public readonly struct OpenUrzednikResult<TValue>
 {
     // The state lives in _errors so the struct stays two fields wide (16 bytes for a reference-type TValue):
@@ -387,7 +387,7 @@ public readonly struct OpenUrzednikResult<TValue>
     /// <exception cref="InvalidOperationException">Thrown when the source result is successful.</exception>
     /// <returns>A failed <see cref="OpenUrzednikResult{TValue}"/> instance.</returns>
     [SuppressMessage("Usage", "CA2225:Operator overloads have named alternates", Justification = "The named alternative is OpenUrzednikResult.Failure<TValue>(result.Errors).")]
-    [SuppressMessage("Design", "CA1065:Do not raise exceptions in unexpected locations", Justification = "Released, documented behaviour (ADR-0029): converting a successful untyped result has no value to give, a programmer error (ADR-0002).")]
+    [SuppressMessage("Design", "CA1065:Do not raise exceptions in unexpected locations", Justification = "Released, documented behaviour (ADR-0029): converting a successful untyped result has no value to give, a programmer error (ADR-0031).")]
     public static implicit operator OpenUrzednikResult<TValue>(OpenUrzednikResult result)
     {
         // A local and `is not null`, not a pattern variable, so that mutation testing checks the conditional (ADR-0028): replacing

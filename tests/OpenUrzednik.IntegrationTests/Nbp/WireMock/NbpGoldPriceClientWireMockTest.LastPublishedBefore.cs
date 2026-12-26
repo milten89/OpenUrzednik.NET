@@ -3,14 +3,14 @@ using System.Net;
 using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core.Errors;
-using OpenUrzednik.Nbp.Gold;
+using OpenUrzednik.Nbp;
 using OpenUrzednik.Transport.Http;
 
 using Shouldly;
 
 namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
-// GetLastPublishedBeforeAsync: the success path and the ADR-0002 error paths. The request is the 14 days before the date.
+// GetLastPublishedBeforeAsync: the success path and the ADR-0031 error paths. The request is the 14 days before the date.
 public sealed partial class NbpGoldPriceClientWireMockTest
 {
     private static readonly DateTime LastBeforeDate = new(2026, 10, 1);

@@ -1,4 +1,4 @@
-using OpenUrzednik.Nbp.Currency;
+using OpenUrzednik.Nbp;
 
 using Shouldly;
 

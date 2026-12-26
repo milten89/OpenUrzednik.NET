@@ -1,5 +1,4 @@
-using OpenUrzednik.Nbp.Currency;
-using OpenUrzednik.Nbp.Table;
+using OpenUrzednik.Nbp;
 
 using Shouldly;
 

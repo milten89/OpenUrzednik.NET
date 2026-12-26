@@ -6,7 +6,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 /// The boundary to SharpCompress: each call into it (opening the archive and listing its entries, the reader's moves, opening and
 /// reading an entry) goes through <see cref="Call{TState, TResult}"/>, which turns what SharpCompress 0.50.12 throws on a damaged
 /// archive into an <see cref="ArchiveReadException"/>. The package's own code runs outside it, so its bugs still throw as they are
-/// (ADR-0002).
+/// (ADR-0031).
 /// </summary>
 /// <remarks>
 /// Besides its own exceptions, SharpCompress throws the types caught here from its header parser and LZMA decoder; the fuzz tests found

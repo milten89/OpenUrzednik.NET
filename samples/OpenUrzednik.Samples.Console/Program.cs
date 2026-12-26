@@ -4,7 +4,6 @@ using System.Globalization;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Exceptions;
 using OpenUrzednik.Nbp;
-using OpenUrzednik.Nbp.Gold;
 
 // Only for this output: decimal points and ISO dates regardless of the machine's culture. The library doesn't need it.
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;

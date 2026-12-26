@@ -16,7 +16,7 @@ using OpenUrzednik.Transport.Http;
 namespace OpenUrzednik.Http.Infrastructure;
 
 /// <summary>
-/// Sends requests to a REST/JSON API and turns every response into an <see cref="OpenUrzednikResult{TValue}"/> (ADR-0002, ADR-0019).
+/// Sends requests to a REST/JSON API and turns every response into an <see cref="OpenUrzednikResult{TValue}"/> (ADR-0031, ADR-0019).
 /// For provider authors; applications use the provider clients.
 /// </summary>
 /// <remarks>
@@ -178,7 +178,7 @@ internal sealed class RestRequestExecutor
         using var traceSpan = StartRequestSpan(requestUri, displayPath);
 
         // Expected failures are returned as errors; this only marks the span when something unexpected escapes,
-        // without catching it (ADR-0002 forbids catch (Exception)). A cancelled call counts too, as for the operation's span and metric
+        // without catching it (ADR-0031 forbids catch (Exception)). A cancelled call counts too, as for the operation's span and metric
         // (ADR-0025) and HttpClient's own metric.
         var completed = false;
         try
@@ -373,7 +373,7 @@ internal sealed class RestRequestExecutor
             if (length > maxLength)
                 return BodyTooLarge(messagePath, maxLength, traceSpan);
 
-            // Outside ReadChunkAsync's catches: the destination is the caller's stream, so its exceptions propagate (ADR-0002 maps only
+            // Outside ReadChunkAsync's catches: the destination is the caller's stream, so its exceptions propagate (ADR-0031 maps only
             // the transport's). The caller's token, not the deadline: a write the deadline cancelled would throw instead of returning
             // the timeout, which the next read returns.
             await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
