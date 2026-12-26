@@ -63,7 +63,7 @@ public sealed partial class BinaryDayHeaderTest
     {
         // Arrange
         var header = Written();
-        SetInt32(header, offset, value);
+        DayCorruptions.SetInt32(header, offset, value);
 
         // Act & Assert
         Read(header).ShouldBe(field);
@@ -78,7 +78,7 @@ public sealed partial class BinaryDayHeaderTest
     {
         // Arrange
         var header = Written();
-        SetInt64(header, offset, value);
+        DayCorruptions.SetInt64(header, offset, value);
 
         // Act & Assert
         Read(header).ShouldBe(field);
