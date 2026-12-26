@@ -51,6 +51,7 @@ internal static class StoreDays
         return digest;
     }
 
-    private static byte[][] Sorted(byte[][] hashes)
+    /// <summary>The hashes in ascending byte order, the order of a day's lists.</summary>
+    internal static byte[][] Sorted(byte[][] hashes)
         => hashes.OrderBy(hash => hash, Comparer<byte[]>.Create((a, b) => a.AsSpan().SequenceCompareTo(b))).ToArray();
 }
