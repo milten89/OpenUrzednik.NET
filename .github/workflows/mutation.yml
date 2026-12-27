@@ -186,12 +186,12 @@ jobs:
         fi
 
   property:
-    # The flat file's FsCheck properties (testing.md: the binary day file's round trip, #500, and the managed SHA-512 against the BCL,
-    # #477) with a random seed and 1,000 cases each; every other run of them (CI, local) uses a fixed seed and the test's own number of
-    # cases. A failure prints the case, shrunk, and a "Replay directly at failing step with (seed,gamma,size)" line: set
-    # OPEN_URZEDNIK_PROPERTY_REPLAY to those three numbers to replay that step
-    # (tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/PropertyChecks.cs). It isn't a required check: it reports, the next weekly run
-    # tries other inputs.
+    # The flat file's FsCheck properties (testing.md: the binary day file's round trip, #500, the managed SHA-512 against the BCL,
+    # #477, and the JSON tokenizer and decoder against Utf8JsonReader, #483) with a random seed and 1,000 cases each; every other run
+    # of them (CI, local) uses a fixed seed and the test's own number of cases. A failure prints the case, shrunk, and a "Replay
+    # directly at failing step with (seed,gamma,size)" line: set OPEN_URZEDNIK_PROPERTY_REPLAY to those three numbers to replay that
+    # step (tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/PropertyChecks.cs). It isn't a required check: it reports, the next weekly
+    # run tries other inputs.
     name: property (random seed)
     if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
@@ -217,3 +217,5 @@ jobs:
         --filter-method "*.Compute_RandomMessages_AgreeWithTheBclAndTheHashChain"
         --filter-method "*.LowerBound_RandomListsAndKeys_AgreesWithABinarySearch"
         --filter-method "*.LowerBound_RandomUnsortedListsAndBounds_EndInsideTheListWithinTheReadLimit"
+        --filter-method "*.Read_RandomJsonLikeInputs_MatchesUtf8JsonReader"
+        --filter-method "*.DecodeAsync_RandomDocuments_MatchTheReference"

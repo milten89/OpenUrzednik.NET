@@ -16,6 +16,11 @@
     <EmbeddedResource Include="Fixtures\*.7z" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- The ministry's test JSON the 7z fixtures hold, for the JSON decoder's differential tests (#483). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Fixtures\*.json" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- A subset of NIST's CAVP SHA-512 vectors for the managed SHA-512 (#477, provenance in Fixtures/PROVENANCE.md). -->
   <ItemGroup>
     <EmbeddedResource Include="Fixtures\*.rsp" LogicalName="%(Filename)%(Extension)" />
