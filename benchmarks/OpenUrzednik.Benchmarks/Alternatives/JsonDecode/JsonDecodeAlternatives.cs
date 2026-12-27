@@ -18,8 +18,7 @@ namespace OpenUrzednik.Benchmarks.Alternatives.JsonDecode;
 /// #464, step 5, in two categories:
 /// <list type="bullet">
 /// <item><c>Decode</c>: the day's JSON to a binary day file, one decode per iteration. <c>Baseline</c> is the package's
-/// <c>JsonDayDecoder</c> with its default buffer, 256 KiB since #463, and <c>JsonDayDecoder256K</c> the same decoder with the buffer set
-/// explicitly. Since #483 the decoder reads the JSON with its own tokenizer, the package's form of the hand-written scanner
+/// <c>JsonDayDecoder</c> with its default buffer, 256 KiB since #463. Since #483 the decoder reads the JSON with its own tokenizer, the package's form of the hand-written scanner
 /// (<see cref="ScannerDayDecoder"/>, 256 KiB), which runs here with each hex decoder. Every output is checked against the data
 /// set's <c>day.bin</c> after its iteration.</item>
 /// <item><c>Hex</c>: one hash's 128 digits, ns per hash over 1,024 of the data set's hashes, by <see cref="HexDecoderKind"/>.</item>
@@ -40,7 +39,7 @@ public class JsonDecodeAlternatives : DataBenchmark
     private OpenUrzednikResult<BinaryDayInfo> _result;
     private byte[] _expectedChecksum = [];
 
-    [GlobalSetup(Targets = [nameof(Baseline), nameof(JsonDayDecoder256K), nameof(ScannerLibraryHex), nameof(ScannerScalarHex), nameof(ScannerTableHex),
+    [GlobalSetup(Targets = [nameof(Baseline), nameof(ScannerLibraryHex), nameof(ScannerScalarHex), nameof(ScannerTableHex),
         nameof(ScannerSimdHex)])]
     public void SetupDecode()
     {
@@ -68,11 +67,11 @@ public class JsonDecodeAlternatives : DataBenchmark
     [GlobalCleanup]
     public void Cleanup() => CloseData();
 
-    [IterationSetup(Targets = [nameof(Baseline), nameof(JsonDayDecoder256K), nameof(ScannerLibraryHex), nameof(ScannerScalarHex), nameof(ScannerTableHex),
+    [IterationSetup(Targets = [nameof(Baseline), nameof(ScannerLibraryHex), nameof(ScannerScalarHex), nameof(ScannerTableHex),
         nameof(ScannerSimdHex)])]
     public void BeforeDecode() => _output = NextWorkFile(".bin");
 
-    [IterationCleanup(Targets = [nameof(Baseline), nameof(JsonDayDecoder256K), nameof(ScannerLibraryHex), nameof(ScannerScalarHex), nameof(ScannerTableHex),
+    [IterationCleanup(Targets = [nameof(Baseline), nameof(ScannerLibraryHex), nameof(ScannerScalarHex), nameof(ScannerTableHex),
         nameof(ScannerSimdHex)])]
     public void AfterDecode()
     {
@@ -87,15 +86,6 @@ public class JsonDecodeAlternatives : DataBenchmark
     {
         using var json = OpenJson();
         _result = await JsonDayDecoder.DecodeAsync(json, _output, Data.Day, CancellationToken.None).ConfigureAwait(false);
-    }
-
-    [Benchmark]
-    [BenchmarkCategory("Decode")]
-    public async Task JsonDayDecoder256K()
-    {
-        using var json = OpenJson();
-        _result = await JsonDayDecoder.DecodeAsync(json, _output, Data.Day, new DecoderSettings { BufferLength = ScannerBuffer }, CancellationToken.None)
-            .ConfigureAwait(false);
     }
 
     [Benchmark]
