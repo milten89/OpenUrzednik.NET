@@ -50,11 +50,11 @@ Each variant maps the day file as the package does (the 64K prefix index, then a
 
 ## Summary
 
-- **Lazy block checks cut a day's first lookup from 340 ms to 9 ms** in a fresh process (warm cache, .NET 10), against 202 ms for #497's check with XXH128 and 4.4 ms with no check at all. A CLI run that checks one account finishes in 155 ms instead of 541 ms.
+- **Lazy block checks cut a day's first lookup from 340 ms to 9 ms** in a fresh process (warm cache, .NET 10), against 202 ms for #497's check with XXH128 and 4.4 ms with no check at all. The child's whole run (the runtime's start, loading 65,536 known answers, the opening and 1,000 lookups) takes 155 ms instead of 541 ms.
 - **They keep the working set at the pages lookups touch:** 67 MB after 1,000 lookups with 4 KiB blocks, against 295 to 299 MB for any full check, which reads every page of the file.
-- **Steady-state lookups stay as today:** within 2 to 15 % of the unchecked lookup on .NET 10 and within the error on .NET Framework. Hashing the touched blocks on every lookup costs 2.8 times (.NET 10) to 5.8 times (.NET Framework) instead.
+- **Steady-state lookups stay close to the unchecked lookup:** 2 to 15 % slower with 4 KiB blocks on .NET 10, and within the error on .NET Framework. Hashing the touched blocks on every lookup costs 2.8 times (.NET 10) to 5.8 times (.NET Framework) instead.
 - **Every block variant detects damage in the bytes a lookup reads** and refuses that lookup. Damage in a block no lookup touches goes unnoticed without a full pass, and it can't change an answer: each lookup reads only blocks it has verified. Without a check, a damaged byte of the looked-up hash gives a wrong answer silently.
-- **4 KiB blocks with XXH3-64 win on both axes.** Larger blocks open no faster but read 4 or 16 pages on each first touch (83 and 133 MB after 1,000 lookups). CRC-32 and CRC-32C hash slower than XXH3 on both runtimes. The table costs 0.5 MB beside the 237.3 MB file, and the import 6 % (.NET 10) to 30 % (.NET Framework).
+- **4 KiB blocks with XXH3-64 come out ahead.** Larger blocks open about 0.1 ms faster in-process, but read 4 or 16 pages on each first touch (83 and 133 MB after 1,000 lookups). CRC-32 hashes slower than XXH3 on both runtimes; the prototype's CRC-32C, a single-chain loop of its own, was slower still on .NET 10 (`System.IO.Hashing`'s CRC-32C wasn't measured). The table costs 0.5 MB beside the 237.3 MB file, and the import 6 % (.NET 10) to 30 % (.NET Framework).
 - **The table's place doesn't change the speed:** in the file or in a sidecar, lookups cost the same and opening differs by 0.1 to 0.24 ms. The choice rests on the format, the cold cache and the store's file handling ([Recommendation](#recommendation-for-506)).
 
 ## Per measurement
@@ -72,11 +72,11 @@ One block's checksum from memory, cycling through 16 MiB of the active list (mor
 | CRC-32C (.NET only) | 347.3 ns | 1,418.2 ns | 5,711.7 ns | – | – | – |
 | XXH128, for scale | 112.7 ns | 380.7 ns | 1,381.6 ns | 577.2 ns | 2,256.7 ns | 8,912.4 ns |
 
-Nothing allocates. XXH3-64 runs at 38 to 47 GB/s on .NET 10 and 7.1 to 7.4 GB/s on .NET Framework. CRC-32 is 2.3 to 2.8 times slower on .NET 10 and 16 to 17 times slower on .NET Framework; CRC-32C with hardware support is the slowest on .NET 10 and missing on .NET Framework. XXH128 costs the same as XXH3-64 but doubles the table.
+Nothing allocates. XXH3-64 runs at 38 to 47 GB/s on .NET 10 and 7.1 to 7.4 GB/s on .NET Framework. CRC-32 is 2.3 to 2.8 times slower on .NET 10 and 16 to 17 times slower on .NET Framework; CRC-32C is the slowest on .NET 10 and missing on .NET Framework, but the prototype computes it with a single-chain loop of its own over `BitOperations.Crc32C` (8 bytes per instruction, no interleaving; `BlockHashes.Crc32C`). `System.IO.Hashing` 11's CRC-32C (`Crc32ParameterSet.Crc32C`) wasn't measured, so rejecting CRC-32C is an inference from this loop. XXH128 costs the same as XXH3-64 but doubles the table.
 
 ### Steady-state lookup
 
-One warm lookup with every touched block already checked (`Lazy`) or hashed again (`Every`), `IntegrityLookupAlternatives`, in ns. `Baseline` is the mapped day file without checks, the package's lookup.
+One warm lookup with every touched block already checked (`Lazy`) or hashed again (`Every`), `IntegrityLookupAlternatives`, in ns. `Baseline` is the prototype's unchecked lookup in the mapped day file.
 
 | Variant | Active hit, .NET 10 | Miss | 24 candidates | Active hit, .NET Framework | Miss | 24 candidates |
 |---|---:|---:|---:|---:|---:|---:|
@@ -87,7 +87,7 @@ One warm lookup with every touched block already checked (`Lazy`) or hashed agai
 | Every, 4 KiB | 677.3 | 1,153.1 | 27,224.4 | 2,104.2 | 3,644.7 | 87,026.7 |
 | Every, 16 KiB | 1,576.9 | 2,770.4 | 67,580.6 | 5,627.1 | 10,657.5 | 256,931.3 |
 | Every, 64 KiB | 3,676.9 | 6,630.7 | 160,239.3 | 18,951.6 | 36,831.2 | 890,013.5 |
-| Every, 4 KiB, CRC-32C | 1,348.9 | 2,281.5 | 54,830.3 | – | – | – |
+| Every, 4 KiB, CRC-32C (table in a sidecar) | 1,348.9 | 2,281.5 | 54,830.3 | – | – | – |
 
 p95 stays within 16 % of the mean for every row. On .NET 10 the bitmap costs 2 to 15 % with 4 KiB blocks (37 ns on a hit, 1.1 µs on 24 candidates) and up to 18 % with larger ones; on .NET Framework the lazy rows match the baseline within the error. Hashing on every lookup costs 2.75 to 2.88 times the baseline with 4 KiB blocks on .NET 10 and 5.6 to 5.8 times on .NET Framework, and grows with the block size.
 
@@ -110,7 +110,7 @@ Open the day, look one active hit up (a new one each time), close; warm cache, `
 | FullBlocks, 4 KiB | 89,303.5 µs | 94,928.5 µs | 133,295.2 µs | 142,371.6 µs | 0.5 MB | 178 KB |
 | FullBlocks, 64 KiB | 85,902.4 µs | 90,825.4 µs | 128,656.1 µs | 134,435.2 µs | 0.0 MB | 172 KB |
 
-The block variants open in 0.2 to 0.5 ms on .NET 10 and 0.8 to 1.1 ms on .NET Framework. On .NET 10 that is 400 to 1,200 times faster than the package's check today and 200 to 600 times faster than #486's; on .NET Framework, 220 to 300 and 160 to 220 times. The sidecar adds a second file's open: about 0.24 ms on .NET 10 and 0.09 ms on .NET Framework. Level 0 saves 0.2 ms on .NET Framework and nothing on .NET 10, for a 0.5 MB table. `FullBlocks` is a pass over every block without the order and index checks, so it isn't comparable one to one with `FullXxh128`.
+The block variants open in 0.2 to 0.5 ms on .NET 10 and 0.8 to 1.1 ms on .NET Framework. On .NET 10 that is 400 to 1,200 times faster than the package's check today and 200 to 600 times faster than #486's; on .NET Framework, 220 to 300 and 160 to 220 times. The sidecar costs about 0.24 ms more on .NET 10 and 0.09 ms more on .NET Framework, which fits opening and checking a second file (an inference: the run doesn't time that on its own). Level 0 saves 0.2 ms on .NET Framework and nothing on .NET 10, for a 0.5 MB table. `FullBlocks` is a pass over every block without the order and index checks, so it isn't comparable one to one with `FullXxh128`. The `Library` row (218 ms here, 340 ms in a fresh process, below) is two to three times ADR-0027's "about 0.1 s" for #497's check; #506 corrects that figure.
 
 ### First lookup in a fresh process
 
@@ -131,7 +131,7 @@ The block variants open in 0.2 to 0.5 ms on .NET 10 and 0.8 to 1.1 ms on .NET Fr
 | FullBlocks, 64 KiB | 167.22 ms | 337 ms | 1.49 µs | 3,621 | 294.5 MB | 294.5 MB |
 
 - The block variants' first lookup costs about 4.5 ms more than `Unchecked` here, against 0.16 ms in-process ([above](#open-and-first-lookup-in-process)): the likely reason is loading and JIT-compiling the hashing code in a fresh process (not measured on its own).
-- The first 1,000 lookups check about 2.4 new blocks each. Each first touch of a block faults in all its pages, so the mean lookup and the working set grow with the block size: 12, 30 and 76 µs, and 67, 83 and 133 MB, for 4, 16 and 64 KiB. With 4 KiB blocks a lookup reads the pages it would read without a check, and the working set ends 3 MB above `Unchecked`.
+- The first 1,000 lookups check about 2.4 new blocks each. With 4 KiB blocks the other 999 lookups take 12.11 µs each against 3.99 µs for `Unchecked`, three times as long; with 16 and 64 KiB blocks, 30 and 76 µs. The working set grows with the block size too: 67, 83 and 133 MB. The reasons are inferred, not measured apart: each first touch of a block faults in all its pages and hashes all its bytes, and early in a process the hashing code still runs at tier 0. Once the blocks are checked and the code is warm, the gap shrinks to the 2 to 15 % of [Steady-state lookup](#steady-state-lookup). With 4 KiB blocks the working set ends 3 MB above `Unchecked`.
 - A full check leaves the whole file resident: 295 to 299 MB.
 
 ### Cold cache
@@ -168,7 +168,7 @@ The block variants open in 0.2 to 0.5 ms on .NET 10 and 0.8 to 1.1 ms on .NET Fr
 | InFile, TwoLevel, Sidecar (every block size), Lazy | refused by the lookup, 8.7 to 14.2 ms | refused by the lookup, 8.7 to 10.7 ms | right, 8.6 to 9.8 ms |
 | FullBlocks, 64 KiB | refused at open, 156 ms | refused at open, 192 ms | refused at open, 121 ms |
 
-Cold, the block variants refuse in 10 to 28 ms and the full checks in 301 to 491 ms (`FullBlocks`: 431 to 1,017 ms).
+Cold, the block variants refuse in 10 to 28 ms and the full checks in 301 to 491 ms. Cold `FullBlocks` takes 431 to 1,017 ms to refuse a damaged copy against 249 ms to open an undamaged one; the run doesn't explain that gap.
 
 - "Right" on untouched damage means the lookup never read the damaged byte. The lazy variants report that damage when a later lookup touches its block, so no lookup answers from a damaged block.
 - `Unchecked` shows the risk: a damaged byte of the looked-up hash turned a hit into a miss without any error.
@@ -178,9 +178,9 @@ Cold, the block variants refuse in 10 to 28 ms and the full checks in 301 to 491
 
 **Ship a block table in the binary day file: one XXH3-64 (seed 0) per 4 KiB block of `[4096, end)`, after the masks at the next 4 KiB boundary, with the header's checksum covering the header and the table. The disk store checks the header and the table at open, and each block the first time a lookup reads it, remembered in a bitmap. Every profile uses it, with no option.**
 
-- **Lazy, not every lookup.** Lazy keeps steady-state lookups within 2 to 15 % of today on .NET 10 and equal on .NET Framework; hashing every lookup costs 2.8 to 5.8 times. Lazy gives the guarantee #497 gives today: the file as it was when this process first checked it. The bitmap takes 7 KB per day; the package sets a bit with `Interlocked` after a block's check, so two threads may hash the same block once each, and reading the bit is a plain load.
-- **4 KiB blocks.** Open and first lookup cost the same at every size (8.5 to 10.1 ms in a fresh process), but 16 and 64 KiB blocks fault in 4 or 16 pages per first touch: 30 and 76 µs per lookup and 83 and 133 MB after 1,000 lookups, against 12 µs and 67 MB. A 4 KiB block is one page and holds a bucket of the active list (about 51 hashes, 3.3 KB) in one or two blocks.
-- **XXH3-64.** The fastest checksum at every size on both runtimes, tied with XXH128, which doubles the table (108 ns per block on .NET 10, 573 ns on .NET Framework), in `System.IO.Hashing`, which the package already takes: no new dependency. 64 bits detect accidental damage; deliberate rewrites stay out of scope, as for any unkeyed checksum (ADR-0027).
+- **Lazy, not every lookup.** Lazy keeps steady-state lookups within 2 to 15 % of today on .NET 10 and equal on .NET Framework; hashing every lookup costs 2.8 to 5.8 times. Lazy gives the guarantee #497 gives today: the file as it was when this process first checked it. The bitmap takes 7 KB per day; the package would set a bit with `Interlocked` after a block's check, so two threads may hash the same block once each, and reading the bit is a plain load.
+- **4 KiB blocks.** In-process, 16 and 64 KiB blocks open faster (187.7 and 206.9 µs against 287.2 µs on .NET 10; 871.0 and 906.2 µs against 1,019.6 µs on .NET Framework), and in a fresh process the first lookup costs about the same at every size (8.5 to 10.1 ms). That 0.1 ms is small next to what larger blocks cost on first touch: 30 and 76 µs per lookup and 83 and 133 MB after 1,000 lookups, against 12 µs and 67 MB. A 4 KiB block is one page and holds a bucket of the active list (about 51 hashes, 3.3 KB) in one or two blocks.
+- **XXH3-64.** The fastest checksum at every size on both runtimes (108 ns per 4 KiB block on .NET 10, 573 ns on .NET Framework), tied with XXH128, which doubles the table. It comes from `System.IO.Hashing`, which the package already takes: no new dependency. CRC-32 is 2.3 to 17 times slower; CRC-32C was measured only as the prototype's single-chain loop, so its rejection is an inference. 64 bits detect accidental damage; deliberate rewrites stay out of scope, as for any unkeyed checksum (ADR-0027).
 - **In the day file, not a sidecar.** Both cost the same per lookup, and the sidecar opens 0.1 to 0.24 ms slower. The file wins on the rest:
   - one file per day, so the import's rename, delete, the deleted days' hidden files, retention and `ListDaysAsync` stay as they are, with no stale or missing table to detect;
   - the binary archive format keeps the day file, so the cold cache gets the table too: a restore can check per block, and the hot and cold copies of a day carry the same table ([Cold archives](#cold-archives-446));
@@ -199,7 +199,7 @@ Before `release/2.0` is cut:
 3. **Performance profiles:** the block check joins the list of steps that win on both axes, in every profile without an option.
 4. **The `System.IO.Hashing` bullet:** `XxHash3` for the blocks, next to XXH128 and CRC-32, from the same package.
 5. **The error contract:** whether a damaged block is a `WhiteListFlatFileChecksumMismatchError` with the algorithm `"XXH3"` and the block's checksums, or a new detail with the block's offset (ADR-0031).
-6. **Considered and rejected options:** the sidecar, 16 and 64 KiB blocks, CRC-32 and CRC-32C, a check on every lookup, a level 0, and a full block pass at open. A Corrections entry with the maintainer's decision.
+6. **Considered and rejected options:** the sidecar, 16 and 64 KiB blocks, CRC-32, CRC-32C (measured only as the prototype's single-chain loop; #506 can measure `System.IO.Hashing`'s before the ADR rejects it), a check on every lookup, a level 0, and a full block pass at open. A Corrections entry with the maintainer's decision.
 
 ## Cold archives (#446)
 
@@ -207,13 +207,13 @@ The maintainer decided on 26.12.2026 in [#446](https://github.com/milten89/OpenU
 
 **Can a store keep serving the undamaged blocks while a redownload fails?** Yes, in the hot store with lazy blocks. The damage table shows it: with a damaged byte in an untouched block, every lazy variant answers right, and a lookup that touches the damaged block is refused, never answered wrong. How many lookups fail depends on where the damage is:
 
-- a block of a list (about 64 hashes) fails the lookups of one or two of that list's 65,536 buckets, about 0.003 % of them;
+- a block of the active list (64 hashes, buckets of about 51) fails the lookups of the 2 or 3 buckets it overlaps, 0.003 to 0.005 % of that list's 65,536 buckets; a block of the exempt list (buckets of about 5.3 hashes) overlaps about a dozen, about 0.02 %;
 - a block of a prefix index (1,024 slots) fails 1/64 of that list's lookups;
 - the header, the table or the masks, which the opening reads, fail the whole day.
 
 **The cost.** Nothing on the lookup path beyond the lazy check: a second bitmap of the damaged blocks takes another 7 KB. The cost lies in the contract:
 
-- **`DamagedDay`:** `Keep`, `Remove` and `Quarantine` decide for the whole day. Serving the good blocks means a `Keep` that fails only the lookups touching a damaged block (the store knows nothing else until a lookup touches more), a change to the option's documented behaviour. `Remove` and `Quarantine` would still discard a day in which all but 0.003 % of the data is good.
+- **`DamagedDay`:** `Keep`, `Remove` and `Quarantine` decide for the whole day. Serving the good blocks means a `Keep` that fails only the lookups touching a damaged block (the store knows nothing else until a lookup touches more), a change to the option's documented behaviour. `Remove` and `Quarantine` would still discard a day in which one block of 57,935 is damaged.
 - **What the store knows:** only the blocks lookups touched. Knowing the whole damage, to log it or to decide on a redownload, takes a full block pass: 86 to 89 ms on .NET 10, 129 to 133 ms on .NET Framework.
 - **The cold archive:** today a restore runs the full check and refuses a damaged file, and ADR-0027 gives both stores only checked files. Serving a damaged archive's good blocks would mean importing it with its bad blocks marked: a change to the import contract.
 - **The redownload:** the disk store never replaces a stored day, so a redownloaded day replaces a damaged hot day only after a delete. Past the ministry's 30 days a redownload fails for good, and the day's damaged blocks stay lost.

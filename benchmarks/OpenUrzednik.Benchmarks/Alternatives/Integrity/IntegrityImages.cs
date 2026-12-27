@@ -126,7 +126,13 @@ internal static class IntegrityImages
     internal static void DamagedCopy(string source, string destination, long offset, byte mask = 0x10)
     {
         File.Copy(source, destination, overwrite: true);
-        using var file = new FileStream(destination, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Damage(destination, offset, mask);
+    }
+
+    /// <summary>XORs one byte of <paramref name="path"/> at <paramref name="offset"/>, in place.</summary>
+    internal static void Damage(string path, long offset, byte mask = 0x10)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         file.Position = offset;
         var value = file.ReadByte();
         if (value < 0)

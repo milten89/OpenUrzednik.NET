@@ -290,7 +290,7 @@ internal static class IntegrityScenario
         var copy = variant.Mode == IntegrityMode.Library ? IntegrityImages.HotDayPath(directory, data.Day) : Path.Join(directory, "day.bin");
         Copy(dayPath, copy, uncached);
         if (damageOffset >= 0)
-            Flip(copy, damageOffset);
+            IntegrityImages.Damage(copy, damageOffset);
         copies.Add(copy);
         if (sidecarPath is not null)
         {
@@ -309,15 +309,6 @@ internal static class IntegrityScenario
             IntegrityImages.CopyUncached(source, destination);
         else
             File.Copy(source, destination, overwrite: true);
-    }
-
-    private static void Flip(string path, long offset)
-    {
-        using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1);
-        file.Position = offset;
-        var value = file.ReadByte();
-        file.Position = offset;
-        file.WriteByte((byte)(value ^ 0x10));
     }
 
     private static void ReadWhole(string path)
