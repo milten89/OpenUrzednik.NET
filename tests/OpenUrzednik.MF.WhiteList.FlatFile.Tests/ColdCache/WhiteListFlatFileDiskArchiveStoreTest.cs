@@ -432,6 +432,23 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         Names(directory).ShouldBe(["20191121.archive", "20191121.previous"]);
     }
 
+    [Fact]
+    public async Task OpenAsync_DayOpenTwiceAtOnce_ReadsBoth()
+    {
+        // Arrange: two readers share the file. Without FileShare.Read the second open fails: on Windows by the share mode, on Unix by
+        // the exclusive lock .NET takes for FileShare.None.
+        var sut = CreateDiskStore(out _);
+        await SaveAsync(sut, Day3, Bytes(1));
+
+        // Act
+        using var first = (await sut.OpenAsync(Day3, Token)).Value;
+        using var second = (await sut.OpenAsync(Day3, Token)).Value;
+
+        // Assert
+        first.ReadByte().ShouldBe(Bytes(1)[0]);
+        second.ReadByte().ShouldBe(Bytes(1)[0]);
+    }
+
     [Theory]
     [InlineData(3, 4)]
     [InlineData(4, 3)]
