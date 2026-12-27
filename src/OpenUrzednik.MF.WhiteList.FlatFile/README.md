@@ -123,7 +123,7 @@ var verifier = new WhiteListFlatFileVerifier(store, new WhiteListFlatFileOptions
 
 Resource use, the same in every profile except for the threads:
 
-- **Threads:** `Balanced` and `Memory` start none. `Speed` runs a check's mask candidates on up to one thread-pool thread per logical processor, the calling thread among them, and at most one thread per four candidates (per candidate where the CPU has no AVX2, and on .NET Framework).
+- **Threads:** `Balanced` and `Memory` start none. `Speed` runs a check's mask candidates on up to one thread-pool thread per logical processor, the calling thread among them, and at most one thread per four candidates (per candidate where the CPU has no AVX2, and on the `netstandard2.0` build: .NET Framework, .NET 8 and .NET 9).
 - **Private memory:** about 50 MB with the disk store.
 - **Working set:** about 300 MB, mostly the mapped day file's pages, which processes on one machine share and the operating system takes back under memory pressure.
 - **Disk:** about 237 MB per stored day, and about 0.5 GB more while a day is prepared ([Work directory and disk space](#work-directory-and-disk-space)).
@@ -152,7 +152,7 @@ var options = new WhiteListFlatFileOptions
 
 | Option | `Balanced` | `Memory` | `Speed` | What it changes |
 |---|---|---|---|---|
-| `MaskCandidateParallelism` | 1 | 1 | `Environment.ProcessorCount` | The most threads one check's mask candidates run on. More threads cut one check's latency: the 24 chains take 3.60 ms over 24 cores against 10.26 ms on one thread (.NET 10; 7.65 ms against 52.45 ms on .NET Framework). But each check splits and joins its work, and runs four vector lanes per thread instead of eight, so with every core busy a server does about 20 to 25 % fewer checks per second. Memory: a few kilobytes per check either way. |
+| `MaskCandidateParallelism` | 1 | 1 | `Environment.ProcessorCount` | The most threads one check's mask candidates run on. More threads cut one check's latency: the 24 chains take 3.60 ms over 24 cores against 10.26 ms on one thread (.NET 10; 7.65 ms against 52.45 ms on .NET Framework). But each check splits and joins its work, and runs four vector lanes per thread instead of eight (on a CPU with AVX-512), so with every core busy a server does about 20 to 25 % fewer checks per second. Memory: a few kilobytes per check either way. |
 
 ### Containers
 
