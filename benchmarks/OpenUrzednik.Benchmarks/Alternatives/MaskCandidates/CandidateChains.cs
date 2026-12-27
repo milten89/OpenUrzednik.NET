@@ -66,6 +66,21 @@ internal static class CandidateChains
             hashes[i].CopyTo(digests.AsSpan((i + 1) * 64, 64));
     }
 
+    /// <summary>
+    /// The package's code in the verifier's order with the Speed profile (#479): the exact hash alone, then the candidates through
+    /// <c>HashChain.ComputeAllParallel</c> over every logical processor. The candidates' messages and hashes are arrays the verifier
+    /// allocates per check, so this copies them out.
+    /// </summary>
+    internal static void PackageParallel(byte[] messages, int count, byte[] digests)
+    {
+        PackageChain.Compute(Message(messages, 0), ChainInputs.Rounds).CopyTo(digests.AsSpan(0, 64));
+        var candidates = messages.AsSpan(ChainInputs.MessageLength, (count - 1) * ChainInputs.MessageLength).ToArray();
+        var hashes = new WhiteListFlatFileHash[count - 1];
+        PackageChain.ComputeAllParallel(candidates, ChainInputs.MessageLength, ChainInputs.Rounds, hashes, Environment.ProcessorCount, CancellationToken.None);
+        for (var i = 0; i < hashes.Length; i++)
+            hashes[i].CopyTo(digests.AsSpan((i + 1) * 64, 64));
+    }
+
     /// <summary>The messages of <paramref name="account"/>'s check: the exact one, then one per candidate of its bank's masks.</summary>
     internal static byte[] Messages(string date, string nip, string account, IEnumerable<string> masks, out int count)
     {
