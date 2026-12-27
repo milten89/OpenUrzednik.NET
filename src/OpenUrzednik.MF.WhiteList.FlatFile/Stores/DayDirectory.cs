@@ -293,6 +293,7 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
         if (opened.IsFailure)
             return OpenUrzednikResult.Failure<WhiteListFlatFileMatch>(opened.Errors);
 
+        // Stryker disable once Boolean : equivalent outside a race, the opening's own ConfigureAwait(false) left the caller's context; it completes at once, still on that context, only when another lookup stored the day's lease between FindAsync's look at the cache and the opening's lock
         return await Find(day, opened.Value, hashes, cancellationToken).ConfigureAwait(false);
     }
 
