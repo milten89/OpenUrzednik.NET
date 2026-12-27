@@ -1,7 +1,9 @@
 #nullable enable
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult.<Clone>$() -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult.Day.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult.DeletedDays.get -> System.Collections.Generic.IReadOnlyList<System.DateTime>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult.Equals(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult? other) -> bool
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult.ReplacedDamagedArchive.get -> bool
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult.Source.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshSource
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult.WhiteListFlatFileRefreshResult(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo! day, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshSource source, System.Collections.Generic.IReadOnlyList<System.DateTime>! deletedDays, bool replacedDamagedArchive) -> void
@@ -25,6 +27,11 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.Validate() -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.WhiteListFlatFileOptions() -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.WorkDirectory.get -> string?
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.WorkDirectory.set -> void
+override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult.Equals(object? obj) -> bool
+override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult.GetHashCode() -> int
+override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult.ToString() -> string!
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult.operator !=(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult? left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult? right) -> bool
+static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult.operator ==(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult? left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult? right) -> bool
 static readonly OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.DefaultDownloadUrl -> string!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveContent
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveContent.Dispose() -> void

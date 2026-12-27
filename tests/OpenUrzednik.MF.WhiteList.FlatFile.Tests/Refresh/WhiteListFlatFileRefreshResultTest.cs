@@ -22,6 +22,30 @@ public sealed class WhiteListFlatFileRefreshResultTest
         sut.ReplacedDamagedArchive.ShouldBeTrue();
     }
 
+    public static TheoryData<WhiteListFlatFileRefreshResult, bool> Others => new()
+    {
+        // Equal values in other instances, then each value changed in turn.
+        { new(Day with { Masks = [] }, WhiteListFlatFileRefreshSource.Archive, [new(2019, 11, 19), new(2019, 11, 18)], false), true },
+        { new(Day with { ActiveCount = 3 }, WhiteListFlatFileRefreshSource.Archive, [new(2019, 11, 19), new(2019, 11, 18)], false), false },
+        { new(Day, WhiteListFlatFileRefreshSource.Download, [new(2019, 11, 19), new(2019, 11, 18)], false), false },
+        { new(Day, WhiteListFlatFileRefreshSource.Archive, [new(2019, 11, 18), new(2019, 11, 19)], false), false },
+        { new(Day, WhiteListFlatFileRefreshSource.Archive, [new(2019, 11, 19), new(2019, 11, 18)], true), false },
+    };
+
+    [Theory]
+    [MemberData(nameof(Others))]
+    public void Equals_Other_ComparesEveryValueAndTheDeletedDaysInOrder(WhiteListFlatFileRefreshResult other, bool equal)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileRefreshResult(Day, WhiteListFlatFileRefreshSource.Archive, [new(2019, 11, 19), new(2019, 11, 18)], false);
+
+        // Act & Assert
+        sut.Equals(other).ShouldBe(equal);
+        (sut == other).ShouldBe(equal);
+        if (equal)
+            sut.GetHashCode().ShouldBe(other.GetHashCode());
+    }
+
     [Fact]
     public void Constructor_NullDay_ThrowsArgumentNullException()
     {

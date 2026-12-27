@@ -52,7 +52,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// </remarks>
 public sealed class WhiteListFlatFileRefresher
 {
-    // How two disk archive stores' directories compare: Windows paths ignore case, other systems' don't (by default).
+    // How two disk archive stores' directories compare: Windows paths ignore case, Linux paths don't. macOS isn't covered: APFS ignores
+    // case by default, so a case-only difference there passes as two directories.
     // Stryker disable once Conditional : false survivor, Stryker can't activate a static field initializer (sn#3897); a case-sensitive comparison on Windows fails Constructor_DiskArchiveStoresOfOneDirectoryInAnotherCase_ThrowOnlyOnWindows (checked by hand)
     private static readonly StringComparison DirectoryComparison =
         RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -125,8 +126,11 @@ public sealed class WhiteListFlatFileRefresher
             throw new ArgumentNullException(nameof(archiveStore), "An archive store is needed unless WhiteListFlatFileOptions.ColdCacheMaxFiles is 0.");
         if (ministryArchiveStore is not null && ReferenceEquals(ministryArchiveStore, archiveStore))
             throw new ArgumentException("The ministry archive store must be another store than the cold cache.", nameof(ministryArchiveStore));
-        if (ministryArchiveStore is WhiteListFlatFileDiskArchiveStore ministryDiskStore && archiveStore is WhiteListFlatFileDiskArchiveStore diskStore
-            && SameDirectory(ministryDiskStore.Directory, diskStore.Directory))
+        // Locals and `is not null`, not pattern variables in the condition: Stryker's `is not` mutant would leave them unassigned (CS0165),
+        // which discards the condition's other mutants as compile-error collateral (ADR-0028).
+        var ministryDiskStore = ministryArchiveStore as WhiteListFlatFileDiskArchiveStore;
+        var diskStore = archiveStore as WhiteListFlatFileDiskArchiveStore;
+        if (ministryDiskStore is not null && diskStore is not null && SameDirectory(ministryDiskStore.Directory, diskStore.Directory))
         {
             // The cold cache would keep the ministry's .7z of each day it saves second, and both limits would trim one directory.
             throw new ArgumentException(

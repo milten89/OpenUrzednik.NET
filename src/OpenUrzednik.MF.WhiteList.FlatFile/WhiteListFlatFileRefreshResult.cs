@@ -4,7 +4,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// What a refresh or a restore of <see cref="WhiteListFlatFileRefresher"/> did (ADR-0027): the day it brought into the hot store, where
 /// it took the day from, the days the retention policy deleted from the hot store, and whether a damaged archive was replaced.
 /// </summary>
-public sealed class WhiteListFlatFileRefreshResult
+/// <remarks>Two results are equal when their values and their deleted days, in order, are equal.</remarks>
+public sealed record WhiteListFlatFileRefreshResult
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="WhiteListFlatFileRefreshResult"/> class.
@@ -44,4 +45,17 @@ public sealed class WhiteListFlatFileRefreshResult
     /// <see cref="Source"/> is <see cref="WhiteListFlatFileRefreshSource.Download"/>.
     /// </summary>
     public bool ReplacedDamagedArchive { get; }
+
+    /// <summary>Indicates whether both results have the same values and the same deleted days in the same order.</summary>
+    /// <param name="other">The result to compare with.</param>
+    /// <returns><see langword="true"/> when every value and every deleted day is equal.</returns>
+    public bool Equals(WhiteListFlatFileRefreshResult? other)
+        => other is not null
+           && Day.Equals(other.Day)
+           && Source == other.Source
+           && ReplacedDamagedArchive == other.ReplacedDamagedArchive
+           && DeletedDays.SequenceEqual(other.DeletedDays);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => (Day, Source, ReplacedDamagedArchive, DeletedDays.Count).GetHashCode();
 }

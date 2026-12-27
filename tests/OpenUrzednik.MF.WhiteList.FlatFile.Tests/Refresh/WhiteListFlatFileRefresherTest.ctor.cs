@@ -72,6 +72,14 @@ public sealed partial class WhiteListFlatFileRefresherTest
             .ParamName.ShouldBe("ministryArchiveStore");
     }
 
+    [Fact]
+    public void Constructor_TwoDefaultDiskArchiveStores_ThrowArgumentException()
+    {
+        // Act & Assert: both use the cold cache's default directory.
+        Should.Throw<ArgumentException>(() => new WhiteListFlatFileRefresher(Client(), _hot, new WhiteListFlatFileDiskArchiveStore(),
+            ministryArchiveStore: new WhiteListFlatFileDiskArchiveStore(), timeProvider: Clock)).ParamName.ShouldBe("ministryArchiveStore");
+    }
+
     [Theory]
     [InlineData("originals")]
     [InlineData("cold2")]
