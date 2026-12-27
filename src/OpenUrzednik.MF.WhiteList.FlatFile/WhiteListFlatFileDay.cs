@@ -30,6 +30,7 @@ public sealed class WhiteListFlatFileDay : IDisposable
         Masks = info.Masks;
         ActiveCount = info.ActiveCount;
         ExemptCount = info.ExemptCount;
+        Info = new WhiteListFlatFileDayInfo(Date, TransformationCount, Masks, ActiveCount, ExemptCount);
     }
 
     /// <summary>Gets the day of the file (midnight, <see cref="DateTimeKind.Unspecified"/>), the date every hash of it includes.</summary>
@@ -49,6 +50,12 @@ public sealed class WhiteListFlatFileDay : IDisposable
 
     /// <summary>Gets the number of hashes of VAT taxpayers exempt from VAT (<c>skrotyPodatnikowZwolnionych</c>).</summary>
     public long ExemptCount { get; }
+
+    /// <summary>
+    /// Gets what a hot store keeps with the day besides its hashes: the date, the number of rounds, the masks and the counts above, as
+    /// <see cref="IWhiteListFlatFileStore.GetDayAsync"/> returns them. The same instance on every call.
+    /// </summary>
+    public WhiteListFlatFileDayInfo Info { get; }
 
     /// <summary>
     /// Opens a reader of the hashes of active taxpayers, in their sorted order, from <paramref name="startIndex"/>. The file is opened

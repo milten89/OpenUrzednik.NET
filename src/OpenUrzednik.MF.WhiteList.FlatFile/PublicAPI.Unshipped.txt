@@ -15,12 +15,12 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshSource.PreviousArchiv
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileTelemetry
 const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileTelemetry.SourceName = "OpenUrzednik.MF.WhiteList.FlatFile" -> string!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions
-OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.ColdCacheMaxFiles.get -> int
-OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.ColdCacheMaxFiles.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MaxArchiveDays.get -> int
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MaxArchiveDays.set -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.DownloadUrl.get -> string?
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.DownloadUrl.set -> void
-OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.HotCacheMaxDays.get -> int
-OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.HotCacheMaxDays.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MaxStoreDays.get -> int
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MaxStoreDays.set -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.Timeout.get -> System.TimeSpan?
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.Timeout.set -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.Validate() -> void
@@ -62,6 +62,7 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.ActiveCount.get -> long
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.Date.get -> System.DateTime
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.Dispose() -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.ExemptCount.get -> long
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.Info.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayInfo!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.Masks.get -> System.Collections.Generic.IReadOnlyList<string!>!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.OpenActive(long startIndex = 0) -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHashReader!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay.OpenExempt(long startIndex = 0) -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileHashReader!
@@ -197,6 +198,8 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.Directory.g
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.Directory.set -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.DamagedDay.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedDay
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.DamagedDay.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.ReadMethod.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileReadMethod?
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.ReadMethod.set -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.Validate() -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStoreOptions.WhiteListFlatFileDiskStoreOptions() -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMatch
@@ -242,12 +245,13 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedDay.Keep = 0 -> OpenU
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedDay.Quarantine = 2 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedDay
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedDay.Remove = 1 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedDay
 const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.StoredDayDamaged = 2005 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.ArchiveDamaged = 2006 -> int
 OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileArchiveFormat
 OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileArchiveFormat.DecodeAsync(System.DateTime day, System.IO.Stream! stored, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveContent!>>!
 OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileArchiveFormat.EncodeAsync(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay! day, System.IO.Stream! ministryArchive, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<System.IO.Stream!>>!
 OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileArchiveStore
-OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileArchiveStore.DeleteAsync(System.DateTime day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
-OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileArchiveStore.ListAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveInfo!>!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileArchiveStore.DeleteDayAsync(System.DateTime day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileArchiveStore.ListDaysAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveInfo!>!>>!
 OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileArchiveStore.OpenAsync(System.DateTime day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<System.IO.Stream!>>!
 OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileArchiveStore.OpenPreviousAsync(System.DateTime day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<System.IO.Stream!>>!
 OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileArchiveStore.ReplaceAsync(System.DateTime day, System.IO.Stream! archive, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
@@ -268,8 +272,8 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileBinaryArchiveFormat.DecodeAs
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileBinaryArchiveFormat.EncodeAsync(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay! day, System.IO.Stream! ministryArchive, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<System.IO.Stream!>>!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileBinaryArchiveFormat.WhiteListFlatFileBinaryArchiveFormat() -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskArchiveStore
-OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskArchiveStore.DeleteAsync(System.DateTime day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
-OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskArchiveStore.ListAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveInfo!>!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskArchiveStore.DeleteDayAsync(System.DateTime day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskArchiveStore.ListDaysAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<System.Collections.Generic.IReadOnlyList<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveInfo!>!>>!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskArchiveStore.OpenAsync(System.DateTime day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<System.IO.Stream!>>!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskArchiveStore.OpenPreviousAsync(System.DateTime day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<System.IO.Stream!>>!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskArchiveStore.ReplaceAsync(System.DateTime day, System.IO.Stream! archive, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
@@ -290,8 +294,8 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMinistryArchiveFormat.WhiteL
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNewestDaysRetentionPolicy
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNewestDaysRetentionPolicy.SelectDaysToDelete(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext! context) -> System.Collections.Generic.IReadOnlyList<System.DateTime>!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNewestDaysRetentionPolicy.WhiteListFlatFileNewestDaysRetentionPolicy(int maxDays) -> void
-OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MinistryArchiveMaxFiles.get -> int
-OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MinistryArchiveMaxFiles.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MaxMinistryArchiveDays.get -> int
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MaxMinistryArchiveDays.set -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefresher
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefresher.RefreshAsync(System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult!>>!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefresher.RefreshAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult!>>!
@@ -302,6 +306,7 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext.AddedDay.get -> System.DateTime?
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext.Reason.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionReason
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext.StoredDays.get -> System.Collections.Generic.IReadOnlyList<System.DateTime>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext.WhiteListFlatFileRetentionContext(System.Collections.Generic.IReadOnlyList<System.DateTime>! storedDays, System.DateTime? addedDay, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionReason reason) -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionReason
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionReason.Refresh = 1 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionReason
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionReason.Restore = 2 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionReason
@@ -315,6 +320,16 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedArchive.KeepPrevious 
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedArchive.Redownload = 0 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedArchive
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.DamagedArchive.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedArchive
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.DamagedArchive.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileReadMethod
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileReadMethod.MemoryMapped = 0 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileReadMethod
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileRefresher
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileRefresher.RefreshAsync(System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileRefresher.RefreshAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileRefresher.RestoreAsync(System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveNotFoundError
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveNotFoundError.Date.get -> System.DateTime
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveNotFoundError.WhiteListFlatFileArchiveNotFoundError(string! message, System.DateTime date) -> void
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveNotFoundError.DateMetadataKey = "date" -> string!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileProfile
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileProfile.Balanced = 0 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileProfile
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileProfile.Memory = 1 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileProfile

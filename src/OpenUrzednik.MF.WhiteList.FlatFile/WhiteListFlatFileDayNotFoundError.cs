@@ -3,9 +3,13 @@ using OpenUrzednik.Core.Errors;
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
-/// The hot store doesn't have the day a check asked for (ADR-0027). The verifier never restores a day itself: import it (the
-/// refresher's restore, or <see cref="IWhiteListFlatFileStore.ImportAsync"/> of a downloaded day) and check again. It is a
-/// <see cref="NotFoundError"/>, so <c>is NotFoundError</c> works as for any provider, and it carries the requested day.
+/// A hot store doesn't have the requested day (ADR-0027). The verifier returns it for a check of such a day, and the built-in hot
+/// stores (<see cref="WhiteListFlatFileDiskStore"/>, <see cref="WhiteListFlatFileMemoryStore"/>) return it from
+/// <see cref="IWhiteListFlatFileStore.GetDayAsync"/>, <see cref="IWhiteListFlatFileStore.FindAsync"/> and
+/// <see cref="IWhiteListFlatFileStore.DeleteDayAsync"/>. The verifier never restores a day itself: import it (the refresher's restore,
+/// or <see cref="IWhiteListFlatFileStore.ImportAsync"/> of a downloaded day) and check again. It is a <see cref="NotFoundError"/>, so
+/// <c>is NotFoundError</c> works as for any provider and any hot store, and it carries the requested day. A missing archive in an
+/// archive store is a <see cref="WhiteListFlatFileArchiveNotFoundError"/>.
 /// </summary>
 /// <remarks>
 /// <see cref="OpenUrzednik.Core.Errors.OpenUrzednikError.Metadata"/> holds the day as an ISO 8601 calendar date (<c>"2026-12-13"</c>)

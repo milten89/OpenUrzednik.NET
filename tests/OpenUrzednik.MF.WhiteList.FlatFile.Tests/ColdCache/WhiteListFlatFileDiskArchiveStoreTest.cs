@@ -195,7 +195,7 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         await SaveAsync(sut, Day3, Bytes(3));
 
         // Assert
-        (await ListAsync(sut)).Select(a => a.Date).ShouldBe([Day1, Day2, Day3]);
+        (await ListDaysAsync(sut)).Select(a => a.Date).ShouldBe([Day1, Day2, Day3]);
     }
 
     [Fact]
@@ -213,7 +213,51 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
     }
 
     [Fact]
-    public async Task DeleteAsync_FileNotDeletableYet_HidesItAndTheNextListDeletesIt()
+    public async Task OpenAsync_MissingDay_ReturnsArchiveNotFoundErrorWithTheDay()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out _);
+
+        // Act
+        var result = await sut.OpenAsync(new DateTime(2019, 11, 21, 15, 30, 0, DateTimeKind.Utc), Token);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileArchiveNotFoundError>();
+        error.Date.ShouldBe(Day3);
+        error.Date.Kind.ShouldBe(DateTimeKind.Unspecified);
+        error.Message.ShouldBe("The archive store doesn't have the flat file of the requested day.");
+    }
+
+    [Fact]
+    public async Task OpenPreviousAsync_NoPreviousArchive_ReturnsArchiveNotFoundErrorWithTheDay()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out _);
+        await SaveAsync(sut, Day3, Bytes(1));
+
+        // Act
+        var result = await sut.OpenPreviousAsync(Day3, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileArchiveNotFoundError>().Date.ShouldBe(Day3);
+    }
+
+    [Fact]
+    public async Task DeleteDayAsync_MissingDay_ReturnsArchiveNotFoundErrorWithTheDay()
+    {
+        // Arrange
+        var sut = CreateDiskStore(out _);
+        await SaveAsync(sut, Day2, Bytes(1));
+
+        // Act
+        var result = await sut.DeleteDayAsync(Day3, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileArchiveNotFoundError>().Date.ShouldBe(Day3);
+    }
+
+    [Fact]
+    public async Task DeleteDayAsync_FileNotDeletableYet_HidesItAndTheNextListDeletesIt()
     {
         // Arrange: the first delete is refused, as Windows does while another process has the file open without delete sharing.
         var refusals = 0;
@@ -226,18 +270,18 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         await SaveAsync(sut, Day3, Bytes(1));
 
         // Act
-        var result = await sut.DeleteAsync(Day3, Token);
+        var result = await sut.DeleteDayAsync(Day3, Token);
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
         (await sut.OpenAsync(Day3, Token)).Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<NotFoundError>();
         Names(directory).ShouldHaveSingleItem().ShouldMatch("^\\.deleted-[0-9a-f]{32}\\.archive$");
-        (await ListAsync(sut)).ShouldBeEmpty();
+        (await ListDaysAsync(sut)).ShouldBeEmpty();
         Names(directory).ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task DeleteAsync_DeleteNotPermittedYet_HidesTheFile()
+    public async Task DeleteDayAsync_DeleteNotPermittedYet_HidesTheFile()
     {
         // Arrange
         var refusals = 0;
@@ -250,7 +294,7 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         await SaveAsync(sut, Day3, Bytes(1));
 
         // Act
-        var result = await sut.DeleteAsync(Day3, Token);
+        var result = await sut.DeleteDayAsync(Day3, Token);
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
@@ -258,7 +302,7 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
     }
 
     [Fact]
-    public async Task DeleteAsync_RenameRefused_ThrowsAndKeepsTheDay()
+    public async Task DeleteDayAsync_RenameRefused_ThrowsAndKeepsTheDay()
     {
         // Arrange
         var refuse = false;
@@ -272,12 +316,12 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         refuse = true;
 
         // Act & Assert
-        await Should.ThrowAsync<IOException>(async () => await sut.DeleteAsync(Day3, Token));
+        await Should.ThrowAsync<IOException>(async () => await sut.DeleteDayAsync(Day3, Token));
         Names(directory).ShouldBe(["20191121.archive"]);
     }
 
     [Fact]
-    public async Task ListAsync_OtherFiles_ListsOnlyTheArchivesAndLeavesTheOthers()
+    public async Task ListDaysAsync_OtherFiles_ListsOnlyTheArchivesAndLeavesTheOthers()
     {
         // Arrange
         var sut = CreateDiskStore(out var directory);
@@ -288,7 +332,7 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
             await File.WriteAllBytesAsync(Path.Join(directory, other), [1], Token);
 
         // Act
-        var listed = await ListAsync(sut);
+        var listed = await ListDaysAsync(sut);
 
         // Assert
         listed.ShouldBe([new WhiteListFlatFileArchiveInfo(Day3, 40)]);
@@ -374,7 +418,7 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         await ReplaceAsync(sut, Day3, Bytes(3));
 
         // Assert
-        (await ListAsync(sut)).Select(a => a.Date).ShouldBe([Day2, Day3]);
+        (await ListDaysAsync(sut)).Select(a => a.Date).ShouldBe([Day2, Day3]);
     }
 
     [Fact]
@@ -423,7 +467,7 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         var restarted = new WhiteListFlatFileDiskArchiveStore(new WhiteListFlatFileDiskArchiveStoreOptions { Directory = directory });
         (await ReadAsync(restarted, Day3)).ShouldBe(crashAt == 1 ? Bytes(2) : Bytes(3));
         (await ReadPreviousAsync(restarted, Day3)).ShouldBe(crashAt == 1 ? Bytes(1) : Bytes(2));
-        (await ListAsync(restarted)).ShouldHaveSingleItem().Date.ShouldBe(Day3);
+        (await ListDaysAsync(restarted)).ShouldHaveSingleItem().Date.ShouldBe(Day3);
         Names(directory).ShouldNotContain(name => name.StartsWith(".save-", StringComparison.Ordinal));
 
         await ReplaceAsync(restarted, Day3, Bytes(4));
@@ -538,7 +582,7 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         await SaveAsync(sut, Day3, Bytes(3));
 
         // Assert
-        (await ListAsync(sut)).Select(a => a.Date).ShouldBe([Day2, Day3]);
+        (await ListDaysAsync(sut)).Select(a => a.Date).ShouldBe([Day2, Day3]);
     }
 
     [Fact]
@@ -553,7 +597,7 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         await SaveAsync(sut, Day3, Bytes(3));
 
         // Assert
-        (await ListAsync(sut)).Count.ShouldBe(3);
+        (await ListDaysAsync(sut)).Count.ShouldBe(3);
     }
 
     [Fact]
@@ -568,7 +612,7 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         await SaveAsync(sut, Day1, Bytes(1));
 
         // Assert
-        (await ListAsync(sut)).Select(a => a.Date).ShouldBe([Day1, Day3]);
+        (await ListDaysAsync(sut)).Select(a => a.Date).ShouldBe([Day1, Day3]);
     }
 
     [Fact]
@@ -581,7 +625,7 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         await SaveAsync(sut, Day3, Bytes(3));
 
         // Assert
-        (await ListAsync(sut)).ShouldHaveSingleItem().Date.ShouldBe(Day3);
+        (await ListDaysAsync(sut)).ShouldHaveSingleItem().Date.ShouldBe(Day3);
     }
 
     [Fact]
@@ -596,7 +640,7 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         await SaveAsync(sut, Day3, Bytes(3, 1000));
 
         // Assert
-        (await ListAsync(sut)).Count.ShouldBe(3);
+        (await ListDaysAsync(sut)).Count.ShouldBe(3);
     }
 
     [Fact]

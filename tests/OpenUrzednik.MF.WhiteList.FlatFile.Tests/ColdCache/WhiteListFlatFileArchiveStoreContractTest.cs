@@ -75,8 +75,8 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
         return copy.ToArray();
     }
 
-    protected static async Task<IReadOnlyList<WhiteListFlatFileArchiveInfo>> ListAsync(IWhiteListFlatFileArchiveStore store)
-        => (await store.ListAsync(Token)).Value;
+    protected static async Task<IReadOnlyList<WhiteListFlatFileArchiveInfo>> ListDaysAsync(IWhiteListFlatFileArchiveStore store)
+        => (await store.ListDaysAsync(Token)).Value;
 
     protected static CancellationToken Cancelled() => new(canceled: true);
 
@@ -91,7 +91,7 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
 
         // Assert
         (await ReadAsync(sut, Day3)).ShouldBe(Bytes(1));
-        (await ListAsync(sut)).ShouldBe([new WhiteListFlatFileArchiveInfo(Day3, 40)]);
+        (await ListDaysAsync(sut)).ShouldBe([new WhiteListFlatFileArchiveInfo(Day3, 40)]);
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
         await SaveAsync(sut, new DateTime(2019, 11, 21, 15, 30, 0, DateTimeKind.Utc), Bytes(1));
 
         // Assert
-        var listed = (await ListAsync(sut)).ShouldHaveSingleItem();
+        var listed = (await ListDaysAsync(sut)).ShouldHaveSingleItem();
         listed.Date.ShouldBe(Day3);
         listed.Date.Kind.ShouldBe(DateTimeKind.Unspecified);
         (await ReadAsync(sut, new DateTime(2019, 11, 21, 8, 0, 0))).ShouldBe(Bytes(1));
@@ -177,7 +177,7 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
             using var archive = new MemoryStream(Bytes(1));
             await sut.SaveAsync(Day3, archive, Cancelled());
         });
-        (await ListAsync(sut)).ShouldBeEmpty();
+        (await ListDaysAsync(sut)).ShouldBeEmpty();
     }
 
     [Fact]
@@ -206,10 +206,10 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
     }
 
     [Fact]
-    public async Task ListAsync_NoArchive_ReturnsEmpty()
+    public async Task ListDaysAsync_NoArchive_ReturnsEmpty()
     {
         // Act
-        var result = await CreateStore().ListAsync(Token);
+        var result = await CreateStore().ListDaysAsync(Token);
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
@@ -217,7 +217,7 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
     }
 
     [Fact]
-    public async Task ListAsync_SavedInAnyOrder_ListsOldestFirstWithLengths()
+    public async Task ListDaysAsync_SavedInAnyOrder_ListsOldestFirstWithLengths()
     {
         // Arrange
         var sut = CreateStore();
@@ -226,21 +226,21 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
         await SaveAsync(sut, Day1, Bytes(3, 10));
 
         // Act
-        var listed = await ListAsync(sut);
+        var listed = await ListDaysAsync(sut);
 
         // Assert
         listed.ShouldBe([new WhiteListFlatFileArchiveInfo(Day1, 10), new WhiteListFlatFileArchiveInfo(Day2, 20), new WhiteListFlatFileArchiveInfo(Day3, 30)]);
     }
 
     [Fact]
-    public async Task ListAsync_Cancelled_Throws()
+    public async Task ListDaysAsync_Cancelled_Throws()
     {
         // Act & Assert
-        await Should.ThrowAsync<OperationCanceledException>(() => CreateStore().ListAsync(Cancelled()));
+        await Should.ThrowAsync<OperationCanceledException>(() => CreateStore().ListDaysAsync(Cancelled()));
     }
 
     [Fact]
-    public async Task DeleteAsync_StoredDay_RemovesOnlyIt()
+    public async Task DeleteDayAsync_StoredDay_RemovesOnlyIt()
     {
         // Arrange
         var sut = CreateStore();
@@ -248,31 +248,31 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
         await SaveAsync(sut, Day3, Bytes(2));
 
         // Act
-        var result = await sut.DeleteAsync(new DateTime(2019, 11, 21, 12, 0, 0), Token);
+        var result = await sut.DeleteDayAsync(new DateTime(2019, 11, 21, 12, 0, 0), Token);
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
         (await sut.OpenAsync(Day3, Token)).Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<NotFoundError>();
-        (await ListAsync(sut)).ShouldBe([new WhiteListFlatFileArchiveInfo(Day2, 40)]);
+        (await ListDaysAsync(sut)).ShouldBe([new WhiteListFlatFileArchiveInfo(Day2, 40)]);
     }
 
     [Fact]
-    public async Task DeleteAsync_MissingDay_ReturnsNotFound()
+    public async Task DeleteDayAsync_MissingDay_ReturnsNotFound()
     {
         // Arrange
         var sut = CreateStore();
         await SaveAsync(sut, Day2, Bytes(1));
 
         // Act
-        var result = await sut.DeleteAsync(Day3, Token);
+        var result = await sut.DeleteDayAsync(Day3, Token);
 
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<NotFoundError>();
-        (await ListAsync(sut)).ShouldHaveSingleItem().Date.ShouldBe(Day2);
+        (await ListDaysAsync(sut)).ShouldHaveSingleItem().Date.ShouldBe(Day2);
     }
 
     [Fact]
-    public async Task DeleteAsync_OpenedBefore_ReaderKeepsReading()
+    public async Task DeleteDayAsync_OpenedBefore_ReaderKeepsReading()
     {
         // Arrange
         var sut = CreateStore();
@@ -281,7 +281,7 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
         using var reader = opened.Value;
 
         // Act
-        var result = await sut.DeleteAsync(Day3, Token);
+        var result = await sut.DeleteDayAsync(Day3, Token);
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
@@ -291,15 +291,15 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
     }
 
     [Fact]
-    public async Task DeleteAsync_Cancelled_ThrowsAndKeepsTheDay()
+    public async Task DeleteDayAsync_Cancelled_ThrowsAndKeepsTheDay()
     {
         // Arrange
         var sut = CreateStore();
         await SaveAsync(sut, Day3, Bytes(1));
 
         // Act & Assert
-        await Should.ThrowAsync<OperationCanceledException>(() => sut.DeleteAsync(Day3, Cancelled()));
-        (await ListAsync(sut)).ShouldHaveSingleItem();
+        await Should.ThrowAsync<OperationCanceledException>(() => sut.DeleteDayAsync(Day3, Cancelled()));
+        (await ListDaysAsync(sut)).ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -308,7 +308,7 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
         // Arrange
         var sut = CreateStore();
         await SaveAsync(sut, Day3, Bytes(1));
-        (await sut.DeleteAsync(Day3, Token)).IsSuccess.ShouldBeTrue();
+        (await sut.DeleteDayAsync(Day3, Token)).IsSuccess.ShouldBeTrue();
 
         // Act
         await SaveAsync(sut, Day3, Bytes(9, 12));
@@ -330,7 +330,7 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
         // Assert
         (await ReadAsync(sut, Day3)).ShouldBe(Bytes(2, 30));
         (await ReadPreviousAsync(sut, Day3)).ShouldBe(Bytes(1));
-        (await ListAsync(sut)).ShouldBe([new WhiteListFlatFileArchiveInfo(Day3, 70)]);
+        (await ListDaysAsync(sut)).ShouldBe([new WhiteListFlatFileArchiveInfo(Day3, 70)]);
     }
 
     [Fact]
@@ -347,7 +347,7 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
         // Assert
         (await ReadAsync(sut, Day3)).ShouldBe(Bytes(3));
         (await ReadPreviousAsync(sut, Day3)).ShouldBe(Bytes(2));
-        (await ListAsync(sut)).ShouldBe([new WhiteListFlatFileArchiveInfo(Day3, 80)]);
+        (await ListDaysAsync(sut)).ShouldBe([new WhiteListFlatFileArchiveInfo(Day3, 80)]);
     }
 
     [Fact]
@@ -424,7 +424,7 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
     }
 
     [Fact]
-    public async Task DeleteAsync_ReplacedDay_RemovesItsPreviousArchiveToo()
+    public async Task DeleteDayAsync_ReplacedDay_RemovesItsPreviousArchiveToo()
     {
         // Arrange
         var sut = CreateStore();
@@ -432,13 +432,13 @@ public abstract class WhiteListFlatFileArchiveStoreContractTest : IDisposable
         await ReplaceAsync(sut, Day3, Bytes(2));
 
         // Act
-        var result = await sut.DeleteAsync(Day3, Token);
+        var result = await sut.DeleteDayAsync(Day3, Token);
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
         (await sut.OpenAsync(Day3, Token)).Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<NotFoundError>();
         (await sut.OpenPreviousAsync(Day3, Token)).Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<NotFoundError>();
-        (await ListAsync(sut)).ShouldBeEmpty();
+        (await ListDaysAsync(sut)).ShouldBeEmpty();
     }
 
     [Fact]

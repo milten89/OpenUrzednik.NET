@@ -9,43 +9,29 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Download;
 
 public sealed partial class WhiteListFlatFileDateOnlyExtensionsTest
 {
-    private static readonly WhiteListFlatFileDayInfo StoredDay = new(new DateTime(2019, 11, 21), 5000, [], 1, 2);
-
-    // A refresher over a hot store that already has the fixtures' day: nothing to import, no request.
-    private WhiteListFlatFileRefresher CreateRefresher(out IWhiteListFlatFileStore store)
-    {
-        store = Substitute.For<IWhiteListFlatFileStore>();
-        store.GetDayAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(OpenUrzednikResult.Success(StoredDay));
-        store.ListDaysAsync(Arg.Any<CancellationToken>()).Returns(OpenUrzednikResult.Success<IReadOnlyList<DateTime>>([StoredDay.Date]));
-        var archiveStore = Substitute.For<IWhiteListFlatFileArchiveStore>();
-        archiveStore.ListAsync(Arg.Any<CancellationToken>()).Returns(OpenUrzednikResult.Success<IReadOnlyList<WhiteListFlatFileArchiveInfo>>([]));
-        return new WhiteListFlatFileRefresher(CreateSut(out _), store, archiveStore);
-    }
+    private static readonly WhiteListFlatFileRefreshResult Refreshed =
+        new(new WhiteListFlatFileDayInfo(new DateTime(2019, 11, 21), 5000, [], 1, 2), WhiteListFlatFileRefreshSource.HotStore, [], replacedDamagedArchive: false);
 
     [Fact]
     public async Task RefreshAsync_Date_CallsTheDateTimeMethodWithMidnight()
     {
         // Arrange
-        var sut = CreateRefresher(out var store);
+        var refresher = Substitute.For<IWhiteListFlatFileRefresher>();
+        refresher.RefreshAsync(new DateTime(2019, 11, 21), TestContext.Current.CancellationToken).Returns(OpenUrzednikResult.Success(Refreshed));
 
         // Act
-        var result = await sut.RefreshAsync(new DateOnly(2019, 11, 21), TestContext.Current.CancellationToken);
+        var result = await refresher.RefreshAsync(new DateOnly(2019, 11, 21), TestContext.Current.CancellationToken);
 
         // Assert
-        result.Value.Day.ShouldBe(StoredDay);
-        result.Value.Source.ShouldBe(WhiteListFlatFileRefreshSource.HotStore);
-        var call = store.ReceivedCalls().First(c => c.GetMethodInfo().Name == nameof(IWhiteListFlatFileStore.GetDayAsync));
-        var day = (DateTime)call.GetArguments()[0]!;
-        day.ShouldBe(new DateTime(2019, 11, 21));
-        day.Kind.ShouldBe(DateTimeKind.Unspecified);
-        call.GetArguments()[1].ShouldBe(TestContext.Current.CancellationToken);
+        result.Value.ShouldBeSameAs(Refreshed);
+        ((DateTime)refresher.ReceivedCalls().ShouldHaveSingleItem().GetArguments()[0]!).Kind.ShouldBe(DateTimeKind.Unspecified);
     }
 
     [Fact]
     public void RefreshAsync_NullRefresher_ThrowsSynchronously()
     {
         // Act & Assert
-        Should.Throw<ArgumentNullException>(() => { _ = ((WhiteListFlatFileRefresher)null!).RefreshAsync(new DateOnly(2019, 11, 21)); })
+        Should.Throw<ArgumentNullException>(() => { _ = ((IWhiteListFlatFileRefresher)null!).RefreshAsync(new DateOnly(2019, 11, 21)); })
             .ParamName.ShouldBe("refresher");
     }
 }

@@ -99,8 +99,8 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var sut = new WhiteListFlatFileRefresher(client, store, cold, new Late.Format(format, schedule), new RecordingPolicy(static _ => [D(17)]),
             ministry, new WhiteListFlatFileOptions
             {
-                ColdCacheMaxFiles = 2,
-                MinistryArchiveMaxFiles = 2,
+                MaxArchiveDays = 2,
+                MaxMinistryArchiveDays = 2,
                 DamagedArchive = path == "previous" ? WhiteListFlatFileDamagedArchive.KeepPrevious : WhiteListFlatFileDamagedArchive.Redownload,
             },
             new FakeTimeProvider(Now));

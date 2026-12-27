@@ -16,7 +16,7 @@ public sealed partial class WhiteListFlatFileVerifierTest
     public void Ctor_InvalidOptions_ThrowsArgumentException()
     {
         // Act & Assert
-        Should.Throw<ArgumentException>(() => new WhiteListFlatFileVerifier(SubstituteStore(), new WhiteListFlatFileOptions { HotCacheMaxDays = 0 }));
+        Should.Throw<ArgumentException>(() => new WhiteListFlatFileVerifier(SubstituteStore(), new WhiteListFlatFileOptions { MaxStoreDays = 0 }));
     }
 
     [Fact]

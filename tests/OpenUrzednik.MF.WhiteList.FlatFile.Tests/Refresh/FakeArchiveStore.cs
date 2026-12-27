@@ -90,9 +90,9 @@ internal sealed class FakeArchiveStore : IWhiteListFlatFileArchiveStore
         return Opened(OpenPreviousError, _previous, day);
     }
 
-    public async Task<OpenUrzednikResult<IReadOnlyList<WhiteListFlatFileArchiveInfo>>> ListAsync(CancellationToken cancellationToken = default)
+    public async Task<OpenUrzednikResult<IReadOnlyList<WhiteListFlatFileArchiveInfo>>> ListDaysAsync(CancellationToken cancellationToken = default)
     {
-        Calls.Add(nameof(ListAsync));
+        Calls.Add(nameof(ListDaysAsync));
         await LaterAsync(cancellationToken).ConfigureAwait(false);
         if (ListError is not null)
             return OpenUrzednikResult.Failure<IReadOnlyList<WhiteListFlatFileArchiveInfo>>(ListError);
@@ -103,9 +103,9 @@ internal sealed class FakeArchiveStore : IWhiteListFlatFileArchiveStore
         return OpenUrzednikResult.Success(listed);
     }
 
-    public async Task<OpenUrzednikResult> DeleteAsync(DateTime day, CancellationToken cancellationToken = default)
+    public async Task<OpenUrzednikResult> DeleteDayAsync(DateTime day, CancellationToken cancellationToken = default)
     {
-        Calls.Add(nameof(DeleteAsync));
+        Calls.Add(nameof(DeleteDayAsync));
         await LaterAsync(cancellationToken).ConfigureAwait(false);
         var error = DeleteError(day.Date);
         if (error is not null)
