@@ -56,10 +56,10 @@ public sealed partial class JsonTokenizerTest
         var hash = new byte[WhiteListFlatFileHash.Size];
         while (true)
         {
-            while (arrays.Count > 0 && arrays.Peek() && tokenizer.TryReadHash(data, ref position, hash))
+            while (arrays.Count > 0 && arrays.Peek() && TryReadHashOn(tokenizer, data, ref position, hash))
                 trace.Append("Hash:").Append(FlatFileSamples.Hex(hash).ToUpperInvariant()).Append(' ');
 
-            var read = tokenizer.Read(data, ref position, final);
+            var read = ReadOn(tokenizer, data, ref position, final);
             if (read != JsonRead.Token)
                 return read == JsonRead.None;
 
@@ -69,6 +69,27 @@ public sealed partial class JsonTokenizerTest
                 : default;
             Describe(trace, type, tokenizer.TokenDepth, value, arrays, hashes: false);
         }
+    }
+
+    // Read, failing at once on a token that took no byte: a driver would read it again forever, and under Stryker.NET such a mutant
+    // would cost the shard its time limit instead of failing (ADR-0028).
+    private static JsonRead ReadOn(JsonTokenizer tokenizer, byte[] data, ref int position, bool final)
+    {
+        var start = position;
+        var read = tokenizer.Read(data, ref position, final);
+        if (read == JsonRead.Token && position == start)
+            Assert.Fail("Read returned a token at " + start + " without moving on.");
+        return read;
+    }
+
+    // TryReadHash, failing at once on a hash that took no byte, as ReadOn does.
+    private static bool TryReadHashOn(JsonTokenizer tokenizer, byte[] data, ref int position, byte[] hash)
+    {
+        var start = position;
+        var read = tokenizer.TryReadHash(data, ref position, hash);
+        if (read && position == start)
+            Assert.Fail("TryReadHash returned a hash at " + start + " without moving on.");
+        return read;
     }
 
     // Utf8JsonReader's trace, with its defaults, as JsonDayDecoder read the JSON before #483.

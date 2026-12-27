@@ -261,7 +261,7 @@ public sealed partial class JsonTokenizerTest
 
         // Act
         while (read == JsonRead.Token)
-            read = tokenizer.Read(data, ref position, final: true);
+            read = ReadOn(tokenizer, data, ref position, final: true);
 
         // Assert
         read.ShouldBe(JsonRead.Invalid);
@@ -279,7 +279,7 @@ public sealed partial class JsonTokenizerTest
 
         // Act
         while (read == JsonRead.Token)
-            read = tokenizer.Read(data, ref position, final: false);
+            read = ReadOn(tokenizer, data, ref position, final: false);
 
         // Assert
         read.ShouldBe(JsonRead.Invalid);
