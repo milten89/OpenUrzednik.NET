@@ -1,4 +1,7 @@
 using OpenUrzednik.Benchmarks.Alternatives.HashChain;
+using OpenUrzednik.MF.WhiteList.FlatFile;
+
+using PackageChain = OpenUrzednik.MF.WhiteList.FlatFile.Checks.HashChain;
 
 namespace OpenUrzednik.Benchmarks.Alternatives.MaskCandidates;
 
@@ -47,6 +50,20 @@ internal static class CandidateChains
         Sha512Fused.Chain(Message(messages, 0), ChainInputs.Rounds, digests.AsSpan(0, 64));
         Sha512Fused.Chains(width, messages.AsSpan(ChainInputs.MessageLength), ChainInputs.MessageLength, count - 1, ChainInputs.Rounds,
             digests.AsSpan(64));
+    }
+
+    /// <summary>
+    /// The package's code in the verifier's order (#478): the exact hash alone (<c>HashChain.Compute</c>), then the candidates through
+    /// <c>HashChain.ComputeAll</c>, which runs them in Vector512 or Vector256 lanes on .NET where the CPU has them, and one by one on
+    /// .NET Framework. The hash array is the one the verifier allocates per check.
+    /// </summary>
+    internal static void Package(byte[] messages, int count, byte[] digests)
+    {
+        PackageChain.Compute(Message(messages, 0), ChainInputs.Rounds).CopyTo(digests.AsSpan(0, 64));
+        var hashes = new WhiteListFlatFileHash[count - 1];
+        PackageChain.ComputeAll(messages.AsSpan(ChainInputs.MessageLength), ChainInputs.MessageLength, ChainInputs.Rounds, hashes);
+        for (var i = 0; i < hashes.Length; i++)
+            hashes[i].CopyTo(digests.AsSpan((i + 1) * 64, 64));
     }
 
     /// <summary>The messages of <paramref name="account"/>'s check: the exact one, then one per candidate of its bank's masks.</summary>

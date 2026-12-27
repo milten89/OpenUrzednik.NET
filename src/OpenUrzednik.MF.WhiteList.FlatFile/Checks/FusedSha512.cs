@@ -24,13 +24,14 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Checks;
 /// </remarks>
 internal static class FusedSha512
 {
-    private const int BlockLength = 128;
+    internal const int BlockLength = 128;
 
-    // The most message bytes a last block holds: the 0x80 byte and the 16-byte message length follow them.
-    private const int MaxTailInOneBlock = BlockLength - 1 - 16;
+    // The most message bytes a last block holds: the 0x80 byte and the 16-byte message length follow them. MultiBufferSha512 takes
+    // first messages of at most this length.
+    internal const int MaxTailInOneBlock = BlockLength - 1 - 16;
 
-    // FIPS 180-4, section 4.2.3: the round constants.
-    private static readonly ulong[] K =
+    // FIPS 180-4, section 4.2.3: the round constants (MultiBufferSha512 uses them too).
+    internal static readonly ulong[] K =
     [
         0x428a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f, 0xe9b5dba58189dbbc, 0x3956c25bf348b538, 0x59f111f1b605d019,
         0x923f82a4af194f9b, 0xab1c5ed5da6d8118, 0xd807aa98a3030242, 0x12835b0145706fbe, 0x243185be4ee4b28c, 0x550c7dc3d5ffb4e2,
@@ -49,7 +50,7 @@ internal static class FusedSha512
     ];
 
     // FIPS 180-4, section 5.3.5: the initial hash value.
-    private static readonly ulong[] Iv =
+    internal static readonly ulong[] Iv =
     [
         0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
         0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179,
@@ -58,7 +59,7 @@ internal static class FusedSha512
     // K[t] + W[t] of the padding block after a 128-byte message (0x80, zeros, the length 1,024 bits): W[0] = 0x80 << 56, W[15] = 1,024,
     // W[16..80) from them by section 6.4.2's schedule. Precomputed, so no static constructor runs it; every chain of two rounds or more
     // goes through each of them, which the tests against the BCL check.
-    private static readonly ulong[] PaddingKw =
+    internal static readonly ulong[] PaddingKw =
     [
         0xc28a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f, 0xe9b5dba58189dbbc, 0x3956c25bf348b538, 0x59f111f1b605d019,
         0x923f82a4af194f9b, 0xab1c5ed5da6d8118, 0xd807aa98a3030242, 0x12835b0145706fbe, 0x243185be4ee4b28c, 0x550c7dc3d5ffb4e2,

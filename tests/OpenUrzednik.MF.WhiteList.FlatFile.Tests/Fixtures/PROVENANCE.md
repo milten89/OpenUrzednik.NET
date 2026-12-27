@@ -59,7 +59,7 @@ Another 7-Zip version may write other bytes. The tests that change bytes at fixe
 
 ## SHA-512 test vectors
 
-`SHA512-CAVP-subset.rsp` holds 23 of NIST's CAVP SHA-512 test vectors for byte-oriented implementations, for the managed SHA-512 of the hash chain (`FusedSha512`, #477; `FusedSha512Test`). The entries are copied unchanged, line endings aside.
+`SHA512-CAVP-subset.rsp` holds 23 of NIST's CAVP SHA-512 test vectors for byte-oriented implementations, for the managed SHA-512 of the hash chain (`FusedSha512`, #477; `FusedSha512Test`) and the multi-buffer one of the mask candidates (`MultiBufferSha512`, #478; `MultiBufferSha512Test`, the messages of up to 111 bytes). The entries are copied unchanged, line endings aside.
 
 | | |
 |---|---|

@@ -6,6 +6,7 @@ using OpenUrzednik.Benchmarks.Data;
 using OpenUrzednik.Benchmarks.Stores;
 using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
 #if NET
 using System.Numerics;
@@ -28,6 +29,12 @@ public enum LookupMethod
 
     /// <summary>The same bucket, interpolation on the first 8 bytes between the bucket's bounds (the hashes are uniform).</summary>
     InterpolationInBucket,
+
+    /// <summary>
+    /// The same bucket, searched by the package's own <c>InterpolationSearch.LowerBound</c> (#481): the first key not below the hash's on
+    /// the bucket's bytes, then the hashes with that key. What the disk store runs, over the same data as the others.
+    /// </summary>
+    LibraryInterpolation,
 
     /// <summary>No index: interpolation over the whole list on the first 8 bytes.</summary>
     InterpolationWholeList,
@@ -199,6 +206,7 @@ internal sealed unsafe class MappedLookup : IHashStore
                 {
                     LookupMethod.PreCompare8 => BinarySearch(list.Hashes, start, end, key, hash),
                     LookupMethod.Branchless => LowerBound(list.Hashes, start, end, key, hash),
+                    LookupMethod.LibraryInterpolation => LibrarySearch(list.Hashes, start, end, (ulong)prefix << 48, ((ulong)prefix << 48) | 0xFFFF_FFFF_FFFF, key, hash),
                     LookupMethod.InterpolationInBucket => Interpolate(list.Hashes, start, end, (ulong)prefix << 48, ((ulong)prefix << 48) | 0xFFFF_FFFF_FFFF, key, hash),
                     _ => throw new InvalidOperationException(_method + " isn't a search of the mapped file."),
                 };
@@ -286,6 +294,23 @@ internal sealed unsafe class MappedLookup : IHashStore
         }
 
         return Scan(hashes, low, high + 1, key, hash);
+    }
+
+    // The package's search over the bucket's bytes, then the hashes with the key.
+    private static bool LibrarySearch(byte* hashes, long start, long end, ulong lowKey, ulong highKey, ulong key, ReadOnlySpan<byte> hash)
+    {
+        var count = (int)(end - start);
+        var bucket = new ReadOnlySpan<byte>(hashes + (start * WhiteListFlatFileHash.Size), count * WhiteListFlatFileHash.Size);
+        for (var i = InterpolationSearch.LowerBound(default(BucketKeys), bucket, count, lowKey, highKey, key); i < count; i++)
+        {
+            var stored = hashes + ((start + i) * WhiteListFlatFileHash.Size);
+            if (LookupStores.Key(stored) != key)
+                return false;
+            if (LookupStores.CompareRest(stored, hash) == 0)
+                return true;
+        }
+
+        return false;
     }
 
     // A short scan from `from`: stops at the first key above the hash's.
@@ -479,4 +504,10 @@ internal sealed unsafe class EytzingerLookup : IHashStore
         next++;
         Fill(sorted, ordered, ref next, (2 * k) + 1, count);
     }
+}
+
+/// <summary>The keys of a bucket's bytes for the package's <see cref="InterpolationSearch"/>: each hash's first 8 bytes, big-endian.</summary>
+internal readonly struct BucketKeys : IHashKeys<byte>
+{
+    public ulong KeyAt(ReadOnlySpan<byte> items, int index) => BinaryPrimitives.ReadUInt64BigEndian(items.Slice(index * WhiteListFlatFileHash.Size));
 }

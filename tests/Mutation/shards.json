@@ -140,6 +140,15 @@
       ],
       "break": 100
     },
+    "mf-white-list-flat-file-multi-buffer": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-multi-buffer.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/MultiBufferSha512.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/Sha512Lanes.cs"
+      ],
+      "break": 100
+    },
     "mf-white-list-flat-file-disk-store": {
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-disk-store.json",
@@ -163,6 +172,7 @@
       "strict": [
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/ArrayDayLookup.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/DayLookup.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/InterpolationSearch.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileMemoryStore.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDayInfo.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileMatch.cs"
