@@ -47,7 +47,9 @@ public sealed class WhiteListFlatFileOptions
     public TimeSpan? Timeout { get; set; }
 
     /// <summary>
-    /// How many imported days the hot cache keeps, the input of the default retention policy. Must be at least 1. Defaults to 2.
+    /// How many imported days the hot cache keeps, the input of the default retention policy
+    /// (<see cref="WhiteListFlatFileNewestDaysRetentionPolicy"/>; a policy of the app's own decides on its own). Must be at least 1.
+    /// Defaults to 2.
     /// </summary>
     public int HotCacheMaxDays { get; set; } = 2;
 
@@ -58,12 +60,29 @@ public sealed class WhiteListFlatFileOptions
     public int ColdCacheMaxFiles { get; set; } = 30;
 
     /// <summary>
+    /// How many of the ministry's original <c>.7z</c> archives the refresher keeps in its optional second archive store, oldest first
+    /// out (see <see cref="WhiteListFlatFileRefresher"/>); without that store it has no effect. Must be at least 1. Defaults to 30, the
+    /// number of days the ministry keeps its files. That store needs a directory of its own, e.g. an <c>originals</c> folder next to the
+    /// cold cache's: the refresher rejects two <see cref="WhiteListFlatFileDiskArchiveStore"/>s of one directory.
+    /// </summary>
+    public int MinistryArchiveMaxFiles { get; set; } = 30;
+
+    /// <summary>
+    /// What the refresher does when a day's archive in the archive store fails its check:
+    /// <see cref="WhiteListFlatFileDamagedArchive.Redownload"/> (the default) downloads the day again and keeps the damaged archive as the
+    /// day's previous one, <see cref="WhiteListFlatFileDamagedArchive.KeepPrevious"/> restores the day's previous archive instead.
+    /// </summary>
+    public WhiteListFlatFileDamagedArchive DamagedArchive { get; set; }
+
+    /// <summary>
     /// Checks the values the package would reject, e.g. to fail at startup instead of on the first refresh.
     /// </summary>
     /// <exception cref="ArgumentException"><see cref="DownloadUrl"/> isn't an absolute <c>https</c> URL without a query or fragment,
     /// <see cref="WorkDirectory"/> is empty or not a rooted path, <see cref="Timeout"/> isn't positive (at most
     /// <see cref="int.MaxValue"/> milliseconds) or <see cref="System.Threading.Timeout.InfiniteTimeSpan"/>,
-    /// <see cref="HotCacheMaxDays"/> is less than 1 or <see cref="ColdCacheMaxFiles"/> is negative.</exception>
+    /// <see cref="HotCacheMaxDays"/> or <see cref="MinistryArchiveMaxFiles"/> is less than 1, or <see cref="ColdCacheMaxFiles"/> is
+    /// negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="DamagedArchive"/> isn't a defined value.</exception>
     public void Validate()
     {
         // Locals and `is not null`, not pattern variables, so that mutation testing checks the calls: see RestOptions (ADR-0028).
@@ -86,5 +105,13 @@ public sealed class WhiteListFlatFileOptions
             throw new ArgumentException(
                 $"Invalid {WhiteListFlatFileConnection.DisplayName} cold cache size: {ColdCacheMaxFiles.ToString(CultureInfo.InvariantCulture)}. It must be 0 (cache off) or more.",
                 nameof(ColdCacheMaxFiles));
+
+        if (MinistryArchiveMaxFiles < 1)
+            throw new ArgumentException(
+                $"Invalid {WhiteListFlatFileConnection.DisplayName} ministry archive count: {MinistryArchiveMaxFiles.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 archive.",
+                nameof(MinistryArchiveMaxFiles));
+
+        if (!Enum.IsDefined(DamagedArchive))
+            throw new ArgumentOutOfRangeException(nameof(DamagedArchive), DamagedArchive, $"Invalid {WhiteListFlatFileConnection.DisplayName} damaged-archive handling.");
     }
 }

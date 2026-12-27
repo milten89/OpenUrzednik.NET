@@ -159,4 +159,74 @@ public sealed partial class WhiteListFlatFileOptionsTest
         // Act & Assert
         Should.NotThrow(sut.Validate);
     }
+
+    [Fact]
+    public void Validate_MinistryArchiveMaxFilesOne_DoesNotThrow()
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { MinistryArchiveMaxFiles = 1 };
+
+        // Act & Assert
+        Should.NotThrow(sut.Validate);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Validate_MinistryArchiveMaxFilesBelowOne_ThrowsArgumentExceptionForMinistryArchiveMaxFiles(int files)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { MinistryArchiveMaxFiles = files };
+
+        // Act
+        var exception = Should.Throw<ArgumentException>(sut.Validate);
+
+        // Assert
+        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.MinistryArchiveMaxFiles));
+        exception.Message.ShouldStartWith(
+            $"Invalid MF White List flat file ministry archive count: {files.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 archive.");
+    }
+
+    [Fact]
+    public void Validate_MinistryArchiveMaxFilesNegativeInACultureWithAnotherMinusSign_FormatsTheNumberInvariantly()
+    {
+        // Arrange
+        using var _ = new CultureScope("sv-SE");
+        var sut = new WhiteListFlatFileOptions { MinistryArchiveMaxFiles = -1 };
+
+        // Act
+        var exception = Should.Throw<ArgumentException>(sut.Validate);
+
+        // Assert
+        exception.Message.ShouldStartWith("Invalid MF White List flat file ministry archive count: -1. It must be at least 1 archive.");
+    }
+
+    [Theory]
+    [InlineData(WhiteListFlatFileDamagedArchive.Redownload)]
+    [InlineData(WhiteListFlatFileDamagedArchive.KeepPrevious)]
+    public void Validate_DamagedArchiveDefined_DoesNotThrow(WhiteListFlatFileDamagedArchive damagedArchive)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { DamagedArchive = damagedArchive };
+
+        // Act & Assert
+        Should.NotThrow(sut.Validate);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2)]
+    public void Validate_DamagedArchiveUndefined_ThrowsArgumentOutOfRangeException(int value)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { DamagedArchive = (WhiteListFlatFileDamagedArchive)value };
+
+        // Act
+        var exception = Should.Throw<ArgumentOutOfRangeException>(sut.Validate);
+
+        // Assert
+        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.DamagedArchive));
+        exception.ActualValue.ShouldBe((WhiteListFlatFileDamagedArchive)value);
+        exception.Message.ShouldStartWith("Invalid MF White List flat file damaged-archive handling.");
+    }
 }

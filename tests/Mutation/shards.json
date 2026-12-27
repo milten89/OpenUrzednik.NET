@@ -78,6 +78,7 @@
       "strict": [
         "src/OpenUrzednik.MF.WhiteList.FlatFile/I*.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFile*Error.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDamagedArchive.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDamagedDay.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileArchive*.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDateOnlyExtensions.cs",
@@ -86,6 +87,8 @@
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileList.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileLogEvents.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileOptions.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefreshResult.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefreshSource.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileTelemetry.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Common/**",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Validation/**"
@@ -191,6 +194,25 @@
       "strict": [
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/MappedDayLookup.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/MappedView.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-cold-cache": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-cold-cache.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Formats/**",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFile*ArchiveFormat.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDiskArchiveStore*.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFile*Retention*.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-refresh": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-refresh.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefresher.cs"
       ],
       "break": 100
     },

@@ -1,0 +1,113 @@
+using System.Net;
+
+using Microsoft.Extensions.Time.Testing;
+
+using OpenUrzednik.Core;
+using OpenUrzednik.MF.WhiteList.FlatFile.Json;
+using OpenUrzednik.TestCommon;
+
+using Shouldly;
+
+using static System.FormattableString;
+
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
+
+// Library code awaits with ConfigureAwait(false): a refresh started on a UI or ASP.NET (.NET Framework) context never resumes on it.
+// Each run makes one call of the refresher to a store or the archive format late, and every call before it completes at once, so
+// every await on the way to it starts on the caller's context; the schedule shows that it did. One more run makes the download
+// client's first read or write late instead. The client's other calls complete at once and count on a schedule of their own: the
+// client's own awaits have their tests (WhiteListFlatFileDownloadClientTest), and each of its calls here would decode the archive
+// again for every mutant of the refresher.
+public sealed partial class WhiteListFlatFileRefresherTest
+{
+    public static TheoryData<string> Paths => ["download", "binary", "restore", "redownload", "previous"];
+
+    [Theory]
+    [MemberData(nameof(Paths))]
+    public async Task AnyMethod_InASynchronizationContext_NeverResumesOnIt(string path)
+    {
+        // Arrange
+        var binary = await BinaryFileAsync();
+        var damaged = await DamagedBinaryFileAsync();
+        var counted = new YieldSchedule(0);
+        await RefreshOnContextAsync(path, binary, damaged, counted, new YieldSchedule(0));
+        var calls = counted.Calls;
+
+        for (var yieldAt = 0; yieldAt <= calls; yieldAt++)
+        {
+            // Act: run 0 makes the client's first call late.
+            var schedule = new YieldSchedule(yieldAt);
+            var clientSchedule = new YieldSchedule(yieldAt == 0 ? 1 : 0);
+            var (posts, result) = await RefreshOnContextAsync(path, binary, damaged, schedule, clientSchedule);
+
+            // Assert
+            var call = Invariant($"{path}: call {yieldAt} of {calls}");
+            (yieldAt == 0 ? clientSchedule : schedule).ContextAtYield.ShouldBeOfType<CountingSynchronizationContext>(call);
+            posts.ShouldBe(0, call);
+            result.IsSuccess.ShouldBeTrue(call);
+        }
+
+        calls.ShouldBeGreaterThan(5);
+    }
+
+    // The download path saves the original and the cold cache's archive and trims all three stores; the binary path restores the day
+    // from the cold cache's binary day file; the restore path restores it from the archive store's ministry archive; the redownload
+    // path replaces an unknown archive with a download, and the previous path restores the previous archive of a damaged one instead.
+    private async Task<(int Posts, OpenUrzednikResult<WhiteListFlatFileRefreshResult> Result)> RefreshOnContextAsync(string path, byte[] binary,
+        byte[] damaged, YieldSchedule schedule, YieldSchedule clientSchedule)
+    {
+        var cancellationToken = Token;
+        using var served = new YieldingStream(new MemoryStream(MinistryArchive()), clientSchedule);
+        var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(served) }));
+        _httpClients.Add(httpClient);
+        var client = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _work.FullPath }, new FakeTimeProvider(Now))
+        {
+            WrapWorkFile = file => new YieldingStream(file, clientSchedule),
+            DecoderSettings = new DecoderSettings { WrapFile = file => new YieldingStream(file, clientSchedule) },
+        };
+
+        var cold = new FakeArchiveStore { Schedule = schedule };
+        var ministry = new FakeArchiveStore { Schedule = schedule };
+        foreach (var older in new[] { D(18), D(19) })
+        {
+            cold.Add(older, binary);
+            ministry.Add(older, MinistryArchive());
+        }
+
+        IWhiteListFlatFileArchiveFormat format = new WhiteListFlatFileBinaryArchiveFormat();
+        if (path == "binary")
+        {
+            cold.Add(Day, binary);
+        }
+        else if (path == "redownload")
+        {
+            // Unknown bytes fail in the archive format, before the client reads them: its first call is then the download's.
+            cold.Add(Day, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        }
+        else if (path == "previous")
+        {
+            cold.Add(Day, damaged);
+            cold.AddPrevious(Day, binary);
+        }
+        else if (path == "restore")
+        {
+            format = new WhiteListFlatFileMinistryArchiveFormat();
+            cold.Add(Day, MinistryArchive());
+        }
+
+        var store = new Late.Store(HotStore(hasDay: false, D(17), D(18)), schedule);
+        var sut = new WhiteListFlatFileRefresher(client, store, cold, new Late.Format(format, schedule), new RecordingPolicy(static _ => [D(17)]),
+            ministry, new WhiteListFlatFileOptions
+            {
+                ColdCacheMaxFiles = 2,
+                MinistryArchiveMaxFiles = 2,
+                DamagedArchive = path == "previous" ? WhiteListFlatFileDamagedArchive.KeepPrevious : WhiteListFlatFileDamagedArchive.Redownload,
+            },
+            new FakeTimeProvider(Now));
+
+        Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>>? refresh = null;
+        var posts = await CountingSynchronizationContext.CountPostsAsync(
+            () => refresh = path == "restore" ? sut.RestoreAsync(Day, cancellationToken) : sut.RefreshAsync(Day, cancellationToken));
+        return (posts, await refresh!);
+    }
+}

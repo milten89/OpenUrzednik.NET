@@ -4,8 +4,8 @@ using OpenUrzednik.Core;
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
-/// <c>DateOnly</c> overloads of the dated methods of the flat-file download client and verifier, on .NET 10 and later (ADR-0027). They
-/// call the <see cref="DateTime"/> methods, which every target has, so the client and the verifier are the same in every build.
+/// <c>DateOnly</c> overloads of the dated methods of the flat-file download client, verifier and refresher, on .NET 10 and later
+/// (ADR-0027). They call the <see cref="DateTime"/> methods, which every target has, so the types are the same in every build.
 /// </summary>
 public static class WhiteListFlatFileDateOnlyExtensions
 {
@@ -53,6 +53,24 @@ public static class WhiteListFlatFileDateOnlyExtensions
         ArgumentNullException.ThrowIfNull(verifier);
 
         return verifier.CheckNipAsync(nip, date.ToPublicDate(), cancellationToken);
+    }
+
+    /// <inheritdoc cref="WhiteListFlatFileRefresher.RefreshAsync(DateTime, CancellationToken)"/>
+    /// <exception cref="ArgumentNullException"><paramref name="refresher"/> is <see langword="null"/>.</exception>
+    public static Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RefreshAsync(this WhiteListFlatFileRefresher refresher, DateOnly date, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(refresher);
+
+        return refresher.RefreshAsync(date.ToPublicDate(), cancellationToken);
+    }
+
+    /// <inheritdoc cref="WhiteListFlatFileRefresher.RestoreAsync(DateTime, CancellationToken)"/>
+    /// <exception cref="ArgumentNullException"><paramref name="refresher"/> is <see langword="null"/>.</exception>
+    public static Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RestoreAsync(this WhiteListFlatFileRefresher refresher, DateOnly date, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(refresher);
+
+        return refresher.RestoreAsync(date.ToPublicDate(), cancellationToken);
     }
 }
 #endif

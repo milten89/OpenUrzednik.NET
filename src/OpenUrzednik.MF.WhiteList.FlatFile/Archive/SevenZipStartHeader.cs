@@ -19,7 +19,7 @@ internal static class SevenZipStartHeader
 
     internal const ulong MaxNextHeaderSize = 64 * 1024;
 
-    private static ReadOnlySpan<byte> Signature => [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
+    internal static ReadOnlySpan<byte> Signature => [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
 
     /// <summary>
     /// Checks the start header of an archive of <paramref name="archiveLength"/> bytes.
