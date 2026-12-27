@@ -8,13 +8,14 @@ using OpenUrzednik.Http.Infrastructure;
 using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 using OpenUrzednik.MF.WhiteList.FlatFile.Common;
+using OpenUrzednik.MF.WhiteList.FlatFile.Json;
 using OpenUrzednik.MF.WhiteList.FlatFile.Validation;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
 /// Gets one day of the MF White List flat file as a verified <see cref="WhiteListFlatFileDay"/> (ADR-0027): downloads the ministry's
-/// daily 7z archive (<see cref="DownloadAsync"/>), or opens an archive (<see cref="OpenArchiveAsync"/>) or a binary day file
+/// daily 7z archive (<see cref="DownloadAsync(DateTime, CancellationToken)"/>), or opens an archive (<see cref="OpenArchiveAsync"/>) or a binary day file
 /// (<see cref="OpenBinaryAsync"/>) kept elsewhere. Each method checks the data, decodes it into a working file in the work directory and
 /// returns the day over that file; disposing the day deletes it.
 /// </summary>
@@ -109,6 +110,9 @@ public sealed class WhiteListFlatFileDownloadClient
     /// <summary>Runs after an archive was decoded into the working file (its path), before the file is checked; tests damage it there.</summary>
     internal Action<string>? AfterDecoding { get; init; }
 
+    /// <summary>The archive decoder's buffer, limits and file wrapper (the defaults in production; tests make its writes asynchronous).</summary>
+    internal DecoderSettings DecoderSettings { get; init; } = new();
+
     /// <summary>
     /// Downloads the archive of <paramref name="date"/> from the ministry (<c>yyyyMMdd.7z</c> under
     /// <see cref="WhiteListFlatFileOptions.DownloadUrl"/>), checks it and decodes it into a working file.
@@ -136,11 +140,18 @@ public sealed class WhiteListFlatFileDownloadClient
     /// <exception cref="UnauthorizedAccessException">The process may not create or write the work directory or a work file.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public Task<OpenUrzednikResult<WhiteListFlatFileDay>> DownloadAsync(DateTime date, CancellationToken cancellationToken = default)
-        => DownloadCoreAsync(date, cancellationToken);
+        => DownloadCoreAsync(date, kept: null, cancellationToken);
+
+    /// <summary>
+    /// Downloads a day as <see cref="DownloadAsync(DateTime, CancellationToken)"/> does and, when it succeeds, hands the verified archive
+    /// over to <paramref name="kept"/> instead of deleting it, so the refresher can save the ministry's <c>.7z</c> (ADR-0027).
+    /// </summary>
+    internal Task<OpenUrzednikResult<WhiteListFlatFileDay>> DownloadAsync(DateTime date, KeptArchive kept, CancellationToken cancellationToken)
+        => DownloadCoreAsync(date, kept, cancellationToken);
 
     /// <summary>
     /// Opens a 7z archive of the ministry's format kept elsewhere (an archive store, a file): copies it into the work directory (a 7z
-    /// archive needs random access), checks it and decodes it into a working file, as <see cref="DownloadAsync"/> does.
+    /// archive needs random access), checks it and decodes it into a working file, as <see cref="DownloadAsync(DateTime, CancellationToken)"/> does.
     /// </summary>
     /// <param name="date">The day the archive should hold; only the date part is used. Any day is accepted.</param>
     /// <param name="archive">The archive, read from its current position to its end. It isn't disposed.</param>
@@ -238,7 +249,7 @@ public sealed class WhiteListFlatFileDownloadClient
             throw new ArgumentException("The stream must be readable.", paramName);
     }
 
-    private async Task<OpenUrzednikResult<WhiteListFlatFileDay>> DownloadCoreAsync(DateTime date, CancellationToken cancellationToken)
+    private async Task<OpenUrzednikResult<WhiteListFlatFileDay>> DownloadCoreAsync(DateTime date, KeptArchive? kept, CancellationToken cancellationToken)
     {
         var day = DateOnly.FromDateTime(date);
         using var operation = _connection.StartOperation("mf_white_list_flat_file.download.download");
@@ -254,8 +265,10 @@ public sealed class WhiteListFlatFileDownloadClient
             return operation.Complete(OpenUrzednikResult.Failure<WhiteListFlatFileDay>(validation.Errors));
         }
 
-        // Deleted when it is disposed, whatever happens: only the working file outlives the call.
-        using var archive = CreateWorkFile(WorkFilePath(day, ArchiveExtension), FileOptions.DeleteOnClose);
+        // Deleted when it is disposed, whatever happens: only the working file outlives the call, and the archive itself when a caller
+        // keeps it.
+        using var guard = new DisposeGuard<Stream>(CreateWorkFile(WorkFilePath(day, ArchiveExtension), FileOptions.DeleteOnClose));
+        var archive = guard.Value;
         var download = await _connection.DownloadAsync(day.ToString(FileDateFormat, CultureInfo.InvariantCulture) + ArchiveExtension, archive,
             MaxArchiveLength, cancellationToken).ConfigureAwait(false);
         if (download.IsFailure)
@@ -265,7 +278,15 @@ public sealed class WhiteListFlatFileDownloadClient
         }
 
         traceSpan.SetTag("mf_white_list_flat_file.archive_length", download.Value.Length);
-        return operation.Complete(await DecodeArchiveAsync(nameof(DownloadAsync), archive, day, traceSpan, cancellationToken).ConfigureAwait(false));
+        var decoded = await DecodeArchiveAsync(nameof(DownloadAsync), archive, day, traceSpan, cancellationToken).ConfigureAwait(false);
+        if (kept is not null && decoded.IsSuccess)
+        {
+            archive.Position = 0;
+            kept.Keep(archive);
+            guard.Release();
+        }
+
+        return operation.Complete(decoded);
     }
 
     private async Task<OpenUrzednikResult<WhiteListFlatFileDay>> OpenArchiveCoreAsync(DateTime date, Stream source, CancellationToken cancellationToken)
@@ -334,7 +355,7 @@ public sealed class WhiteListFlatFileDownloadClient
         IOpenUrzednikSpan traceSpan, CancellationToken cancellationToken)
     {
         var path = WorkFilePath(day, DayFileExtension);
-        var decoded = await ArchiveDecoder.DecodeAsync(archive, path, day, cancellationToken).ConfigureAwait(false);
+        var decoded = await ArchiveDecoder.DecodeAsync(archive, path, day, DecoderSettings, cancellationToken).ConfigureAwait(false);
         if (decoded.IsSuccess)
         {
             AfterDecoding?.Invoke(path);
