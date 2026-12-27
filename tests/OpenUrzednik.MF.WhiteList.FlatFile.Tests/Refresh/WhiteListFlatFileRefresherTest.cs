@@ -64,7 +64,7 @@ public sealed partial class WhiteListFlatFileRefresherTest : IDisposable
 
     private static WhiteListFlatFileOptions KeepPrevious => new() { DamagedArchive = WhiteListFlatFileDamagedArchive.KeepPrevious };
 
-    // The fixtures' binary day file with a byte of its first list changed: its checksum no longer matches.
+    // The fixtures' binary day file with a byte of its first list changed: that block no longer matches its block hash.
     private static async Task<byte[]> DamagedBinaryFileAsync()
     {
         var bytes = await BinaryFileAsync();

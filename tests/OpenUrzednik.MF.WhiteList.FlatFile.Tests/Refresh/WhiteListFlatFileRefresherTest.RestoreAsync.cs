@@ -106,7 +106,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
     }
 
     [Fact]
-    public async Task RestoreAsync_DamagedArchiveWithoutPrevious_ReturnsTheChecksumMismatch()
+    public async Task RestoreAsync_DamagedArchiveWithoutPrevious_ReturnsTheBlockDamage()
     {
         // Arrange: nothing replaces the damaged archive.
         var bytes = await BinaryFileAsync();
@@ -118,7 +118,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RestoreAsync(Day, Token);
 
         // Assert
-        ShouldFailWith<WhiteListFlatFileChecksumMismatchError>(result);
+        ShouldFailWith<WhiteListFlatFileBlockDamagedError>(result);
         (await HotHasDayAsync()).ShouldBeFalse();
         _work.Files().ShouldBeEmpty();
     }
@@ -189,7 +189,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RestoreAsync(Day, Token);
 
         // Assert: the first error says the stored archive is damaged, not that the store lacks the day.
-        result.Errors.Select(e => e.GetType()).ShouldBe([typeof(WhiteListFlatFileChecksumMismatchError), typeof(WhiteListFlatFileExpiredError)]);
+        result.Errors.Select(e => e.GetType()).ShouldBe([typeof(WhiteListFlatFileBlockDamagedError), typeof(WhiteListFlatFileExpiredError)]);
         result.Errors[0].ShouldNotBeAssignableTo<NotFoundError>();
         _cold[Day].ShouldBe(damaged);
         (await HotHasDayAsync()).ShouldBeFalse();

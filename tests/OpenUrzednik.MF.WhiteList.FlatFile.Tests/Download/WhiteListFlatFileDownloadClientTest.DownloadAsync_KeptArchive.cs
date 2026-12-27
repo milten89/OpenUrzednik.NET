@@ -44,7 +44,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         var result = await sut.DownloadAsync(Day, kept, TestContext.Current.CancellationToken);
 
         // Assert
-        ShouldFailWith<WhiteListFlatFileChecksumMismatchError>(result);
+        ShouldFailWith<WhiteListFlatFileBlockDamagedError>(result);
         kept.Archive.ShouldBeNull();
     }
 }
