@@ -18,9 +18,10 @@ namespace OpenUrzednik.Benchmarks.Alternatives.JsonDecode;
 /// #464, step 5, in two categories:
 /// <list type="bullet">
 /// <item><c>Decode</c>: the day's JSON to a binary day file, one decode per iteration. <c>Baseline</c> is the package's
-/// <c>JsonDayDecoder</c> as it runs today (64 KiB buffer); then with #463's 256 KiB buffer, and the hand-written scanner
-/// (<see cref="ScannerDayDecoder"/>, 256 KiB) with each hex decoder. Every output is checked against the data set's <c>day.bin</c>
-/// after its iteration.</item>
+/// <c>JsonDayDecoder</c> with its default buffer, 256 KiB since #463, and <c>JsonDayDecoder256K</c> the same decoder with the buffer set
+/// explicitly. Since #483 the decoder reads the JSON with its own tokenizer, the package's form of the hand-written scanner
+/// (<see cref="ScannerDayDecoder"/>, 256 KiB), which runs here with each hex decoder. Every output is checked against the data
+/// set's <c>day.bin</c> after its iteration.</item>
 /// <item><c>Hex</c>: one hash's 128 digits, ns per hash over 1,024 of the data set's hashes, by <see cref="HexDecoderKind"/>.</item>
 /// </list>
 /// </summary>
