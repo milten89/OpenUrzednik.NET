@@ -39,6 +39,9 @@ public sealed partial class JsonTokenizerTest
     [Fact]
     public void Read_EverySingleByteChangeOfTheSample_MatchesUtf8JsonReader()
     {
+        // Arrange
+        Assert.SkipWhen(PropertyChecks.UnderStryker, PropertyChecks.ExhaustiveSkippedUnderStryker);
+
         // Act
         var differences = Differences(SingleByteChanges(Utf8(Sample)), Whole, 2);
 
@@ -50,6 +53,7 @@ public sealed partial class JsonTokenizerTest
     public void Read_MinistryTestDayAndEveryTruncation_MatchesUtf8JsonReader()
     {
         // Arrange: the ministry's test JSON, CRLF, tabs and a string with UTF-8 in its header.
+        Assert.SkipWhen(PropertyChecks.UnderStryker, PropertyChecks.ExhaustiveSkippedUnderStryker);
         var json = ArchiveFixtures.Bytes("20191121.json");
 
         // Act
@@ -210,6 +214,7 @@ public sealed partial class JsonTokenizerTest
     public void Read_LongStringsAndNumbers_MatchesUtf8JsonReader()
     {
         // Arrange
+        Assert.SkipWhen(PropertyChecks.UnderStryker, PropertyChecks.ExhaustiveSkippedUnderStryker);
         var text = new string('x', 100_000);
         var json = "{\"" + text + "\":\"" + text + "\\n" + text + "\",\"n\":" + new string('7', 50_000) + ".5e" + new string('1', 1000) + "}";
 

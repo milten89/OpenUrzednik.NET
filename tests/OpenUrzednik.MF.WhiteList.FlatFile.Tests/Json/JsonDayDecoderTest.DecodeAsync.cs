@@ -572,9 +572,9 @@ public sealed partial class JsonDayDecoderTest
     [Fact]
     public async Task DecodeAsync_EveryTruncation_MatchesTheReference()
     {
-        // Arrange: a decode per input and pass size; Stryker.NET would rerun them all for each mutant, so like the properties they stay out
-        // of the mutation shard (ADR-0028's time budget), where the fixed tests kill the mutants.
-        Assert.SkipWhen(PropertyChecks.UnderStryker, PropertyChecks.SkippedUnderStryker);
+        // Arrange: a decode per input and pass size; Stryker.NET would rerun them all for each mutant of the JSON and binary shards, so they
+        // stay out of the mutation shards (ADR-0028's time budget), as the other comparisons with the reference below do.
+        Assert.SkipWhen(PropertyChecks.UnderStryker, PropertyChecks.ExhaustiveSkippedUnderStryker);
         var json = SmallMinistryJson();
         using var directory = new TempDirectory();
 
@@ -591,7 +591,7 @@ public sealed partial class JsonDayDecoderTest
         // Arrange: each byte in turn replaced by structural characters, a space and a control character, but for the inner digits of the
         // hashes (JsonTokenizerTest changes every byte of a smaller sample in more ways); out of the mutation shard as
         // DecodeAsync_EveryTruncation_MatchesTheReference.
-        Assert.SkipWhen(PropertyChecks.UnderStryker, PropertyChecks.SkippedUnderStryker);
+        Assert.SkipWhen(PropertyChecks.UnderStryker, PropertyChecks.ExhaustiveSkippedUnderStryker);
         var json = SmallMinistryJson();
         var replacements = "{}[]\",: "u8.ToArray().Append((byte)0x01).ToArray();
         var inputs = Enumerable.Range(0, json.Length)
@@ -615,6 +615,7 @@ public sealed partial class JsonDayDecoderTest
     public async Task DecodeAsync_MinistryTestDay_MatchesTheReferenceInPassesOfEverySize()
     {
         // Arrange
+        Assert.SkipWhen(PropertyChecks.UnderStryker, PropertyChecks.ExhaustiveSkippedUnderStryker);
         var json = ArchiveFixtures.Bytes("20191121.json");
         using var directory = new TempDirectory();
         var differences = new List<string>();
@@ -640,6 +641,7 @@ public sealed partial class JsonDayDecoderTest
     {
         // Arrange: from 133 bytes up, the reference's buffer holds a hash with the comma and the whitespace before it (it reads them as
         // one token), so both decode the day.
+        Assert.SkipWhen(PropertyChecks.UnderStryker, PropertyChecks.ExhaustiveSkippedUnderStryker);
         var json = SmallMinistryJson();
         using var directory = new TempDirectory();
 
@@ -693,6 +695,7 @@ public sealed partial class JsonDayDecoderTest
     public async Task DecodeAsync_Variant_MatchesTheReference(string template)
     {
         // Arrange: %A < %B are hashes, %M a mask, %N N nested arrays.
+        Assert.SkipWhen(PropertyChecks.UnderStryker, PropertyChecks.ExhaustiveSkippedUnderStryker);
         var faker = new Faker().WithConstantSeed();
         var hashes = SortedHashes(faker, 2);
         var json = template.Replace("%A", Hex(hashes[0]), StringComparison.Ordinal).Replace("%B", Hex(hashes[1]), StringComparison.Ordinal)
@@ -713,6 +716,7 @@ public sealed partial class JsonDayDecoderTest
     public async Task DecodeAsync_LongStringInASkippedProperty_MatchesTheReference()
     {
         // Arrange: a string of 200,000 bytes fits the default buffer; with a 64 KiB one it doesn't.
+        Assert.SkipWhen(PropertyChecks.UnderStryker, PropertyChecks.ExhaustiveSkippedUnderStryker);
         var json = Encoding.UTF8.GetBytes(Document(("naglowek", Header()), ("x", "\"" + new string('x', 200_000) + "\""), (ActiveName, "[]"), (ExemptName, "[]"), ("maski", "[]")));
         using var directory = new TempDirectory();
 

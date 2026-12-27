@@ -26,6 +26,10 @@ internal static class PropertyChecks
     /// <summary>The reason a property is skipped under Stryker.NET.</summary>
     internal const string SkippedUnderStryker = "Under Stryker.NET: the fixed tests kill the mutants, the property would only rerun for each of them.";
 
+    /// <summary>The reason an exhaustive comparison (every truncation, every changed byte, every pass size) is skipped under Stryker.NET.</summary>
+    internal const string ExhaustiveSkippedUnderStryker =
+        "Under Stryker.NET: the fixed cases kill the mutants, the exhaustive comparison would only rerun for each of them (ADR-0028's time budget).";
+
     /// <summary>Whether Stryker.NET runs the tests.</summary>
     internal static bool UnderStryker => Environment.GetEnvironmentVariable(StrykerMutantFileVariable) is not null;
 
