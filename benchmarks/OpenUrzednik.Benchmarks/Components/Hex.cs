@@ -2,37 +2,38 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 // Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Private.CoreLib/src/System/Convert.cs
 // Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/Common/src/System/HexConverter.cs
-// A benchmark component, not a polyfill: FromHexStringPolyfill and its helpers below are a verbatim copy of the package's polyfill
-// (src/OpenUrzednik.MF.WhiteList.FlatFile/Polyfills/ConvertPolyfills.cs), which is ported from these dotnet/runtime files.
+// A benchmark component, not a polyfill: FromHexStringPolyfill and its helpers below are .NET's scalar decoder as the package's
+// Convert.FromHexString polyfill had it until #482 (ported from these dotnet/runtime files; the package decodes with
+// Common/HexDigits.cs now), kept as the baseline.
 using System.Buffers;
 using System.Text;
 
 #if !NET10_0_OR_GREATER
-// The package's Convert.FromHexString and Convert.ToHexStringLower polyfills (extension members), compiled into its
-// netstandard2.0 build only.
+// The package's Convert.ToHexStringLower polyfill (an extension member), compiled into its netstandard2.0 build only.
 using OpenUrzednik.MF.WhiteList.FlatFile;
 #endif
+
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 
 namespace OpenUrzednik.Benchmarks.Components;
 
 /// <summary>
-/// The two hex decoders of a hash's 128 digits (#362): the one the package's decoder calls on this runtime (<c>Convert.FromHexString</c>
-/// over UTF-8: the BCL's on .NET 10 and later, the package's polyfill on .NET Framework), and the polyfill's loop
-/// compiled here, the same code on every runtime.
+/// The two hex decoders of a hash's 128 digits (#362): the one the package's decoder calls on this runtime (<see cref="HexDigits.TryDecode"/>:
+/// the BCL's <c>Convert.FromHexString</c> over UTF-8 on .NET 10 and later, the table decoder on .NET Framework), and .NET's scalar loop
+/// as the package's polyfill had it before #482, compiled here, the same code on every runtime.
 /// </summary>
 internal static class Hex
 {
     /// <summary>What the package's decoder calls (<c>JsonDayDecoder</c>).</summary>
     internal static bool Library(ReadOnlySpan<byte> utf8, Span<byte> destination)
-        => Convert.FromHexString(utf8, destination, out _, out _) == OperationStatus.Done;
+        => HexDigits.TryDecode(utf8, destination);
 
-    /// <summary>The polyfill's decode loop, on every runtime (see <see cref="FromHexStringPolyfill"/>).</summary>
+    /// <summary>.NET's scalar decode loop as the package's polyfill had it, on every runtime (see <see cref="FromHexStringPolyfill"/>).</summary>
     internal static bool Scalar(ReadOnlySpan<byte> utf8, Span<byte> destination)
         => FromHexStringPolyfill(utf8, destination, out _, out _) == OperationStatus.Done;
 
-    // Copied verbatim from src/OpenUrzednik.MF.WhiteList.FlatFile/Polyfills/ConvertPolyfills.cs (FromHexString, TryDecodeFromUtf8,
-    // FromChar and CharToHexLookup below; ported there from dotnet/runtime, MIT, see that file): keep it in sync with that file, or
-    // the Scalar benchmark measures something the package no longer runs.
+    // The package's polyfill until #482 (FromHexString, TryDecodeFromUtf8, FromChar and CharToHexLookup below; ported from dotnet/runtime,
+    // MIT, at the commit in the header): the baseline the Library decoder is measured against, so leave it as it is.
     private static OperationStatus FromHexStringPolyfill(ReadOnlySpan<byte> utf8Source, Span<byte> destination, out int bytesConsumed, out int bytesWritten)
     {
         var quotient = utf8Source.Length / 2;

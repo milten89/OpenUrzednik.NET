@@ -34,7 +34,8 @@ internal static class CavpVectors
     internal static byte[] FromHex(string hex)
     {
         var bytes = new byte[hex.Length / 2];
-        Convert.FromHexString(Encoding.ASCII.GetBytes(hex), bytes, out _, out _);
+        for (var i = 0; i < bytes.Length; i++)
+            bytes[i] = Convert.ToByte(hex.Substring(2 * i, 2), 16);
         return bytes;
     }
 }

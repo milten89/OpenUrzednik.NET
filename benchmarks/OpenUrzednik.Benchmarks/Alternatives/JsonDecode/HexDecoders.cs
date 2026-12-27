@@ -1,5 +1,3 @@
-using System.Buffers;
-
 using OpenUrzednik.Benchmarks.Components;
 
 #if NET
@@ -9,17 +7,14 @@ using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
 #endif
 
-#if !NET10_0_OR_GREATER
-// The package's Convert.FromHexString polyfill (an extension member), compiled into its netstandard2.0 build only.
-using OpenUrzednik.MF.WhiteList.FlatFile;
-#endif
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 
 namespace OpenUrzednik.Benchmarks.Alternatives.JsonDecode;
 
 /// <summary>A hex decoder of one hash's 128 digits.</summary>
 public enum HexDecoderKind
 {
-    /// <summary>What the package's decoder calls: the BCL's UTF-8 <c>Convert.FromHexString</c> on .NET 10, the package's polyfill before.</summary>
+    /// <summary>What the package's decoder calls (<see cref="HexDigits.TryDecode"/>): the BCL's UTF-8 <c>Convert.FromHexString</c> on .NET 10, the table loop before.</summary>
     Library,
 
     /// <summary>The polyfill's loop on every runtime (<see cref="Hex.Scalar"/>).</summary>
@@ -43,7 +38,7 @@ internal static class HexDecoders
 
     internal static bool Decode(HexDecoderKind kind, ReadOnlySpan<byte> utf8, Span<byte> destination) => kind switch
     {
-        HexDecoderKind.Library => Convert.FromHexString(utf8, destination, out _, out _) == OperationStatus.Done,
+        HexDecoderKind.Library => HexDigits.TryDecode(utf8, destination),
         HexDecoderKind.Scalar => Hex.Scalar(utf8, destination),
         HexDecoderKind.Table => Table(utf8, destination),
         _ => Simd(utf8, destination),
