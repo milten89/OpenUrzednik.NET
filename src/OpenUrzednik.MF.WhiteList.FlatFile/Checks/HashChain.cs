@@ -107,8 +107,16 @@ internal static class HashChain
             return;
         }
 
-        // The default scheduler, not the caller's: a scheduler of the app's own could run the runs one after another. The closure and
-        // the loop's state are a few allocations per check on this path only, against milliseconds of chains (#464: 3 KB for 24 chains).
+        ComputeRuns(messages, messageLength, rounds, hashes, workers, cancellationToken);
+    }
+
+    // The runs of `workers` (at least 2) threads. A method of its own, so the one-thread path above allocates no closure: the compiler
+    // creates a lambda's closure at the entry of the method that declares it. The default scheduler, not the caller's: a scheduler of
+    // the app's own could run the runs one after another. The closure and the loop's state are a few allocations per check on this
+    // path only, against milliseconds of chains (#464: 3 KB for 24 chains).
+    private static void ComputeRuns(byte[] messages, int messageLength, int rounds, WhiteListFlatFileHash[] hashes, int workers,
+        CancellationToken cancellationToken)
+    {
         var options = new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = cancellationToken, TaskScheduler = TaskScheduler.Default };
         Parallel.For(0, workers, options, worker =>
         {
