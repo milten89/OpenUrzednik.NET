@@ -5,7 +5,7 @@ using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
-namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.ColdCache;
 
 // The contract of IWhiteListFlatFileArchiveStore (ADR-0027) that every built-in archive store keeps; each store's test class derives
 // from this one and runs every test here.

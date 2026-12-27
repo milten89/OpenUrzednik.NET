@@ -2,7 +2,7 @@ using OpenUrzednik.MF.WhiteList.FlatFile.Formats;
 
 using Shouldly;
 
-namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.ColdCache;
 
 public sealed class StoredArchiveTest
 {

@@ -7,7 +7,7 @@ using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
-namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.ColdCache;
 
 // The contract of IWhiteListFlatFileArchiveFormat (ADR-0027) that both built-in formats keep: a round trip of encode and decode to
 // the same day, a restore of an archive kept in the other built-in format, and unknown bytes as a SerializationError.

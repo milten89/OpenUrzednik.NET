@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Formats;
+using OpenUrzednik.MF.WhiteList.FlatFile.Tests.ColdCache;
 using OpenUrzednik.TestCommon;
 
 using Shouldly;

@@ -4,7 +4,7 @@ using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
-namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.ColdCache;
 
 public sealed class WhiteListFlatFileDiskArchiveStoreOptionsTest
 {

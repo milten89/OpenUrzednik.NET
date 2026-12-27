@@ -3,7 +3,7 @@ using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
-namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.ColdCache;
 
 // Runs the archive store contract on the disk archive store, each store in a directory of its own that the first save creates, and
 // adds the store's own cases: file names, failing writes and renames, refused deletes, other files and the size limit.

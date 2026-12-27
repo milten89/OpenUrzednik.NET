@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
-namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
+namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.ColdCache;
 
 /// <summary>A file whose writes fail as on a full disk; disposing it closes the file.</summary>
 internal sealed class FullDiskStream(FileStream file) : Stream

@@ -11,11 +11,7 @@
     "coverage-analysis": "perTest",
     "mutation-level": "Standard",
     "mutate": [
-      "**/Formats/**/*.cs",
       "**/WhiteListFlatFileRefresher.cs",
-      "**/WhiteListFlatFile*ArchiveFormat.cs",
-      "**/WhiteListFlatFileDiskArchiveStore*.cs",
-      "**/WhiteListFlatFile*Retention*.cs",
       "!**/Polyfills/**",
       "!**/Dto/**"
     ],
