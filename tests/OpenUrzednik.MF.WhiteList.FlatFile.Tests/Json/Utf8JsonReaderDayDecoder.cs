@@ -21,7 +21,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Json;
 /// </remarks>
 internal sealed class Utf8JsonReaderDayDecoder
 {
-        private readonly DateOnly _expectedDate;
+    private readonly DateOnly _expectedDate;
     private readonly long _maxListCount;
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "Borrowed: DecodeAsync creates the writer in a using that outlives the decoder.")]
     private readonly BinaryDayWriter _writer;
