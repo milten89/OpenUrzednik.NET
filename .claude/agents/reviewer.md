@@ -39,7 +39,7 @@ A new or changed polyfill (a file in a `Polyfills` folder, `target-frameworks.md
 - Validators match the documented API limits. Messages use invariant formatting.
 - Disposal, cancellation-token propagation, `ConfigureAwait(false)` in library code.
 - Time goes through `TimeProvider` (`BannedSymbols.Time.txt`, `code-conventions.md`): library code uses the client's clock, tests a `FakeTimeProvider`. Each `TimeProvider.System` that times, waits or reads the clock in `src/` or `tests/` has its reason in a comment at the call or on its test or helper (a `Timeout.InfiniteTimeSpan` delay that only waits for cancellation needs none), and the reason must hold (the real clock is the point there, not a way around the fake one); a test that waits on the real clock where it could advance a fake one is **Should fix**. A `#pragma warning disable RS0030` around a timeout wait must name a state nothing signals; one a `TaskCompletionSource` or a `TimeProvider` deadline could replace is **Should fix**. Flag a time API the list still misses as a candidate for it.
-- Public behaviour changes are covered by unit tests and WireMock tests, including every error path in ADR-0002's Confirmation (`WireMockErrorPathsTest` checks each client has them, by test name; check that the 400 test asserts the server's message).
+- Public behaviour changes are covered by unit tests and WireMock tests, including every error path in ADR-0031's Confirmation (`WireMockErrorPathsTest` checks each client has them, by test name; check that the 400 test asserts the server's message).
 - Tests must fail when the code breaks. For each missing test, name the regression it would catch. Flag a test that asserts only `IsSuccess` where the value or error code matters, one that asserts calls on internals (`Received()`, call order) instead of the result, and a WireMock test that doesn't check the error's type and `Code`.
 - XML docs match the code: `<param>` and `<returns>` (including what a failed result carries) describe what the member does, `<exception>` lists exactly the exceptions it throws synchronously, and stated API limits match the validators. A doc that contradicts the code is **Should fix**; one that only restates the member's name is a **Nit**. The same goes for READMEs, the telemetry references and ADR text that the change makes wrong.
 - Copy-pasted logic that should go into the shared pipeline.
@@ -61,7 +61,7 @@ A new or changed polyfill (a file in a `Polyfills` folder, `target-frameworks.md
 
 ## Verify
 
-If the change touches code, run `uv run .github/scripts/check.py` (the default tier: builds with `TreatWarningsAsErrors`, the net10.0 and net8.0 tests, `dotnet format whitespace` and `style` with `--verify-no-changes`, `package_guard.py`, `analyzer_globalconfig.py --check`, the agent-config checker and the pack, which builds every target); report failed and skipped steps with their output.
+If the change touches code, run `uv run .github/scripts/check.py` (the default tier: builds with `TreatWarningsAsErrors`, the net10.0 tests, `dotnet format whitespace` and `style` with `--verify-no-changes`, `package_guard.py`, `analyzer_globalconfig.py --check`, the agent-config checker and the pack, which builds every target); report failed and skipped steps with their output.
 
 ## Output
 

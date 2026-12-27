@@ -17,13 +17,13 @@ public sealed class OpenUrzednikTelemetry
 
     /// <summary>
     /// Gets or sets the trace source, or <see langword="null"/> (the default) for the provider's shared <c>ActivitySource</c>
-    /// (<c>OpenUrzednik.&lt;Provider&gt;</c>) on .NET 8 and later, and no spans on .NET Framework (netstandard2.0).
+    /// (<c>OpenUrzednik.&lt;Provider&gt;</c>) on .NET 10 and later, and no spans on the netstandard2.0 build (.NET Framework, .NET 8 and .NET 9).
     /// </summary>
     public IOpenUrzednikTraceSource? TraceSource { get; set; }
 
     /// <summary>
     /// Gets or sets the metrics, or <see langword="null"/> (the default) for the provider's shared <c>Meter</c>
-    /// (<c>OpenUrzednik.&lt;Provider&gt;</c>) on .NET 8 and later, and no metrics on .NET Framework (netstandard2.0).
+    /// (<c>OpenUrzednik.&lt;Provider&gt;</c>) on .NET 10 and later, and no metrics on the netstandard2.0 build (.NET Framework, .NET 8 and .NET 9).
     /// </summary>
     public IOpenUrzednikMetrics? Metrics { get; set; }
 }

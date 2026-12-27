@@ -9,7 +9,7 @@ using static System.FormattableString;
 
 namespace OpenUrzednik.Core.Tests.Errors;
 
-// Durations are ISO 8601 strings written by Core's own formatter; System.Xml's XmlConvert writes the same text (ADR-0021).
+// Durations are ISO 8601 strings written by Core's own formatter; System.Xml's XmlConvert writes the same text (ADR-0031).
 public class DurationMetadataTest
 {
     public static TheoryData<TimeSpan, string> Durations => new()

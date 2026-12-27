@@ -111,7 +111,7 @@ Every `api/` method takes a required `date`, because the date is part of what th
 - The date must not be in the future and not before 1 January of the fifth year back, both by the Warsaw calendar (art. 96b ust. 2 of the VAT act). Another date is a `ValidationError<DateTime>` and no request is sent.
 - The ministry doesn't document WL2's range. The test host enforced the same one on 2026-11-21 (a date outside it answered `D`, "date out of range"), which is also a `WhiteListQueryRejectedError` if the ministry changes it later.
 
-On .NET 8 and later every date method also has a `DateOnly` overload (extension methods in `OpenUrzednik.MF.WhiteList`); `date` in models and arguments is a `DateTime` on every target, and the package also runs on .NET Framework 4.7.2 or later through `netstandard2.0` with the same API.
+On .NET 10 and later every date method also has a `DateOnly` overload (extension methods in `OpenUrzednik.MF.WhiteList`); `date` in models and arguments is a `DateTime` on every target, and the package also runs on .NET Framework 4.7.2 or later through `netstandard2.0` with the same API.
 
 ## The proof of a check (`requestId`)
 
@@ -161,7 +161,7 @@ The clients don't own the `HttpClient`, never change it and aren't `IDisposable`
 
 Minor versions may add methods to the client interfaces (`IWhiteListClient`, `IWhiteListStatusClient`), properties to the models and options to `WhiteListOptions` ([ADR-0029](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0029-compatibility-policy-with-marked-caller-only-interfaces.md)). The clients and `WhiteListOptions` are `sealed`: to swap or wrap a client, use its interface. If you implement an interface yourself, a new method breaks your build until you add it. New model properties are `init` properties.
 
-The .NET builds (`net8.0`, `net10.0`) are trimming- and Native AOT-compatible: publishing an app with trimming or Native AOT gives no warning from this package. CI checks it on every change ([ADR-0014](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0014-trimming-and-native-aot.md)). The `netstandard2.0` build (.NET Framework) isn't covered.
+The .NET build (`net10.0`) is trimming- and Native AOT-compatible: publishing an app with trimming or Native AOT gives no warning from this package. CI checks it on every change ([ADR-0014](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0014-trimming-and-native-aot.md)). The `netstandard2.0` build (.NET Framework) isn't covered.
 
 ## Resilience
 
@@ -171,7 +171,7 @@ The [DI package README](https://github.com/milten89/OpenUrzednik.NET/blob/main/s
 
 ## Logging and tracing
 
-The clients' last constructor parameter, `telemetry`, takes an `OpenUrzednikTelemetry` with `Logger`, `TraceSource` and `Metrics` properties (pass `null` for `options` and `timeProvider` to keep their defaults); a property you leave `null` keeps its default. Without a logger they log nothing. Without a trace source, on .NET 8 and later they record spans on the `OpenUrzednik.MF.WhiteList` `ActivitySource` (`WhiteListTelemetry.SourceName`), which costs nothing while no one listens to it; on .NET Framework they record none. To use `ILogger` and OpenTelemetry, install the [OpenUrzednik.Extensions.Logging](https://www.nuget.org/packages/OpenUrzednik.Extensions.Logging) and [OpenUrzednik.Diagnostics](https://www.nuget.org/packages/OpenUrzednik.Diagnostics) adapters:
+The clients' last constructor parameter, `telemetry`, takes an `OpenUrzednikTelemetry` with `Logger`, `TraceSource` and `Metrics` properties (pass `null` for `options` and `timeProvider` to keep their defaults); a property you leave `null` keeps its default. Without a logger they log nothing. Without a trace source, on .NET 10 and later they record spans on the `OpenUrzednik.MF.WhiteList` `ActivitySource` (`WhiteListTelemetry.SourceName`), which costs nothing while no one listens to it; on the `netstandard2.0` build (.NET Framework, .NET 8 and .NET 9) they record none. To use `ILogger` and OpenTelemetry, install the [OpenUrzednik.Extensions.Logging](https://www.nuget.org/packages/OpenUrzednik.Extensions.Logging) and [OpenUrzednik.Diagnostics](https://www.nuget.org/packages/OpenUrzednik.Diagnostics) adapters:
 
 ```csharp
 using OpenUrzednik.Core.Telemetry;
@@ -187,9 +187,9 @@ var client = new WhiteListClient(httpClient, options: null, timeProvider: null, 
 });
 ```
 
-On .NET 8 and later the `TraceSource` and `Metrics` lines are optional; to turn spans off, set `TraceSource = NullOpenUrzednikTraceSource.Instance`. Subscribe with `AddSource("OpenUrzednik.*")` or `AddSource(WhiteListTelemetry.SourceName)`. Logs go to a category named after the client's full type name (e.g. `OpenUrzednik.MF.WhiteList.WhiteListClient`).
+On .NET 10 and later the `TraceSource` and `Metrics` lines are optional; to turn spans off, set `TraceSource = NullOpenUrzednikTraceSource.Instance`. Subscribe with `AddSource("OpenUrzednik.*")` or `AddSource(WhiteListTelemetry.SourceName)`. Logs go to a category named after the client's full type name (e.g. `OpenUrzednik.MF.WhiteList.WhiteListClient`).
 
-Without `Metrics`, on .NET 8 and later the clients record each operation's duration on the `OpenUrzednik.MF.WhiteList` `Meter`, which costs nothing while no one listens to it; on .NET Framework they record none. Set `Metrics = MeterMetrics.GetShared(WhiteListTelemetry.SourceName)` (OpenUrzednik.Diagnostics) to record on .NET Framework too (the DI package passes metrics for you, [on its container's meter factory when it has one](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.Diagnostics/README.md#with-dependency-injection)), and subscribe with `AddMeter("OpenUrzednik.*")` or `AddMeter(WhiteListTelemetry.SourceName)`.
+Without `Metrics`, on .NET 10 and later the clients record each operation's duration on the `OpenUrzednik.MF.WhiteList` `Meter`, which costs nothing while no one listens to it; on the `netstandard2.0` build (.NET Framework, .NET 8 and .NET 9) they record none. Set `Metrics = MeterMetrics.GetShared(WhiteListTelemetry.SourceName)` (OpenUrzednik.Diagnostics) to record on the `netstandard2.0` build too (the DI package passes metrics for you, [on its container's meter factory when it has one](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.Diagnostics/README.md#with-dependency-injection)), and subscribe with `AddMeter("OpenUrzednik.*")` or `AddMeter(WhiteListTelemetry.SourceName)`.
 
 The clients use their own interfaces (`IOpenUrzednikLogger`, `IOpenUrzednikTraceSource` and `IOpenUrzednikMetrics` from OpenUrzednik.Core), not `ILogger`, `ActivitySource` and `Meter`. Only the adapters connect them.
 
@@ -224,7 +224,7 @@ Each client method records one measurement on the `OpenUrzednik.MF.WhiteList` me
 |---|---|---|
 | `openurzednik.client.operation.duration` | histogram, seconds (`s`) | `openurzednik.operation` (the method's span name above, e.g. `mf_white_list.search.nip`), `openurzednik.provider` (`mf_white_list`), `error.type` (only on failure), `server.address`, `server.port` |
 
-The duration is exactly the span's when the operation is traced, and otherwise measured with the client's `TimeProvider`. `error.type` is the first error's code (as on the span), or `_OTHER` when the method threw, e.g. because the caller cancelled it. `notFound` is a normal answer, not an outage: a subject that isn't on the list comes back as a `WhiteListNotFoundError` with its proof, so leave it out of error-rate alerts (`error.type != notFound`). A 404 from the server (a wrong `ApiUrl`, a gateway, a moved host) is `notFound` too, as an `HttpNotFoundError`: watch for it through the `mf_white_list.http.get` span's `http.response.status_code` or log event 1101 (`NotFound`), which a register answer never produces. The suggested bucket boundaries (OpenTelemetry's for RPC calls, 0.1 ms to 60 s) apply on .NET 10 and .NET Framework; on .NET 8 the listener's defaults apply. No tag carries an identifier.
+The duration is exactly the span's when the operation is traced, and otherwise measured with the client's `TimeProvider`. `error.type` is the first error's code (as on the span), or `_OTHER` when the method threw, e.g. because the caller cancelled it. `notFound` is a normal answer, not an outage: a subject that isn't on the list comes back as a `WhiteListNotFoundError` with its proof, so leave it out of error-rate alerts (`error.type != notFound`). A 404 from the server (a wrong `ApiUrl`, a gateway, a moved host) is `notFound` too, as an `HttpNotFoundError`: watch for it through the `mf_white_list.http.get` span's `http.response.status_code` or log event 1101 (`NotFound`), which a register answer never produces. The suggested bucket boundaries (OpenTelemetry's for RPC calls, 0.1 ms to 60 s) apply on every target. No tag carries an identifier.
 
 ### Log events
 

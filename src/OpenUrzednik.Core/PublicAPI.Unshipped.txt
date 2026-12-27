@@ -15,3 +15,15 @@ const OpenUrzednik.Core.Errors.ChecksumMismatchError.ExpectedMetadataKey = "expe
 const OpenUrzednik.Core.Errors.IntegrityCheckFailedError.ErrorCode = "integrityCheckFailed" -> string!
 override OpenUrzednik.Core.Errors.ChecksumMismatchError.CollectMetadata(System.Collections.Generic.IDictionary<string!, object?>! metadata) -> void
 override OpenUrzednik.Core.Errors.IntegrityCheckFailedError.CreateException() -> OpenUrzednik.Core.Exceptions.OpenUrzednikException!
+*REMOVED*OpenUrzednik.Core.Errors.BadRequestError.BadRequestError(string! message, int? statusCode = null) -> void
+*REMOVED*OpenUrzednik.Core.Errors.HttpErrorMetadata
+*REMOVED*OpenUrzednik.Core.Errors.NotFoundError.NotFoundError(string! message, int? statusCode = null) -> void
+*REMOVED*OpenUrzednik.Core.Errors.RateLimitExceededError.RateLimitExceededError(string! message, System.TimeSpan? retryAfter, int? statusCode = null) -> void
+*REMOVED*OpenUrzednik.Core.Errors.RequestTimeoutError.RequestTimeoutError(string! message, System.TimeSpan? timeout = null, System.Exception? exception = null, int? statusCode = null) -> void
+*REMOVED*OpenUrzednik.Core.Errors.ServiceUnavailableError.ServiceUnavailableError(string! message, int? statusCode = null, System.Exception? exception = null) -> void
+*REMOVED*OpenUrzednik.Core.Errors.UnauthorizedError.UnauthorizedError(string! message, int? statusCode = null) -> void
+*REMOVED*OpenUrzednik.Core.Errors.UnknownError.UnknownError(string! message, int? statusCode = null) -> void
+*REMOVED*const OpenUrzednik.Core.Errors.HttpErrorMetadata.StatusCodeKey = "statusCode" -> string!
+*REMOVED*const OpenUrzednik.Core.Errors.RateLimitExceededError.RetryAfterMetadataKey = "retryAfter" -> string!
+*REMOVED*static OpenUrzednik.Core.Errors.HttpErrorMetadata.GetHttpStatusCode(this OpenUrzednik.Core.Errors.OpenUrzednikError! error) -> int?
+*REMOVED*static OpenUrzednik.Core.Errors.HttpErrorMetadata.TryGetHttpStatusCode(this OpenUrzednik.Core.Errors.OpenUrzednikError! error, out int statusCode) -> bool

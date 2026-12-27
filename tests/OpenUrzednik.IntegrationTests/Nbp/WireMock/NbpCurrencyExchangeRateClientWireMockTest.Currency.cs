@@ -1,5 +1,5 @@
 using OpenUrzednik.Core.Errors;
-using OpenUrzednik.Nbp.Currency;
+using OpenUrzednik.Nbp;
 
 using Shouldly;
 

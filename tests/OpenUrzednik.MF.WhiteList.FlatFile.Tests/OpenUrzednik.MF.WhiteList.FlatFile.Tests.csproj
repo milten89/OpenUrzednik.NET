@@ -5,9 +5,20 @@
     <ProjectReference Include="..\OpenUrzednik.TestCommon\OpenUrzednik.TestCommon.csproj" />
   </ItemGroup>
 
+  <!-- The binary day file's property tests (#500, testing.md): FsCheck runs them from the test itself (Prop.ForAll(...).Check), so
+       no FsCheck.Xunit.v3. -->
+  <ItemGroup>
+    <PackageReference Include="FsCheck" />
+  </ItemGroup>
+
   <!-- The 7z fixtures (Fixtures/generate_archives.py and PROVENANCE.md), embedded under their file names. -->
   <ItemGroup>
     <EmbeddedResource Include="Fixtures\*.7z" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- A subset of NIST's CAVP SHA-512 vectors for the managed SHA-512 (#477, provenance in Fixtures/PROVENANCE.md). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Fixtures\*.rsp" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- The shared date helpers come with the package's internals (src/Dates); Dates.props gives the package this global using, the tests need it too. -->

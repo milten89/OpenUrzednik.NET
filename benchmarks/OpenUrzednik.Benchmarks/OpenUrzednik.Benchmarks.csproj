@@ -2,13 +2,14 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <!-- net8.0 and net10.0 as the libraries (the CI builds per framework build them); net472, net48 and net481 run the
-         netstandard2.0 build on .NET Framework. net11.0 only for a build started in benchmarks/ with the .NET 11 SDK
+    <!-- net10.0 as the libraries (the CI build builds it); net472, net48 and net481 run the netstandard2.0 build on .NET
+         Framework. No net8.0 since 2.0 dropped the libraries' net8.0 build (#286): a .NET 8 app gets their netstandard2.0 build,
+         whose internals (DateOnly as DateTime) this project's .NET code can't call. net11.0 only for a build started in benchmarks/ with the .NET 11 SDK
          (benchmarks/global.json): the library's net10.0 build on the .NET 11 runtime (#284). The repository root's SDK 10 and CI
          skip it. The folder matters too: dotnet format, run from the root, loads projects with the newest SDK installed while the
          root's restore (SDK 10) has no net11.0, so the target would fail to resolve its references there. BenchmarkDotNet's
          generated projects build in benchmarks/OpenUrzednik.Benchmarks/bin, so they see it. -->
-    <TargetFrameworks>net8.0;net10.0;net472;net48;net481</TargetFrameworks>
+    <TargetFrameworks>net10.0;net472;net48;net481</TargetFrameworks>
     <_OunBenchmarksDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/..').ToUpperInvariant())</_OunBenchmarksDirectory>
     <_OunStartedInBenchmarks>$(MSBuildStartupDirectory.ToUpperInvariant().StartsWith('$(_OunBenchmarksDirectory)'))</_OunStartedInBenchmarks>
     <TargetFrameworks Condition="'$(_OunStartedInBenchmarks)' == 'true' and $([MSBuild]::VersionGreaterThanOrEquals('$(NETCoreSdkVersion)', '11.0'))">$(TargetFrameworks);net11.0</TargetFrameworks>

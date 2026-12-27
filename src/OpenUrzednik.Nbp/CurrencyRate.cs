@@ -1,4 +1,4 @@
-namespace OpenUrzednik.Nbp.Currency;
+namespace OpenUrzednik.Nbp;
 
 /// <summary>
 /// One entry of <see cref="CurrencyExchangeRates.Rates"/>: the mid rate of the currency in one NBP table (A or B)

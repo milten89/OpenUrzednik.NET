@@ -58,7 +58,7 @@ public sealed class WhiteListNotFoundError : NotFoundError
         // Stryker disable once Statement : equivalent, NotFoundError adds no metadata of its own today; the call keeps a later condition key
         base.CollectMetadata(metadata);
         metadata[RequestIdMetadataKey] = RequestId;
-        // ISO 8601 with the offset, as Core writes a DateTimeOffset (ADR-0021).
+        // ISO 8601 with the offset, as Core writes a DateTimeOffset (ADR-0031).
         metadata[RequestDateTimeMetadataKey] = RequestDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz", CultureInfo.InvariantCulture);
     }
 }

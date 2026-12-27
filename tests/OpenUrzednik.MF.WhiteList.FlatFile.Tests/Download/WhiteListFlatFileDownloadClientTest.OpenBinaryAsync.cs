@@ -24,6 +24,29 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
     }
 
     [Fact]
+    public async Task OpenBinaryAsync_ValidFile_FlushesTheWholeCopyToTheDisk()
+    {
+        // Arrange
+        var bytes = await BinaryFileAsync();
+        var created = new List<FlushRecordingFileStream>();
+        var sut = CreateSut((path, options) =>
+        {
+            var work = new FlushRecordingFileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileOptions.Asynchronous | options);
+            created.Add(work);
+            return work;
+        });
+        using var file = new MemoryStream(bytes);
+
+        // Act
+        using var day = (await sut.OpenBinaryAsync(Day, file, TestContext.Current.CancellationToken)).Value;
+
+        // Assert: the working file went to the disk once it held the whole copy.
+        long length = bytes.Length;
+        created.ShouldHaveSingleItem().Flushes.ShouldContain((true, length, length));
+        day.CurrentPath.ShouldBe(created[0].Name);
+    }
+
+    [Fact]
     public async Task OpenBinaryAsync_FileOverTheLimit_ReturnsSerializationError()
     {
         // Arrange

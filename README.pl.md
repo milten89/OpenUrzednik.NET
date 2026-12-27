@@ -53,7 +53,6 @@ dotnet add package OpenUrzednik.Nbp
 ```csharp
 using OpenUrzednik.Core.Exceptions;
 using OpenUrzednik.Nbp;
-using OpenUrzednik.Nbp.Gold;
 
 // One HttpClient for the whole app; the clients don't change it.
 using var httpClient = new HttpClient();

@@ -5,7 +5,7 @@
 
 Usage (from anywhere in the repository):
     uv run .github/scripts/check.py --fast    # format, build and unit tests on net10.0: the inner loop
-    uv run .github/scripts/check.py           # + package_guard.py, package validation (pack) and net8.0: before a PR
+    uv run .github/scripts/check.py           # + package_guard.py, the agent config and package validation (pack): before a PR
     uv run .github/scripts/check.py --full    # + net472 (Windows), the Native AOT smoke app, the edge tests (Linux, macOS),
                                               #   zizmor, CodeQL and the mutation shards the branch's committed changes affect
     uv run .github/scripts/check.py --list    # print the steps of the chosen tier and what each would do, run nothing
@@ -25,8 +25,7 @@ Tiers:
            dotnet format whitespace and dotnet format style with --verify-no-changes.
   default  everything in --fast, plus package_guard.py, analyzer_globalconfig.py --check (the root .globalconfig lists exactly
            the rules of the pinned opt-in analyzers), the agent-config checker (agent_config_check.py), the pack of
-           OpenUrzednik.Packages.slnf (package validation, which builds every target, netstandard2.0 included) and build and
-           tests for net8.0.
+           OpenUrzednik.Packages.slnf (package validation, which builds every target, netstandard2.0 included).
   --full   everything in the default tier, plus the net472 tests (Windows only, built per test project as CI does, with
            the benchmarks built for net472 too; TreatWarningsAsErrors on every build), the Native AOT publish and run of tests/OpenUrzednik.AotSmoke,
            tests/Scripts/edge-tests.sh (Linux or macOS; on Windows run it in WSL 2), zizmor's audit of .github/ as the scripts job runs it (`uvx zizmor==<ZIZMOR_VERSION of
@@ -155,8 +154,6 @@ def build_steps(base: str) -> list[Step]:
         Step("agent config", "default", [[*(["uv", "run"] if shutil.which("uv") else [py, "-I"]), ".github/scripts/agent_config_check.py",
                                           "--root", ".", "--profile", "project", "--strict"]]),
         Step("pack (package validation)", "default", [["dotnet", "pack", "OpenUrzednik.Packages.slnf", "-c", "Release", "-p:TreatWarningsAsErrors=true", "--output", "artifacts/check-packages"]]),
-        Step("build net8.0", "default", [["dotnet", "build", "OpenUrzednik.slnx", "--framework", "net8.0", "-p:TreatWarningsAsErrors=true"]]),
-        Step("test net8.0", "default", [["dotnet", "test", "OpenUrzednik.slnx", "--framework", "net8.0", "--no-build"]], needs="build net8.0", runtime="8"),
         Step("test net472", "full", net472_commands(), only_on=("win32",), skip_reason=".NET Framework runs on Windows only (CI job test (net472))"),
         Step("aot smoke", "full", [
             ["dotnet", "publish", "tests/OpenUrzednik.AotSmoke/OpenUrzednik.AotSmoke.csproj", "-c", "Release", "--framework", "net10.0", "--output", "artifacts/aot"],

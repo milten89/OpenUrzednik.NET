@@ -60,6 +60,24 @@ For 1.0.0 this step doesn't apply: the range is the whole preview history, and i
 - Members marked `[Obsolete]` in this release go under **Upgrading** too, with their replacement and the major that removes them (ADR-0029), so users see the replacement before they upgrade. `PublicAPI.*.txt` doesn't record `[Obsolete]`, so search the source diff (`git diff <previous tag>..HEAD -- 'src/**/*.cs' | grep '^+.*\[Obsolete('`) and the PR bodies.
 - No internal detail users can't act on (refactorings, test-only PRs); those PRs carry `skip-changelog` or `ci`.
 
+### 2.0.0 only
+
+Under **Upgrading**, these notes, in substance (the error contract is [ADR-0031](../../../docs/adr/0031-result-pattern-and-error-details-without-the-obsolete-http-members.md)):
+
+- **The seven obsolete `statusCode` constructors are removed** (`BadRequestError`, `NotFoundError`, `UnauthorizedError`, `UnknownError`, `RateLimitExceededError`, `RequestTimeoutError`, `ServiceUnavailableError`; #287): use the constructor without a status, or the transport's `Http…Error` subclass, which carries it.
+- **`new RequestTimeoutError(message, exception: e)` no longer compiles:** write `new RequestTimeoutError(message, null, e)` (#287).
+- **`HttpErrorMetadata` is removed:** read the status with `GetHttpStatus()` or `TryGetHttpStatus()` from OpenUrzednik.Transport.Http, which return an `HttpStatusCode`; the metadata key is `HttpStatusExtensions.StatusCodeMetadataKey` (#287).
+- **Silent change: `GetHttpStatus()` ignores a `"statusCode"` metadata entry.** It reads only `IOpenUrzednikHttpStatusCode`; a custom error that added the status to its metadata implements that interface instead (#287).
+- **Silent change: no `retryAfter` `TimeSpan` in the metadata or an exception's `Data`.** Read `RateLimitExceededError.RetryAfterDurationMetadataKey` (an ISO 8601 duration) or the `RetryAfter` property; `RetryAfterMetadataKey` is removed (#287).
+- **`new ServiceUnavailableError(message, null)` compiles again** (1.1 rejected it with CS0121), now without a status (#287).
+- **The NBP clients have `(HttpClient)` and one constructor with default values** ending in `OpenUrzednikTelemetry? telemetry = null`: source code that called the removed prefix overloads still compiles, but binaries built against 1.x must be rebuilt; the 1.0 constructor with `logger` and `traceSource` is gone (pass them in an `OpenUrzednikTelemetry`; #387).
+- **The NBP models moved to the namespace `OpenUrzednik.Nbp`** (`CurrencyRate`, `CurrencyExchangeRates`, `CurrencyBuySellRate`, `BuySellExchangeRates`, `TableRate`, `TableBuySellRate`, `ExchangeRateTable`, `BuySellExchangeRateTable`, `TableType`, `GoldPrice`; [ADR-0026](../../../docs/adr/0026-client-api-with-one-public-namespace-per-provider.md), #351): replace `using OpenUrzednik.Nbp.Currency;`, `.Table;` and `.Gold;` with `using OpenUrzednik.Nbp;`. Full type names change too: check serialized type names, reflection and configuration that name them.
+- **`NbpOptions.DefaultApiUrl` is no longer a constant** but a `static readonly` field (#351): code that uses it in an attribute argument, a `switch` label or a default parameter value needs the literal URL. Binaries built against 1.x keep the inlined value until rebuilt.
+- **The `net8.0` build is removed** ([ADR-0005](../../../docs/adr/0005-target-frameworks.md), #286): a .NET 8 or .NET 9 app now gets the `netstandard2.0` build, which has no `DateOnly` overloads, records spans and metrics only when they are passed (the DI packages pass them), brings package dependencies of its own (`System.Text.Json`, `Microsoft.Bcl.TimeProvider` and others), has no trimming or Native AOT annotations and takes slower code paths. Recommend .NET 10.
+- **New dependency minimums:** `Microsoft.Extensions.Logging.Abstractions` 10.0.0 (OpenUrzednik.Extensions.Logging), and `Microsoft.Extensions.Http` and `Microsoft.Extensions.Options` 10.0.x in the DI packages on every target ([ADR-0024](../../../docs/adr/0024-dependency-policy-with-a-7z-reader.md), #286).
+- **The assembly version is 2.0.0.0:** update every OpenUrzednik package together; a .NET Framework app that mixes versions needs binding redirects.
+- The System.IO.Hashing raise (#528) needs no note: users don't see it.
+
 ### 1.1.0 only
 
 Under **Upgrading**, these notes, in substance:

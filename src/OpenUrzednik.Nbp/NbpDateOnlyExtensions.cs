@@ -1,13 +1,10 @@
 #if NET
 using OpenUrzednik.Core;
-using OpenUrzednik.Nbp.Currency;
-using OpenUrzednik.Nbp.Gold;
-using OpenUrzednik.Nbp.Table;
 
 namespace OpenUrzednik.Nbp;
 
 /// <summary>
-/// <c>DateOnly</c> overloads of the NBP clients' date methods, on .NET 8 and later. They call the <see cref="DateTime"/> methods,
+/// <c>DateOnly</c> overloads of the NBP clients' date methods, on .NET 10 and later. They call the <see cref="DateTime"/> methods,
 /// which every target has, so the interfaces stay the same in every build.
 /// </summary>
 public static class NbpDateOnlyExtensions

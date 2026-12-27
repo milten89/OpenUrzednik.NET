@@ -7,8 +7,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
 /// A hot store that keeps each day's hashes in managed memory (ADR-0027): both sorted lists as arrays of
-/// <see cref="WhiteListFlatFileHash"/>, searched by binary search. For tests, short-lived processes and machines without a writable
-/// disk; a day of December 2026 takes about 237 MB of the process's own memory, and a restart loses the days.
+/// <see cref="WhiteListFlatFileHash"/>, searched by interpolation on the hashes' first eight bytes. For tests, short-lived processes and
+/// machines without a writable disk; a day of December 2026 takes about 237 MB of the process's own memory, and a restart loses the days.
 /// </summary>
 /// <remarks>
 /// An import reads both lists before it adds the day, so a lookup sees the whole day or none; importing a day the store has keeps the

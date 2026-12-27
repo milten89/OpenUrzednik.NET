@@ -15,8 +15,8 @@ namespace OpenUrzednik.Diagnostics;
 /// <see cref="StartSpan"/> returns a no-op span and allocates nothing.
 /// </para>
 /// <para>
-/// On .NET 8 and later a client without a trace source already uses the shared source of its provider, the one
-/// <see cref="GetShared"/> returns. On netstandard2.0 (.NET Framework) pass it explicitly.
+/// On .NET 10 and later a client without a trace source already uses the shared source of its provider, the one
+/// <see cref="GetShared"/> returns. On the netstandard2.0 build (.NET Framework, .NET 8 and .NET 9) pass it explicitly.
 /// </para>
 /// <para>
 /// Every span is <see cref="ActivityKind.Internal"/>, including <c>&lt;provider&gt;.http.get</c>: the client span of the

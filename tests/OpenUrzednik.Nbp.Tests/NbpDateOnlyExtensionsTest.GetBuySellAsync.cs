@@ -2,8 +2,6 @@
 using NSubstitute;
 
 using OpenUrzednik.Core;
-using OpenUrzednik.Nbp.Currency;
-using OpenUrzednik.Nbp.Table;
 using OpenUrzednik.TestCommon;
 
 using Shouldly;

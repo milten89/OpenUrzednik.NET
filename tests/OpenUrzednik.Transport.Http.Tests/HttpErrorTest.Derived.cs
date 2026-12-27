@@ -8,7 +8,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Transport.Http.Tests;
 
-// A provider derives its own error types from the HTTP subclasses to add typed details of its API (ADR-0021). The types below stand in
+// A provider derives its own error types from the HTTP subclasses to add typed details of its API (ADR-0031). The types below stand in
 // for such provider types: each adds one detail and one key, and keeps the condition's and the transport's details.
 public partial class HttpErrorTest
 {
@@ -97,9 +97,6 @@ public partial class HttpErrorTest
         var metadata = new ProviderRateLimitExceededError(HttpStatusCode.TooManyRequests).Metadata;
 
         // Assert
-#pragma warning disable CS0618 // the obsolete 1.0 key is still written until 2.0 (ADR-0021)
-        metadata[RateLimitExceededError.RetryAfterMetadataKey].ShouldBe(TimeSpan.FromSeconds(30));
-#pragma warning restore CS0618
         metadata[RateLimitExceededError.RetryAfterDurationMetadataKey].ShouldBe("PT30S");
     }
 

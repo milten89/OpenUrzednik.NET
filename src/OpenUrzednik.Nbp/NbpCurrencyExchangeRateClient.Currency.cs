@@ -1,8 +1,6 @@
 using OpenUrzednik.Core;
 using OpenUrzednik.Http.Infrastructure;
-using OpenUrzednik.Nbp.Currency;
 using OpenUrzednik.Nbp.Extensions;
-using OpenUrzednik.Nbp.Table;
 using OpenUrzednik.Nbp.Validation;
 
 namespace OpenUrzednik.Nbp;

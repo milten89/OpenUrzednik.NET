@@ -1,5 +1,7 @@
 using Shouldly;
 
+using static OpenUrzednik.MF.WhiteList.FlatFile.Tests.FlatFileSamples;
+
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 
 public abstract partial class WhiteListFlatFileStoreContractTest
@@ -103,6 +105,37 @@ public abstract partial class WhiteListFlatFileStoreContractTest
         (await FindAsync(store, SyntheticDay, high)).ShouldBe(WhiteListFlatFileMatch.Active(0));
         (await FindAsync(store, SyntheticDay, highest)).ShouldBe(WhiteListFlatFileMatch.Exempt(0));
         (await FindAsync(store, SyntheticDay, FlatFileSamples.HashOf())).ShouldBe(WhiteListFlatFileMatch.None);
+    }
+
+    [Theory]
+    [InlineData(InterpolationLayouts.EvenlySpread)]
+    [InlineData(InterpolationLayouts.Skewed)]
+    [InlineData(InterpolationLayouts.EqualKeys)]
+    [InlineData(InterpolationLayouts.TinyBuckets)]
+    [InlineData(InterpolationLayouts.FirstAndLastBucket)]
+    public async Task FindAsync_Layout_FindsEachHashAndNeitherNeighbourNorBucketEdge(string layout)
+    {
+        // Arrange: the layout's hashes alternate between the lists; every one, its neighbours one above and one below (as 512-bit numbers,
+        // so they sort right next to it) and the edges of the buckets are asked for, and a plain set of each list says what to find.
+        var hashes = InterpolationLayouts.Hashes(layout);
+        var active = hashes.Where((_, index) => index % 2 == 0).ToArray();
+        var exempt = hashes.Where((_, index) => index % 2 == 1).ToArray();
+        var store = await StoreWithAsync(await SyntheticAsync(active, exempt));
+        var activeSet = new HashSet<WhiteListFlatFileHash>(active.Select(StoreDays.Hash));
+        var exemptSet = new HashSet<WhiteListFlatFileHash>(exempt.Select(StoreDays.Hash));
+        var probes = hashes.SelectMany(hash => new[] { hash, Neighbour(hash, -1), Neighbour(hash, 1) }).Concat(InterpolationLayouts.Absent(layout)).ToArray();
+
+        // Act
+        var actual = new List<WhiteListFlatFileMatch>();
+        foreach (var probe in probes)
+            actual.Add(await FindAsync(store, SyntheticDay, probe));
+
+        // Assert
+        actual.ShouldBe(probes.Select(probe =>
+        {
+            var hash = StoreDays.Hash(probe);
+            return activeSet.Contains(hash) ? WhiteListFlatFileMatch.Active(0) : exemptSet.Contains(hash) ? WhiteListFlatFileMatch.Exempt(0) : WhiteListFlatFileMatch.None;
+        }).ToList());
     }
 
     [Fact]

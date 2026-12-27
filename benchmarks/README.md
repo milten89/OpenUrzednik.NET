@@ -8,7 +8,7 @@
 
 It also measures the package's real pipeline through `InternalsVisibleTo`: the JSON decoder, the binary day writer and validator, the hash reader, `WhiteListFlatFileHash`, hex decoding, the 7z path, the archive checksum and the download. Published runs are indexed in [`docs/benchmarks/`](../docs/benchmarks/README.md).
 
-The project is a console app in the solution: CI builds it for net8.0, net10.0 and net472 and never runs it, and it is never packed. `BenchmarkDotNet`, `Microsoft.Data.Sqlite` and `System.IO.Hashing` (#464's XXH128) are referenced here and nowhere else.
+The project is a console app in the solution: CI builds it for net10.0 and net472 and never runs it, and it is never packed. `BenchmarkDotNet`, `Microsoft.Data.Sqlite` and `System.IO.Hashing` (#464's XXH128) are referenced here and nowhere else.
 
 ## Requirements
 
@@ -21,7 +21,7 @@ The project is a console app in the solution: CI builds it for net8.0, net10.0 a
 
 | Target | What it measures |
 |---|---|
-| `net10.0`, `net8.0` | The library's own builds for them. |
+| `net10.0` | The library's own build for it. (2.0 dropped the library's `net8.0` build, #286; a .NET 8 app now gets its netstandard2.0 build, which this project can't measure on .NET 8.) |
 | `net11.0` | The library's `net10.0` build on the .NET 11 runtime (JIT, GC, BCL): what an app gets today without a library retarget. The numbers feed [#284](https://github.com/milten89/OpenUrzednik.NET/issues/284). |
 | `net472`, `net48`, `net481` | The library's netstandard2.0 build on .NET Framework. |
 
@@ -65,31 +65,31 @@ dotnet run -c Release --project OpenUrzednik.Benchmarks -f net472 -- verify
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- run --filter '*Lookup*' --job short
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- run --filter '*' --job dry          # every benchmark once: a smoke test
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- run --filter '*' --job medium \
-  --runtimes net10.0 net11.0 net8.0 net472 net48 net481 --exporters json markdown
+  --runtimes net10.0 net11.0 net472 net48 net481 --exporters json markdown
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- run --list flat                     # the benchmarks' names
 ```
 
-Quote the filter in bash, so the shell doesn't expand `*`. Without `--filter`, BenchmarkDotNet asks which classes to run. `--runtimes` builds and runs each runtime in its own process; a runtime that isn't installed fails its cases (net8.0 needs the .NET 8 runtime). Cases a machine can't run are filtered out, not failed: Brotli on .NET Framework, the 7z cases when the data set has no `.7z`, and the #464 alternatives marked `[RunsOn]` for another runtime or for AVX2/AVX-512 hardware.
+Quote the filter in bash, so the shell doesn't expand `*`. Without `--filter`, BenchmarkDotNet asks which classes to run. `--runtimes` builds and runs each runtime in its own process; a runtime that isn't installed fails its cases. Cases a machine can't run are filtered out, not failed: Brotli on .NET Framework, the 7z cases when the data set has no `.7z`, and the #464 alternatives marked `[RunsOn]` for another runtime or for AVX2/AVX-512 hardware.
 
 | Class | Question | What one operation is |
 |---|---|---|
 | `LookupBenchmarks` | 1, 2 | One lookup in each store (`Store`), warm: an exact hit of each list, a miss, and 24 candidates (all misses) one by one and in one batch (SQLite's batch is one `IN (…)` query per list). `LibraryDisk` and `LibraryMemory` are the package's own `WhiteListFlatFileDiskStore` and `WhiteListFlatFileMemoryStore` (#322), through their public `FindAsync`. |
 | `VerifierBenchmarks` | #322 | One check by the package's `WhiteListFlatFileVerifier` on each built-in store (`Store`): a NIP and an account at a bank without masks (one chain), at the bank with the most masks (one chain, then one per mask), and a NIP alone. |
-| `ImportBenchmarks` | 1, 2 | A verified binary day file into each store (`Target`): a rename, a copy, loading the managed arrays through the reader, a SQLite bulk insert in one transaction (journal and `synchronous` off, as the prototype store builds its image, so the insert time excludes durability). |
+| `ImportBenchmarks` | 1, 2 | A verified binary day file into each store (`Target`): a rename, a copy, each with the flush to the disk the package adds since #498 (`DiskRenameFlushed`: the just-written file flushed, then renamed; `DiskCopyFlushed`: the copy, then flushed), loading the managed arrays through the reader, a SQLite bulk insert in one transaction (journal and `synchronous` off, as the prototype store builds its image, so the insert time excludes durability). |
 | `ColdFormatBenchmarks` | 3 | A restore through the public API (`Format`): `OpenArchiveAsync` from the `.7z`, `OpenBinaryAsync` from the binary day file, and from its GZip and Brotli images (ideas; Brotli on .NET only). |
-| `JsonDecoderBenchmarks` | | `JsonDayDecoder`, JSON file to binary day file, by read buffer (16, 64, 256 KiB). |
+| `JsonDecoderBenchmarks` | | `JsonDayDecoder`, JSON file to binary day file, by read buffer (16, 64, 128, 256, 512 KiB). |
 | `BinaryWriterBenchmarks` | | `BinaryDayWriter` from memory, active or exempt list first, by batch. |
 | `BinaryValidatorBenchmarks` | | `BinaryDayValidator` over the whole file, unbuffered or with an 80 KiB buffer. |
 | `HashReaderBenchmarks` | | `WhiteListFlatFileHashReader` over the active list, by batch (1, 64, 4096) and buffer (16, 64, 256 KiB). |
 | `HashStructBenchmarks` | | `Equals`, `CompareTo` (equal hashes, the worst case, and neighbours), the 16-bit prefix, `FromBytes`, `CopyTo`, per call. |
-| `HexBenchmarks` | | One hash's 128 hex digits: what the decoder calls on this runtime (the BCL's on .NET 10 and later, the package's polyfill on net8.0 and .NET Framework) against the polyfill's scalar loop. |
+| `HexBenchmarks` | | One hash's 128 hex digits: what the decoder calls on this runtime (the BCL's on .NET 10 and later, the table decoder on .NET Framework) against .NET's scalar loop as the package's polyfill had it before #482. |
 | `SevenZipBenchmarks` | 3 | The `.7z` streamed into the decoder (the package's path), extracted to disk first and then decoded, and the LZMA decode alone. |
 | `SevenZipTuningBenchmarks` | 3 | The LZMA decode alone by the archive file's read buffer (4, 80, 1,024 KiB) and SharpCompress's `ReaderOptions.BufferSize` (its default, 256, 1,024 KiB). |
 | `ChecksumBenchmarks` | | SHA-512 of the JSON (checked against `.sha512sum`) and of the `.7z`. |
 | `DownloadBenchmarks` | | The `.7z` from a minimal local HTTP/1.1 server (a `TcpListener` on port 0, serving from memory, so it holds its port from the start and costs the client side little) into a work file: `RestRequestExecutor.DownloadAsync` against an `HttpClient` copy with 16, 80 and 256 KiB buffers. Never the ministry's host. |
-| `HashChainAlternatives` | #464 | One hash chain (5,000 rounds of SHA-512 + lowercase hex): the package's way, `TryHashData` with three hex encoders and the BCL's UTF-8 one, a reused `IncrementalHash` or `SHA512`, the .NET Framework providers (`Managed`, `Cng`, `Csp`), and a fused managed SHA-512 that never leaves the 128-byte block. |
-| `MaskCandidateAlternatives` | #464 | The 24 chains of an account in the busiest bank (23 masks; made-up masks on the synthetic day): one by one, on `Parallel.For`, and as 4- or 8-lane AVX2/AVX-512 multi-buffer SHA-512, alone and in parallel. |
-| `LookupAlternatives` | #464 | One lookup (`Query`: an active hit, an exempt hit, a miss, 24 candidates) in the mapped `day.bin`: 8-byte pre-compare, branchless binary search, interpolation inside the bucket or over the whole list, the index in memory, a 20- or 24-bit prefix index, an Eytzinger image. |
+| `HashChainAlternatives` | #464 | One hash chain (5,000 rounds of SHA-512 + lowercase hex): the package's way, `TryHashData` with three hex encoders and the BCL's UTF-8 one, a reused `IncrementalHash` or `SHA512`, the .NET Framework providers (`Managed`, `Cng`, `Csp`), a fused managed SHA-512 that never leaves the 128-byte block, and the package's chain since #477 (`Package`: `IncrementalHash` on .NET, the fused SHA-512 on .NET Framework). |
+| `MaskCandidateAlternatives` | #464, #478 | The 24 chains of an account in the busiest bank (23 masks; made-up masks on the synthetic day): one by one, on `Parallel.For`, and as 4- or 8-lane AVX2/AVX-512 multi-buffer SHA-512, alone and in parallel; `Package` runs the package's code in the verifier's order (the exact hash, then `HashChain.ComputeAll` over the candidates). |
+| `LookupAlternatives` | #464 | One lookup (`Query`: an active hit, an exempt hit, a miss, 24 candidates) in the mapped `day.bin`: 8-byte pre-compare, branchless binary search, interpolation inside the bucket or over the whole list, the package's own `InterpolationSearch` (#481) on the same bucket, the index in memory, a 20- or 24-bit prefix index, an Eytzinger image. |
 | `HashCompareAlternatives` | #464 | Per category: the order of neighbours and of equal hashes, equality (the struct against span, `ulong` and vector comparers), and the sort check with prefix counts of the whole active list. |
 | `JsonDecodeAlternatives` | #464 | The JSON to `day.bin`: `JsonDayDecoder` (64 and 256 KiB) against a hand-written scanner with four hex decoders; and one hash's hex alone (library, scalar, table, SSSE3). |
 | `ChecksumAlternatives` | #464 | The binary day file's full check: `BinaryDayValidator` against prototypes with SHA-256, SHA-512 or XXH128 (System.IO.Hashing, benchmarks only), sequential or with the checksum and the checks on two threads; and each half alone. |
@@ -105,11 +105,11 @@ Quote the filter in bash, so the shell doesn't expand `*`. Without `--filter`, B
 
 Every class has `[MemoryDiagnoser]` (allocated bytes and GC counts per operation) and the 95th percentile; the I/O classes add `MB/s`, `Mhash/s` and `Size MB` from the data set's sizes. The import, restore, decoder, writer and 7z classes take seconds per operation: `--job short` gives quick numbers, `--job medium` the ones to publish.
 
-`ImportBenchmarks` `DiskCopy` copies the day file inside the cache folder by default: the same volume as the data set, and on ReFS, a Dev Drive or btrfs a copy can be a block clone, and the page cache holds both files, so the time is a lower bound. Set `OUN_BENCH_COPY_DIR` to a folder on another physical disk to time a real cross-volume copy; the benchmark makes the folder and removes its copies after each iteration.
+`ImportBenchmarks` `DiskCopy` and `DiskCopyFlushed` copy the day file inside the cache folder by default: the same volume as the data set, and on ReFS, a Dev Drive or btrfs a copy can be a block clone, and the page cache holds both files, so the time is a lower bound. `DiskRenameFlushed` makes its source file with the same copy, so on those file systems its flush can have little to write, a lower bound too. Set `OUN_BENCH_COPY_DIR` to a folder on another physical disk to time a real cross-volume copy; the benchmark makes the folder and removes its copies after each iteration.
 
 ## Scenarios
 
-`scenario <name>` measures what BenchmarkDotNet can't, printing Markdown tables after an environment block. Redirect the output into a file to keep it with a run.
+`scenario <name>` measures what BenchmarkDotNet can't, printing Markdown tables after an environment block. `--out <file>` also writes the output into that file, to keep it with a run.
 
 ```bash
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario end-to-end --runs 3
@@ -118,7 +118,7 @@ dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario c
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario profiles [--lookups 4] [--drop-caches] [--cap 64,128,256]
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario checks [--seconds 10] [--workers N] [--mode both] [--cap 64,128,256]
 dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario integrity [--lookups 1000] [--runs 3] [--cold] [--variants Unchecked,InFile-4k-xxh3-Lazy]
-dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario all > scenario.md
+dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario all --out scenario.md
 ```
 
 - **end-to-end** (`--source archive|binary|all`, `--runs N`): a kept `.7z` or binary day file to a checked day file through `OpenArchiveAsync` or `OpenBinaryAsync`, each run in a fresh process. It reports the wall clock, the peak working set (`Process.PeakWorkingSet64`), the managed heap's peak and the bytes allocated, and the work folder's peak disk use. Disk use is taken twice: the folder's size sampled every 10 ms, and the drop of the volume's free space, which also counts files whose size the sampler can't read but also counts other processes' writes.

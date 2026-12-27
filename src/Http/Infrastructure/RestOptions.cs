@@ -4,7 +4,7 @@ namespace OpenUrzednik.Http.Infrastructure;
 
 /// <summary>
 /// The options checks every REST provider shares: its base URL (<c>ApiUrl</c>), its <c>Timeout</c>, and which base address a client
-/// uses. Invalid configuration is a programmer error, so the checks throw (ADR-0002). Messages start with the provider's display name,
+/// uses. Invalid configuration is a programmer error, so the checks throw (ADR-0031). Messages start with the provider's display name,
 /// e.g. <c>NBP API</c>; rules of one provider only (e.g. a path the root must not end with) stay in the provider.
 /// </summary>
 internal static class RestOptions

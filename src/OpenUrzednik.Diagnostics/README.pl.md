@@ -23,7 +23,7 @@ builder.Services.AddOpenTelemetry()
     .WithTracing(tracing => tracing.AddSource("OpenUrzednik.*"));
 ```
 
-Na .NET 8 i nowszym to wystarczy: klient bez `TraceSource` sam zapisuje spany w źródle swojego dostawcy. Na .NET Framework (`netstandard2.0`) klient zapisuje spany tylko wtedy, gdy podasz mu `TraceSource` w `OpenUrzednikTelemetry`:
+Na .NET 10 i nowszym to wystarczy: klient bez `TraceSource` sam zapisuje spany w źródle swojego dostawcy. W wersji `netstandard2.0` (.NET Framework, .NET 8 i .NET 9) klient zapisuje spany tylko wtedy, gdy podasz mu `TraceSource` w `OpenUrzednikTelemetry`:
 
 ```csharp
 using OpenUrzednik.Core.Telemetry;
@@ -45,7 +45,7 @@ builder.Services.AddOpenTelemetry()
     .WithMetrics(metrics => metrics.AddMeter("OpenUrzednik.*"));
 ```
 
-Na .NET 8 i nowszym to wystarczy. Na .NET Framework klient zapisuje metryki tylko wtedy, gdy podasz mu `Metrics = MeterMetrics.GetShared(NbpTelemetry.SourceName)` w `OpenUrzednikTelemetry`. `AddOpenUrzednikNbp()` podaje metryki za ciebie: jeśli kontener ma `IMeterFactory`, klienty zapisują w jego `Meter` ([szczegóły po angielsku](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.Diagnostics/README.md#with-dependency-injection)).
+Na .NET 10 i nowszym to wystarczy. W wersji `netstandard2.0` (.NET Framework, .NET 8 i .NET 9) klient zapisuje metryki tylko wtedy, gdy podasz mu `Metrics = MeterMetrics.GetShared(NbpTelemetry.SourceName)` w `OpenUrzednikTelemetry`. `AddOpenUrzednikNbp()` podaje metryki za ciebie: jeśli kontener ma `IMeterFactory`, klienty zapisują w jego `Meter` ([szczegóły po angielsku](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.Diagnostics/README.md#with-dependency-injection)).
 
 ## Więcej po angielsku
 

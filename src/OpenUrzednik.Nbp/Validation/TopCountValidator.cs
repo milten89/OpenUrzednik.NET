@@ -2,7 +2,6 @@ using System.Globalization;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Validation;
-using OpenUrzednik.Nbp.Table;
 
 namespace OpenUrzednik.Nbp.Validation;
 

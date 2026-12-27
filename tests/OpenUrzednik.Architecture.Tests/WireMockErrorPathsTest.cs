@@ -7,7 +7,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Architecture.Tests;
 
-// ADR-0002's Confirmation and .claude/rules/testing.md: every client has a WireMock test of each error path. A client is a public class
+// ADR-0031's Confirmation and .claude/rules/testing.md: every client has a WireMock test of each error path. A client is a public class
 // of the packages named *Client; its WireMock tests are the tests of the class <Client>WireMockTest in
 // tests/OpenUrzednik.IntegrationTests/**/WireMock/ (all its partial files), found by the integration-test naming standard
 // <Method>[_<Overload>]_<Response>_<Result>: the <Response> part names the path. Whether a 400 test checks the server's message stays

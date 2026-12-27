@@ -137,7 +137,6 @@ public partial class MeterMetricsTest
         metrics.IsEnabled(UnknownKindMeasurement.InstrumentName).ShouldBeTrue("no instrument was created for it");
     }
 
-#if NET9_0_OR_GREATER || NETFRAMEWORK
     [Fact]
     public void Record_HistogramWithBucketBoundaries_CreatesTheInstrumentWithThemAsAdvice()
     {
@@ -153,7 +152,6 @@ public partial class MeterMetricsTest
         var instrument = recorder.Instruments.ShouldHaveSingleItem().ShouldBeOfType<Histogram<double>>();
         instrument.Advice.ShouldNotBeNull().HistogramBucketBoundaries.ShouldBe([0.1, 1, 10]);
     }
-#endif
 
     [Fact]
     public void Record_HistogramWithoutBucketBoundaries_CreatesTheInstrumentWithoutAdvice()
@@ -168,11 +166,7 @@ public partial class MeterMetricsTest
 
         // Assert
         var instrument = recorder.Instruments.ShouldHaveSingleItem().ShouldBeOfType<Histogram<double>>();
-#if NET9_0_OR_GREATER || NETFRAMEWORK
         instrument.Advice.ShouldBeNull();
-#else
-        instrument.ShouldNotBeNull();
-#endif
     }
 
     [Fact]

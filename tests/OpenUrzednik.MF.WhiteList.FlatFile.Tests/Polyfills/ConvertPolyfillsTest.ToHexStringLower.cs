@@ -3,7 +3,7 @@
 // Source: dotnet/runtime@ba7e71b3cf9c1489c4fe0d96563e12be3312be7e src/libraries/System.Runtime/tests/System.Runtime.Extensions.Tests/System/Convert.ToHexString.cs
 // .NET's tests of Convert.ToHexStringLower(ReadOnlySpan<byte>), ported from dotnet/runtime
 // (src/libraries/System.Runtime/tests/System.Runtime.Extensions.Tests/System/Convert.ToHexString.cs: KnownByteSequenceLower,
-// CompleteValueRangeLower and ZeroLength), with the checksum errors' cases. On net472 and net8.0 they run
+// CompleteValueRangeLower and ZeroLength), with the checksum errors' cases. On net472 they run
 // src/OpenUrzednik.MF.WhiteList.FlatFile/Polyfills/ConvertPolyfills.cs, on net10.0 the BCL's member.
 using System.Text;
 

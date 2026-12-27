@@ -10,7 +10,7 @@ namespace OpenUrzednik.Core;
 /// </summary>
 internal static class ResultExceptions
 {
-    // ADR-0002: one error -> its exception; several validation errors -> one OpenUrzednikValidationException listing them;
+    // ADR-0031: one error -> its exception; several validation errors -> one OpenUrzednikValidationException listing them;
     // several errors of other kinds -> the first error's exception. Errors always holds every error.
     internal static OpenUrzednikException Create(IReadOnlyList<OpenUrzednikError> errors)
     {

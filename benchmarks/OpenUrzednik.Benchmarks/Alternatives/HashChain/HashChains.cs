@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 
+using PackageChain = OpenUrzednik.MF.WhiteList.FlatFile.Checks.HashChain;
+
 namespace OpenUrzednik.Benchmarks.Alternatives.HashChain;
 
 /// <summary>One implementation of the hash chain: <c>rounds</c> rounds from a message, the last digest's 64 bytes.</summary>
@@ -28,7 +30,16 @@ internal static class HashChains
         ("SHA512Cng reused", Runs.NetFramework, Sha512CngReused),
         ("SHA512CryptoServiceProvider reused", Runs.NetFramework, Sha512CspReused),
         ("Fused managed SHA-512, scalar", Runs.All, Sha512Fused.Chain),
+        ("Package", Runs.All, Package),
     ];
+
+    /// <summary>
+    /// The package's chain since #477: a reused <see cref="IncrementalHash"/> on .NET, the fused managed SHA-512 on .NET Framework.
+    /// Before it, #322's chain was <see cref="TryHashDataTable"/> on .NET and, on .NET Framework, a reused <c>SHA512.Create()</c>
+    /// with a copy of each digest (close to <see cref="Sha512CreateReused"/>).
+    /// </summary>
+    internal static void Package(ReadOnlySpan<byte> message, int rounds, Span<byte> digest)
+        => PackageChain.Compute(message, rounds).CopyTo(digest);
 
     /// <summary>
     /// The straightforward version: strings throughout. On .NET <c>SHA512.HashData</c> + <c>Convert.ToHexString</c> + lowercase, as the

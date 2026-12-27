@@ -1,7 +1,7 @@
 namespace OpenUrzednik.Core.Telemetry;
 
 /// <summary>
-/// Metrics that record nothing: the default on .NET Framework (netstandard2.0) when no metrics are passed.
+/// Metrics that record nothing: the default on the netstandard2.0 build (.NET Framework, .NET 8 and .NET 9) when no metrics are passed.
 /// </summary>
 public sealed class NullOpenUrzednikMetrics : IOpenUrzednikMetrics
 {

@@ -5,7 +5,7 @@ namespace OpenUrzednik.MF.WhiteList;
 
 /// <summary>
 /// Checks <see cref="WhiteListOptions.ApiUrl"/> (or the <see cref="HttpClient.BaseAddress"/>) against the MF White List rule on top of the
-/// shared ones in <see cref="RestOptions"/>. Invalid configuration is a programmer error, so it throws (ADR-0002).
+/// shared ones in <see cref="RestOptions"/>. Invalid configuration is a programmer error, so it throws (ADR-0031).
 /// </summary>
 internal static class WhiteListOptionsValidator
 {

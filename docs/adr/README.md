@@ -5,7 +5,7 @@ Decisions are recorded in [MADR](https://adr.github.io/madr/) format, see [ADR-0
 | # | Title | Status |
 |---|---|---|
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | superseded by [ADR-0022](0022-record-architecture-decisions-frozen-at-release.md) |
-| [0002](0002-result-pattern-and-error-handling.md) | Result pattern and error handling | released (v1.0.0) |
+| [0002](0002-result-pattern-and-error-handling.md) | Result pattern and error handling | superseded by [ADR-0031](0031-result-pattern-and-error-details-without-the-obsolete-http-members.md) |
 | [0003](0003-telemetry-abstractions.md) | Telemetry abstractions and adapter packages | superseded by [ADR-0025](0025-telemetry-abstractions-with-metrics.md) |
 | [0004](0004-dependency-policy.md) | Dependency policy | superseded by [ADR-0024](0024-dependency-policy-with-a-7z-reader.md) |
 | [0005](0005-target-frameworks.md) | Target frameworks and one public API | released (v1.0.0) |
@@ -24,7 +24,7 @@ Decisions are recorded in [MADR](https://adr.github.io/madr/) format, see [ADR-0
 | [0018](0018-mutation-testing-before-release.md) | Mutation testing as a required check before every release | superseded by [ADR-0020](0020-mutation-testing-of-every-target-branch.md) |
 | [0019](0019-shared-http-layer-tested-through-test-host.md) | Shared HTTP layer for REST providers, tested through a test-only host | released (v1.1.0) |
 | [0020](0020-mutation-testing-of-every-target-branch.md) | Mutation testing as a required check before every release, on every target branch | superseded by [ADR-0028](0028-mutation-testing-in-shards-of-at-most-10-minutes.md) |
-| [0021](0021-transport-subclasses-of-condition-errors.md) | Error details: transport packages, provider and typed subclasses, and a JSON-shaped metadata view | released (v1.1.0) |
+| [0021](0021-transport-subclasses-of-condition-errors.md) | Error details: transport packages, provider and typed subclasses, and a JSON-shaped metadata view | superseded by [ADR-0031](0031-result-pattern-and-error-details-without-the-obsolete-http-members.md) |
 | [0022](0022-record-architecture-decisions-frozen-at-release.md) | Record architecture decisions, frozen at release | released (v1.1.0) |
 | [0023](0023-mf-white-list-provider.md) | MF White List provider (`OpenUrzednik.MF.WhiteList`) | released (v1.1.0) |
 | [0024](0024-dependency-policy-with-a-7z-reader.md) | Dependency policy, with a 7z reader for the White List flat-file package | released (v1.1.0) |
@@ -34,3 +34,4 @@ Decisions are recorded in [MADR](https://adr.github.io/madr/) format, see [ADR-0
 | [0028](0028-mutation-testing-in-shards-of-at-most-10-minutes.md) | Mutation testing as a required check before every release, on every target branch, in shards of at most 10 minutes | accepted |
 | [0029](0029-compatibility-policy-with-marked-caller-only-interfaces.md) | Compatibility policy, with caller-only interfaces marked in code | accepted |
 | [0030](0030-build-time-code-quality-gate.md) | Build-time code-quality gate: analyzers with one owner per rule, local CodeQL, reasoned suppressions | accepted |
+| [0031](0031-result-pattern-and-error-details-without-the-obsolete-http-members.md) | Result pattern, error contract and error details, without the obsolete HTTP members | accepted |

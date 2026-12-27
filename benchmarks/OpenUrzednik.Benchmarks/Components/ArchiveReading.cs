@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 
 using OpenUrzednik.Core;
+using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 using OpenUrzednik.MF.WhiteList.FlatFile.Json;
@@ -22,7 +23,7 @@ internal static class ArchiveReading
     /// <summary>The package's path.</summary>
     internal static async Task<OpenUrzednikResult<BinaryDayInfo>> StreamAsync(string archivePath, string outputPath, DateOnly day)
     {
-        using var archive = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81_920, FileOptions.Asynchronous);
+        using var archive = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, WhiteListFlatFileDownloadClient.WorkFileBufferSize, FileOptions.Asynchronous);
         return await ArchiveDecoder.DecodeAsync(archive, outputPath, day, CancellationToken.None).ConfigureAwait(false);
     }
 

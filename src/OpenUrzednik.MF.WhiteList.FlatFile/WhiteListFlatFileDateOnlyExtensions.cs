@@ -4,7 +4,7 @@ using OpenUrzednik.Core;
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
-/// <c>DateOnly</c> overloads of the dated methods of the flat-file download client and verifier, on .NET 8 and later (ADR-0027). They
+/// <c>DateOnly</c> overloads of the dated methods of the flat-file download client and verifier, on .NET 10 and later (ADR-0027). They
 /// call the <see cref="DateTime"/> methods, which every target has, so the client and the verifier are the same in every build.
 /// </summary>
 public static class WhiteListFlatFileDateOnlyExtensions

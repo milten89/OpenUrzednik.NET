@@ -35,8 +35,14 @@ public sealed class WhiteListFlatFileDownloadClient
     private const string DayFileExtension = BinaryDayFormat.FileExtension;
     private const string FileDateFormat = DayDate.Format;
 
-    // As the shared HTTP layer's download buffer: large enough for the 7z reader's reads, small enough to stay off the large object heap.
+    // As the shared HTTP layer's download buffer, small enough to stay off the large object heap: the chunks of CopyAsync and the buffer
+    // of the file OpenWorkFile reads (the new work files have WorkFileBufferSize).
     private const int BufferSize = 81_920;
+
+    // The buffer of a new work file, the archive the 7z decoder reads from: with the decoder's own 256 KiB buffer (ArchiveDecoder), it
+    // decodes the real day in 12.3 s against 20.7 s with this file's 80 KiB (#462); neither buffer alone helps. The binary day file
+    // written through the same method gets it too.
+    internal const int WorkFileBufferSize = 1024 * 1024;
 
     private readonly RestRequestExecutor _connection;
     private readonly ClientTelemetry _telemetry;
@@ -65,8 +71,8 @@ public sealed class WhiteListFlatFileDownloadClient
     /// <param name="timeProvider">Clock used for "today" (Europe/Warsaw date) in the date check and the 404 mapping, the download deadline, the <c>RetryAfter</c>
     /// estimate of a 429 and the duration of untraced operations in the metrics; <see langword="null"/> uses <see cref="TimeProvider.System"/>.</param>
     /// <param name="telemetry">Logger, trace source and metrics; <see langword="null"/>, or a property left <see langword="null"/>, uses the
-    /// default: no logging, and the <see cref="WhiteListFlatFileTelemetry.SourceName"/> <c>ActivitySource</c> and <c>Meter</c> on .NET 8 and
-    /// later (none on .NET Framework, netstandard2.0) (ADR-0025).</param>
+    /// default: no logging, and the <see cref="WhiteListFlatFileTelemetry.SourceName"/> <c>ActivitySource</c> and <c>Meter</c> on .NET 10 and
+    /// later (none on the netstandard2.0 build: .NET Framework, .NET 8 and .NET 9) (ADR-0025).</param>
     /// <exception cref="ArgumentNullException"><paramref name="httpClient"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="options"/> or the <see cref="HttpClient.BaseAddress"/> is invalid (see
     /// <see cref="WhiteListFlatFileOptions.Validate"/>).</exception>
@@ -96,6 +102,9 @@ public sealed class WhiteListFlatFileDownloadClient
 
     /// <summary>Wraps each work file the client opens (the identity in production; tests make the I/O asynchronous).</summary>
     internal Func<Stream, Stream> WrapWorkFile { get; init; } = static stream => stream;
+
+    /// <summary>Creates a new work file (its path, the options besides asynchronous I/O); tests record its flushes.</summary>
+    internal Func<string, FileOptions, FileStream> CreateWorkFileStream { get; init; } = NewWorkFile;
 
     /// <summary>Runs after an archive was decoded into the working file (its path), before the file is checked; tests damage it there.</summary>
     internal Action<string>? AfterDecoding { get; init; }
@@ -290,7 +299,8 @@ public sealed class WhiteListFlatFileDownloadClient
         {
             // Closed when the try block ends, before the finally block can delete it; the day only keeps the path. The result is
             // returned from inside the block, so no local is assigned in it (/stryker section 5: removing the block stays compilable).
-            using var file = CreateWorkFile(path, FileOptions.None);
+            using var disk = CreateWorkFileStream(path, FileOptions.None);
+            using var file = WrapWorkFile(disk);
             var length = await CopyAsync(source, file, MaxBinaryLength, cancellationToken).ConfigureAwait(false);
             if (length < 0)
             {
@@ -298,6 +308,11 @@ public sealed class WhiteListFlatFileDownloadClient
                     day, traceSpan));
             }
 
+            // The copy goes from the operating system's cache to the disk before a store can rename it into place (#498), as the
+            // archive's writer does with the file it writes (BinaryDayWriter).
+#pragma warning disable CA1849 // FlushAsync empties only the stream's own buffer, not the operating system's; .NET has no asynchronous flush to the disk.
+            disk.Flush(flushToDisk: true);
+#pragma warning restore CA1849
             traceSpan.SetTag("mf_white_list_flat_file.file_length", length);
             file.Position = 0;
             var validated = await BinaryDayValidator.ValidateAsync(file, day, cancellationToken).ConfigureAwait(false);
@@ -376,12 +391,14 @@ public sealed class WhiteListFlatFileDownloadClient
     // A new file of this call only: the work directory is created first; another call's files have other names.
     private Stream CreateWorkFile(string path, FileOptions options)
     {
-        using var guard = new DisposeGuard<FileStream>(
-            new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, BufferSize, FileOptions.Asynchronous | options));
+        using var guard = new DisposeGuard<FileStream>(CreateWorkFileStream(path, options));
         var wrapped = WrapWorkFile(guard.Value);
         guard.Release();
         return wrapped;
     }
+
+    private static FileStream NewWorkFile(string path, FileOptions options)
+        => new(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, WorkFileBufferSize, FileOptions.Asynchronous | options);
 
     // A file of this call that exists, for reading.
     private Stream OpenWorkFile(string path)

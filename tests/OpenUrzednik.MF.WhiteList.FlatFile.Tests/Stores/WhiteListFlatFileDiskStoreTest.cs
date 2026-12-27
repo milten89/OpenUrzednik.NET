@@ -200,15 +200,6 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
         return read.Layout;
     }
 
-    // A file changed after it was written gets a new SHA-256, so the store's check gets past the checksum to the change.
-    private static void RewriteChecksum(byte[] file)
-    {
-        var data = new byte[file.Length - BinaryDayFormat.HeaderLength + BinaryDayFormat.ChecksumOffset];
-        Array.Copy(file, BinaryDayFormat.HeaderLength, data, 0, file.Length - BinaryDayFormat.HeaderLength);
-        Array.Copy(file, 0, data, file.Length - BinaryDayFormat.HeaderLength, BinaryDayFormat.ChecksumOffset);
-        System.Security.Cryptography.SHA256.HashData(data).CopyTo(file, BinaryDayFormat.ChecksumOffset);
-    }
-
     private static void Overwrite(string path, long offset, byte[] bytes)
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.Write);

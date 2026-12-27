@@ -46,8 +46,8 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
     /// <param name="timeProvider">Clock for the duration of untraced checks in the metrics; <see langword="null"/> uses
     /// <see cref="TimeProvider.System"/>.</param>
     /// <param name="telemetry">Logger, trace source and metrics; <see langword="null"/>, or a property left <see langword="null"/>, uses
-    /// the default: no logging, and the <see cref="WhiteListFlatFileTelemetry.SourceName"/> <c>ActivitySource</c> and <c>Meter</c> on .NET 8
-    /// and later (none on .NET Framework, netstandard2.0) (ADR-0025).</param>
+    /// the default: no logging, and the <see cref="WhiteListFlatFileTelemetry.SourceName"/> <c>ActivitySource</c> and <c>Meter</c> on .NET 10
+    /// and later (none on the netstandard2.0 build: .NET Framework, .NET 8 and .NET 9) (ADR-0025).</param>
     /// <exception cref="ArgumentNullException"><paramref name="store"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="options"/> is invalid (see <see cref="WhiteListFlatFileOptions.Validate"/>).</exception>
     public WhiteListFlatFileVerifier(IWhiteListFlatFileStore store, WhiteListFlatFileOptions? options = null, TimeProvider? timeProvider = null,

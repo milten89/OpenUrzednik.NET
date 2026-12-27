@@ -4,7 +4,7 @@ using OpenUrzednik.Core;
 namespace OpenUrzednik.MF.WhiteList;
 
 /// <summary>
-/// <c>DateOnly</c> overloads of the MF White List clients' date methods, on .NET 8 and later. They call the <see cref="DateTime"/> methods,
+/// <c>DateOnly</c> overloads of the MF White List clients' date methods, on .NET 10 and later. They call the <see cref="DateTime"/> methods,
 /// which every target has, so the interfaces stay the same in every build.
 /// </summary>
 public static class WhiteListDateOnlyExtensions

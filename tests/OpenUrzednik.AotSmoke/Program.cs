@@ -17,7 +17,6 @@ using OpenUrzednik.Extensions.Logging;
 using OpenUrzednik.MF.WhiteList;
 using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.Nbp;
-using OpenUrzednik.Nbp.Table;
 using OpenUrzednik.Transport.Http;
 
 using static System.FormattableString;
@@ -126,7 +125,7 @@ using (var httpClient = new HttpClient(new FixtureHandler(HttpStatusCode.OK, bod
         malformed.IsFailure && malformed.Errors[0].Code == SerializationError.ErrorCode, Describe(malformed));
 }
 
-// Metadata forms under Native AOT: ISO 8601 durations from Core's formatter, the HTTP status as an int (ADR-0021).
+// Metadata forms under Native AOT: ISO 8601 durations from Core's formatter, the HTTP status as an int (ADR-0031).
 var rateLimited = new HttpRateLimitExceededError("Too many requests.", TimeSpan.FromSeconds(90), HttpStatusCode.TooManyRequests);
 var timedOut = new RequestTimeoutError("Timed out.", TimeSpan.FromMilliseconds(500));
 Check("metadata: durations are ISO 8601 and the HTTP status an int",

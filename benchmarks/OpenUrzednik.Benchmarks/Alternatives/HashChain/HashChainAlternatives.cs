@@ -72,6 +72,9 @@ public class HashChainAlternatives
     [Benchmark]
     public byte FusedManagedScalar() => Run(Sha512Fused.Chain);
 
+    [Benchmark]
+    public byte Package() => Run(HashChains.Package);
+
     private byte Run(ChainFunction function)
     {
         function(_message, ChainInputs.Rounds, _digest);

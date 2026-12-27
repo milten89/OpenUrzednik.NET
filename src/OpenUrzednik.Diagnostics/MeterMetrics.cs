@@ -14,9 +14,9 @@ namespace OpenUrzednik.Diagnostics;
 /// </summary>
 /// <remarks>
 /// <see cref="GetShared"/> returns the metrics on the one meter per name for the process, shared with the clients' own
-/// default on .NET 8 and later; <see cref="Create"/> returns metrics on a DI container's <see cref="IMeterFactory"/> meter.
-/// Histogram bucket advice (<c>InstrumentAdvice</c>) is applied on .NET 10 and
-/// .NET Framework, not on .NET 8, whose built-in System.Diagnostics.DiagnosticSource predates it.
+/// default on .NET 10 and later; <see cref="Create"/> returns metrics on a DI container's <see cref="IMeterFactory"/> meter.
+/// Histogram bucket advice (<c>InstrumentAdvice</c>) is applied on every target (on netstandard2.0 through the
+/// System.Diagnostics.DiagnosticSource package).
 /// </remarks>
 public sealed class MeterMetrics : IOpenUrzednikMetrics
 {
@@ -32,7 +32,7 @@ public sealed class MeterMetrics : IOpenUrzednikMetrics
 
     /// <summary>
     /// Returns the metrics for the meter <paramref name="name"/>, shared by the whole process and with the clients' own
-    /// default on .NET 8 and later.
+    /// default on .NET 10 and later.
     /// </summary>
     /// <param name="name">The meter name, the provider's source name (e.g. <c>NbpTelemetry.SourceName</c>).</param>
     /// <returns>The same instance for the same name.</returns>

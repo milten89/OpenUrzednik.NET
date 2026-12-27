@@ -16,17 +16,17 @@ dotnet add package OpenUrzednik.MF.WhiteList.DependencyInjection
 
 ## Dependencies
 
-| Package | net10.0 and netstandard2.0 | net8.0 |
-|---|---|---|
-| `Microsoft.Extensions.Http` | 10.0.x or later | 8.0.x or later |
-| `Microsoft.Extensions.Options` | 10.0.x or later | 8.0.x or later |
-| `Polly.Core` | 8.x | 8.x |
+| Package | Version |
+|---|---|
+| `Microsoft.Extensions.Http` | 10.0.x or later |
+| `Microsoft.Extensions.Options` | 10.0.x or later |
+| `Polly.Core` | 8.x |
 
-A .NET 8 app therefore stays on Microsoft.Extensions 8.x. `Polly.Core` is there for the exception types the package recognises when a resilience handler rejects a request. The package also depends on [OpenUrzednik.MF.WhiteList](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList), [OpenUrzednik.Extensions.Logging](https://www.nuget.org/packages/OpenUrzednik.Extensions.Logging) and [OpenUrzednik.Diagnostics](https://www.nuget.org/packages/OpenUrzednik.Diagnostics), which bring their own dependencies.
+Since 2.0 every app, a .NET 8 or .NET 9 one included, gets Microsoft.Extensions 10.x. `Polly.Core` is there for the exception types the package recognises when a resilience handler rejects a request. The package also depends on [OpenUrzednik.MF.WhiteList](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList), [OpenUrzednik.Extensions.Logging](https://www.nuget.org/packages/OpenUrzednik.Extensions.Logging) and [OpenUrzednik.Diagnostics](https://www.nuget.org/packages/OpenUrzednik.Diagnostics), which bring their own dependencies.
 
 ## Trimming and Native AOT
 
-The .NET builds (`net8.0`, `net10.0`) are trimming- and Native AOT-compatible: publishing an app with trimming or Native AOT gives no warning from this package. CI checks it on every change ([ADR-0014](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0014-trimming-and-native-aot.md)). The `netstandard2.0` build (.NET Framework) isn't covered.
+The .NET build (`net10.0`) is trimming- and Native AOT-compatible: publishing an app with trimming or Native AOT gives no warning from this package. CI checks it on every change ([ADR-0014](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0014-trimming-and-native-aot.md)). The `netstandard2.0` build (.NET Framework) isn't covered.
 
 ## Usage
 
@@ -117,7 +117,7 @@ builder.Services.AddHttpClient<IWhiteListClient, WhiteListClient>((httpClient, s
     .AddStandardResilienceHandler();
 ```
 
-A bare `AddHttpClient<IWhiteListClient, WhiteListClient>()` isn't supported: resolving the client throws an `InvalidOperationException`. A client registered this way gets no logger unless you pass one, records spans and metrics only on .NET 8 and later unless you pass an `OpenUrzednikTelemetry` (see the [base README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#logging-and-tracing)), gets Microsoft's `HttpClient` log entries with the identifiers in the path (call `RemoveAllLoggers()` on its builder to drop them, see [Logs without identifiers](#logs-without-identifiers)), and turns a resilience handler's rejections into errors only if you call `AddOpenUrzednikMFWhiteListRejectionHandler()` on its builder, as above; see [Rejections](#rejections). Calling it more than once, or on the builder `AddOpenUrzednikMFWhiteList()` returns, adds nothing.
+A bare `AddHttpClient<IWhiteListClient, WhiteListClient>()` isn't supported: resolving the client throws an `InvalidOperationException`. A client registered this way gets no logger unless you pass one, records spans and metrics only on .NET 10 and later unless you pass an `OpenUrzednikTelemetry` (see the [base README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#logging-and-tracing)), gets Microsoft's `HttpClient` log entries with the identifiers in the path (call `RemoveAllLoggers()` on its builder to drop them, see [Logs without identifiers](#logs-without-identifiers)), and turns a resilience handler's rejections into errors only if you call `AddOpenUrzednikMFWhiteListRejectionHandler()` on its builder, as above; see [Rejections](#rejections). Calling it more than once, or on the builder `AddOpenUrzednikMFWhiteList()` returns, adds nothing.
 
 ## Logs without identifiers
 

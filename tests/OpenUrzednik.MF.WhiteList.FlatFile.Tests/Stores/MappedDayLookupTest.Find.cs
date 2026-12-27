@@ -32,7 +32,7 @@ public sealed partial class MappedDayLookupTest
         var (path, _, exempt) = await MinistryCopyAsync();
         var bytes = new byte[WhiteListFlatFileHash.Size];
         exempt[0].CopyTo(bytes);
-        var slot = (bytes[0] << 8) | bytes[1];
+        var slot = DayCorruptions.Prefix(bytes);
         Overwrite(path, Layout(path).ExemptIndexOffset + (slot * 4L), [2, 0, 0, 0, 1, 0, 0, 0]);
         using var lookup = MappedDayLookup.Open(path, ArchiveFixtures.Day).Value;
 

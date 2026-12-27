@@ -19,7 +19,7 @@ using WireMock.Server;
 
 namespace OpenUrzednik.IntegrationTests.MF.WhiteList.WireMock;
 
-// The flat-file download client against a server that answers like the ministry's host, and every ADR-0002 error path (ADR-0027). The
+// The flat-file download client against a server that answers like the ministry's host, and every ADR-0031 error path (ADR-0027). The
 // archives are the 7z fixtures built from the ministry's test JSON of 21.11.2019 (no test archive is published); one archive is one
 // answer, so there is no empty answer to test.
 public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable

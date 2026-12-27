@@ -7,7 +7,7 @@ using Shouldly;
 
 namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
-// ADR-0002 error paths. The currency and table clients have the same set.
+// ADR-0031 error paths. The currency and table clients have the same set.
 public sealed partial class NbpGoldPriceClientWireMockTest
 {
     [Fact]

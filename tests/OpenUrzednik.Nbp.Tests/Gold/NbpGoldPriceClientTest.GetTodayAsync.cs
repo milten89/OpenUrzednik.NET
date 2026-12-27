@@ -5,7 +5,6 @@ using Bogus;
 using NSubstitute;
 
 using OpenUrzednik.Core.Errors;
-using OpenUrzednik.Nbp.Gold;
 using OpenUrzednik.Nbp.Tests.Fakes;
 using OpenUrzednik.Nbp.UrlBuilder;
 using OpenUrzednik.TestCommon.Extensions;

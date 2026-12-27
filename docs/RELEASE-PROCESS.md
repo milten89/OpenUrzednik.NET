@@ -20,7 +20,7 @@ All published packages share one version (lockstep, [ADR-0008](adr/0008-branchin
 
   `1.1.0-preview.1 < … < 1.1.0-preview.37 < 1.1.0 < 1.1.1 < 1.2.0-preview.1`
 
-- **After a release**, `develop` moves to the next minor (`"1.2.0-preview.{height}"`). A PR that adds a breaking change moves it to the next major instead (`"2.0.0-preview.{height}"`). Until 1.0.0, `develop` stays at `"0.1.0-preview.{height}"`, and breaking changes don't change the version.
+- **After a release**, `develop` moves to the next minor (`"1.2.0-preview.{height}"`). A PR that adds a breaking change moves it to the next major instead (`"2.0.0-preview.{height}"`), or a PR does that earlier when the maintainer settles that the next release is a major (as #526 did when 1.2.0 was skipped). Until 1.0.0, `develop` stays at `"0.1.0-preview.{height}"`, and breaking changes don't change the version.
 - **Dependencies between the packages are minimums.** A `ProjectReference` becomes a NuGet dependency on the same version or later: `OpenUrzednik.Nbp` 1.1.0 depends on `OpenUrzednik.Core` >= 1.1.0. Update all OpenUrzednik packages together.
 - **1.0.0 is the one exception**: that release changes the number (`"0.1.0-preview.{height}"` → `"1.0.0"`) instead of removing the suffix. The versions published before this scheme (`0.1.0-preview`, `1.0.0-preview.N`, `1.0.N-preview.g<commit>`) are unlisted on nuget.org, and the `v0.1.0-preview` tag from that time is ignored. Unlisting doesn't change how versions sort: a project already on a `1.0.N` preview must update to 1.0.0 explicitly.
 
@@ -62,7 +62,7 @@ We assume full API compatibility between `1.0` and `1.1` (per SemVer — a minor
 break compatibility), so within one major version there is **no need for a separate support line or for NBGV
 branch-naming**. For the previous major version, see [Support for the previous major version](#support-for-the-previous-major-version).
 
-Which fixes become a hotfix: the maintainer decides at triage and writes "hotfix" in the issue. A hotfix is for a critical bug in the current release, for example wrong data returned, a throw where a result is promised ([ADR-0002](adr/0002-result-pattern-and-error-handling.md)), a target framework that breaks, identifiers leaking into logs, or a regression from the last release. Other fixes go into `develop` and ship in the next release. A hotfix adds no public API, so a fix that needs one waits for the next minor. A fix judged critical after it merged into `develop` is cherry-picked into the hotfix branch. A vulnerability follows the [security fix](#security-fix) steps. The full process:
+Which fixes become a hotfix: the maintainer decides at triage and writes "hotfix" in the issue. A hotfix is for a critical bug in the current release, for example wrong data returned, a throw where a result is promised ([ADR-0031](adr/0031-result-pattern-and-error-details-without-the-obsolete-http-members.md)), a target framework that breaks, identifiers leaking into logs, or a regression from the last release. Other fixes go into `develop` and ship in the next release. A hotfix adds no public API, so a fix that needs one waits for the next minor. A fix judged critical after it merged into `develop` is cherry-picked into the hotfix branch. A vulnerability follows the [security fix](#security-fix) steps. The full process:
 
 1. Create a branch from the tag of the last released version:
 

@@ -14,7 +14,7 @@ internal sealed class RestProviderProfile
     /// <param name="name">Short lowercase name used in span names (e.g. <c>nbp</c> gives <c>nbp.http.get</c>) and as the <c>{provider}</c> log property.</param>
     /// <param name="displayName">Name used in error messages, e.g. <c>NBP API</c>.</param>
     /// <param name="mapErrorAsync">
-    /// Optional override for non-success responses. Return <see langword="null"/> to use the default mapping (ADR-0002).
+    /// Optional override for non-success responses. Return <see langword="null"/> to use the default mapping (ADR-0031).
     /// Expected failures, e.g. an error body that isn't valid JSON, must be returned as errors or <see langword="null"/>:
     /// anything the override throws reaches the caller of <see cref="RestRequestExecutor.GetAsync{TDto}(string, System.Text.Json.Serialization.Metadata.JsonTypeInfo{TDto}, CancellationToken)"/>.
     /// </param>
@@ -42,7 +42,7 @@ internal sealed class RestProviderProfile
     /// <summary>
     /// Gets the optional override for non-success responses. It runs before the default mapping; a <see langword="null"/> result falls back to it.
     /// An error it returns for a response is the HTTP subclass of its condition from <c>OpenUrzednik.Transport.Http</c> (e.g. <c>HttpBadRequestError</c>,
-    /// with the response's status code) or a provider's subclass of it, never the plain condition type (ADR-0021).
+    /// with the response's status code) or a provider's subclass of it, never the plain condition type (ADR-0031).
     /// Exceptions it throws aren't caught: they reach the caller and mark the span as failed.
     /// </summary>
     public Func<ErrorResponseContext, Task<OpenUrzednikError?>>? MapErrorAsync { get; }

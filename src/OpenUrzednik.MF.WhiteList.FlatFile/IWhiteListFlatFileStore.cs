@@ -11,7 +11,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Every method returns its failures as results (ADR-0002): a store that keeps its data elsewhere maps its own library's exceptions to
+/// Every method returns its failures as results (ADR-0031): a store that keeps its data elsewhere maps its own library's exceptions to
 /// the library's error types (a connection failure to <see cref="ConnectionFailedError"/>, a timeout to <see cref="RequestTimeoutError"/>,
 /// …). A day the store doesn't have is a <see cref="NotFoundError"/>. Only caller cancellation and <see langword="null"/> arguments throw
 /// (synchronously, before the task exists), plus <see cref="FindAsync"/>'s empty list of hashes, a programmer error; an argument that

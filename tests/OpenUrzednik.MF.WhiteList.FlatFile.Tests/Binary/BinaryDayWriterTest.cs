@@ -11,7 +11,7 @@ using static OpenUrzednik.MF.WhiteList.FlatFile.Tests.FlatFileSamples;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
 
-public class BinaryDayWriterTest
+public partial class BinaryDayWriterTest
 {
     [Fact]
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The explicit Dispose is the step the test checks.")]
@@ -31,37 +31,6 @@ public class BinaryDayWriterTest
 
         // Assert
         directory.Files().ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task CompleteAsync_ExemptWrittenFirst_CopiesItAfterTheActiveListAndDeletesTheSideFile()
-    {
-        // Arrange
-        var faker = new Faker().WithConstantSeed();
-        var active = SortedHashes(faker, 3);
-        var exempt = SortedHashes(faker, 2);
-        using var directory = new TempDirectory();
-        var path = directory.File("day.bin");
-
-        // Act
-        using (var writer = new BinaryDayWriter(path, static stream => stream))
-        {
-            writer.BeginExempt();
-            await writer.WriteAsync(exempt.SelectMany(h => h).ToArray(), 0, 128, TestContext.Current.CancellationToken);
-            writer.BeginActive();
-            await writer.WriteAsync(active.SelectMany(h => h).ToArray(), 0, 192, TestContext.Current.CancellationToken);
-            await writer.CompleteAsync(SampleDay, 7, [Mask], TestContext.Current.CancellationToken);
-        }
-
-        // Assert
-        directory.Files().ShouldBe([path]);
-        var file = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
-        file.AsSpan(4096, 192).ToArray().ShouldBe(active.SelectMany(h => h).ToArray());
-        file.AsSpan(4096 + 192, 128).ToArray().ShouldBe(exempt.SelectMany(h => h).ToArray());
-        using var stream = new MemoryStream(file);
-        var validated = await BinaryDayValidator.ValidateAsync(stream, SampleDay, TestContext.Current.CancellationToken);
-        validated.IsSuccess.ShouldBeTrue();
-        validated.Value.TransformationCount.ShouldBe(7);
     }
 
     [Fact]
@@ -171,6 +140,27 @@ public class BinaryDayWriterTest
         thrown.ShouldBeSameAs(failure);
         opened.ShouldNotBeNull().CanWrite.ShouldBeFalse();
         directory.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Ctor_Started_DoesNotDeleteTheFile()
+    {
+        // Arrange: the new file shares deletes, so a delete the constructor attempted after it opened the file succeeds on Windows too
+        // (#502); with the writer's own FileShare.None, Windows refuses it and only other systems would show it.
+        using var directory = new TempDirectory();
+        var path = directory.File("day.bin");
+
+        // Act
+        using (var writer = new BinaryDayWriter(path, static stream => stream, static newPath =>
+            new FileStream(newPath, FileMode.CreateNew, FileAccess.Write, FileShare.Delete, 1, FileOptions.Asynchronous)))
+        {
+            writer.BeginActive();
+            writer.BeginExempt();
+            await writer.CompleteAsync(SampleDay, 1, [], TestContext.Current.CancellationToken);
+        }
+
+        // Assert: completed and closed, so a file deleted while it was open is gone on every system by now.
+        directory.Files().ShouldBe([path]);
     }
 
     [Fact]

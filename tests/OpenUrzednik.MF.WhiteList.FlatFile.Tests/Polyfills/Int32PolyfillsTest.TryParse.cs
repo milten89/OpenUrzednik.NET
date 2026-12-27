@@ -13,8 +13,8 @@
 // - " +123" with PositiveSign "\u00A0" and NegativeSign " +": .NET Framework's parser returns false (checked on net472), for the same
 //   reason as the binary rows.
 // - Whitespace between a sign or an opening parenthesis and the digits ("- 123", "~ 123", "( 123 )" …) and the longer of two
-//   overlapping signs ("-+123" with NegativeSign "-+"): dotnet/runtime at this commit is .NET 11 development, and .NET 10 and .NET 8 (the
-//   BCL this file's net10.0 and net8.0 builds test) refuse these rows too, as does .NET Framework.
+//   overlapping signs ("-+123" with NegativeSign "-+"): dotnet/runtime at this commit is .NET 11 development, and .NET 10 (the
+//   BCL this file's net10.0 build tests) refuse these rows too, as does .NET Framework.
 // TryParse_EntryName_ReturnsTheDate is the project's own: the archive entry name the decoder parses.
 using System.Globalization;
 

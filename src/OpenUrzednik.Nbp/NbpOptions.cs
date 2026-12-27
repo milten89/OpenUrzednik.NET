@@ -16,7 +16,11 @@ public sealed class NbpOptions
     /// <summary>
     /// The public NBP API, used when neither <see cref="ApiUrl"/> nor <see cref="HttpClient.BaseAddress"/> is set.
     /// </summary>
-    public const string DefaultApiUrl = "https://api.nbp.pl/api/";
+    /// <remarks>
+    /// A read-only field, not a constant, so a patch that follows a move of NBP's host reaches apps that name it without a rebuild.
+    /// </remarks>
+    // Stryker disable once String : false survivor, Stryker can't activate a static field initializer; an empty URL fails NbpOptionsTest.DefaultApiUrl_Always_IsTheProductionHostRoot and the ctor tests' default URL (checked by hand)
+    public static readonly string DefaultApiUrl = "https://api.nbp.pl/api/";
 
     /// <summary>
     /// Base URL of the NBP API, e.g. a proxy or gateway in front of it. Must be an absolute <c>https</c> URL without a query or fragment.

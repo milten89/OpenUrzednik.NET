@@ -3,14 +3,14 @@ using System.Net;
 using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core.Errors;
-using OpenUrzednik.Nbp.Table;
+using OpenUrzednik.Nbp;
 using OpenUrzednik.Transport.Http;
 
 using Shouldly;
 
 namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
 
-// ADR-0002 error paths, the same set as for the gold price client.
+// ADR-0031 error paths, the same set as for the gold price client.
 public sealed partial class NbpExchangeRateTableClientWireMockTest
 {
     [Fact]

@@ -1,9 +1,13 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+
+using Bogus;
 
 using NSubstitute;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Telemetry;
+using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -39,10 +43,10 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var bytes = await StoredMinistryBytesAsync();
         var exemptBytes = new byte[WhiteListFlatFileHash.Size];
         exempt[0].CopyTo(exemptBytes);
-        var slot = (exemptBytes[0] << 8) | exemptBytes[1];
+        var slot = DayCorruptions.Prefix(exemptBytes);
         var offset = (int)LayoutOf(bytes).ExemptIndexOffset + (slot * 4);
         new byte[] { 2, 0, 0, 0, 1, 0, 0, 0 }.CopyTo(bytes, offset);
-        RewriteChecksum(bytes);
+        DayCorruptions.RewriteChecksum(bytes);
         using var directory = new TempDirectory();
         using var store = CreateDiskStore(directory);
         await File.WriteAllBytesAsync(directory.File("20191121.bin"), bytes, Token);
@@ -494,6 +498,54 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         stillChecking.ShouldBeTrue();
         (await Within(other)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
         (await Within(ended.Task)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task FindAsync_CorruptedDayFile_ReturnsATypedErrorOrTheReferenceAnswer()
+    {
+        // Arrange: the corruption sweep's cases for the store (DayCorruptions): the header bits that get past the header check, the
+        // lengths the store tells apart, the header changes that pass that check and the changes behind the header. Each case is a day
+        // file in a directory and a store of its own.
+        var faker = new Faker().WithConstantSeed();
+        var day = await DayCorruptions.CreateAsync(faker);
+        var corruptions = DayCorruptions.SampledHeaderFlips().Select(flip => DayCorruptions.Flip(flip.Offset, flip.Bit))
+            .Concat(DayCorruptions.StoreTruncations(day))
+            .Concat(DayCorruptions.LayoutChanges(day))
+            .Concat(DayCorruptions.BodyChanges(day))
+            .ToList();
+        var probes = day.Probes().ToList();
+        using var directory = new TempDirectory();
+        var mismatches = new List<string>();
+        var cases = 0;
+        var everyProbe = false;
+
+        // Act: every probe of the first valid file; two probes of each other file (for a damaged one, the check's error, then the error
+        // the store keeps for the file). The mutation shards re-run this test for each mutant it covers, so it stays small.
+        foreach (var corruption in corruptions)
+        {
+            var caseDirectory = directory.File((cases++).ToString(CultureInfo.InvariantCulture));
+            Directory.CreateDirectory(caseDirectory);
+            await File.WriteAllBytesAsync(Path.Join(caseDirectory, "20261212.bin"), corruption.Damage(day.File), Token);
+            using var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = caseDirectory });
+            var probeCount = !everyProbe && corruption.ForStore.Contains(DayCorruptions.Valid) ? probes.Count : 2;
+            everyProbe |= probeCount == probes.Count;
+            foreach (var (candidates, expected) in probes.Take(probeCount))
+            {
+                var result = default(OpenUrzednikResult<WhiteListFlatFileMatch>);
+                await Should.NotThrowAsync(async () => result = await store.FindAsync(FlatFileSamples.SampleDay.ToPublicDate(), candidates, Token),
+                    corruption.Name);
+                var outcome = DayCorruptions.Outcome(result);
+                if (!corruption.ForStore.Contains(outcome))
+                    mismatches.Add(corruption.Name + ": " + outcome);
+                else if (result.IsSuccess && result.Value != expected)
+                    mismatches.Add(corruption.Name + ": " + result.Value + " instead of " + expected);
+            }
+        }
+
+        // Assert
+        mismatches.ShouldBeEmpty();
+        cases.ShouldBe(corruptions.Count);
+        everyProbe.ShouldBeTrue("no valid case ran every probe");
     }
 
     // A logger whose task completes once the store logs a damaged file: after the check, before the store acts on its result. A file

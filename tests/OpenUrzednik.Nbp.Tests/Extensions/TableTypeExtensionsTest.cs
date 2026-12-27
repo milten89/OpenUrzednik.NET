@@ -1,5 +1,4 @@
 using OpenUrzednik.Nbp.Extensions;
-using OpenUrzednik.Nbp.Table;
 
 using Shouldly;
 

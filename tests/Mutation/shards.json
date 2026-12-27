@@ -36,6 +36,11 @@
         "src/OpenUrzednik.Nbp/Currency/**",
         "src/OpenUrzednik.Nbp/Table/**",
         "src/OpenUrzednik.Nbp/Gold/**",
+        "src/OpenUrzednik.Nbp/Currency*.cs",
+        "src/OpenUrzednik.Nbp/BuySellExchangeRate*.cs",
+        "src/OpenUrzednik.Nbp/ExchangeRateTable.cs",
+        "src/OpenUrzednik.Nbp/Table*.cs",
+        "src/OpenUrzednik.Nbp/GoldPrice.cs",
         "src/OpenUrzednik.Nbp/Common/NbpPayload.cs",
         "src/OpenUrzednik.Nbp/Common/NbpRequestPipeline.cs",
         "src/OpenUrzednik.Nbp/NbpOptions.cs",
@@ -116,9 +121,30 @@
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-checks.json",
       "strict": [
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/**",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/AccountFormatValidator.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/ChainInput.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/DayInfoCheck.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/HashChain.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/MaskCandidates.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileVerifier.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileCheckResult.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-sha512": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-sha512.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/FusedSha512.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-multi-buffer": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-multi-buffer.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/MultiBufferSha512.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Checks/Sha512Lanes.cs"
       ],
       "break": 100
     },
@@ -145,6 +171,7 @@
       "strict": [
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/ArrayDayLookup.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/DayLookup.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/InterpolationSearch.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileMemoryStore.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDayInfo.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileMatch.cs"
