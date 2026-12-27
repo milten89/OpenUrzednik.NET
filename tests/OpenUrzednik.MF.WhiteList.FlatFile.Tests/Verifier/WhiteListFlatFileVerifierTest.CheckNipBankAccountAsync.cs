@@ -279,6 +279,102 @@ public sealed partial class WhiteListFlatFileVerifierTest
     }
 
     [Theory]
+    [InlineData(WhiteListFlatFileProfile.Balanced, null)]
+    [InlineData(WhiteListFlatFileProfile.Memory, null)]
+    [InlineData(WhiteListFlatFileProfile.Speed, null)]
+    [InlineData(WhiteListFlatFileProfile.Speed, 2)]
+    [InlineData(WhiteListFlatFileProfile.Balanced, 8)]
+    public async Task CheckNipBankAccountAsync_VirtualAccountAmongManyMasks_ReturnsItsStatusWithEveryProfile(WhiteListFlatFileProfile profile, int? parallelism)
+    {
+        // Arrange: the active list holds the candidate of the 17th of 23 masks of the account's bank; one thread or several (#479).
+        var day = FlatFileSamples.SampleDay.ToPublicDate();
+        var masks = BankMasks();
+        var candidate = StoreDays.ReferenceChain("20261212" + LeakNip + Candidate(masks[16]), 7);
+        var store = new WhiteListFlatFileMemoryStore();
+        using (var synthetic = await StoreDays.SyntheticAsync(_work, [candidate], [], rounds: 7, masks: masks))
+            (await store.ImportAsync(synthetic, Token)).IsSuccess.ShouldBeTrue();
+        var sut = new WhiteListFlatFileVerifier(store, new WhiteListFlatFileOptions { Profile = profile, MaskCandidateParallelism = parallelism });
+
+        // Act
+        var result = await sut.CheckNipBankAccountAsync(LeakNip, LeakAccount, day, Token);
+
+        // Assert
+        result.Value.ShouldBe(new WhiteListFlatFileCheckResult(VatStatus.Active, true, day));
+    }
+
+    [Fact]
+    public async Task CheckNipBankAccountAsync_SeveralThreads_LooksUpTheCandidatesOneThreadComputes()
+    {
+        // Arrange: the same miss at a bank with 23 masks, on one thread (Balanced) and over eight (Speed's override).
+        var info = new WhiteListFlatFileDayInfo(Day, 7, BankMasks(), 15, 2);
+        var serialStore = SubstituteStore(info);
+        var parallelStore = SubstituteStore(info);
+        var serial = new WhiteListFlatFileVerifier(serialStore);
+        var parallel = new WhiteListFlatFileVerifier(parallelStore, new WhiteListFlatFileOptions { Profile = WhiteListFlatFileProfile.Speed, MaskCandidateParallelism = 8 });
+
+        // Act
+        await serial.CheckNipBankAccountAsync(LeakNip, LeakAccount, Day, Token);
+        await parallel.CheckNipBankAccountAsync(LeakNip, LeakAccount, Day, Token);
+
+        // Assert: the exact hash, then the 23 candidates in the masks' order, the same on both.
+        var expected = Lookups(serialStore);
+        expected.Select(hashes => hashes.Count).ShouldBe([1, 23]);
+        Lookups(parallelStore).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData(WhiteListFlatFileProfile.Speed, null)]
+    [InlineData(WhiteListFlatFileProfile.Balanced, 2)]
+    public async Task CheckNipBankAccountAsync_CancelledBeforeTheCandidatesOnSeveralThreads_ThrowsOperationCanceledException(WhiteListFlatFileProfile profile,
+        int? parallelism)
+    {
+        // Arrange: the caller cancels while the store looks up the exact hash; Speed's threads then don't start the candidates' chains.
+        // Speed takes every logical processor: at least two runs of the 23 candidates on a machine with two or more.
+        Assert.SkipWhen(parallelism is null && Environment.ProcessorCount < 2, "One logical processor: Speed computes the candidates on the calling thread.");
+        using var cancellation = new CancellationTokenSource();
+        var store = Substitute.For<IWhiteListFlatFileStore>();
+        store.GetDayAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(OpenUrzednikResult.Success(new WhiteListFlatFileDayInfo(Day, 7, BankMasks(), 15, 2)));
+        store.FindAsync(Arg.Any<DateTime>(), Arg.Any<IReadOnlyList<WhiteListFlatFileHash>>(), Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            await cancellation.CancelAsync();
+            return OpenUrzednikResult.Success(WhiteListFlatFileMatch.None);
+        });
+        var sut = new WhiteListFlatFileVerifier(store, new WhiteListFlatFileOptions { Profile = profile, MaskCandidateParallelism = parallelism });
+
+        // Act
+        await Should.ThrowAsync<OperationCanceledException>(() => sut.CheckNipBankAccountAsync(LeakNip, LeakAccount, Day, cancellation.Token));
+
+        // Assert: the candidates are never looked up.
+        Lookups(store).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task CheckNipBankAccountAsync_CancelledBeforeTheCandidatesOnOneThread_LeavesTheCancellationToTheStore()
+    {
+        // Arrange: one thread has no point to stop at between the chains, as before the profiles; the store gets the cancelled token
+        // with the candidates (a built-in store then throws).
+        using var cancellation = new CancellationTokenSource();
+        var store = Substitute.For<IWhiteListFlatFileStore>();
+        store.GetDayAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(OpenUrzednikResult.Success(new WhiteListFlatFileDayInfo(Day, 7, BankMasks(), 15, 2)));
+        store.FindAsync(Arg.Any<DateTime>(), Arg.Any<IReadOnlyList<WhiteListFlatFileHash>>(), Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            await cancellation.CancelAsync();
+            return OpenUrzednikResult.Success(WhiteListFlatFileMatch.None);
+        });
+        var sut = new WhiteListFlatFileVerifier(store, new WhiteListFlatFileOptions { Profile = WhiteListFlatFileProfile.Balanced });
+
+        // Act
+        var result = await sut.CheckNipBankAccountAsync(LeakNip, LeakAccount, Day, cancellation.Token);
+
+        // Assert
+        result.Value.VatStatus.ShouldBeNull();
+        Lookups(store).Select(hashes => hashes.Count).ShouldBe([1, 23]);
+        store.ReceivedCalls().Last().GetArguments()[2].ShouldBe(cancellation.Token);
+    }
+
+    [Theory]
     [InlineData("found")]
     [InlineData("virtual")]
     [InlineData("missing")]

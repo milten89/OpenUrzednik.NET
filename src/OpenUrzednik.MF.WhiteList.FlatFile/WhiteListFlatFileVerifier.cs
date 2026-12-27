@@ -20,6 +20,10 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// calls; the store decides how its lookups share data.
 /// </para>
 /// <para>
+/// The mask candidates run on the calling thread, or over the cores with the Speed profile
+/// (<see cref="WhiteListFlatFileOptions.MaskCandidateParallelism"/>, ADR-0027); either way their hashes are the same.
+/// </para>
+/// <para>
 /// The built-in stores let an <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> of the app's own file system
 /// propagate (ADR-0027); the verifier passes them through.
 /// </para>
@@ -28,6 +32,7 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
 {
     private readonly IWhiteListFlatFileStore _store;
     private readonly WhiteListFlatFileOperations _operations;
+    private readonly int _maskCandidateParallelism;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WhiteListFlatFileVerifier"/> class with the default settings.
@@ -42,7 +47,8 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
     /// </summary>
     /// <param name="store">The hot store the days are checked in, e.g. a <see cref="WhiteListFlatFileDiskStore"/>.</param>
     /// <param name="options">The flat file's settings, validated here (<see cref="WhiteListFlatFileOptions.Validate"/>); the checks use
-    /// none of them yet. <see langword="null"/> uses the defaults.</param>
+    /// <see cref="WhiteListFlatFileOptions.Profile"/> and <see cref="WhiteListFlatFileOptions.MaskCandidateParallelism"/>, read once
+    /// here. <see langword="null"/> uses the defaults.</param>
     /// <param name="timeProvider">Clock for the duration of untraced checks in the metrics; <see langword="null"/> uses
     /// <see cref="TimeProvider.System"/>.</param>
     /// <param name="telemetry">Logger, trace source and metrics; <see langword="null"/>, or a property left <see langword="null"/>, uses
@@ -57,6 +63,7 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
         options?.Validate();
 
         _store = store;
+        _maskCandidateParallelism = ProfileDefaults.MaskCandidateParallelism(options ?? new WhiteListFlatFileOptions(), Environment.ProcessorCount);
         _operations = new WhiteListFlatFileOperations(
             new ClientTelemetry(telemetry?.Logger, telemetry?.TraceSource, WhiteListFlatFileTelemetry.SourceName, telemetry?.Metrics),
             timeProvider ?? TimeProvider.System);
@@ -122,7 +129,7 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
             return operation.Complete(Checked(null, virtualAccount: false, day, span));
 
         var candidates = new WhiteListFlatFileHash[count];
-        HashChain.ComputeAll(messages, ChainInput.PairMessageLength, rounds, candidates);
+        HashChain.ComputeAllParallel(messages, ChainInput.PairMessageLength, rounds, candidates, _maskCandidateParallelism, cancellationToken);
         var masked = await FindAsync(nameof(CheckNipBankAccountAsync), day, candidates, span, cancellationToken).ConfigureAwait(false);
         if (masked.IsFailure)
             return operation.Complete(OpenUrzednikResult.Failure<WhiteListFlatFileCheckResult>(masked.Errors));
