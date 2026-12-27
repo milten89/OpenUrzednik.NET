@@ -1,7 +1,6 @@
 using System.Globalization;
 
 using OpenUrzednik.Core;
-using OpenUrzednik.Core.Errors;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
@@ -27,8 +26,12 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// </para>
 /// <para>
 /// Deleting a day renames each of its files to a hidden <c>.deleted-…</c> name, then deletes it; a reader that opened it keeps reading it, and a
-/// file the operating system won't delete yet stays until <see cref="ListAsync"/> finds it again. Files of a save a crash interrupted
+/// file the operating system won't delete yet stays until <see cref="ListDaysAsync"/> finds it again. Files of a save a crash interrupted
 /// (<c>.save-…</c>) are left alone, because another process might be saving: delete them when no process uses the directory.
+/// </para>
+/// <para>
+/// A day the store doesn't have (or, for <see cref="OpenPreviousAsync"/>, a day without a previous archive) is a
+/// <see cref="WhiteListFlatFileArchiveNotFoundError"/> with the requested day.
 /// </para>
 /// <para>
 /// An <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> of the directory (a full disk, a missing permission)
@@ -139,7 +142,7 @@ public sealed class WhiteListFlatFileDiskArchiveStore : IWhiteListFlatFileArchiv
         var next = NextPath(date);
         var current = ArchivePath(date);
 #pragma warning disable CA2000 // The result hands the stream to the caller, who disposes it.
-        return Task.FromResult(Opened(OpenFile(next) ?? OpenFile(current) ?? OpenFile(next) ?? OpenFile(current)));
+        return Task.FromResult(Opened(OpenFile(next) ?? OpenFile(current) ?? OpenFile(next) ?? OpenFile(current), date));
 #pragma warning restore CA2000
     }
 
@@ -157,7 +160,7 @@ public sealed class WhiteListFlatFileDiskArchiveStore : IWhiteListFlatFileArchiv
 #pragma warning disable CA2000 // The result hands the stream to the caller, who disposes it.
         return Task.FromResult(Opened(File.Exists(NextPath(date))
             ? TryOpen(ArchivePath(date)) ?? TryOpen(PreviousPath(date))
-            : TryOpen(PreviousPath(date))));
+            : TryOpen(PreviousPath(date)), date));
 #pragma warning restore CA2000
     }
 
@@ -165,7 +168,7 @@ public sealed class WhiteListFlatFileDiskArchiveStore : IWhiteListFlatFileArchiv
     /// <remarks>It also deletes the hidden files of deleted days that the operating system refused to delete before.</remarks>
     /// <exception cref="IOException">The directory can't be read.</exception>
     /// <exception cref="UnauthorizedAccessException">The process may not read the directory.</exception>
-    public Task<OpenUrzednikResult<IReadOnlyList<WhiteListFlatFileArchiveInfo>>> ListAsync(CancellationToken cancellationToken = default)
+    public Task<OpenUrzednikResult<IReadOnlyList<WhiteListFlatFileArchiveInfo>>> ListDaysAsync(CancellationToken cancellationToken = default)
         => cancellationToken.IsCancellationRequested
             ? Task.FromCanceled<OpenUrzednikResult<IReadOnlyList<WhiteListFlatFileArchiveInfo>>>(cancellationToken)
             : Task.FromResult(OpenUrzednikResult.Success<IReadOnlyList<WhiteListFlatFileArchiveInfo>>(List()));
@@ -174,7 +177,7 @@ public sealed class WhiteListFlatFileDiskArchiveStore : IWhiteListFlatFileArchiv
     /// <exception cref="IOException">A file of the day can't be renamed; the day stays (its previous archive may be gone).</exception>
     /// <exception cref="UnauthorizedAccessException">The process may not rename a file of the day; the day stays (its previous archive may
     /// be gone).</exception>
-    public Task<OpenUrzednikResult> DeleteAsync(DateTime day, CancellationToken cancellationToken = default)
+    public Task<OpenUrzednikResult> DeleteDayAsync(DateTime day, CancellationToken cancellationToken = default)
         => cancellationToken.IsCancellationRequested
             ? Task.FromCanceled<OpenUrzednikResult>(cancellationToken)
             : Task.FromResult(Delete(DateOnly.FromDateTime(day)));
@@ -348,7 +351,7 @@ public sealed class WhiteListFlatFileDiskArchiveStore : IWhiteListFlatFileArchiv
         var found = Discard(PreviousPath(day));
         found = Discard(ArchivePath(day)) || found;
         found = Discard(NextPath(day)) || found;
-        return found ? OpenUrzednikResult.Success() : NotFound();
+        return found ? OpenUrzednikResult.Success() : NotFound(day);
     }
 
     // Renames a file to a hidden name and deletes it; false when there is no such file.
@@ -377,11 +380,11 @@ public sealed class WhiteListFlatFileDiskArchiveStore : IWhiteListFlatFileArchiv
         }
         catch (IOException)
         {
-            // Left for a later ListAsync (see above).
+            // Left for a later ListDaysAsync (see above).
         }
         catch (UnauthorizedAccessException)
         {
-            // Left for a later ListAsync (see above).
+            // Left for a later ListDaysAsync (see above).
         }
     }
 
@@ -408,8 +411,8 @@ public sealed class WhiteListFlatFileDiskArchiveStore : IWhiteListFlatFileArchiv
         return stream;
     }
 
-    private static OpenUrzednikResult<Stream> Opened(Stream? stream)
-        => stream is null ? OpenUrzednikResult.Failure<Stream>(NotFound()) : OpenUrzednikResult.Success(stream);
+    private static OpenUrzednikResult<Stream> Opened(Stream? stream, DateOnly day)
+        => stream is null ? OpenUrzednikResult.Failure<Stream>(NotFound(day)) : OpenUrzednikResult.Success(stream);
 
     private string ArchivePath(DateOnly day) => DayPath(day, ArchiveExtension);
 
@@ -421,5 +424,6 @@ public sealed class WhiteListFlatFileDiskArchiveStore : IWhiteListFlatFileArchiv
 
     private string HiddenPath(string prefix) => Path.Join(_directory, prefix + Guid.NewGuid().ToString("N") + ArchiveExtension);
 
-    private static NotFoundError NotFound() => new("The archive store doesn't have the flat file of the requested day.");
+    private static WhiteListFlatFileArchiveNotFoundError NotFound(DateOnly day)
+        => new("The archive store doesn't have the flat file of the requested day.", day.ToPublicDate());
 }

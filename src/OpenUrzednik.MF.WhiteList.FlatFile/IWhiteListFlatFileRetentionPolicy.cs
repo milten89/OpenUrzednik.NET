@@ -3,7 +3,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <summary>
 /// Decides which days the hot store drops after a refresh or a restore (ADR-0027), so one hot store serves daily checks and audits of
 /// past days. The default is <see cref="WhiteListFlatFileNewestDaysRetentionPolicy"/>, which <see cref="WhiteListFlatFileRefresher"/>
-/// creates from <see cref="WhiteListFlatFileOptions.HotCacheMaxDays"/> when it is given no policy; an app with other needs (cap
+/// creates from <see cref="WhiteListFlatFileOptions.MaxStoreDays"/> when it is given no policy; an app with other needs (cap
 /// restored days, keep them for a week, keep month ends) supplies its own.
 /// </summary>
 /// <remarks>

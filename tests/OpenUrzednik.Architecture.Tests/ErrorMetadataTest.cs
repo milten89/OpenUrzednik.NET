@@ -53,6 +53,7 @@ public class ErrorMetadataTest
         [typeof(WhiteListUnknownError)] = () => new WhiteListUnknownError("Unknown.", HttpStatusCode.InternalServerError, "WL-100"),
 
         // OpenUrzednik.MF.WhiteList.FlatFile
+        [typeof(WhiteListFlatFileArchiveNotFoundError)] = () => new WhiteListFlatFileArchiveNotFoundError("Not in the archive store.", Date),
         [typeof(WhiteListFlatFileChecksumInvalidError)] = () => new WhiteListFlatFileChecksumInvalidError("No valid checksum."),
         [typeof(WhiteListFlatFileChecksumMismatchError)] = () => new WhiteListFlatFileChecksumMismatchError("Checksum mismatch.", "SHA-512", new string('a', 128), new string('b', 128)),
         [typeof(WhiteListFlatFileChecksumMissingError)] = () => new WhiteListFlatFileChecksumMissingError("No checksum."),

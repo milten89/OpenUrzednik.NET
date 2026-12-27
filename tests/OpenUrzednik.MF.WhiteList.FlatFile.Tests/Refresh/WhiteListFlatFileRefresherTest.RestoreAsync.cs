@@ -96,7 +96,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
     {
         // Arrange
         _cold.Add(Day, await BinaryFileAsync());
-        var sut = CreateSut(options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 0 });
+        var sut = CreateSut(options: new WhiteListFlatFileOptions { MaxArchiveDays = 0 });
 
         // Act
         var result = await sut.RestoreAsync(Day, Token);
@@ -143,7 +143,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         // Arrange: the cold cache is off for refreshes, but a restore reads the archive store, so the download replaces it there.
         var damaged = await DamagedBinaryFileAsync();
         _cold.Add(Day, damaged);
-        var sut = CreateSut(options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 0 });
+        var sut = CreateSut(options: new WhiteListFlatFileOptions { MaxArchiveDays = 0 });
 
         // Act
         var result = await sut.RestoreAsync(Day, Token);
@@ -232,7 +232,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
     public void RestoreAsync_NoArchiveStore_ThrowsSynchronously()
     {
         // Arrange
-        var sut = CreateSut(options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 0 }, withoutArchiveStore: true);
+        var sut = CreateSut(options: new WhiteListFlatFileOptions { MaxArchiveDays = 0 }, withoutArchiveStore: true);
 
         // Act & Assert
         Should.Throw<InvalidOperationException>(() => { _ = sut.RestoreAsync(Day, Token); }).Message.ShouldBe("The refresher has no archive store to restore from.");

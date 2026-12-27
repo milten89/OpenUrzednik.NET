@@ -31,7 +31,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
 #pragma warning disable MA0167 // The short constructor, which takes no clock, is what this line checks.
         Should.Throw<ArgumentNullException>(() => new WhiteListFlatFileRefresher(Client(), _hot, null!)).ParamName.ShouldBe("archiveStore");
 #pragma warning restore MA0167
-        Should.Throw<ArgumentNullException>(() => new WhiteListFlatFileRefresher(Client(), _hot, null, options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 1 }, timeProvider: Clock))
+        Should.Throw<ArgumentNullException>(() => new WhiteListFlatFileRefresher(Client(), _hot, null, options: new WhiteListFlatFileOptions { MaxArchiveDays = 1 }, timeProvider: Clock))
             .ParamName.ShouldBe("archiveStore");
     }
 
@@ -39,7 +39,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
     public void Constructor_NullArchiveStoreWithTheColdCacheOff_DoesNotThrow()
     {
         // Act & Assert
-        Should.NotThrow(() => new WhiteListFlatFileRefresher(Client(), _hot, null, options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 0 }, timeProvider: Clock));
+        Should.NotThrow(() => new WhiteListFlatFileRefresher(Client(), _hot, null, options: new WhiteListFlatFileOptions { MaxArchiveDays = 0 }, timeProvider: Clock));
     }
 
     [Fact]
@@ -113,8 +113,8 @@ public sealed partial class WhiteListFlatFileRefresherTest
     public void Constructor_InvalidOptions_ThrowsArgumentException()
     {
         // Act & Assert
-        Should.Throw<ArgumentException>(() => new WhiteListFlatFileRefresher(Client(), _hot, _cold, options: new WhiteListFlatFileOptions { HotCacheMaxDays = 0 }, timeProvider: Clock))
-            .ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.HotCacheMaxDays));
+        Should.Throw<ArgumentException>(() => new WhiteListFlatFileRefresher(Client(), _hot, _cold, options: new WhiteListFlatFileOptions { MaxStoreDays = 0 }, timeProvider: Clock))
+            .ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.MaxStoreDays));
     }
 
     [Fact]
