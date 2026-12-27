@@ -123,7 +123,16 @@
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-json.json",
       "strict": [
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/Json/**"
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Json/DecoderSettings.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Json/JsonDayDecoder.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-json-tokenizer": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-json-tokenizer.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Json/JsonTokenizer.cs"
       ],
       "break": 100
     },

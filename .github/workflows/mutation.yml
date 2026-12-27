@@ -58,6 +58,8 @@ jobs:
             shards: mf-white-list-flat-file-binary
           - name: flat-file-json
             shards: mf-white-list-flat-file-json
+          - name: flat-file-json-tokenizer
+            shards: mf-white-list-flat-file-json-tokenizer
           - name: flat-file-checks
             shards: mf-white-list-flat-file-checks
           - name: flat-file-sha512
