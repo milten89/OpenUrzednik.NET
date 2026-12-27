@@ -1,3 +1,6 @@
+using NSubstitute;
+
+using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.TestCommon;
 
 using Shouldly;
@@ -98,6 +101,24 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         // Assert
         posts.ShouldBe(0);
         ShouldBeDamaged(result);
+    }
+
+    [Theory]
+    [InlineData(WhiteListFlatFileDamagedDay.Remove)]
+    [InlineData(WhiteListFlatFileDamagedDay.Quarantine)]
+    public async Task FindAsync_DamagedBlockRemovedOrQuarantinedInASynchronizationContext_NeverResumesOnIt(WhiteListFlatFileDamagedDay damagedDay)
+    {
+        // Arrange: the day is mapped already; the lookup finds the damaged block, and its removal waits for the lock of the writes.
+        var (store, _, active) = await DamagedBlockStoreAsync(damagedDay, Substitute.For<IOpenUrzednikLogger>());
+        (await store.FindAsync(SyntheticDay, [StoreDays.Hash(active[150])], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+
+        // Act
+        var (posts, result) = await WhileWritesWaitAsync(store, () => store.FindAsync(SyntheticDay, [StoreDays.Hash(active[10])], Token));
+
+        // Assert
+        posts.ShouldBe(0);
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>();
+        (await store.ListDaysAsync(Token)).Value.ShouldBeEmpty();
     }
 
     // Starts the call on a counting context while the day's first check waits, and lets the check end outside the context, so the

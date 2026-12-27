@@ -141,7 +141,7 @@ internal sealed class MappedDayLookup : DayLookup
         var slotOffset = indexOffset + ((long)prefix * sizeof(uint));
         var slotLength = (last ? 1 : 2) * sizeof(uint);
         damagedOffset = _blocks.Ensure(_view, slotOffset, slotLength);
-        if (damagedOffset >= 0)
+        if (damagedOffset != BlockChecks.NoneDamaged)
             return BlockDamaged;
 
         var slot = _view.Read(slotOffset, slotLength);
@@ -157,7 +157,7 @@ internal sealed class MappedDayLookup : DayLookup
         var bucketOffset = listOffset + (start * WhiteListFlatFileHash.Size);
         var bucketLength = (int)(end - start) * WhiteListFlatFileHash.Size;
         damagedOffset = _blocks.Ensure(_view, bucketOffset, bucketLength);
-        if (damagedOffset >= 0)
+        if (damagedOffset != BlockChecks.NoneDamaged)
             return BlockDamaged;
 
         var bucket = _view.Read(bucketOffset, bucketLength);
@@ -197,8 +197,10 @@ internal sealed class MappedDayLookup : DayLookup
         // which it reads (with the zeros after them).
         var blocks = new BlockChecks(layout, TableMatches(headerBytes, view.Read(layout.TableOffset, (int)layout.TableLength)));
         var masksLength = header.MaskCount * BinaryDayFormat.MaskLength;
-        var damagedOffset = blocks.TableValid ? blocks.Ensure(view, layout.MasksOffset, (int)(layout.TableOffset - layout.MasksOffset)) : -1;
-        if (damagedOffset >= 0)
+        var damagedOffset = blocks.TableValid
+            ? blocks.Ensure(view, layout.MasksOffset, (int)(layout.TableOffset - layout.MasksOffset))
+            : BlockChecks.NoneDamaged;
+        if (damagedOffset != BlockChecks.NoneDamaged)
         {
             return Fail(new WhiteListFlatFileBlockDamagedError("A block of the hot store's day file that holds its masks doesn't match its checksum.",
                 damagedOffset));
@@ -258,24 +260,30 @@ internal sealed class MappedDayLookup : DayLookup
 
     private static OpenUrzednikResult<MappedDayLookup> Fail(OpenUrzednikError error) => new(error);
 
+    /// <summary>The 64-bit words of a bitmap with one bit for each of <paramref name="blockCount"/> blocks.</summary>
+    internal static int BitmapWords(long blockCount) => (int)((blockCount + 63) / 64);
+
     // The blocks a day's lookups checked (#506): one bit per block that matched its table entry, and one per block that didn't, so the
     // store hears of each damaged block once. Bits are only ever set, each with a compare-and-swap on its 64-bit word, and read with a
     // volatile load: a lookup that misses a bit set meanwhile checks the block once more, never less.
     private sealed class BlockChecks(BinaryDayLayout layout, bool tableValid)
     {
-        private readonly long[] _verified = new long[(layout.BlockCount + 63) / 64];
-        private readonly long[] _damaged = new long[(layout.BlockCount + 63) / 64];
+        // What Ensure returns when every block matched: no block starts at offset 0, where the header is.
+        internal const long NoneDamaged = 0;
+
+        private readonly long[] _verified = new long[BitmapWords(layout.BlockCount)];
+        private readonly long[] _damaged = new long[BitmapWords(layout.BlockCount)];
 
         internal bool TableValid { get; } = tableValid;
 
         internal Action<long>? Damaged { get; set; }
 
-        internal bool IsVerified(long block) => (Volatile.Read(ref _verified[block >> 6]) & Bit(block)) != 0;
+        internal bool IsVerified(long block) => (Volatile.Read(ref _verified[Word(block)]) & Bit(block)) != 0;
 
         internal void MarkAllVerified() => _verified.AsSpan().Fill(-1);
 
         // Checks the blocks of the bytes [offset, offset + length) (length at least 1) that no lookup checked yet; returns the offset of
-        // the first one that doesn't match the table, or -1.
+        // the first one that doesn't match the table, or NoneDamaged.
         internal long Ensure(MappedView view, long offset, int length)
         {
             var last = BlockTable.Of(offset + length - 1);
@@ -285,7 +293,7 @@ internal sealed class MappedDayLookup : DayLookup
                     return BlockTable.Offset(block);
             }
 
-            return -1;
+            return NoneDamaged;
         }
 
         // A block's check against its table entry; the first lookup to find it damaged tells the store.
@@ -304,13 +312,16 @@ internal sealed class MappedDayLookup : DayLookup
             return false;
         }
 
+        // The word of a block's bit (blocks are never negative, so the division is the shift a 64-bit word needs).
+        private static long Word(long block) => block / 64;
+
         // The bit of a block in its word: a long's shift count is taken modulo 64.
         private static long Bit(long block) => 1L << (int)block;
 
         // Sets a block's bit; true when this call set it, false when it was set already.
         private static bool Set(long[] words, long block)
         {
-            ref var word = ref words[block >> 6];
+            ref var word = ref words[Word(block)];
             var bit = Bit(block);
             while (true)
             {

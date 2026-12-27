@@ -1,5 +1,8 @@
+using Bogus;
+
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
+using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -21,6 +24,21 @@ public sealed partial class MappedDayLookupTest
         using var lookup = result.Value;
         view.IsDisposed.ShouldBeFalse();
         lookup.FileLength.ShouldBe(view.Length);
+    }
+
+    [Fact]
+    public async Task Open_SeveralMasks_ReadsEachFromItsPlace()
+    {
+        // Arrange
+        string[] masks = ["XX10101423YYYYYYYYYYYYYYYY", "XX10205561YYYYXXXXXXXXXXXX", "XX10901014YYYYYYYYYYYYYYYY"];
+        var faker = new Faker().WithConstantSeed();
+        using var day = await StoreDays.SyntheticAsync(_directory, FlatFileSamples.SortedHashes(faker, 3), [], masks: masks);
+
+        // Act
+        using var lookup = MappedDayLookup.Open(day.CurrentPath, FlatFileSamples.SampleDay).Value;
+
+        // Assert
+        lookup.Info.Masks.ShouldBe(masks);
     }
 
     [Fact]

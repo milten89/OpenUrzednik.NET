@@ -19,13 +19,14 @@ public sealed partial class BinaryDayValidatorTest
     [Fact]
     public async Task ValidateAsync_InASynchronizationContext_NeverResumesOnIt()
     {
-        // Arrange: the header, each list, each index and the masks are one read each.
+        // Arrange: the header, each list, each index, the masks, the zeros before the block table and the table are one read each.
         var faker = new Faker().WithConstantSeed();
         var file = await FileAsync(faker);
 
-        for (var yieldAt = 1; yieldAt <= 6; yieldAt++)
+        for (var yieldAt = 1; yieldAt <= 8; yieldAt++)
         {
-            using var stream = new YieldingStream(new MemoryStream(file), new YieldSchedule(yieldAt));
+            var schedule = new YieldSchedule(yieldAt);
+            using var stream = new YieldingStream(new MemoryStream(file), schedule);
             Task<OpenUrzednikResult<BinaryDayInfo>>? validate = null;
 
             // Act
@@ -35,6 +36,7 @@ public sealed partial class BinaryDayValidatorTest
             // Assert
             posts.ShouldBe(0, Invariant($"read {yieldAt}"));
             (await validate!).IsSuccess.ShouldBeTrue();
+            schedule.Calls.ShouldBe(8);
         }
     }
 }

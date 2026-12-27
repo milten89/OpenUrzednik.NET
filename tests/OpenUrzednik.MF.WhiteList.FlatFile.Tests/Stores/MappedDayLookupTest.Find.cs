@@ -1,5 +1,8 @@
+using Bogus;
+
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
+using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -169,6 +172,25 @@ public sealed partial class MappedDayLookupTest
         // Assert
         result.Value.ShouldBe(WhiteListFlatFileMatch.None);
         lookup.IsVerified(0).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Find_LastSlotOfTheExemptIndexEndingWhereTheTableStarts_ReadsOnlyThatSlot()
+    {
+        // Arrange: 64 hashes and no mask, so the exempt index ends on a block boundary where the table starts; a hash of the last
+        // prefix reads the index's last slot, 4 bytes before the table, and no block past it.
+        var faker = new Faker().WithConstantSeed();
+        using var day = await StoreDays.SyntheticAsync(_directory, FlatFileSamples.SortedHashes(faker, 40), FlatFileSamples.SortedHashes(faker, 24));
+        var layout = Layout(day.CurrentPath);
+        layout.TableOffset.ShouldBe(layout.ExemptIndexOffset + BinaryDayFormat.IndexLength);
+        using var lookup = MappedDayLookup.Open(day.CurrentPath, FlatFileSamples.SampleDay).Value;
+
+        // Act
+        var result = lookup.Find([WhiteListFlatFileHash.FromBytes(Enumerable.Repeat((byte)0xFF, WhiteListFlatFileHash.Size).ToArray())]);
+
+        // Assert
+        result.Value.ShouldBe(WhiteListFlatFileMatch.None);
+        lookup.IsVerified(layout.BlockCount - 1).ShouldBeTrue();
     }
 
     [Fact]

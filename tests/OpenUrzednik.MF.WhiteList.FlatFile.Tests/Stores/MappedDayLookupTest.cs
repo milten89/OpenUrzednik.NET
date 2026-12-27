@@ -34,6 +34,22 @@ public sealed partial class MappedDayLookupTest : IDisposable
     }
 
     [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(64, 1)]
+    [InlineData(65, 2)]
+    [InlineData(130, 3)]
+    [InlineData(2_101_441, 32_836)]
+    public void BitmapWords_BlockCount_IsTheWordsOfOneBitEach(long blockCount, int expected)
+    {
+        // Act
+        var words = MappedDayLookup.BitmapWords(blockCount);
+
+        // Assert
+        words.ShouldBe(expected);
+    }
+
+    [Theory]
     [InlineData(0, 0, 0)]
     [InlineData(5, 9, 9)]
     [InlineData(0, MaxBucket, 1L << 26)]
