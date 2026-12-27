@@ -62,7 +62,8 @@ public sealed class WhiteListFlatFileOptions
     /// <summary>
     /// How many of the ministry's original <c>.7z</c> archives the refresher keeps in its optional second archive store, oldest first
     /// out (see <see cref="WhiteListFlatFileRefresher"/>); without that store it has no effect. Must be at least 1. Defaults to 30, the
-    /// number of days the ministry keeps its files.
+    /// number of days the ministry keeps its files. That store needs a directory of its own, e.g. an <c>originals</c> folder next to the
+    /// cold cache's: the refresher rejects two <see cref="WhiteListFlatFileDiskArchiveStore"/>s of one directory.
     /// </summary>
     public int MinistryArchiveMaxFiles { get; set; } = 30;
 

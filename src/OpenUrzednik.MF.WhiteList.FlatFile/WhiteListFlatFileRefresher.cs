@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
@@ -50,6 +51,11 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// </remarks>
 public sealed class WhiteListFlatFileRefresher
 {
+    // How two disk archive stores' directories compare: Windows paths ignore case, other systems' don't (by default).
+    // Stryker disable once Conditional : false survivor, Stryker can't activate a static field initializer (sn#3897); a case-sensitive comparison on Windows fails Constructor_DiskArchiveStoresOfOneDirectoryInAnotherCase_ThrowOnlyOnWindows (checked by hand)
+    private static readonly StringComparison DirectoryComparison =
+        RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
     private readonly WhiteListFlatFileDownloadClient _downloadClient;
     private readonly IWhiteListFlatFileStore _store;
     private readonly IWhiteListFlatFileArchiveStore? _archiveStore;
@@ -89,7 +95,9 @@ public sealed class WhiteListFlatFileRefresher
     /// <param name="ministryArchiveStore">A second archive store, for the ministry's original <c>.7z</c> of each downloaded day, kept
     /// unchanged (as <see cref="WhiteListFlatFileMinistryArchiveFormat"/> encodes it) up to
     /// <see cref="WhiteListFlatFileOptions.MinistryArchiveMaxFiles"/>; <see langword="null"/> (the default) keeps none. It must be
-    /// another store than <paramref name="archiveStore"/>, with a directory of its own.</param>
+    /// another store than <paramref name="archiveStore"/>, with a directory of its own: a default
+    /// <see cref="WhiteListFlatFileDiskArchiveStore"/> uses the cold cache's default directory, so give it another one, e.g. an
+    /// <c>originals</c> folder next to the cold cache's (<see cref="WhiteListFlatFileDiskArchiveStoreOptions.Directory"/>).</param>
     /// <param name="options">The caches' limits and <see cref="WhiteListFlatFileOptions.DamagedArchive"/>, validated here (<see cref="WhiteListFlatFileOptions.Validate"/>) and read once;
     /// <see langword="null"/> uses the defaults.</param>
     /// <param name="timeProvider">Clock for "today" (Europe/Warsaw date) of <see cref="RefreshAsync(CancellationToken)"/> and for the
@@ -100,7 +108,8 @@ public sealed class WhiteListFlatFileRefresher
     /// <exception cref="ArgumentNullException"><paramref name="downloadClient"/> or <paramref name="store"/> is <see langword="null"/>,
     /// or <paramref name="archiveStore"/> is <see langword="null"/> while the cold cache is on.</exception>
     /// <exception cref="ArgumentException"><paramref name="options"/> is invalid (see <see cref="WhiteListFlatFileOptions.Validate"/>), or
-    /// <paramref name="ministryArchiveStore"/> is <paramref name="archiveStore"/>.</exception>
+    /// <paramref name="ministryArchiveStore"/> is <paramref name="archiveStore"/>, or both are <see cref="WhiteListFlatFileDiskArchiveStore"/>s
+    /// of one directory.</exception>
     [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "ADR-0027 names these inputs of the refresher; each optional one is a service the DI package replaces on its own (#360), and WhiteListFlatFileOptions holds settings, not services, so a parameter object would be a second options type.")]
     public WhiteListFlatFileRefresher(WhiteListFlatFileDownloadClient downloadClient, IWhiteListFlatFileStore store, IWhiteListFlatFileArchiveStore? archiveStore,
         IWhiteListFlatFileArchiveFormat? archiveFormat = null, IWhiteListFlatFileRetentionPolicy? retentionPolicy = null,
@@ -115,6 +124,13 @@ public sealed class WhiteListFlatFileRefresher
             throw new ArgumentNullException(nameof(archiveStore), "An archive store is needed unless WhiteListFlatFileOptions.ColdCacheMaxFiles is 0.");
         if (ministryArchiveStore is not null && ReferenceEquals(ministryArchiveStore, archiveStore))
             throw new ArgumentException("The ministry archive store must be another store than the cold cache.", nameof(ministryArchiveStore));
+        if (ministryArchiveStore is WhiteListFlatFileDiskArchiveStore ministryDiskStore && archiveStore is WhiteListFlatFileDiskArchiveStore diskStore
+            && SameDirectory(ministryDiskStore.Directory, diskStore.Directory))
+        {
+            // The cold cache would keep the ministry's .7z of each day it saves second, and both limits would trim one directory.
+            throw new ArgumentException(
+                $"The ministry archive store needs a directory of its own; the cold cache uses {diskStore.Directory} too.", nameof(ministryArchiveStore));
+        }
 
         _downloadClient = downloadClient;
         _store = store;
@@ -528,6 +544,13 @@ public sealed class WhiteListFlatFileRefresher
 
         return OpenUrzednikResult.Success();
     }
+
+    // Whether two rooted directory paths name one directory: full paths without a trailing separator, compared as the system does.
+    private static bool SameDirectory(string left, string right)
+        => string.Equals(FullDirectory(left), FullDirectory(right), DirectoryComparison);
+
+    private static string FullDirectory(string path)
+        => Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
     private static OpenUrzednikResult<WhiteListFlatFileDayInfo> Failed(IReadOnlyList<OpenUrzednikError> errors, IOpenUrzednikSpan span)
     {
