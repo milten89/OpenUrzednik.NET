@@ -43,7 +43,7 @@ Chosen option: "An explicit scope, with caller-only interfaces marked by an inte
 
 **Interfaces.**
 
-* A caller-only interface is one that apps call or mock but are not meant to implement: every client interface (`INbpGoldPriceClient`, `IWhiteListClient`, and those of future providers) and the flat file's `IWhiteListFlatFileVerifier` ([ADR-0027](0027-white-list-flat-file-storage-and-lookup.md)). It carries `[CallerOnlyInterface]` and may gain members in minor versions; its XML docs say so. Only the user calls these members, so a user's own implementation stays correct with a `throw new NotImplementedException();` stub for a member it doesn't use. It has to be rebuilt against the new version, though:
+* A caller-only interface is one that apps call or mock but are not meant to implement: every client interface (`INbpGoldPriceClient`, `IWhiteListClient`, and those of future providers) and the flat file's `IWhiteListFlatFileVerifier` and `IWhiteListFlatFileRefresher` ([ADR-0027](0027-white-list-flat-file-storage-and-lookup.md)). It carries `[CallerOnlyInterface]` and may gain members in minor versions; its XML docs say so. Only the user calls these members, so a user's own implementation stays correct with a `throw new NotImplementedException();` stub for a member it doesn't use. It has to be rebuilt against the new version, though:
 
   | The user's code | After a minor version adds a member |
   |---|---|
@@ -121,3 +121,4 @@ Chosen option: "An explicit scope, with caller-only interfaces marked by an inte
 ### Corrections before release
 
 * 2026-12-26 · #285 · Citations of ADR-0002 and ADR-0021 point to [ADR-0031](0031-result-pattern-and-error-details-without-the-obsolete-http-members.md), which supersedes both and restates their rules; no rule changes.
+* 2026-12-27 · #556 · The flat file's `IWhiteListFlatFileRefresher` joins the list of caller-only interfaces (ADR-0027).

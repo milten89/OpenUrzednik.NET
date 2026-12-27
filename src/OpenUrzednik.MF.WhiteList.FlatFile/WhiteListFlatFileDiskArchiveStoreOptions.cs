@@ -24,7 +24,7 @@ public sealed class WhiteListFlatFileDiskArchiveStoreOptions
     /// <summary>
     /// The most bytes the archives may take together, enforced after each save and replace: the oldest days are deleted first, never
     /// the one just saved. A day's previous archive counts toward the limit and is deleted with its day. When <see langword="null"/> (the default), there is no size limit; the refresher's
-    /// <see cref="WhiteListFlatFileOptions.MaxArchiveDays"/> still limits the number of archives. At least 1 GB
+    /// <see cref="WhiteListFlatFileOptions.MaxArchiveDays"/> still limits the number of days. At least 1 GB
     /// (1,000,000,000 bytes, about four archives of December 2026).
     /// </summary>
     public long? MaxTotalBytes { get; set; }

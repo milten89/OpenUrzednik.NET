@@ -74,7 +74,7 @@ public sealed class WhiteListFlatFileRefresher : IWhiteListFlatFileRefresher
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WhiteListFlatFileRefresher"/> class with the default settings: the binary archive
-    /// format, the default retention policy (the 2 newest days), no ministry archive store and 30 archives in the cold cache.
+    /// format, the default retention policy (the 2 newest days), no ministry archive store and 30 days in the cold cache.
     /// </summary>
     /// <param name="downloadClient">The client that downloads and opens the days.</param>
     /// <param name="store">The hot store, e.g. a <see cref="WhiteListFlatFileDiskStore"/>.</param>
@@ -561,9 +561,9 @@ public sealed class WhiteListFlatFileRefresher : IWhiteListFlatFileRefresher
         return OpenUrzednikResult.Success<IReadOnlyList<DateTime>>(deletedDays is null ? [] : deletedDays);
     }
 
-    // Deletes the oldest archives beyond maxFiles, never the refreshed day's. An archive another process deleted meanwhile (a
+    // Deletes the oldest days beyond maxDays, never the refreshed day's. An archive another process deleted meanwhile (a
     // NotFoundError) counts as deleted.
-    private static async Task<OpenUrzednikResult> TrimArchivesAsync(IWhiteListFlatFileArchiveStore store, int maxFiles, DateOnly refreshed,
+    private static async Task<OpenUrzednikResult> TrimArchivesAsync(IWhiteListFlatFileArchiveStore store, int maxDays, DateOnly refreshed,
         CancellationToken cancellationToken)
     {
         var listed = await store.ListDaysAsync(cancellationToken).ConfigureAwait(false);
@@ -573,7 +573,7 @@ public sealed class WhiteListFlatFileRefresher : IWhiteListFlatFileRefresher
         // Oldest first, whatever order the store lists them in.
         var archives = new List<WhiteListFlatFileArchiveInfo>(listed.Value);
         archives.Sort(static (left, right) => left.Date.CompareTo(right.Date));
-        var excess = archives.Count - maxFiles;
+        var excess = archives.Count - maxDays;
         foreach (var archive in archives)
         {
             if (excess <= 0)
