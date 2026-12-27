@@ -49,7 +49,8 @@ public sealed class WhiteListFlatFileRefresherDiskTest : IDisposable
 
         // Assert
         result.IsSuccess.ShouldBeTrue(string.Join("; ", result.Errors.Select(e => e.Message)));
-        (await hot.GetDayAsync(Day, Token)).Value.ShouldBe(result.Value);
+        (await hot.GetDayAsync(Day, Token)).Value.ShouldBe(result.Value.Day);
+        result.Value.Source.ShouldBe(WhiteListFlatFileRefreshSource.Download);
         (await cold.ListAsync(Token)).Value.ShouldHaveSingleItem().Date.ShouldBe(Day);
         StoredArchive.Recognize(await FirstBytesAsync(cold)).ShouldBe(kind);
         Directory.GetFiles(_root.File("hot")).Select(Path.GetFileName).ShouldBe(["20191121.bin"]);
@@ -72,8 +73,9 @@ public sealed class WhiteListFlatFileRefresherDiskTest : IDisposable
 
         // Assert
         result.IsSuccess.ShouldBeTrue(string.Join("; ", result.Errors.Select(e => e.Message)));
-        result.Value.ShouldBe(refreshed.Value);
-        (await hot.GetDayAsync(Day, Token)).Value.ShouldBe(result.Value);
+        result.Value.Day.ShouldBe(refreshed.Value.Day);
+        result.Value.Source.ShouldBe(WhiteListFlatFileRefreshSource.Archive);
+        (await hot.GetDayAsync(Day, Token)).Value.ShouldBe(result.Value.Day);
         _requests.ShouldBe(1);
         Directory.GetFiles(_root.File("cold")).Select(Path.GetFileName).ShouldBe(["20191121.archive"]);
         Directory.GetFiles(WorkDirectory).ShouldBeEmpty();

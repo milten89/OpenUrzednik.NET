@@ -121,7 +121,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Download);
         _cold[Day].ShouldBe(await BinaryFileAsync());
     }
 

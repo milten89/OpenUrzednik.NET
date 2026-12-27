@@ -24,7 +24,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Download);
         _requests.ShouldBe(1);
         (await HotHasDayAsync()).ShouldBeTrue();
         _cold.Days.ShouldBe([Day]);
@@ -45,7 +45,10 @@ public sealed partial class WhiteListFlatFileRefresherTest
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
-        result.Value.Date.ShouldBe(Day);
+        result.Value.Day.Date.ShouldBe(Day);
+        result.Value.Source.ShouldBe(WhiteListFlatFileRefreshSource.HotStore);
+        result.Value.DeletedDays.ShouldBeEmpty();
+        result.Value.ReplacedDamagedArchive.ShouldBeFalse();
         _requests.ShouldBe(0);
         _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.ListAsync)]);
         await store.DidNotReceive().ImportAsync(Arg.Any<WhiteListFlatFileDay>(), Arg.Any<CancellationToken>());
@@ -66,7 +69,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Archive);
         _requests.ShouldBe(0);
         (await HotHasDayAsync()).ShouldBeTrue();
         _cold.Calls.ShouldNotContain(nameof(IWhiteListFlatFileArchiveStore.SaveAsync));
@@ -84,7 +87,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Archive);
         _requests.ShouldBe(0);
         (await HotHasDayAsync()).ShouldBeTrue();
     }
@@ -117,7 +120,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Download, replacedDamagedArchive: true);
         _requests.ShouldBe(1);
         _cold[Day].ShouldBe(await BinaryFileAsync());
         _cold.Previous(Day).ShouldBe(damaged);
@@ -136,7 +139,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Download, replacedDamagedArchive: true);
         _cold.Previous(Day).ShouldBe([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     }
 
@@ -176,7 +179,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.PreviousArchive);
         _cold[Day].ShouldBe(damaged);
         (await HotHasDayAsync()).ShouldBeTrue();
     }
@@ -211,7 +214,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.PreviousArchive);
         _requests.ShouldBe(0);
         _cold[Day].ShouldBe(damaged);
         (await HotHasDayAsync()).ShouldBeTrue();
@@ -312,7 +315,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Download);
         _requests.ShouldBe(1);
         _cold.Calls.ShouldBeEmpty();
         (await HotHasDayAsync()).ShouldBeTrue();
@@ -328,7 +331,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Download);
         (await HotHasDayAsync()).ShouldBeTrue();
         _work.Files().ShouldBeEmpty();
     }
@@ -382,7 +385,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
 
         // Assert
         ShouldFailWith<TestError>(failed);
-        ShouldBeTheTestDay(retried);
+        ShouldBeTheTestDay(retried, WhiteListFlatFileRefreshSource.Download);
         _requests.ShouldBe(2);
         ministry[Day].ShouldBe(MinistryArchive());
         _cold[Day].ShouldBe(await BinaryFileAsync());
@@ -399,7 +402,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Download);
         ministry[Day].ShouldBe(MinistryArchive());
         _cold[Day].ShouldBe(await BinaryFileAsync());
         ministry.Calls.ShouldNotContain(nameof(IWhiteListFlatFileArchiveStore.OpenAsync));
@@ -416,7 +419,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Download);
         ministry[Day].ShouldBe(MinistryArchive());
         _cold[Day].ShouldBe(MinistryArchive());
     }
@@ -432,7 +435,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Download);
         ministry.Days.ShouldBe([Day]);
         _cold.Calls.ShouldBeEmpty();
     }
@@ -526,6 +529,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         ministry.Days.ShouldBe([D(20), Day]);
         ministry.Deleted.ShouldBe([D(18), D(19)]);
         _cold.Deleted.ShouldBeEmpty();
+        result.Value.DeletedDays.ShouldBeEmpty();
     }
 
     [Fact]
@@ -542,6 +546,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         // Assert
         result.IsSuccess.ShouldBeTrue();
         _cold.Days.ShouldBe([D(20), Day]);
+        result.Value.DeletedDays.ShouldBeEmpty();
     }
 
     [Fact]
@@ -652,6 +657,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         // Assert
         result.IsSuccess.ShouldBeTrue();
         DeletedDays(store).ShouldBe([D(19), D(18)], ignoreOrder: true);
+        result.Value.DeletedDays.ShouldBe([D(19), D(18)], ignoreOrder: true);
     }
 
     [Fact]
@@ -687,6 +693,8 @@ public sealed partial class WhiteListFlatFileRefresherTest
         // Assert
         result.IsSuccess.ShouldBeTrue();
         DeletedDays(store).ShouldBe([D(19), D(18)]);
+        result.Value.DeletedDays.ShouldBe([D(19), D(18)]);
+        result.Value.DeletedDays.ShouldAllBe(day => day.Kind == DateTimeKind.Unspecified);
     }
 
     [Fact]
@@ -715,6 +723,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         // Assert
         result.IsSuccess.ShouldBeTrue();
         DeletedDays(store).ShouldBe([D(20), D(19)], ignoreOrder: true);
+        result.Value.DeletedDays.ShouldBe([D(20), D(19)], ignoreOrder: true);
     }
 
     [Fact]

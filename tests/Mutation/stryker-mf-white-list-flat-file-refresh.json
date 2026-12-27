@@ -11,7 +11,7 @@
     "coverage-analysis": "perTest",
     "mutation-level": "Standard",
     "mutate": [
-      "**/WhiteListFlatFileRefresher.cs",
+      "**/WhiteListFlatFileRefresh*.cs",
       "!**/Polyfills/**",
       "!**/Dto/**"
     ],

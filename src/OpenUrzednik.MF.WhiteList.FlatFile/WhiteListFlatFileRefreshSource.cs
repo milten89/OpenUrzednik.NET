@@ -1,0 +1,26 @@
+namespace OpenUrzednik.MF.WhiteList.FlatFile;
+
+/// <summary>
+/// Where a refresh or a restore of <see cref="WhiteListFlatFileRefresher"/> took the day from (ADR-0027); the refresher's span tags the
+/// same with <c>mf_white_list_flat_file.source</c> (<c>hot_store</c>, <c>archive</c>, <c>download</c>, <c>previous_archive</c>).
+/// </summary>
+public enum WhiteListFlatFileRefreshSource
+{
+    /// <summary>The hot store had the day: nothing was imported.</summary>
+    HotStore = 0,
+
+    /// <summary>The day was restored from its archive in the archive store.</summary>
+    Archive = 1,
+
+    /// <summary>
+    /// The day was downloaded from the ministry: it wasn't in the archive store, or its stored archive failed its check and the download
+    /// replaced it (<see cref="WhiteListFlatFileRefreshResult.ReplacedDamagedArchive"/>).
+    /// </summary>
+    Download = 2,
+
+    /// <summary>
+    /// The day's stored archive failed its check and the day was restored from the day's previous archive
+    /// (<see cref="IWhiteListFlatFileArchiveStore.OpenPreviousAsync"/>), as <see cref="WhiteListFlatFileOptions.DamagedArchive"/> says.
+    /// </summary>
+    PreviousArchive = 3,
+}

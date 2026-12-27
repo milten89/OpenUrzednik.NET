@@ -57,7 +57,7 @@ public static class WhiteListFlatFileDateOnlyExtensions
 
     /// <inheritdoc cref="WhiteListFlatFileRefresher.RefreshAsync(DateTime, CancellationToken)"/>
     /// <exception cref="ArgumentNullException"><paramref name="refresher"/> is <see langword="null"/>.</exception>
-    public static Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> RefreshAsync(this WhiteListFlatFileRefresher refresher, DateOnly date, CancellationToken cancellationToken = default)
+    public static Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RefreshAsync(this WhiteListFlatFileRefresher refresher, DateOnly date, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(refresher);
 
@@ -66,7 +66,7 @@ public static class WhiteListFlatFileDateOnlyExtensions
 
     /// <inheritdoc cref="WhiteListFlatFileRefresher.RestoreAsync(DateTime, CancellationToken)"/>
     /// <exception cref="ArgumentNullException"><paramref name="refresher"/> is <see langword="null"/>.</exception>
-    public static Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> RestoreAsync(this WhiteListFlatFileRefresher refresher, DateOnly date, CancellationToken cancellationToken = default)
+    public static Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RestoreAsync(this WhiteListFlatFileRefresher refresher, DateOnly date, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(refresher);
 

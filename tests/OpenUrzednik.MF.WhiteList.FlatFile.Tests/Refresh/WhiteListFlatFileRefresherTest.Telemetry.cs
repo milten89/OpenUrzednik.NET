@@ -114,6 +114,21 @@ public sealed partial class WhiteListFlatFileRefresherTest
     }
 
     [Fact]
+    public async Task RestoreAsync_DayInHotStore_TagsTheHotStoreAsTheSource()
+    {
+        // Arrange
+        var (tracer, _, restore, import) = Spans();
+        var sut = CreateSut(HotStore(hasDay: true, Day), telemetry: new OpenUrzednikTelemetry { TraceSource = tracer });
+
+        // Act
+        await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        restore.Received(1).SetTag("mf_white_list_flat_file.source", "hot_store");
+        import.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task RefreshAsync_Failure_RecordsTheErrorOnTheRefreshSpan()
     {
         // Arrange
