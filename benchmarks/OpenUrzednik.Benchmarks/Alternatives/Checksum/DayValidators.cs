@@ -64,15 +64,19 @@ internal static class DayValidators
         Masks,
     }
 
-    /// <summary>Runs the checksum (unless <see cref="DayChecksum.None"/>) and the checks (when <paramref name="check"/>).</summary>
-    internal static async Task<DayCheck> RunAsync(string path, DayChecksum checksum, bool check, bool parallel, int bufferLength)
+    /// <summary>
+    /// Runs the checksum (unless <see cref="DayChecksum.None"/>) and the checks (when <paramref name="check"/>); <paramref name="blocks"/>
+    /// (#505) gets the same bytes, <c>[4096, end)</c>, with the checksum.
+    /// </summary>
+    internal static async Task<DayCheck> RunAsync(string path, DayChecksum checksum, bool check, bool parallel, int bufferLength,
+        Integrity.BlockTableBuilder? blocks = null)
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
         var header = new byte[BinaryDayFormat.HeaderLength];
         var read = await ReadHeaderAsync(file, header).ConfigureAwait(false);
 
         var result = new DayCheck { Checked = check };
-        using var hasher = Hasher.Create(checksum);
+        using var hasher = Hasher.Create(checksum, blocks);
         var expectedIndex = check ? new byte[BinaryDayFormat.IndexLength] : [];
         var buffers = new[] { new byte[bufferLength], new byte[bufferLength] };
         var pending = Task.CompletedTask;
@@ -222,23 +226,26 @@ internal static class DayValidators
         }
     }
 
+    // The checksum, and the block table of #505 when there is one (it gets the same chunks, on the same thread).
     private sealed class Hasher : IDisposable
     {
         private readonly IncrementalHash? _sha;
         private readonly XxHash128? _xx;
+        private readonly Integrity.BlockTableBuilder? _blocks;
 
-        private Hasher(IncrementalHash? sha, XxHash128? xx)
+        private Hasher(IncrementalHash? sha, XxHash128? xx, Integrity.BlockTableBuilder? blocks)
         {
             _sha = sha;
             _xx = xx;
+            _blocks = blocks;
         }
 
-        internal static Hasher? Create(DayChecksum checksum) => checksum switch
+        internal static Hasher? Create(DayChecksum checksum, Integrity.BlockTableBuilder? blocks) => checksum switch
         {
-            DayChecksum.Sha256 => new Hasher(IncrementalHash.CreateHash(HashAlgorithmName.SHA256), null),
-            DayChecksum.Sha512 => new Hasher(IncrementalHash.CreateHash(HashAlgorithmName.SHA512), null),
-            DayChecksum.XxHash128 => new Hasher(null, new XxHash128()),
-            _ => null,
+            DayChecksum.Sha256 => new Hasher(IncrementalHash.CreateHash(HashAlgorithmName.SHA256), null, blocks),
+            DayChecksum.Sha512 => new Hasher(IncrementalHash.CreateHash(HashAlgorithmName.SHA512), null, blocks),
+            DayChecksum.XxHash128 => new Hasher(null, new XxHash128(), blocks),
+            _ => blocks is null ? null : new Hasher(null, null, blocks),
         };
 
         internal void Append(byte[] buffer, int length)
@@ -246,10 +253,11 @@ internal static class DayValidators
             if (_sha is not null)
                 _sha.AppendData(buffer, 0, length);
             else
-                _xx!.Append(buffer.AsSpan(0, length));
+                _xx?.Append(buffer.AsSpan(0, length));
+            _blocks?.Append(buffer.AsSpan(0, length));
         }
 
-        internal byte[] Finish() => _sha?.GetHashAndReset() ?? _xx!.GetHashAndReset();
+        internal byte[] Finish() => _sha?.GetHashAndReset() ?? _xx?.GetHashAndReset() ?? [];
 
         public void Dispose() => _sha?.Dispose();
     }
