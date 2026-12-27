@@ -82,7 +82,7 @@ internal sealed class JsonTokenizer
     internal int ValueLength { get; private set; }
 
     /// <summary>Why the JSON is invalid, once <see cref="Read"/> has returned <see cref="JsonRead.Invalid"/>: a sentence without its period.</summary>
-    internal string Problem { get; private set; } = "";
+    internal string? Problem { get; private set; }
 
     /// <summary>
     /// Reads the next token from <paramref name="data"/>, starting at <paramref name="position"/>.
