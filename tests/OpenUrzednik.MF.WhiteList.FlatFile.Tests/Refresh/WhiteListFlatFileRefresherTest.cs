@@ -80,19 +80,24 @@ public sealed partial class WhiteListFlatFileRefresherTest : IDisposable
         return await File.ReadAllBytesAsync(day.CurrentPath, Token);
     }
 
-    private static void ShouldBeTheTestDay(OpenUrzednikResult<WhiteListFlatFileDayInfo> result)
+    private static void ShouldBeTheTestDay(OpenUrzednikResult<WhiteListFlatFileRefreshResult> result, WhiteListFlatFileRefreshSource source,
+        bool replacedDamagedArchive = false, DateTime[]? deletedDays = null)
     {
         result.IsSuccess.ShouldBeTrue(string.Join("; ", result.Errors.Select(e => e.Message)));
-        result.Value.Date.ShouldBe(Day);
-        result.Value.TransformationCount.ShouldBe(5000);
-        result.Value.Masks.ShouldBe([ArchiveFixtures.Mask]);
-        result.Value.ActiveCount.ShouldBe(ArchiveFixtures.ActiveCount);
-        result.Value.ExemptCount.ShouldBe(ArchiveFixtures.ExemptCount);
+        var day = result.Value.Day;
+        day.Date.ShouldBe(Day);
+        day.TransformationCount.ShouldBe(5000);
+        day.Masks.ShouldBe([ArchiveFixtures.Mask]);
+        day.ActiveCount.ShouldBe(ArchiveFixtures.ActiveCount);
+        day.ExemptCount.ShouldBe(ArchiveFixtures.ExemptCount);
+        result.Value.Source.ShouldBe(source);
+        result.Value.ReplacedDamagedArchive.ShouldBe(replacedDamagedArchive);
+        result.Value.DeletedDays.ShouldBe(deletedDays ?? []);
     }
 
     private async Task<bool> HotHasDayAsync() => (await _hot.GetDayAsync(Day, Token)).IsSuccess;
 
-    private static TError ShouldFailWith<TError>(OpenUrzednikResult<WhiteListFlatFileDayInfo> result)
+    private static TError ShouldFailWith<TError>(OpenUrzednikResult<WhiteListFlatFileRefreshResult> result)
         where TError : OpenUrzednikError
     {
         result.IsFailure.ShouldBeTrue();

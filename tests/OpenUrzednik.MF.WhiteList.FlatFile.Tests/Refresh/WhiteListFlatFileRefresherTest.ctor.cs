@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 using Microsoft.Extensions.Time.Testing;
 
 using Shouldly;
@@ -48,6 +50,57 @@ public sealed partial class WhiteListFlatFileRefresherTest
             .ParamName.ShouldBe("ministryArchiveStore");
     }
 
+    // Two disk archive stores in directories under one root; the constructor reads only the paths, so none of them is created.
+    private static (WhiteListFlatFileDiskArchiveStore ColdCache, WhiteListFlatFileDiskArchiveStore Ministry) DiskArchiveStores(string coldCache, string ministry)
+    {
+        var root = Path.Join(Path.GetTempPath(), "OpenUrzednik.Tests.Refresh");
+        return (new WhiteListFlatFileDiskArchiveStore(new WhiteListFlatFileDiskArchiveStoreOptions { Directory = Path.Join(root, coldCache) }),
+            new WhiteListFlatFileDiskArchiveStore(new WhiteListFlatFileDiskArchiveStoreOptions { Directory = Path.Join(root, ministry) }));
+    }
+
+    [Theory]
+    [InlineData("cold")]
+    [InlineData("cold/")]
+    [InlineData("originals/../cold")]
+    public void Constructor_DiskArchiveStoresOfOneDirectory_ThrowArgumentException(string ministry)
+    {
+        // Arrange: the same directory, also with a trailing separator or through another folder.
+        var (coldCache, ministryStore) = DiskArchiveStores("cold", ministry);
+
+        // Act & Assert
+        Should.Throw<ArgumentException>(() => new WhiteListFlatFileRefresher(Client(), _hot, coldCache, ministryArchiveStore: ministryStore, timeProvider: Clock))
+            .ParamName.ShouldBe("ministryArchiveStore");
+    }
+
+    [Theory]
+    [InlineData("originals")]
+    [InlineData("cold2")]
+    [InlineData("cold/originals")]
+    public void Constructor_DiskArchiveStoresOfTheirOwnDirectories_DoesNotThrow(string ministry)
+    {
+        // Arrange
+        var (coldCache, ministryStore) = DiskArchiveStores("cold", ministry);
+
+        // Act & Assert
+        Should.NotThrow(() => new WhiteListFlatFileRefresher(Client(), _hot, coldCache, ministryArchiveStore: ministryStore, timeProvider: Clock));
+    }
+
+    [Fact]
+    public void Constructor_DiskArchiveStoresOfOneDirectoryInAnotherCase_ThrowOnlyOnWindows()
+    {
+        // Arrange: Windows paths ignore case; other systems' don't by default.
+        var (coldCache, ministryStore) = DiskArchiveStores("cold", "COLD");
+
+        // Act
+        var created = Record.Exception(() => new WhiteListFlatFileRefresher(Client(), _hot, coldCache, ministryArchiveStore: ministryStore, timeProvider: Clock));
+
+        // Assert
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            created.ShouldBeOfType<ArgumentException>().ParamName.ShouldBe("ministryArchiveStore");
+        else
+            created.ShouldBeNull();
+    }
+
     [Fact]
     public void Constructor_InvalidOptions_ThrowsArgumentException()
     {
@@ -68,7 +121,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Download);
         _cold[Day].ShouldBe(await BinaryFileAsync());
     }
 

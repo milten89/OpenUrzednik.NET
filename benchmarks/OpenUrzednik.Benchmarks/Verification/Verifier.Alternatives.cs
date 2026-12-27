@@ -46,6 +46,7 @@ internal sealed partial class Verifier
         await CheckScannerAlternativesAsync(day, work).ConfigureAwait(false);
         await CheckArchiveAlternativesAsync(work).ConfigureAwait(false);
         await CheckStoreAlternativesAsync(queries).ConfigureAwait(false);
+        await CheckIntegrityAlternativesAsync(queries, work).ConfigureAwait(false);
     }
 
     // The hash chains, the mask candidates and the sort checks.

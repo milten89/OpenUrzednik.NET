@@ -17,7 +17,8 @@ public sealed partial class WhiteListFlatFileDateOnlyExtensionsTest
         var result = await sut.RestoreAsync(new DateOnly(2019, 11, 21), TestContext.Current.CancellationToken);
 
         // Assert
-        result.Value.ShouldBe(StoredDay);
+        result.Value.Day.ShouldBe(StoredDay);
+        result.Value.Source.ShouldBe(WhiteListFlatFileRefreshSource.HotStore);
         var call = store.ReceivedCalls().First(c => c.GetMethodInfo().Name == nameof(IWhiteListFlatFileStore.GetDayAsync));
         var day = (DateTime)call.GetArguments()[0]!;
         day.ShouldBe(new DateTime(2019, 11, 21));

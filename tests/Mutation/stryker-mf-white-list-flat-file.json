@@ -4,7 +4,7 @@
     "test-projects": [
       "../../tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests.csproj"
     ],
-    "test-case-filter": "FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Archive.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Checks.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.ColdCache.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Json.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores.",
+    "test-case-filter": "FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Archive.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Checks.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.ColdCache.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Json.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Hash.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Reader.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.MultiBuffer.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Sha512.&FullyQualifiedName!~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Polyfills.",
     "test-runner": "mtp",
     "target-framework": "net10.0",
     "concurrency": 1,
@@ -28,6 +28,7 @@
       "!**/Stores/InterpolationSearch.cs",
       "!**/Stores/MappedDayLookup.cs",
       "!**/Stores/MappedView.cs",
+      "!**/WhiteListFlatFileHash*.cs",
       "!**/WhiteListFlatFileVerifier.cs",
       "!**/WhiteListFlatFileCheckResult.cs",
       "!**/WhiteListFlatFileDiskStore*.cs",
@@ -35,7 +36,7 @@
       "!**/WhiteListFlatFileDayInfo.cs",
       "!**/WhiteListFlatFileMatch.cs",
       "!**/Formats/**/*.cs",
-      "!**/WhiteListFlatFileRefresher.cs",
+      "!**/WhiteListFlatFileRefresh*.cs",
       "!**/WhiteListFlatFile*ArchiveFormat.cs",
       "!**/WhiteListFlatFileDiskArchiveStore*.cs",
       "!**/WhiteListFlatFile*Retention*.cs",

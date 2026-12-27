@@ -46,13 +46,13 @@ internal static class ScenarioCommand
     private static async Task<int> RunScenarioAsync(CommandOptions options)
     {
         if (options.Positional.Count != 1)
-            throw new UsageException("scenario needs one name: end-to-end, readers, cold, profiles, checks or all.");
+            throw new UsageException("scenario needs one name: end-to-end, readers, cold, profiles, checks, integrity or all.");
 
         var name = options.Positional[0];
 
 
         // Every scenario's options, so `all` takes them together and a typo fails before anything runs.
-        foreach (var option in new[] { "--source", "--runs", "--processes", "--store", "--seconds", "--prefault", "--drop-caches", "--lookups", "--cap", "--workers", "--mode", "--warmup", "--out" })
+        foreach (var option in new[] { "--source", "--runs", "--processes", "--store", "--seconds", "--prefault", "--drop-caches", "--lookups", "--cap", "--workers", "--mode", "--warmup", "--cold", "--variants", "--out" })
             _ = options.Has(option);
         options.ThrowIfUnknown();
         var data = DataSet.OpenCurrent();
@@ -79,10 +79,13 @@ internal static class ScenarioCommand
             case "checks":
                 PrintEnvironment(data, name);
                 return Alternatives.Checks.ChecksScenario.Run(options);
+            case "integrity":
+                PrintEnvironment(data, name);
+                return Alternatives.Integrity.IntegrityScenario.Run(data, options);
             case ChildCommand:
                 return await EndToEndScenario.RunChildAsync(data, options).ConfigureAwait(false);
             default:
-                throw new UsageException($"Unknown scenario '{name}': end-to-end, readers, cold, profiles, checks or all.");
+                throw new UsageException($"Unknown scenario '{name}': end-to-end, readers, cold, profiles, checks, integrity or all.");
         }
     }
 

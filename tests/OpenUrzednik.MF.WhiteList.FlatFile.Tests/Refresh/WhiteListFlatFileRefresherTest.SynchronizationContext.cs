@@ -53,7 +53,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
     // The download path saves the original and the cold cache's archive and trims all three stores; the binary path restores the day
     // from the cold cache's binary day file; the restore path restores it from the archive store's ministry archive; the redownload
     // path replaces an unknown archive with a download, and the previous path restores the previous archive of a damaged one instead.
-    private async Task<(int Posts, OpenUrzednikResult<WhiteListFlatFileDayInfo> Result)> RefreshOnContextAsync(string path, byte[] binary,
+    private async Task<(int Posts, OpenUrzednikResult<WhiteListFlatFileRefreshResult> Result)> RefreshOnContextAsync(string path, byte[] binary,
         byte[] damaged, YieldSchedule schedule, YieldSchedule clientSchedule)
     {
         var cancellationToken = Token;
@@ -105,7 +105,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
             },
             new FakeTimeProvider(Now));
 
-        Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>>? refresh = null;
+        Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>>? refresh = null;
         var posts = await CountingSynchronizationContext.CountPostsAsync(
             () => refresh = path == "restore" ? sut.RestoreAsync(Day, cancellationToken) : sut.RefreshAsync(Day, cancellationToken));
         return (posts, await refresh!);

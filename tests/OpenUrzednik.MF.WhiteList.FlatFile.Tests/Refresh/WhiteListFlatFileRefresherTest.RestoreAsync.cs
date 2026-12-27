@@ -24,7 +24,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RestoreAsync(new DateTime(2019, 11, 21, 10, 0, 0), Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Archive);
         _requests.ShouldBe(0);
         (await HotHasDayAsync()).ShouldBeTrue();
         var context = policy.Contexts.ShouldHaveSingleItem();
@@ -33,6 +33,23 @@ public sealed partial class WhiteListFlatFileRefresherTest
         context.StoredDays.ShouldBe([Day]);
         _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync)]);
         _work.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RestoreAsync_PolicyDeletesDays_ReturnsThemInItsOrder()
+    {
+        // Arrange
+        _cold.Add(Day, await BinaryFileAsync());
+        var store = HotStore(hasDay: false, D(18), D(20), Day);
+        var sut = CreateSut(store, retentionPolicy: new RecordingPolicy(static _ => [D(20), D(18)]));
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        result.Value.Source.ShouldBe(WhiteListFlatFileRefreshSource.Archive);
+        result.Value.DeletedDays.ShouldBe([D(20), D(18)]);
+        DeletedDays(store).ShouldBe([D(20), D(18)]);
     }
 
     [Fact]
@@ -47,6 +64,8 @@ public sealed partial class WhiteListFlatFileRefresherTest
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
+        result.Value.Source.ShouldBe(WhiteListFlatFileRefreshSource.HotStore);
+        result.Value.DeletedDays.ShouldBeEmpty();
         _cold.Calls.ShouldBeEmpty();
         var context = policy.Contexts.ShouldHaveSingleItem();
         context.AddedDay.ShouldBeNull();
@@ -83,7 +102,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RestoreAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Archive);
     }
 
     [Fact]
@@ -130,7 +149,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RestoreAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Download, replacedDamagedArchive: true);
         _requests.ShouldBe(1);
         _cold[Day].ShouldBe(await BinaryFileAsync());
         _cold.Previous(Day).ShouldBe(damaged);
@@ -151,7 +170,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RestoreAsync(Day, Token);
 
         // Assert
-        ShouldBeTheTestDay(result);
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.PreviousArchive);
         _cold[Day].ShouldBe(damaged);
         (await HotHasDayAsync()).ShouldBeTrue();
     }
