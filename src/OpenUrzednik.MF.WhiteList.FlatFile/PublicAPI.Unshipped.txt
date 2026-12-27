@@ -315,3 +315,11 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedArchive.KeepPrevious 
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedArchive.Redownload = 0 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedArchive
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.DamagedArchive.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDamagedArchive
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.DamagedArchive.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileProfile
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileProfile.Balanced = 0 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileProfile
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileProfile.Memory = 1 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileProfile
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileProfile.Speed = 2 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileProfile
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.Profile.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileProfile
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.Profile.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MaskCandidateParallelism.get -> int?
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MaskCandidateParallelism.set -> void
