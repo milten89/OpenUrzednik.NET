@@ -46,14 +46,18 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
 
     internal static async Task<int> RunAsync(CommandOptions options)
     {
-        // --alternatives: only the prototypes of #464 (Verifier.Alternatives.cs), without the slow pipeline checks of #362.
+        // --alternatives: only the prototypes of #464 (Verifier.Alternatives.cs), without the slow pipeline checks of #362; --integrity:
+        // only #505's (Verifier.Integrity.cs).
         var alternativesOnly = options.Has("--alternatives");
+        var integrityOnly = options.Has("--integrity");
         options.ThrowIfUnknown();
         var data = DataSet.OpenCurrent();
         Console.WriteLine("Verifying " + data.Describe());
         Console.WriteLine("Runtime: " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
         var verifier = new Verifier(data, Console.Out);
-        if (alternativesOnly)
+        if (integrityOnly)
+            await verifier.RunIntegrityAsync().ConfigureAwait(false);
+        else if (alternativesOnly)
             await verifier.RunAlternativesAsync().ConfigureAwait(false);
         else
             await verifier.RunAllAsync().ConfigureAwait(false);

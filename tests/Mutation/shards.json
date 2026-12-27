@@ -84,13 +84,20 @@
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDateOnlyExtensions.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDay.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDownloadClient.cs",
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileHash*.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileList.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileLogEvents.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileOptions.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileTelemetry.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Common/**",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Validation/**"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-hash": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-hash.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileHash*.cs"
       ],
       "break": 100
     },
