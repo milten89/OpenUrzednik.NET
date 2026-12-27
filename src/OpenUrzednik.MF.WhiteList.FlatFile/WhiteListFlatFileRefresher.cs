@@ -30,7 +30,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// (<see cref="WhiteListFlatFileDamagedArchive.Redownload"/>) the day is downloaded again: its checked download replaces the damaged
 /// archive, which the archive store keeps as the day's previous archive, and the day is imported from it. If the download fails, the
 /// stored archive stays and the day's previous archive is restored when it passes its check; otherwise the call returns the
-/// download's errors followed by the damaged archive's. With <see cref="WhiteListFlatFileDamagedArchive.KeepPrevious"/>, only the
+/// damaged archive's error followed by the download's errors. With <see cref="WhiteListFlatFileDamagedArchive.KeepPrevious"/>, only the
 /// previous archive is tried. No archive is deleted before a checked replacement is in place. The span's
 /// <c>mf_white_list_flat_file.source</c> tag tells which archive the day came from: <c>archive</c>, <c>download</c> or
 /// <c>previous_archive</c>.
@@ -158,8 +158,8 @@ public sealed class WhiteListFlatFileRefresher
     /// The info of the day in the hot store, or the first error: the hot store's, the archive stores' or the archive format's; the
     /// download client's (e.g. a <see cref="WhiteListFlatFileNotPublishedError"/> before the day is published, a
     /// <see cref="WhiteListFlatFileRateLimitExceededError"/>, an <see cref="IntegrityCheckFailedError"/> of a damaged file); for a
-    /// damaged stored archive that nothing replaced, the download's errors (by default) followed by the archive's
-    /// <see cref="IntegrityCheckFailedError"/> or <see cref="SerializationError"/>; or a store's error from a delete after the import,
+    /// damaged stored archive that nothing replaced, the archive's <see cref="IntegrityCheckFailedError"/> or
+    /// <see cref="SerializationError"/>, followed by the download's errors (by default); or a store's error from a delete after the import,
     /// which the import outlives.
     /// </returns>
     /// <exception cref="IOException">The download client's work directory or a built-in store's files can't be written or read (e.g. a
@@ -181,8 +181,9 @@ public sealed class WhiteListFlatFileRefresher
     /// <param name="cancellationToken">Cancels the restore; the stores keep what they had.</param>
     /// <returns>The info of the day in the hot store; a <see cref="NotFoundError"/> when the archive store doesn't have the day; or the
     /// first other error: the stores', the archive format's (a <see cref="SerializationError"/> for an archive it doesn't recognize) or
-    /// the download client's check of the archive (an <see cref="IntegrityCheckFailedError"/>), after the download's errors when the
-    /// default download of a damaged archive failed too.</returns>
+    /// the download client's check of the archive (an <see cref="IntegrityCheckFailedError"/>). When the default download of a damaged
+    /// archive fails too, the archive's error stays first and the download's errors follow it (an expired or unpublished day's are
+    /// <see cref="NotFoundError"/>s too, so only the first error says whether the archive store has the day).</returns>
     /// <exception cref="InvalidOperationException">The refresher was created without an archive store, or the retention policy returned
     /// <see langword="null"/>.</exception>
     /// <exception cref="IOException">The download client's work directory or a built-in store's files can't be written or read (e.g. a
@@ -323,7 +324,9 @@ public sealed class WhiteListFlatFileRefresher
                 return await SaveAndImportAsync(downloadedDay, kept.Archive!, store, replace: true, cancellationToken).ConfigureAwait(false);
             }
 
-            errors = [.. downloaded.Errors, .. errors];
+            // The damage stays first: the download's errors of an expired or unpublished day are NotFoundErrors, which as the first
+            // error would say that the archive store doesn't have the day.
+            errors = [.. errors, .. downloaded.Errors];
         }
 
         return await RestorePreviousAsync(day, store, errors, span, cancellationToken).ConfigureAwait(false);
@@ -334,6 +337,7 @@ public sealed class WhiteListFlatFileRefresher
     private async Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> RestorePreviousAsync(DateOnly day, IWhiteListFlatFileArchiveStore store,
         IReadOnlyList<OpenUrzednikError> errors, IOpenUrzednikSpan span, CancellationToken cancellationToken)
     {
+        span.SetTag("mf_white_list_flat_file.source", "previous_archive");
         var opened = await store.OpenPreviousAsync(day.ToPublicDate(), cancellationToken).ConfigureAwait(false);
         if (opened.IsFailure)
         {
@@ -342,7 +346,6 @@ public sealed class WhiteListFlatFileRefresher
                 : OpenUrzednikResult.Failure<WhiteListFlatFileDayInfo>([.. errors, .. opened.Errors]);
         }
 
-        span.SetTag("mf_white_list_flat_file.source", "previous_archive");
         OpenUrzednikResult<WhiteListFlatFileDay> restored;
         using (var previous = opened.Value)
             restored = await OpenStoredAsync(day, previous, cancellationToken).ConfigureAwait(false);

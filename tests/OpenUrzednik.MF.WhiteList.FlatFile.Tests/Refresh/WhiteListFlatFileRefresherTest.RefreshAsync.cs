@@ -154,8 +154,8 @@ public sealed partial class WhiteListFlatFileRefresherTest
 
         // Assert
         result.Errors.Count.ShouldBe(2);
-        result.Errors[0].ShouldBeOfType<WhiteListFlatFileNotPublishedError>();
-        result.Errors[1].ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
+        result.Errors[0].ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
+        result.Errors[1].ShouldBeOfType<WhiteListFlatFileNotPublishedError>();
         _cold[Day].ShouldBe(damaged);
         _cold.Previous(Day).ShouldBeNull();
         (await HotHasDayAsync()).ShouldBeFalse();
@@ -194,7 +194,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
-        result.Errors.Select(e => e.GetType()).ShouldBe([typeof(WhiteListFlatFileNotPublishedError), typeof(WhiteListFlatFileChecksumMismatchError), typeof(SerializationError)]);
+        result.Errors.Select(e => e.GetType()).ShouldBe([typeof(WhiteListFlatFileChecksumMismatchError), typeof(WhiteListFlatFileNotPublishedError), typeof(SerializationError)]);
         (await HotHasDayAsync()).ShouldBeFalse();
     }
 

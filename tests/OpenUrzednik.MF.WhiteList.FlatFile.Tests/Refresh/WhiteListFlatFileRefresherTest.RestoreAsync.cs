@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Time.Testing;
+
 using NSubstitute;
 
 using OpenUrzednik.Core;
@@ -152,6 +154,26 @@ public sealed partial class WhiteListFlatFileRefresherTest
         ShouldBeTheTestDay(result);
         _cold[Day].ShouldBe(damaged);
         (await HotHasDayAsync()).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RestoreAsync_DamagedArchiveOfAnExpiredDayWithoutPrevious_ReturnsTheDamageFirst()
+    {
+        // Arrange: 40 days later the ministry no longer has the day, so its download fails with a NotFoundError.
+        var damaged = await DamagedBinaryFileAsync();
+        _cold.Add(Day, damaged);
+        Respond = static () => new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+        var clock = new FakeTimeProvider(Now.AddDays(40));
+        var sut = new WhiteListFlatFileRefresher(ClientAt(clock), _hot, _cold, timeProvider: clock);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert: the first error says the stored archive is damaged, not that the store lacks the day.
+        result.Errors.Select(e => e.GetType()).ShouldBe([typeof(WhiteListFlatFileChecksumMismatchError), typeof(WhiteListFlatFileExpiredError)]);
+        result.Errors[0].ShouldNotBeAssignableTo<NotFoundError>();
+        _cold[Day].ShouldBe(damaged);
+        (await HotHasDayAsync()).ShouldBeFalse();
     }
 
     [Fact]
