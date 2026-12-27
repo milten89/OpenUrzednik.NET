@@ -15,13 +15,15 @@ public sealed class WhiteListFlatFileDiskArchiveStoreOptions
     /// The directory of the archives (about 240 MB per day in December 2026), created on the first save. When set, it must be a rooted
     /// path (not empty or white space). When <see langword="null"/>, a fixed folder under
     /// <see cref="Environment.SpecialFolder.LocalApplicationData"/> is used, never the temp folder. Give each archive store a directory
-    /// of its own (the cold cache and the ministry's originals): a day is one file in its directory.
+    /// of its own (the cold cache and the ministry's originals): a day's files in its directory are named by the day, its archive
+    /// (<c>yyyyMMdd.archive</c>), the previous archive a replace keeps (<c>yyyyMMdd.previous</c>) and, while a replace runs or after a
+    /// crash interrupted one, the new archive (<c>yyyyMMdd.next</c>).
     /// </summary>
     public string? Directory { get; set; }
 
     /// <summary>
-    /// The most bytes the archives may take together, enforced after each save: the oldest archives are deleted first, never the one
-    /// just saved. When <see langword="null"/> (the default), there is no size limit; the refresher's
+    /// The most bytes the archives may take together, enforced after each save and replace: the oldest days are deleted first, never
+    /// the one just saved. A day's previous archive counts toward the limit and is deleted with its day. When <see langword="null"/> (the default), there is no size limit; the refresher's
     /// <see cref="WhiteListFlatFileOptions.ColdCacheMaxFiles"/> still limits the number of archives. At least 1 GB
     /// (1,000,000,000 bytes, about four archives of December 2026).
     /// </summary>
