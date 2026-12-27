@@ -62,7 +62,7 @@ Times are means with BenchmarkDotNet's error (half of the 99.9 % confidence inte
 
 - **Like for like:** the same machine, night, data and job settings, with "before" in the develop job and "after" in the change's own job, one to five hours apart. Rows whose code didn't change between the two jobs act as a control: the prototype mapped lookup took 250.1 against 255.8 ns, and every mask-candidate prototype stayed within 6 % (most within 2 %).
 - **Not like for like:** numbers from the [14.12 run](../2026-12-14-flat-file-storage/README.md) (`--job short`, commit `6f94348`), from the [22.12 run](../2026-12-22-flat-file-alternatives/README.md), and the PRs' indicative numbers. On code that didn't change since 22.12, this night's machine ran 9 to 12 % slower (the hash-chain baseline 2.575 against 2.809 ms, the lookup baseline 229 against 253 ns, the mask-candidate baseline 60.95 against 68.20 ms), so only ratios carry over between runs.
-- **Stalls in the cases that write the day file:** the JSON decoder and the restores write 237 MB per iteration, and in most of them up to 11 of the 30 iterations took several seconds (up to 10 s) instead of 0.4 to 2 s, in every job. BenchmarkDotNet drops some of them as outliers, but not all, so the mean and the error of the same code swing from job to job; the tables add the median. The run didn't look for the cause (inferred, not checked: the OS writing the file back, or an antivirus scan of the new file).
+- **Stalls in the cases that write the day file:** the JSON decoder and the restores write 237 MB per iteration, and in most of them up to 11 of the 30 iterations took several seconds (up to 10 s) instead of 0.4 to 2 s, in every job. BenchmarkDotNet drops some of them as outliers, but not all, so the mean and the error of the same code swing from job to job; the tables add the median. The run didn't look for the cause (inferred, not checked: the OS writing the file back, or an antivirus scan of the new file); [#548](https://github.com/milten89/OpenUrzednik.NET/issues/548) follows it up.
 
 ## Not covered by this run
 
@@ -74,7 +74,7 @@ Times are means with BenchmarkDotNet's error (half of the 99.9 % confidence inte
 
 ## Summary
 
-- **#536 (buffers):** a restore from the `.7z` takes 14.1 s instead of 22.4 s on .NET 10 and 19.8 s instead of 35.2 s on .NET Framework, with the same peak working set. The 256 KiB JSON buffer saves 28 % on .NET 10 and 36 % on .NET Framework.
+- **#536 (buffers):** a restore from the `.7z` takes 14.1 s instead of 22.4 s on .NET 10 and 19.8 s instead of 35.2 s on .NET Framework, with the same peak working set (against the 14.12 run, not like for like). The 256 KiB JSON buffer saves 28 % on .NET 10 and 36 % on .NET Framework.
 - **#477 (hash chain):** one chain takes 2.07 ms on .NET 10 and 2.49 ms on .NET Framework, with nothing allocated. Against code of the same shape as the chain it replaced, that's 13 % on .NET 10, not the PR's 29 %, and 2.4 times on .NET Framework.
 - **#481 (interpolation search):** a disk-store lookup is 24 to 34 % faster, a memory-store lookup 26 to 43 %. The search alone gains 34 to 46 %, close to the prototype; the store's own cost per call takes the rest.
 - **#482 (hex):** on .NET Framework a hash decodes in 116 ns instead of 173 ns (1.5 times). The JSON decode at the default buffer shows no gain above the run's noise, and the issue's 5 times didn't reproduce: #507 had already replaced the slow polyfill.
@@ -87,7 +87,7 @@ Times are means with BenchmarkDotNet's error (half of the 99.9 % confidence inte
 
 `SevenZipBenchmarks` and `ColdFormatBenchmarks` on `develop`, against the 14.12 run. Before: the 80 KiB work-file buffer and SharpCompress's default reader buffer; after: 1 MiB and 256 KiB.
 
-| Case | Runtime | Before (14.12, `--job short`) | After (this run) | Change |
+| Case | Runtime | Before (14.12, `--job short`) | After (this run) | Change (not like for like) |
 |---|---|---|---|---:|
 | LZMA decode alone (`DecompressOnly`; before: `SevenZipTuningBenchmarks` 80 KiB × default) | .NET 10 | 20.73 s ±2.06, 12.05 MB/s, 1.25 MB | 12.40 s ±0.10, 20.15 MB/s, 1.25 MB | −40 % |
 | | .NET Framework | 26.19 s ±2.73, 9.54 MB/s, 63.26 MB | 16.40 s ±0.06, 15.23 MB/s, 63.26 MB | −37 % |
@@ -148,7 +148,7 @@ The package comes within 2 % of the best prototype on each runtime. PR #538 quot
 
 ### Lookups in the package's stores
 
-`LookupBenchmarks`, .NET 10, one warm lookup cycling through 65,536 known hashes. Before: the develop job; after: the 481 job.
+`LookupBenchmarks`, .NET 10, one warm lookup cycling through 65,536 known hashes. Before: the develop job; after: the 481 job (its commit isn't recorded, see [Environment](#environment)).
 
 | Store | Query | Before | After | Change | Alloc |
 |---|---|---:|---:|---:|---:|
@@ -168,7 +168,7 @@ Allocations didn't change: 80 B per call before and after (inferred: the returne
 
 ### The search alone
 
-`LookupAlternatives`, .NET 10, 481 job only: the binary search before #481, the #464 prototype, and the package's `InterpolationSearch` over the same mapped data (`LibraryInterpolation`, new in #542).
+`LookupAlternatives`, .NET 10, 481 job only (commit not recorded): the binary search before #481, the #464 prototype, and the package's `InterpolationSearch` over the same mapped data (`LibraryInterpolation`, new in #542).
 
 | Query | Baseline: binary search | Prototype `InterpolationInBucket` | Package `LibraryInterpolation` |
 |---|---:|---:|---:|
@@ -180,7 +180,7 @@ Allocations didn't change: 80 B per call before and after (inferred: the returne
 **What it means:**
 
 - **The search delivers:** it comes within 6 to 13 % of the prototype, and PR #542's indicative numbers (168 ns, 201 ns, 4.9 µs) hold.
-- **The stores show less:** a disk-store lookup is 24 to 34 % faster, against 37 to 52 % for the prototype in #481. The disk store spends 80 to 110 ns per call above its search (276 against 166 ns for an active hit), and that fixed cost dilutes the gain; PR #542 said so. The memory store, which has no prefix index yet ([#541](https://github.com/milten89/OpenUrzednik.NET/issues/541)), gains more, because its search was the slower part.
+- **The stores show less:** a disk-store lookup is 24 to 34 % faster, against 37 to 52 % for the prototype in #481. The disk store spends 80 to 110 ns per call above its search (276 against 166 ns for an active hit), and that fixed cost dilutes the gain; PR #542 said so, and [#547](https://github.com/milten89/OpenUrzednik.NET/issues/547) follows it up. The memory store, which has no prefix index yet ([#541](https://github.com/milten89/OpenUrzednik.NET/issues/541)), gains more, because its search was the slower part.
 - **For a check:** 24 candidates cost 7.5 µs instead of 11.3 µs in the disk store, against 13 ms of hash chains (#478 below), so a check gets under 0.1 % faster. The gain matters for lookup throughput, not check latency.
 
 ## #482: hex decoding (#543)
@@ -206,7 +206,7 @@ Allocations didn't change: 80 B per call before and after (inferred: the returne
 | 128 KiB | 1,699.5 ms ±66.1 (median 1,664.0) | 1,505.7 ms ±38.8 (median 1,491.7) | 296 → 334 |
 | 64 KiB | 2,390.7 ms ±300.2 (median 2,169.5) | 1,928.4 ms ±99.5 (median 1,891.8) | 210 → 261 |
 
-Allocations didn't change (4.41, 7.14 and 12.98 MB). At 57 ns saved per hash, a decode of 3,698,339 hashes should save about 0.21 s (inferred).
+Allocations stayed unchanged within 0.3 % (256, 128 and 64 KiB: 4.41, 7.14 and 12.98 MB before, 4.4, 7.16 and 13.01 MB after). At 57 ns saved per hash, a decode of 3,698,339 hashes should save about 0.21 s (inferred).
 
 **What it means:**
 
@@ -232,7 +232,7 @@ The run has no row for the package before #478. On .NET it ran `HashChain.Comput
 **What it means:**
 
 - **.NET 10 with AVX-512:** a check whose exact hash misses at the busiest bank spends 13.4 ms on its chains instead of about 50 ms, 3.7 times less. PR #545 quoted 16.7 ms (indicative). The issue's 4.2 times is the all-in-lanes prototype (11.84 ms, 4.2 times here too). The verifier keeps ADR-0027's order (the exact hash first, on its own), and the package beats the prototype of that order (13.44 against 13.97 ms).
-- **.NET Framework:** nothing changes (61.9 against 60.0 ms, within 3 %), as `netstandard2.0` has no vectors.
+- **.NET Framework:** nothing changes (61.9 against 60.0 ms, within 4 %), as `netstandard2.0` has no vectors.
 - **Allocation:** the package allocates 1,496 B per call where the prototypes allocate nothing. That's small next to the old 96 MB, but it's on the per-check path.
 - **Not measured:** a CPU with AVX2 only. The 4-lane prototype takes 17.55 ms, still 2.9 times the one-by-one chain.
 
