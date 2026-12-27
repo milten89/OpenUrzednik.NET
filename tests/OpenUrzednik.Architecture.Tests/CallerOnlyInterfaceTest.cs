@@ -15,13 +15,14 @@ public class CallerOnlyInterfaceTest
     private const string AttributeName = "OpenUrzednik.CallerOnlyInterfaceAttribute";
 
     // The public interfaces that are frozen: the library calls them and apps implement them (telemetry, ADR-0025; the flat-file
-    // store, ADR-0027), or the library's own types implement them for apps to test with `is` (the error codes). A new public
-    // interface is either marked or listed here.
+    // stores, archive format and retention policy, ADR-0027), or the library's own types implement them for apps to test with `is`
+    // (the error codes). A new public interface is either marked or listed here.
     private static readonly Type[] Frozen =
     [
         typeof(IOpenUrzednikLogger), typeof(IOpenUrzednikTraceSource), typeof(IOpenUrzednikSpan), typeof(IOpenUrzednikSpanTiming),
         typeof(IOpenUrzednikMetrics), typeof(IOpenUrzednikMeasurement), typeof(IOpenUrzednikHistogramMeasurement),
-        typeof(IWhiteListFlatFileStore), typeof(IWhiteListErrorCode), typeof(IOpenUrzednikHttpStatusCode),
+        typeof(IWhiteListFlatFileStore), typeof(IWhiteListFlatFileArchiveStore), typeof(IWhiteListFlatFileArchiveFormat),
+        typeof(IWhiteListFlatFileRetentionPolicy), typeof(IWhiteListErrorCode), typeof(IOpenUrzednikHttpStatusCode),
     ];
 
     [Fact]

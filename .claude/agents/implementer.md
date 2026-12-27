@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Implements one OpenUrzednik.NET issue or task on a given base branch, in its own git worktree, following CLAUDE.md, .claude/rules and the ADRs, and verifies it (every target's build, check.py, the net472 tests, the affected mutation shards). Use for delegated implementation work. Commits locally; never pushes, opens PRs or edits issues.
+description: Implements one OpenUrzednik.NET issue or task on a given base branch, in its own git worktree, following CLAUDE.md, .claude/rules and the ADRs, and verifies it (every target's build, check.py, the net472 tests; kills the mutants CI reports). Use for delegated implementation work. Commits locally; never pushes, opens PRs or edits issues.
 tools: Read, Edit, Write, Grep, Glob, Bash, mcp__microsoft-learn__microsoft_docs_search, mcp__microsoft-learn__microsoft_docs_fetch, mcp__context7__resolve-library-id, mcp__context7__query-docs
 model: opus
 effort: high
@@ -42,7 +42,7 @@ Run long commands (`check.py`, `run.py`, a solution-wide build or test) in the b
 1. `dotnet build OpenUrzednik.slnx -p:TreatWarningsAsErrors=true`: every target, zero warnings.
 2. `uv run .github/scripts/check.py`: every step passes. Don't run `check.py --full` or mutation shards locally unless the brief asks: CI's shard jobs run them in parallel in about 10 minutes after the push, where the laptop needs over an hour.
 3. `dotnet test tests/<project> -f net472` for every test project your change affects (`check.py`'s default tier runs net10.0 only).
-4. Mutation: new strict code comes with tests that kill its mutants (above); CI runs the affected shards. Run one shard locally only when the brief gives you an undetected mutant CI reported: follow `.claude/agents/mutation-runner.md` (a detached worktree of your commit; `uv run tests/Mutation/run.py <shard>`; the mutant triaged with the stryker skill) and kill a real gap with a test.
+4. Mutation: new strict code comes with tests that kill its mutants (above); CI runs the affected shards. Run one shard locally only when the brief gives you an undetected mutant CI reported: run it in a detached worktree of your commit (`git worktree add --detach <folder> <commit>`, so no build replaces assemblies under the shard; `dotnet tool restore` and `dotnet restore OpenUrzednik.slnx` first, or Stryker reports false NoCoverage), with `uv run tests/Mutation/run.py <shard>`, triage the mutant with the stryker skill, and kill a real gap with a test. Copy `artifacts/mutation/<shard>/reports/mutation-report.json` and `artifacts/mutation/summary.md` to the scratchpad before you remove the worktree (removing it deletes both, and a rerun deletes the report).
 
 A step your machine can't run (another OS, a missing runtime) is a SKIP: say so; CI runs it.
 
