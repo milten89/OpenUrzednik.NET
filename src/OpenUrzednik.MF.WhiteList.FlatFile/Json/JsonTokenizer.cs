@@ -169,8 +169,11 @@ internal sealed class JsonTokenizer
             var length = 1;
             if (value == '\\')
             {
-                // Read has checked the escape: a \u is followed by four hex digits.
-                value = name[i + 1] == (byte)'u' ? EscapedCodeUnit(name, i + 2) : -1;
+                // Read has checked the escape: a \u is followed by four hex digits; any other escape spells no letter.
+                if (name[i + 1] != (byte)'u')
+                    return false;
+
+                value = EscapedCodeUnit(name, i + 2);
                 length = 6;
             }
 
@@ -219,7 +222,7 @@ internal sealed class JsonTokenizer
         return position;
     }
 
-    private bool InObject() => ((_objects >> (_depth - 1)) & 1) != 0;
+    private bool InObject() => (_objects & (1UL << (_depth - 1))) != 0;
 
     // The whitespace before the next token, with the comma after a value in a container: where the token starts.
     private int SkipSeparator(ReadOnlySpan<byte> data, int position)

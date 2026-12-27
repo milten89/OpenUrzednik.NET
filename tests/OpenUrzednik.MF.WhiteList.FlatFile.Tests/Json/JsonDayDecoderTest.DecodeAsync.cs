@@ -291,6 +291,32 @@ public sealed partial class JsonDayDecoderTest
     }
 
     [Theory]
+    [InlineData("naglowek", "[]", "The flat file's JSON has no single header object.")]
+    [InlineData("naglowek", null, "The flat file's JSON has no single header object.")]
+    [InlineData(ActiveName, "{}", "The flat file's JSON has no single array of active taxpayers.")]
+    [InlineData(ActiveName, null, "The flat file's JSON has no single array of active taxpayers.")]
+    [InlineData(ExemptName, "\"x\"", "The flat file's JSON has no single array of exempt taxpayers.")]
+    [InlineData(ExemptName, null, "The flat file's JSON has no single array of exempt taxpayers.")]
+    [InlineData("maski", "{}", "The flat file's JSON has no single array of masks.")]
+    [InlineData("maski", null, "The flat file's JSON has no single array of masks.")]
+    public async Task DecodeAsync_SectionOfAnotherKindOrTwice_SaysWhich(string name, string? value, string message)
+    {
+        // Arrange: a value of another kind in the section's place, or (null) the section a second time after the others.
+        (string Name, string Value)[] properties = [("naglowek", Header()), (ActiveName, "[]"), (ExemptName, "[]"), ("maski", "[]")];
+        (string Name, string Value)[] document = value is null
+            ? [.. properties, properties.Single(property => property.Name == name)]
+            : properties.Select(property => property.Name == name ? (name, value) : property).ToArray();
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(Document(document), directory);
+
+        // Assert
+        ShouldFailToParse(result, directory);
+        result.Errors[0].Message.ShouldBe(message);
+    }
+
+    [Theory]
     [InlineData("[1]")]
     [InlineData("[null]")]
     [InlineData("[[]]")]
