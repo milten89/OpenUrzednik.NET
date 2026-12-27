@@ -36,7 +36,7 @@
       "!**/WhiteListFlatFileDayInfo.cs",
       "!**/WhiteListFlatFileMatch.cs",
       "!**/Formats/**/*.cs",
-      "!**/WhiteListFlatFileRefresh*.cs",
+      "!**/WhiteListFlatFileRefresher.cs",
       "!**/WhiteListFlatFile*ArchiveFormat.cs",
       "!**/WhiteListFlatFileDiskArchiveStore*.cs",
       "!**/WhiteListFlatFile*Retention*.cs",

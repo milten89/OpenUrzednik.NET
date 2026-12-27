@@ -87,6 +87,8 @@
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileList.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileLogEvents.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileOptions.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefreshResult.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefreshSource.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileTelemetry.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Common/**",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Validation/**"
@@ -210,7 +212,7 @@
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-refresh.json",
       "strict": [
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefresh*.cs"
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefresher.cs"
       ],
       "break": 100
     },
