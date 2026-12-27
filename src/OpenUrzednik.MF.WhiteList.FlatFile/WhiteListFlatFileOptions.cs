@@ -78,7 +78,7 @@ public sealed class WhiteListFlatFileOptions
     /// <summary>
     /// The performance profile (ADR-0027): <see cref="WhiteListFlatFileProfile.Balanced"/> (the default),
     /// <see cref="WhiteListFlatFileProfile.Memory"/> or <see cref="WhiteListFlatFileProfile.Speed"/>. It sets the defaults of the
-    /// options where speed costs memory or threads, today <see cref="MaskCandidateParallelism"/>; an option set on its own wins over the
+    /// options where speed costs memory or threads, today <see cref="MaxMaskCandidateThreads"/>; an option set on its own wins over the
     /// profile.
     /// </summary>
     public WhiteListFlatFileProfile Profile { get; set; }
@@ -90,7 +90,7 @@ public sealed class WhiteListFlatFileOptions
     /// <see cref="WhiteListFlatFileProfile.Speed"/>, else 1. More threads cut one check's latency and lower the checks per second when
     /// every core is busy.
     /// </summary>
-    public int? MaskCandidateParallelism { get; set; }
+    public int? MaxMaskCandidateThreads { get; set; }
 
     /// <summary>
     /// Checks the values the package would reject, e.g. to fail at startup instead of on the first refresh.
@@ -99,7 +99,7 @@ public sealed class WhiteListFlatFileOptions
     /// <see cref="WorkDirectory"/> is empty or not a rooted path, <see cref="Timeout"/> isn't positive (at most
     /// <see cref="int.MaxValue"/> milliseconds) or <see cref="System.Threading.Timeout.InfiniteTimeSpan"/>,
     /// <see cref="HotCacheMaxDays"/> or <see cref="MinistryArchiveMaxFiles"/> is less than 1, or <see cref="ColdCacheMaxFiles"/> is
-    /// negative, or <see cref="MaskCandidateParallelism"/> is set and less than 1.</exception>
+    /// negative, or <see cref="MaxMaskCandidateThreads"/> is set and less than 1.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="DamagedArchive"/> or <see cref="Profile"/> isn't a defined value.</exception>
     public void Validate()
     {
@@ -135,10 +135,10 @@ public sealed class WhiteListFlatFileOptions
         if (!Enum.IsDefined(Profile))
             throw new ArgumentOutOfRangeException(nameof(Profile), Profile, $"Invalid {WhiteListFlatFileConnection.DisplayName} performance profile.");
 
-        var parallelism = MaskCandidateParallelism;
-        if (parallelism.HasValue && parallelism.GetValueOrDefault() < 1)
+        var maxThreads = MaxMaskCandidateThreads;
+        if (maxThreads.HasValue && maxThreads.GetValueOrDefault() < 1)
             throw new ArgumentException(
-                $"Invalid {WhiteListFlatFileConnection.DisplayName} mask candidate parallelism: {parallelism.GetValueOrDefault().ToString(CultureInfo.InvariantCulture)}. It must be at least 1 thread.",
-                nameof(MaskCandidateParallelism));
+                $"Invalid {WhiteListFlatFileConnection.DisplayName} mask candidate thread limit: {maxThreads.GetValueOrDefault().ToString(CultureInfo.InvariantCulture)}. It must be at least 1 thread.",
+                nameof(MaxMaskCandidateThreads));
     }
 }

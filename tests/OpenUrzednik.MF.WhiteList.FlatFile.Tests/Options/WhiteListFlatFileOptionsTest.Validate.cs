@@ -263,10 +263,10 @@ public sealed partial class WhiteListFlatFileOptionsTest
     [Theory]
     [InlineData(1)]
     [InlineData(64)]
-    public void Validate_MaskCandidateParallelismAtLeastOne_DoesNotThrow(int parallelism)
+    public void Validate_MaxMaskCandidateThreadsAtLeastOne_DoesNotThrow(int parallelism)
     {
         // Arrange
-        var sut = new WhiteListFlatFileOptions { MaskCandidateParallelism = parallelism };
+        var sut = new WhiteListFlatFileOptions { MaxMaskCandidateThreads = parallelism };
 
         // Act & Assert
         Should.NotThrow(sut.Validate);
@@ -275,31 +275,31 @@ public sealed partial class WhiteListFlatFileOptionsTest
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    public void Validate_MaskCandidateParallelismBelowOne_ThrowsArgumentExceptionForMaskCandidateParallelism(int parallelism)
+    public void Validate_MaxMaskCandidateThreadsBelowOne_ThrowsArgumentExceptionForMaxMaskCandidateThreads(int parallelism)
     {
         // Arrange
-        var sut = new WhiteListFlatFileOptions { MaskCandidateParallelism = parallelism };
+        var sut = new WhiteListFlatFileOptions { MaxMaskCandidateThreads = parallelism };
 
         // Act
         var exception = Should.Throw<ArgumentException>(sut.Validate);
 
         // Assert
-        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.MaskCandidateParallelism));
+        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.MaxMaskCandidateThreads));
         exception.Message.ShouldStartWith(
-            $"Invalid MF White List flat file mask candidate parallelism: {parallelism.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 thread.");
+            $"Invalid MF White List flat file mask candidate thread limit: {parallelism.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 thread.");
     }
 
     [Fact]
-    public void Validate_MaskCandidateParallelismNegativeInACultureWithAnotherMinusSign_FormatsTheNumberInvariantly()
+    public void Validate_MaxMaskCandidateThreadsNegativeInACultureWithAnotherMinusSign_FormatsTheNumberInvariantly()
     {
         // Arrange
         using var _ = new CultureScope("sv-SE");
-        var sut = new WhiteListFlatFileOptions { MaskCandidateParallelism = -1 };
+        var sut = new WhiteListFlatFileOptions { MaxMaskCandidateThreads = -1 };
 
         // Act
         var exception = Should.Throw<ArgumentException>(sut.Validate);
 
         // Assert
-        exception.Message.ShouldStartWith("Invalid MF White List flat file mask candidate parallelism: -1. It must be at least 1 thread.");
+        exception.Message.ShouldStartWith("Invalid MF White List flat file mask candidate thread limit: -1. It must be at least 1 thread.");
     }
 }

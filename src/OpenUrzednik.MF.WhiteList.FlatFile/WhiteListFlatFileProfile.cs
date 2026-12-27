@@ -21,7 +21,7 @@ public enum WhiteListFlatFileProfile
 
     /// <summary>
     /// For an app that waits on one check at a time: a check's mask candidates are spread over the cores
-    /// (<see cref="WhiteListFlatFileOptions.MaskCandidateParallelism"/>), which cuts one check's latency but lowers the checks per
+    /// (<see cref="WhiteListFlatFileOptions.MaxMaskCandidateThreads"/>), which cuts one check's latency but lowers the checks per
     /// second when every core is busy.
     /// </summary>
     Speed = 2,

@@ -293,7 +293,7 @@ public sealed partial class WhiteListFlatFileVerifierTest
         var store = new WhiteListFlatFileMemoryStore();
         using (var synthetic = await StoreDays.SyntheticAsync(_work, [candidate], [], rounds: 7, masks: masks))
             (await store.ImportAsync(synthetic, Token)).IsSuccess.ShouldBeTrue();
-        var sut = new WhiteListFlatFileVerifier(store, new WhiteListFlatFileOptions { Profile = profile, MaskCandidateParallelism = parallelism });
+        var sut = new WhiteListFlatFileVerifier(store, new WhiteListFlatFileOptions { Profile = profile, MaxMaskCandidateThreads = parallelism });
 
         // Act
         var result = await sut.CheckNipBankAccountAsync(LeakNip, LeakAccount, day, Token);
@@ -310,7 +310,7 @@ public sealed partial class WhiteListFlatFileVerifierTest
         var serialStore = SubstituteStore(info);
         var parallelStore = SubstituteStore(info);
         var serial = new WhiteListFlatFileVerifier(serialStore);
-        var parallel = new WhiteListFlatFileVerifier(parallelStore, new WhiteListFlatFileOptions { Profile = WhiteListFlatFileProfile.Speed, MaskCandidateParallelism = 8 });
+        var parallel = new WhiteListFlatFileVerifier(parallelStore, new WhiteListFlatFileOptions { Profile = WhiteListFlatFileProfile.Speed, MaxMaskCandidateThreads = 8 });
 
         // Act
         await serial.CheckNipBankAccountAsync(LeakNip, LeakAccount, Day, Token);
@@ -340,7 +340,7 @@ public sealed partial class WhiteListFlatFileVerifierTest
             await cancellation.CancelAsync();
             return OpenUrzednikResult.Success(WhiteListFlatFileMatch.None);
         });
-        var sut = new WhiteListFlatFileVerifier(store, new WhiteListFlatFileOptions { Profile = profile, MaskCandidateParallelism = parallelism });
+        var sut = new WhiteListFlatFileVerifier(store, new WhiteListFlatFileOptions { Profile = profile, MaxMaskCandidateThreads = parallelism });
 
         // Act
         await Should.ThrowAsync<OperationCanceledException>(() => sut.CheckNipBankAccountAsync(LeakNip, LeakAccount, Day, cancellation.Token));

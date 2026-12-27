@@ -146,13 +146,13 @@ An option you set on its own wins over the profile's default:
 var options = new WhiteListFlatFileOptions
 {
     Profile = WhiteListFlatFileProfile.Speed,
-    MaskCandidateParallelism = 4, // at most four threads per check instead of every logical processor
+    MaxMaskCandidateThreads = 4, // at most four threads per check instead of every logical processor
 };
 ```
 
 | Option | `Balanced` | `Memory` | `Speed` | What it changes |
 |---|---|---|---|---|
-| `MaskCandidateParallelism` | 1 | 1 | `Environment.ProcessorCount` | The most threads one check's mask candidates run on. More threads cut one check's latency: the 24 chains take 3.60 ms over 24 cores against 10.26 ms on one thread (.NET 10; 7.65 ms against 52.45 ms on .NET Framework). But each check splits and joins its work, and runs four vector lanes per thread instead of eight (on a CPU with AVX-512), so with every core busy a server does about 20 to 25 % fewer checks per second. Memory: a few kilobytes per check either way. |
+| `MaxMaskCandidateThreads` | 1 | 1 | `Environment.ProcessorCount` | The most threads one check's mask candidates run on. More threads cut one check's latency: the 24 chains take 3.60 ms over 24 cores against 10.26 ms on one thread (.NET 10; 7.65 ms against 52.45 ms on .NET Framework). But each check splits and joins its work, and runs four vector lanes per thread instead of eight (on a CPU with AVX-512), so with every core busy a server does about 20 to 25 % fewer checks per second. Memory: a few kilobytes per check either way. |
 
 ### Containers
 

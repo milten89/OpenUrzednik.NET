@@ -21,7 +21,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// </para>
 /// <para>
 /// The mask candidates run on the calling thread, or over the cores with the Speed profile
-/// (<see cref="WhiteListFlatFileOptions.MaskCandidateParallelism"/>, ADR-0027); either way their hashes are the same.
+/// (<see cref="WhiteListFlatFileOptions.MaxMaskCandidateThreads"/>, ADR-0027); either way their hashes are the same.
 /// </para>
 /// <para>
 /// The built-in stores let an <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> of the app's own file system
@@ -47,7 +47,7 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
     /// </summary>
     /// <param name="store">The hot store the days are checked in, e.g. a <see cref="WhiteListFlatFileDiskStore"/>.</param>
     /// <param name="options">The flat file's settings, validated here (<see cref="WhiteListFlatFileOptions.Validate"/>); the checks use
-    /// <see cref="WhiteListFlatFileOptions.Profile"/> and <see cref="WhiteListFlatFileOptions.MaskCandidateParallelism"/>, read once
+    /// <see cref="WhiteListFlatFileOptions.Profile"/> and <see cref="WhiteListFlatFileOptions.MaxMaskCandidateThreads"/>, read once
     /// here. <see langword="null"/> uses the defaults.</param>
     /// <param name="timeProvider">Clock for the duration of untraced checks in the metrics; <see langword="null"/> uses
     /// <see cref="TimeProvider.System"/>.</param>
@@ -63,7 +63,7 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
         options?.Validate();
 
         _store = store;
-        _maskCandidateParallelism = ProfileDefaults.MaskCandidateParallelism(options ?? new WhiteListFlatFileOptions(), Environment.ProcessorCount);
+        _maskCandidateParallelism = ProfileDefaults.MaxMaskCandidateThreads(options ?? new WhiteListFlatFileOptions(), Environment.ProcessorCount);
         _operations = new WhiteListFlatFileOperations(
             new ClientTelemetry(telemetry?.Logger, telemetry?.TraceSource, WhiteListFlatFileTelemetry.SourceName, telemetry?.Metrics),
             timeProvider ?? TimeProvider.System);

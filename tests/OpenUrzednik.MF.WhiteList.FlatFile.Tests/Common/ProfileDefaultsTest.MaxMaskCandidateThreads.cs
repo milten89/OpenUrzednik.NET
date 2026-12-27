@@ -10,13 +10,13 @@ public sealed partial class ProfileDefaultsTest
     [InlineData(WhiteListFlatFileProfile.Balanced, 1)]
     [InlineData(WhiteListFlatFileProfile.Memory, 1)]
     [InlineData(WhiteListFlatFileProfile.Speed, 24)]
-    public void MaskCandidateParallelism_NotSet_IsTheProfilesDefault(WhiteListFlatFileProfile profile, int expected)
+    public void MaxMaskCandidateThreads_NotSet_IsTheProfilesDefault(WhiteListFlatFileProfile profile, int expected)
     {
         // Arrange: Speed spreads the candidates over every logical processor, the others keep them on the calling thread (ADR-0027).
         var options = new WhiteListFlatFileOptions { Profile = profile };
 
         // Act & Assert
-        ProfileDefaults.MaskCandidateParallelism(options, 24).ShouldBe(expected);
+        ProfileDefaults.MaxMaskCandidateThreads(options, 24).ShouldBe(expected);
     }
 
     [Theory]
@@ -24,19 +24,19 @@ public sealed partial class ProfileDefaultsTest
     [InlineData(WhiteListFlatFileProfile.Memory, 2)]
     [InlineData(WhiteListFlatFileProfile.Speed, 1)]
     [InlineData(WhiteListFlatFileProfile.Speed, 48)]
-    public void MaskCandidateParallelism_Set_WinsOverTheProfile(WhiteListFlatFileProfile profile, int parallelism)
+    public void MaxMaskCandidateThreads_Set_WinsOverTheProfile(WhiteListFlatFileProfile profile, int parallelism)
     {
         // Arrange
-        var options = new WhiteListFlatFileOptions { Profile = profile, MaskCandidateParallelism = parallelism };
+        var options = new WhiteListFlatFileOptions { Profile = profile, MaxMaskCandidateThreads = parallelism };
 
         // Act & Assert
-        ProfileDefaults.MaskCandidateParallelism(options, 24).ShouldBe(parallelism);
+        ProfileDefaults.MaxMaskCandidateThreads(options, 24).ShouldBe(parallelism);
     }
 
     [Fact]
-    public void MaskCandidateParallelism_Defaults_IsOneThread()
+    public void MaxMaskCandidateThreads_Defaults_IsOneThread()
     {
         // Act & Assert: Balanced, the default profile.
-        ProfileDefaults.MaskCandidateParallelism(new WhiteListFlatFileOptions(), 24).ShouldBe(1);
+        ProfileDefaults.MaxMaskCandidateThreads(new WhiteListFlatFileOptions(), 24).ShouldBe(1);
     }
 }

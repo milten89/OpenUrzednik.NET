@@ -9,15 +9,15 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Common;
 internal static class ProfileDefaults
 {
     /// <summary>
-    /// The most threads one check's mask candidates run on: <see cref="WhiteListFlatFileOptions.MaskCandidateParallelism"/> when set,
+    /// The most threads one check's mask candidates run on: <see cref="WhiteListFlatFileOptions.MaxMaskCandidateThreads"/> when set,
     /// else <paramref name="processorCount"/> with <see cref="WhiteListFlatFileProfile.Speed"/> and 1 with the other profiles.
     /// </summary>
     /// <param name="options">Validated options.</param>
     /// <param name="processorCount">The logical processors of the process (<see cref="Environment.ProcessorCount"/>).</param>
-    internal static int MaskCandidateParallelism(WhiteListFlatFileOptions options, int processorCount)
+    internal static int MaxMaskCandidateThreads(WhiteListFlatFileOptions options, int processorCount)
     {
         // HasValue and GetValueOrDefault, not `??`: Stryker's mutant that drops the right side wouldn't compile (ADR-0028).
-        var configured = options.MaskCandidateParallelism;
+        var configured = options.MaxMaskCandidateThreads;
         if (configured.HasValue)
             return configured.GetValueOrDefault();
 
