@@ -13,7 +13,8 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
 
     // A store in a directory "cold" that doesn't exist yet, inside a temp directory the fixture disposes.
     private WhiteListFlatFileDiskArchiveStore CreateDiskStore(out string directory, Func<string, Stream>? createFile = null,
-        Action<Stream>? flushToDisk = null, Action<string, string>? moveFile = null, Action<string>? deleteFile = null, long? maxTotalBytes = null)
+        Action<Stream>? flushToDisk = null, Action<string, string>? moveFile = null, Action<string>? deleteFile = null, long? maxTotalBytes = null,
+        Func<string, FileStream?>? openFile = null)
     {
         var parent = new TempDirectory();
         Disposables.Add(parent);
@@ -28,6 +29,7 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
             FlushToDisk = flushToDisk ?? store.FlushToDisk,
             MoveFile = moveFile ?? store.MoveFile,
             DeleteFile = deleteFile ?? store.DeleteFile,
+            OpenFile = openFile ?? store.OpenFile,
             MaxTotalBytes = maxTotalBytes,
         };
     }
@@ -428,6 +430,43 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         (await ReadAsync(restarted, Day3)).ShouldBe(Bytes(4));
         (await ReadPreviousAsync(restarted, Day3)).ShouldBe(crashAt == 1 ? Bytes(2) : Bytes(3));
         Names(directory).ShouldBe(["20191121.archive", "20191121.previous"]);
+    }
+
+    [Theory]
+    [InlineData(3, 4)]
+    [InlineData(4, 3)]
+    public async Task OpenAsync_ReplaceRenamesBetweenTheTries_OpensTheNewArchive(int lastRenameBefore, int expectedOpens)
+    {
+        // Arrange: a replace running meanwhile writes the next file and moves the current archive to the previous name after the
+        // first try (the next file) missed, and moves the next file to the current name before the third try (the next file again,
+        // which misses it, so the fourth finds the current archive) or the fourth (the third finds the next file).
+        var opens = 0;
+        var directory = string.Empty;
+        var sut = CreateDiskStore(out directory, openFile: path =>
+        {
+            opens++;
+            var next = Path.Join(directory, "20191121.next");
+            var current = Path.Join(directory, "20191121.archive");
+            if (opens == 2)
+            {
+                File.WriteAllBytes(next, Bytes(2));
+                File.Move(current, Path.Join(directory, "20191121.previous"));
+            }
+
+            if (opens == lastRenameBefore)
+                File.Move(next, current);
+#pragma warning disable CA2000 // The store hands the stream to the test, which disposes it.
+            return File.Exists(path) ? File.OpenRead(path) : null;
+#pragma warning restore CA2000
+        });
+        await SaveAsync(sut, Day3, Bytes(1));
+
+        // Act
+        var read = await ReadAsync(sut, Day3);
+
+        // Assert
+        read.ShouldBe(Bytes(2));
+        opens.ShouldBe(expectedOpens);
     }
 
     [Fact]

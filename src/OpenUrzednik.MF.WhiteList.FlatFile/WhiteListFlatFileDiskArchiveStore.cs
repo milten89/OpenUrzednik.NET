@@ -92,6 +92,10 @@ public sealed class WhiteListFlatFileDiskArchiveStore : IWhiteListFlatFileArchiv
     /// <summary>Deletes a file; tests replace it to refuse a delete on any operating system.</summary>
     internal Action<string> DeleteFile { get; init; } = File.Delete;
 
+    /// <summary>Opens a day's file for reading, or returns null when there is none; tests replace it to rename files between opens, as a
+    /// replace running meanwhile would.</summary>
+    internal Func<string, FileStream?> OpenFile { get; init; } = TryOpen;
+
     /// <inheritdoc/>
     /// <exception cref="IOException">The archive can't be written to the directory (e.g. a full disk) or <paramref name="archive"/> can't
     /// be read; no partial file stays, and the stored archives are unchanged.</exception>
@@ -128,10 +132,14 @@ public sealed class WhiteListFlatFileDiskArchiveStore : IWhiteListFlatFileArchiv
         if (cancellationToken.IsCancellationRequested)
             return Task.FromCanceled<OpenUrzednikResult<Stream>>(cancellationToken);
 
-        // A replace that a crash interrupted has the new archive under the next name until the day's next replace completes it.
+        // A replace that a crash interrupted has the new archive under the next name until the day's next replace completes it. A replace
+        // running meanwhile can move the current archive to the previous name after the first try missed the next file, and the next file
+        // to the current name after the second try: trying both names twice finds the archive past one replace.
         var date = DateOnly.FromDateTime(day);
+        var next = NextPath(date);
+        var current = ArchivePath(date);
 #pragma warning disable CA2000 // The result hands the stream to the caller, who disposes it.
-        return Task.FromResult(Opened(TryOpen(NextPath(date)) ?? TryOpen(ArchivePath(date))));
+        return Task.FromResult(Opened(OpenFile(next) ?? OpenFile(current) ?? OpenFile(next) ?? OpenFile(current)));
 #pragma warning restore CA2000
     }
 
