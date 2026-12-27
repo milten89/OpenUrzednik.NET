@@ -164,15 +164,16 @@ public sealed class WhiteListFlatFileDownloadClient
 
     /// <summary>
     /// Opens a day kept in the library's binary day file (the binary archive format): copies it into the work directory and checks it
-    /// before use: the header, the day, the length against the counts, the SHA-256 of the content, the sort order of both lists, both
-    /// prefix indexes and the masks.
+    /// before use: the header, the day, the length against the counts, the XXH128 of the header and the block table, the XXH3-64 of
+    /// each 4 KiB block, the sort order of both lists, both prefix indexes and the masks.
     /// </summary>
     /// <param name="date">The day the file should hold; only the date part is used. Any day is accepted.</param>
     /// <param name="file">The binary day file, read from its current position to its end. It isn't disposed.</param>
     /// <param name="cancellationToken">Cancels the copy and the check.</param>
     /// <returns>The verified day, or a <see cref="WhiteListFlatFileHeaderInvalidError"/>, <see cref="WhiteListFlatFileDateMismatchError"/>,
-    /// <see cref="WhiteListFlatFileCountMismatchError"/>, <see cref="WhiteListFlatFileChecksumMismatchError"/> or
-    /// <see cref="WhiteListFlatFileNotSortedError"/>, or a <see cref="SerializationError"/> for a file longer than any valid day file.</returns>
+    /// <see cref="WhiteListFlatFileCountMismatchError"/>, <see cref="WhiteListFlatFileChecksumMismatchError"/>,
+    /// <see cref="WhiteListFlatFileBlockDamagedError"/> or <see cref="WhiteListFlatFileNotSortedError"/>, or a
+    /// <see cref="SerializationError"/> for a file longer than any valid day file.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="file"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="file"/> isn't readable.</exception>
     /// <exception cref="IOException">The work directory or the working file can't be created or written (e.g. a full disk), or

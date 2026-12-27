@@ -88,8 +88,9 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         // Assert
         sut.WorkDirectory.ShouldBe(_directory.FullPath);
         sut.MaxArchiveLength.ShouldBe(1L << 30);
-        // 4096 bytes of header, two lists of 2^26 hashes of 64 bytes, two indexes of 262,144 bytes and 10,000 masks of 26 bytes
-        sut.MaxBinaryLength.ShouldBe(8_590_722_976L);
+        // 4096 bytes of header, two lists of 2^26 hashes of 64 bytes, two indexes of 262,144 bytes and 10,000 masks of 26 bytes end at
+        // 8,590,722,976; the block table starts at the next multiple of 4096 (8,590,725,120) with 8 bytes for each of its 2,097,344 blocks
+        sut.MaxBinaryLength.ShouldBe(8_607_503_872L);
     }
 
     [Fact]

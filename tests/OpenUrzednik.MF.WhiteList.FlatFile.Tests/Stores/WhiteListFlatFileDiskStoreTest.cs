@@ -32,7 +32,8 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
         return store;
     }
 
-    // A store holding the ministry's day, whose file then changes on disk (one byte of the active list) before any lookup maps it.
+    // A store holding the ministry's day, whose file then changes on disk (one byte of the block table) before any lookup maps it: the
+    // table no longer matches the header's checksum, so the first mapping checks the whole file, which fails (#497's damaged day).
     private async Task<(WhiteListFlatFileDiskStore Store, TempDirectory Directory, string Path)> DamagedStoreAsync(WhiteListFlatFileDamagedDay damagedDay,
         IOpenUrzednikLogger? logger = null)
     {
@@ -45,19 +46,33 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
         return (store, directory, path);
     }
 
-    // Flips the first byte of the active list: the file keeps its length, its header and its date, but not its checksum.
+    // Flips the last byte of the block table: the file keeps its length, its header and its date, but its table no longer matches the
+    // header's checksum.
     private static void Damage(string path)
     {
         var bytes = File.ReadAllBytes(path);
-        bytes[BinaryDayFormat.HeaderLength] ^= 0xFF;
+        bytes[bytes.Length - 1] ^= 0xFF;
         File.WriteAllBytes(path, bytes);
     }
 
-    // The store's error for the damaged ministry day: the check's checksum mismatch.
+    // The store's error for the damaged ministry day: the whole check's checksum mismatch.
     private static void ShouldBeDamaged<T>(OpenUrzednikResult<T> result)
         => result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
 
-    // Counts the store's full checks of a mapped file.
+    // Counts the store's openings of a day: the first mappings, each of which checks the header and the table.
+    private static StrongBox<int> CountOpenings(WhiteListFlatFileDiskStore store)
+    {
+        var openings = new StrongBox<int>();
+        var afterMapping = store.Days.AfterMapping;
+        store.Days.AfterMapping = (day, token) =>
+        {
+            Interlocked.Increment(ref openings.Value);
+            return afterMapping?.Invoke(day, token) ?? Task.CompletedTask;
+        };
+        return openings;
+    }
+
+    // Counts the store's full checks of a mapped file (only for a table that doesn't match the header's checksum).
     private static StrongBox<int> CountChecks(WhiteListFlatFileDiskStore store)
     {
         var checks = new StrongBox<int>();
@@ -70,14 +85,14 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
         return checks;
     }
 
-    // Makes the checks of `day` wait until `gate` completes or the check's own token is cancelled; `started` completes when one waits.
-    // Give it sources that run continuations asynchronously: a test resumed inline would block the check it waits for.
-    // `ended` completes with whether the check's token was cancelled, after the wait.
-    private static void HoldChecks(WhiteListFlatFileDiskStore store, DateTime day, Task gate, TaskCompletionSource<bool> started,
+    // Makes the openings (first mappings) of `day` wait, once mapped, until `gate` completes or the opening's own token is cancelled;
+    // `started` completes when one waits. Give it sources that run continuations asynchronously: a test resumed inline would block the
+    // opening it waits for. `ended` completes with whether the opening's token was cancelled, after the wait.
+    private static void HoldOpenings(WhiteListFlatFileDiskStore store, DateTime day, Task gate, TaskCompletionSource<bool> started,
         TaskCompletionSource<bool>? ended = null)
     {
-        var validate = store.Days.Validate;
-        store.Days.Validate = async (stream, date, token) =>
+        var afterMapping = store.Days.AfterMapping;
+        store.Days.AfterMapping = async (date, token) =>
         {
             if (date.ToPublicDate() == day)
             {
@@ -87,7 +102,8 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
                 token.ThrowIfCancellationRequested();
             }
 
-            return await validate(stream, date, token);
+            if (afterMapping is not null)
+                await afterMapping(date, token);
         };
     }
 
@@ -205,5 +221,24 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
         using var file = new FileStream(path, FileMode.Open, FileAccess.Write);
         file.Position = offset;
         file.Write(bytes, 0, bytes.Length);
+    }
+
+    // The synthetic day's file in the store.
+    private const string SyntheticName = "20261212.bin";
+
+    // A store holding a synthetic day of 200 active hashes whose block 0 (active hash 10's byte 40) then changes on disk.
+    private async Task<(WhiteListFlatFileDiskStore Store, TempDirectory Directory, byte[][] Active)> DamagedBlockStoreAsync(
+        WhiteListFlatFileDamagedDay damagedDay, IOpenUrzednikLogger logger)
+    {
+        var faker = NewFaker();
+        var active = Hashes(faker, 200);
+        var directory = new TempDirectory();
+        Disposables.Add(directory);
+        var store = CreateDiskStore(directory, damagedDay, logger);
+        (await store.ImportAsync(await SyntheticAsync(active, []), Token)).IsSuccess.ShouldBeTrue();
+        var offset = BinaryDayFormat.ActiveListOffset + (10 * WhiteListFlatFileHash.Size) + 40;
+        var path = directory.File(SyntheticName);
+        Overwrite(path, offset, [(byte)((await File.ReadAllBytesAsync(path, Token))[offset] ^ 0x01)]);
+        return (store, directory, active);
     }
 }

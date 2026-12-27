@@ -97,9 +97,11 @@ public static class WhiteListFlatFileLogEvents
     public const int StoreFailed = 2004;
 
     /// <summary>
-    /// <see cref="WhiteListFlatFileDiskStore"/> found a stored day file damaged when it first mapped it: the file fails its check (the
-    /// header, the length against the counts, the checksum, the sort order, an index or the masks). Warning. Only the day, the error code
-    /// and the store's <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> handling are logged.
+    /// <see cref="WhiteListFlatFileDiskStore"/> found a stored day file damaged: when it first mapped it, the file failed its check (the
+    /// header, the length against the counts, the checksum, the masks, or with a table that doesn't match the header the sort order or an
+    /// index), and then only the day, the error code and the store's <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> handling
+    /// are logged; or a lookup found a 4 KiB block that doesn't match the block table (#506), logged once per block with the day, the
+    /// block's offset and the handling. Warning.
     /// </summary>
     public const int StoredDayDamaged = 2005;
 }

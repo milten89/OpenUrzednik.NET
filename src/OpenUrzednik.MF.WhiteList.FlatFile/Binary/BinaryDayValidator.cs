@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 
 using OpenUrzednik.Core;
@@ -7,8 +6,9 @@ using OpenUrzednik.Core.Errors;
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 
 /// <summary>
-/// Checks a binary day file before the library uses it (ADR-0027): the header, the day, the length against the counts, the SHA-256,
-/// the order of both lists, both indexes and the masks. It reads the file once, front to back.
+/// Checks a binary day file before the library uses it (ADR-0027): the header, the day, the length against the counts, the header's
+/// checksum of the header and the block table, every block against the table (#506), the order of both lists, both indexes and the
+/// masks. It reads the file once, front to back, and builds the table from the bytes it reads.
 /// </summary>
 internal static class BinaryDayValidator
 {
@@ -21,7 +21,8 @@ internal static class BinaryDayValidator
     /// <param name="expectedDate">The day the caller asked for.</param>
     /// <param name="cancellationToken">The caller's token.</param>
     /// <returns>The day's info, or a <see cref="WhiteListFlatFileHeaderInvalidError"/>, <see cref="WhiteListFlatFileDateMismatchError"/>,
-    /// <see cref="WhiteListFlatFileCountMismatchError"/>, <see cref="WhiteListFlatFileChecksumMismatchError"/> or
+    /// <see cref="WhiteListFlatFileCountMismatchError"/>, <see cref="WhiteListFlatFileChecksumMismatchError"/> (the header and the table),
+    /// <see cref="WhiteListFlatFileBlockDamagedError"/> (the first block that doesn't match the table) or
     /// <see cref="WhiteListFlatFileNotSortedError"/>.</returns>
     /// <exception cref="IOException">The file can't be read.</exception>
     internal static async Task<OpenUrzednikResult<BinaryDayInfo>> ValidateAsync(Stream file, DateOnly expectedDate, CancellationToken cancellationToken)
@@ -48,29 +49,29 @@ internal static class BinaryDayValidator
                 read.ActiveCount, read.ExemptCount, read.MaskCount, expectedLength, actualLength));
         }
 
-        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var layout = read.Layout;
+        var blocks = new BlockTableBuilder((int)layout.BlockCount);
         var buffer = new byte[BufferLength];
         var active = new SortedHashScanner();
         var exempt = new SortedHashScanner();
-        await ScanListAsync(file, read.ActiveCount, active, sha, buffer, cancellationToken).ConfigureAwait(false);
-        await ScanListAsync(file, read.ExemptCount, exempt, sha, buffer, cancellationToken).ConfigureAwait(false);
+        await ScanListAsync(file, read.ActiveCount, active, blocks, buffer, cancellationToken).ConfigureAwait(false);
+        await ScanListAsync(file, read.ExemptCount, exempt, blocks, buffer, cancellationToken).ConfigureAwait(false);
         var expectedIndex = new byte[BinaryDayFormat.IndexLength];
-        var activeIndexValid = await CheckIndexAsync(file, active, sha, buffer, expectedIndex, cancellationToken).ConfigureAwait(false);
-        var exemptIndexValid = await CheckIndexAsync(file, exempt, sha, buffer, expectedIndex, cancellationToken).ConfigureAwait(false);
+        var activeIndexValid = await CheckIndexAsync(file, active, blocks, buffer, expectedIndex, cancellationToken).ConfigureAwait(false);
+        var exemptIndexValid = await CheckIndexAsync(file, exempt, blocks, buffer, expectedIndex, cancellationToken).ConfigureAwait(false);
 
         var masksLength = read.MaskCount * BinaryDayFormat.MaskLength;
-        await file.ReadExactlyAsync(buffer.AsMemory(0, masksLength), cancellationToken).ConfigureAwait(false);
-        sha.AppendData(buffer, 0, masksLength);
+        await ReadAsync(file, blocks, buffer, masksLength, cancellationToken).ConfigureAwait(false);
         var masks = ReadMasks(buffer, read.MaskCount);
 
-        sha.AppendData(header, 0, BinaryDayFormat.ChecksumOffset);
-        var actualChecksum = sha.GetHashAndReset();
-        var expectedChecksum = header.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength);
-        if (!expectedChecksum.SequenceEqual(actualChecksum))
-        {
-            return Fail(new WhiteListFlatFileChecksumMismatchError("The binary day file doesn't match its SHA-256.", "SHA-256",
-                Convert.ToHexStringLower(expectedChecksum), Convert.ToHexStringLower(actualChecksum)));
-        }
+        // The zeros that complete the last block, then the table.
+        await ReadAsync(file, blocks, buffer, (int)(layout.TableOffset - layout.MasksEnd), cancellationToken).ConfigureAwait(false);
+        var table = new byte[layout.TableLength];
+        await file.ReadExactlyAsync(table.AsMemory(), cancellationToken).ConfigureAwait(false);
+
+        var checksumError = CheckChecksums(header, table, blocks);
+        if (checksumError is not null)
+            return Fail(checksumError);
 
         var listError = CheckLists(active, exempt, activeIndexValid, exemptIndexValid);
         if (listError is not null)
@@ -87,6 +88,27 @@ internal static class BinaryDayValidator
 
     private static OpenUrzednikResult<BinaryDayInfo> Fail(OpenUrzednikError error) => new(error);
 
+    // The header's checksum of the header and the table, then each block against the table: the first block that differs.
+    private static OpenUrzednikError? CheckChecksums(byte[] header, byte[] table, BlockTableBuilder blocks)
+    {
+        Span<byte> actual = stackalloc byte[BinaryDayFormat.ChecksumLength];
+        BlockTable.Checksum(header, table, actual);
+        var expected = header.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength);
+        if (!expected.SequenceEqual(actual))
+        {
+            return new WhiteListFlatFileChecksumMismatchError("The binary day file's header and block table don't match their XXH128.",
+                "XXH128", Convert.ToHexStringLower(expected), Convert.ToHexStringLower(actual));
+        }
+
+        for (var block = 0; block < blocks.Count; block++)
+        {
+            if (blocks[block] != BlockTable.Entry(table, block))
+                return new WhiteListFlatFileBlockDamagedError("A block of the binary day file doesn't match its checksum.", BlockTable.Offset(block));
+        }
+
+        return null;
+    }
+
     // The first problem of the lists, in the order the errors are reported: each list's order, then each index.
     private static OpenUrzednikError? CheckLists(SortedHashScanner active, SortedHashScanner exempt, bool activeIndexValid, bool exemptIndexValid)
     {
@@ -101,27 +123,32 @@ internal static class BinaryDayValidator
         return null;
     }
 
-    private static async ValueTask ScanListAsync(Stream file, long count, SortedHashScanner scanner, IncrementalHash sha, byte[] buffer,
+    private static async ValueTask ScanListAsync(Stream file, long count, SortedHashScanner scanner, BlockTableBuilder blocks, byte[] buffer,
         CancellationToken cancellationToken)
     {
         var remaining = count * WhiteListFlatFileHash.Size;
         while (remaining != 0)
         {
             var length = (int)Math.Min(buffer.Length, remaining);
-            await file.ReadExactlyAsync(buffer.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
-            sha.AppendData(buffer, 0, length);
+            await ReadAsync(file, blocks, buffer, length, cancellationToken).ConfigureAwait(false);
             scanner.Add(buffer.AsSpan(0, length));
             remaining -= length;
         }
     }
 
-    private static async ValueTask<bool> CheckIndexAsync(Stream file, SortedHashScanner scanner, IncrementalHash sha, byte[] buffer,
+    private static async ValueTask<bool> CheckIndexAsync(Stream file, SortedHashScanner scanner, BlockTableBuilder blocks, byte[] buffer,
         byte[] expected, CancellationToken cancellationToken)
     {
-        await file.ReadExactlyAsync(buffer.AsMemory(0, BinaryDayFormat.IndexLength), cancellationToken).ConfigureAwait(false);
-        sha.AppendData(buffer, 0, BinaryDayFormat.IndexLength);
+        await ReadAsync(file, blocks, buffer, BinaryDayFormat.IndexLength, cancellationToken).ConfigureAwait(false);
         scanner.WriteIndex(expected);
         return buffer.AsSpan(0, BinaryDayFormat.IndexLength).SequenceEqual(expected);
+    }
+
+    // Reads the next `length` bytes of the blocks into the buffer's start and adds them to the table being built.
+    private static async ValueTask ReadAsync(Stream file, BlockTableBuilder blocks, byte[] buffer, int length, CancellationToken cancellationToken)
+    {
+        await file.ReadExactlyAsync(buffer.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
+        blocks.Append(buffer.AsSpan(0, length));
     }
 
     // The masks as strings, or null when one isn't a valid mask.

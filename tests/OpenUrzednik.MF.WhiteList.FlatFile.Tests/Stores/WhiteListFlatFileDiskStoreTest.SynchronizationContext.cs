@@ -106,7 +106,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     {
         var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        HoldChecks(store, MinistryDay, gate.Task, started);
+        HoldOpenings(store, MinistryDay, gate.Task, started);
         var context = new CountingSynchronizationContext();
         var previous = SynchronizationContext.Current;
         Task<T> task;

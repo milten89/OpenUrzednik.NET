@@ -1,3 +1,4 @@
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
 using Shouldly;
@@ -45,5 +46,53 @@ public sealed partial class MappedDayLookupTest
 
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe("headerLength");
+    }
+
+    [Fact]
+    public async Task Open_TableMatchesTheHeader_VerifiesOnlyTheBlocksOfTheMasks()
+    {
+        // Arrange
+        var (path, _, _) = await BlockDayAsync();
+
+        // Act
+        using var lookup = MappedDayLookup.Open(path, FlatFileSamples.SampleDay).Value;
+
+        // Assert: the opening checked the blocks of the masks, but marks only what a lookup reads through Ensure.
+        lookup.TableValid.ShouldBeTrue();
+        lookup.IsVerified(0).ShouldBeFalse();
+        lookup.IsVerified(Layout(path).BlockCount - 1).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Open_MaskBlockDamaged_ReturnsBlockDamagedAndUnmapsTheFile()
+    {
+        // Arrange
+        var (path, _, _) = await BlockDayAsync();
+        var masks = Layout(path).MasksOffset;
+        Overwrite(path, masks + 3, [(byte)'Z']);
+
+        // Act
+        var result = MappedDayLookup.Open(path, FlatFileSamples.SampleDay);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>();
+        error.Offset.ShouldBe(DayCorruptions.BlockOf(masks));
+        error.Message.ShouldContain("masks");
+        MappedFiles.ShouldBeReleased(path);
+    }
+
+    [Fact]
+    public async Task Open_ZeroAfterTheMasksChanged_ReturnsBlockDamaged()
+    {
+        // Arrange: the last byte before the table, in the padding the last block covers.
+        var (path, _, _) = await BlockDayAsync();
+        var tableOffset = Layout(path).TableOffset;
+        Overwrite(path, tableOffset - 1, [1]);
+
+        // Act
+        var result = MappedDayLookup.Open(path, FlatFileSamples.SampleDay);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(tableOffset - BinaryDayFormat.BlockSize);
     }
 }

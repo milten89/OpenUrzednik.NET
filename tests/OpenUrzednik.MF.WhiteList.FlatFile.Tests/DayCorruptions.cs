@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
-using System.Security.Cryptography;
+using System.IO.Hashing;
 
 using Bogus;
 
@@ -20,13 +20,15 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests;
 /// exception.
 /// </summary>
 /// <remarks>
-/// The day is about 530 KB (the header, two indexes of 256 KiB, the lists), so a case that gets past the header costs a SHA-256 of the
-/// whole file, and a store case also a file written and mapped. The cases are therefore chosen, not exhaustive over the file: every bit
-/// of the header's fields, a sample of the checksum and the reserved bytes, each section boundary, a stride of truncations, and the
-/// header, index, list and mask changes that reach each check. The mutation shards re-run these tests for every mutant they cover
-/// (ADR-0028), so the store runs a smaller set: the header bits whose case gets past the header check it shares with the validator
-/// (<see cref="SampledHeaderFlips"/>), the cuts to the lengths it tells apart (<see cref="StoreTruncations"/>), and of the header changes
-/// only those that pass that check (<see cref="LayoutChanges"/>).
+/// The day is about 530 KB (the header, two indexes of 256 KiB, the lists, the block table), so a case that gets past the header costs
+/// a pass over the whole file, and a store case also a file written and mapped. The cases are therefore chosen, not exhaustive over the
+/// file: every bit of the header's fields, a sample of the checksum and the reserved bytes, each section boundary, a stride of
+/// truncations, and the header, index, list and mask changes that reach each check. The mutation shards re-run these tests for every
+/// mutant they cover (ADR-0028), so the store runs a smaller set: the header bits whose case gets past the header check it shares with the
+/// validator (<see cref="SampledHeaderFlips"/>), the cuts to the lengths it tells apart (<see cref="StoreTruncations"/>), of the header
+/// changes only those that pass that check (<see cref="LayoutChanges"/>), and damaged blocks (<see cref="BlockDamages"/>). Changes
+/// behind the header with the checksums written anew (<see cref="BodyChanges"/>, <see cref="MovedSections"/>) are a deliberate rewrite,
+/// which the store's per-block check doesn't claim to catch (#506): only the validator's whole check runs them.
 /// </remarks>
 internal static class DayCorruptions
 {
@@ -37,33 +39,37 @@ internal static class DayCorruptions
     internal const string Valid = "valid";
 
     internal const string ChecksumMismatch = "checksum mismatch";
+    internal const string BlockDamaged = "block damaged";
     internal const string DateMismatch = "date mismatch";
     internal const string CountMismatch = "count mismatch";
 
     /// <summary>The days' masks: one of each kind of character.</summary>
     internal static readonly string[] DayMasks = [Mask, "XX10202525YYYYYYYYYYYYYYYY", "XX12345678901234567890YYYY"];
 
-    // The header's fields as (name, offset, length, the outcome of the field's own check, the outcome of a value that stays in range):
+    // The header's fields as (name, offset, length, the outcome of the field's own check, the outcomes of a value that stays in range):
     // a value the field's check accepts is seen by the first later check (another day, offsets or a length that no longer follow from the
-    // counts, the checksum).
-    private static readonly (string Name, int Offset, int Length, string Invalid, string? InRange)[] Fields =
+    // counts, the checksum). A mask count that moves the masks' end inside its block keeps the table's place, so the checksum sees it.
+    private static readonly (string Name, int Offset, int Length, string Invalid, string[] InRange)[] Fields =
     [
-        ("magic", 0, 8, HeaderInvalid("magic"), null),
-        ("version", BinaryDayFormat.VersionOffset, 4, HeaderInvalid("version"), null),
-        ("headerLength", BinaryDayFormat.HeaderLengthOffset, 4, HeaderInvalid("headerLength"), null),
-        ("date", BinaryDayFormat.DateOffset, 4, HeaderInvalid("date"), DateMismatch),
-        ("transformationCount", BinaryDayFormat.TransformationCountOffset, 4, HeaderInvalid("transformationCount"), ChecksumMismatch),
-        ("activeCount", BinaryDayFormat.ActiveCountOffset, 8, HeaderInvalid("activeCount"), HeaderInvalid("offsets")),
-        ("exemptCount", BinaryDayFormat.ExemptCountOffset, 8, HeaderInvalid("exemptCount"), HeaderInvalid("offsets")),
-        ("maskCount", BinaryDayFormat.MaskCountOffset, 4, HeaderInvalid("maskCount"), HeaderInvalid("fileLength")),
-        ("maskLength", BinaryDayFormat.MaskLengthOffset, 4, HeaderInvalid("maskLength"), null),
-        ("activeListOffset", BinaryDayFormat.ActiveListOffsetOffset, 8, HeaderInvalid("offsets"), null),
-        ("exemptListOffset", BinaryDayFormat.ExemptListOffsetOffset, 8, HeaderInvalid("offsets"), null),
-        ("activeIndexOffset", BinaryDayFormat.ActiveIndexOffsetOffset, 8, HeaderInvalid("offsets"), null),
-        ("exemptIndexOffset", BinaryDayFormat.ExemptIndexOffsetOffset, 8, HeaderInvalid("offsets"), null),
-        ("masksOffset", BinaryDayFormat.MasksOffsetOffset, 8, HeaderInvalid("offsets"), null),
-        ("fileLength", BinaryDayFormat.FileLengthOffset, 8, HeaderInvalid("fileLength"), null),
-        ("checksum", BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength, ChecksumMismatch, null),
+        ("magic", 0, 8, HeaderInvalid("magic"), []),
+        ("version", BinaryDayFormat.VersionOffset, 4, HeaderInvalid("version"), []),
+        ("headerLength", BinaryDayFormat.HeaderLengthOffset, 4, HeaderInvalid("headerLength"), []),
+        ("date", BinaryDayFormat.DateOffset, 4, HeaderInvalid("date"), [DateMismatch]),
+        ("transformationCount", BinaryDayFormat.TransformationCountOffset, 4, HeaderInvalid("transformationCount"), [ChecksumMismatch]),
+        ("activeCount", BinaryDayFormat.ActiveCountOffset, 8, HeaderInvalid("activeCount"), [HeaderInvalid("offsets")]),
+        ("exemptCount", BinaryDayFormat.ExemptCountOffset, 8, HeaderInvalid("exemptCount"), [HeaderInvalid("offsets")]),
+        ("maskCount", BinaryDayFormat.MaskCountOffset, 4, HeaderInvalid("maskCount"), [HeaderInvalid("offsets"), ChecksumMismatch]),
+        ("maskLength", BinaryDayFormat.MaskLengthOffset, 4, HeaderInvalid("maskLength"), []),
+        ("activeListOffset", BinaryDayFormat.ActiveListOffsetOffset, 8, HeaderInvalid("offsets"), []),
+        ("exemptListOffset", BinaryDayFormat.ExemptListOffsetOffset, 8, HeaderInvalid("offsets"), []),
+        ("activeIndexOffset", BinaryDayFormat.ActiveIndexOffsetOffset, 8, HeaderInvalid("offsets"), []),
+        ("exemptIndexOffset", BinaryDayFormat.ExemptIndexOffsetOffset, 8, HeaderInvalid("offsets"), []),
+        ("masksOffset", BinaryDayFormat.MasksOffsetOffset, 8, HeaderInvalid("offsets"), []),
+        ("fileLength", BinaryDayFormat.FileLengthOffset, 8, HeaderInvalid("fileLength"), []),
+        ("tableOffset", BinaryDayFormat.TableOffsetOffset, 8, HeaderInvalid("offsets"), []),
+        ("blockCount", BinaryDayFormat.BlockCountOffset, 8, HeaderInvalid("blockCount"), []),
+        ("blockSize", BinaryDayFormat.BlockSizeOffset, 4, HeaderInvalid("blockSize"), []),
+        ("checksum", BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength, ChecksumMismatch, []),
     ];
 
     /// <summary>The key of a <see cref="WhiteListFlatFileHeaderInvalidError"/> for its field.</summary>
@@ -87,6 +93,7 @@ internal static class DayCorruptions
             WhiteListFlatFileCountMismatchError => CountMismatch,
             WhiteListFlatFileChecksumMismatchError => ChecksumMismatch,
             WhiteListFlatFileNotSortedError error => NotSorted(error.List),
+            WhiteListFlatFileBlockDamagedError => BlockDamaged,
             var error => "unexpected " + error.GetType().Name,
         };
     }
@@ -115,7 +122,7 @@ internal static class DayCorruptions
         foreach (var (_, start, length, invalid, inRange) in Fields)
         {
             if (offset >= start && offset < start + length)
-                return inRange is null ? [invalid] : [invalid, inRange];
+                return [invalid, .. inRange];
         }
 
         return [HeaderInvalid("reserved")];
@@ -123,7 +130,7 @@ internal static class DayCorruptions
 
     /// <summary>
     /// The header bits the validator sweeps: every bit of the fields before the checksum; the first and the last checksum byte and two
-    /// between them (the 32 bytes are compared as a whole, and each case costs a full read of the file); and the reserved bytes 128, 129,
+    /// between them (the 16 bytes are compared as a whole, and each case costs a full read of the file); and the first two reserved bytes,
     /// 4095 and every 61st between them (a rotating bit; any non-zero byte fails the same loop).
     /// </summary>
     internal static IEnumerable<(int Offset, byte Bit)> HeaderFlips()
@@ -135,8 +142,8 @@ internal static class DayCorruptions
         }
 
         yield return (BinaryDayFormat.ChecksumOffset, 0x01);
-        yield return (BinaryDayFormat.ChecksumOffset + 10, 0x08);
-        yield return (BinaryDayFormat.ChecksumOffset + 21, 0x20);
+        yield return (BinaryDayFormat.ChecksumOffset + 5, 0x08);
+        yield return (BinaryDayFormat.ChecksumOffset + 10, 0x20);
         yield return (BinaryDayFormat.ReservedOffset - 1, 0x80);
 
         foreach (var offset in ReservedSample())
@@ -145,7 +152,7 @@ internal static class DayCorruptions
 
     /// <summary>
     /// The header bits the store sweeps: the lowest bit of the date, the rounds, each count and the checksum (the value stays in range
-    /// and reaches the store's own checks: the day, the length, the full check) and of the first reserved byte. The other fields only
+    /// and reaches the store's own checks: the day, the length, the header's checksum, then the full check) and of the first reserved byte. The other fields only
     /// fail the header check the store shares with the validator, whose sweep covers every bit of them.
     /// </summary>
     internal static IEnumerable<(int Offset, byte Bit)> SampledHeaderFlips()
@@ -222,7 +229,8 @@ internal static class DayCorruptions
         yield return Field("mask count -1", copy => SetInt32(copy, BinaryDayFormat.MaskCountOffset, -1), HeaderInvalid("maskCount"));
         yield return Field("mask count " + Text(FlatFileLimits.MaxMaskCount + 1),
             copy => SetInt32(copy, BinaryDayFormat.MaskCountOffset, FlatFileLimits.MaxMaskCount + 1), HeaderInvalid("maskCount"));
-        yield return Field("mask count + 1", copy => SetInt32(copy, BinaryDayFormat.MaskCountOffset, DayMasks.Length + 1), HeaderInvalid("fileLength"));
+        yield return Field("mask count + 1", copy => SetInt32(copy, BinaryDayFormat.MaskCountOffset, DayMasks.Length + 1), HeaderInvalid("masks"));
+        yield return Field("mask count + 158", copy => SetInt32(copy, BinaryDayFormat.MaskCountOffset, DayMasks.Length + 158), HeaderInvalid("offsets"));
         yield return Field("mask length " + Text(BinaryDayFormat.MaskLength + 1),
             copy => SetInt32(copy, BinaryDayFormat.MaskLengthOffset, BinaryDayFormat.MaskLength + 1), HeaderInvalid("maskLength"));
         yield return Field("active list offset + 1", copy => SetInt64(copy, BinaryDayFormat.ActiveListOffsetOffset, BinaryDayFormat.ActiveListOffset + 1),
@@ -237,24 +245,38 @@ internal static class DayCorruptions
             copy => SetInt64(copy, BinaryDayFormat.MasksOffsetOffset, layout.MasksOffset + BinaryDayFormat.MaskLength), HeaderInvalid("offsets"));
         yield return Field("file length - 1", copy => SetInt64(copy, BinaryDayFormat.FileLengthOffset, layout.FileLength - 1),
             HeaderInvalid("fileLength"));
-        yield return Field("reserved byte 128", copy => copy[BinaryDayFormat.ReservedOffset] = 1, HeaderInvalid("reserved"));
+        yield return Field("table offset one block late",
+            copy => SetInt64(copy, BinaryDayFormat.TableOffsetOffset, layout.TableOffset + BinaryDayFormat.BlockSize), HeaderInvalid("offsets"));
+        yield return Field("block count + 1", copy => SetInt64(copy, BinaryDayFormat.BlockCountOffset, layout.BlockCount + 1), HeaderInvalid("blockCount"));
+        yield return Field("block size " + Text(2 * BinaryDayFormat.BlockSize),
+            copy => SetInt32(copy, BinaryDayFormat.BlockSizeOffset, 2 * BinaryDayFormat.BlockSize), HeaderInvalid("blockSize"));
+        yield return Field("reserved byte " + Text(BinaryDayFormat.ReservedOffset), copy => copy[BinaryDayFormat.ReservedOffset] = 1,
+            HeaderInvalid("reserved"));
         yield return Field("reserved byte 4095", copy => copy[BinaryDayFormat.HeaderLength - 1] = 0x80, HeaderInvalid("reserved"));
     }
 
     /// <summary>
     /// Header changes that pass the header check, with the checksum written anew: values the format allows (the file stays valid), and
-    /// counts with their whole layout (a length that no longer matches, or the same length with the sections moved).
+    /// counts with their whole layout (a length that no longer matches).
     /// </summary>
-    internal static IEnumerable<Corruption> LayoutChanges(SweepDay day)
+    internal static IEnumerable<Corruption> LayoutChanges()
     {
         yield return Rounds(FlatFileLimits.MinTransformationCount, Valid);
         yield return Rounds(FlatFileLimits.MaxTransformationCount, Valid);
 
-        // The counts with their whole layout: the file is then too short or too long for them.
-        yield return Field("active count + 1 with its layout", copy => Recount(copy, ActiveCount + 1, ExemptCount, DayMasks.Length), CountMismatch);
-        yield return Field("exempt count - 1 with its layout", copy => Recount(copy, ActiveCount, ExemptCount - 1, DayMasks.Length), CountMismatch);
-        yield return Field("mask count - 1 with its layout", copy => Recount(copy, ActiveCount, ExemptCount, DayMasks.Length - 1), CountMismatch);
+        // The counts with their whole layout, moving the table by at least a block (64 hashes, 158 masks): the file is then too short for
+        // them.
+        yield return Field("active count + 64 with its layout", copy => Recount(copy, ActiveCount + 64, ExemptCount, DayMasks.Length), CountMismatch);
+        yield return Field("exempt count + 64 with its layout", copy => Recount(copy, ActiveCount, ExemptCount + 64, DayMasks.Length), CountMismatch);
+        yield return Field("mask count + 158 with its layout", copy => Recount(copy, ActiveCount, ExemptCount, DayMasks.Length + 158), CountMismatch);
+    }
 
+    /// <summary>
+    /// Counts changed with their whole layout and the checksums written anew, so the file keeps its length with the sections moved: a
+    /// deliberate rewrite, which only the validator's whole check finds.
+    /// </summary>
+    internal static IEnumerable<Corruption> MovedSections(SweepDay day)
+    {
         // The same length with the sections moved. Whether the last active hash and the first exempt one, now next to each other in one
         // list, are in order decides which check fails: the list's order, or else its index (the seed fixes which).
         var listsInOrder = day.Exempt[0].AsSpan().SequenceCompareTo(day.Active[day.Active.Length - 1]) > 0;
@@ -272,12 +294,38 @@ internal static class DayCorruptions
                 Recount(copy, ActiveCount - 13, ExemptCount, DayMasks.Length + 32);
                 RewriteChecksum(copy);
             }),
-            [listsInOrder ? HeaderInvalid("activeIndex") : NotSorted(WhiteListFlatFileList.Exempt)], [HeaderInvalid("masks")]);
+            [listsInOrder ? HeaderInvalid("activeIndex") : NotSorted(WhiteListFlatFileList.Exempt)]);
     }
 
     /// <summary>
-    /// Changes behind the header: index entries moved inside their list (a lookup without the full check would miss a hash) or swapped
-    /// (a bucket ending before it starts), hashes swapped, masks changed; with the checksum written anew, and a mask without it.
+    /// One byte changed without new checksums in a block the lookups read (the lone hash's index slot and the hash itself, in each list),
+    /// and in the masks, which the store reads when it opens the day: the validator finds every one, and the store fails the lookups that
+    /// read the block, answers the others, and fails the opening for the masks.
+    /// </summary>
+    internal static IEnumerable<Corruption> BlockDamages(SweepDay day)
+    {
+        foreach (var list in new[] { WhiteListFlatFileList.Active, WhiteListFlatFileList.Exempt })
+        {
+            var hashes = list == WhiteListFlatFileList.Active ? day.Active : day.Exempt;
+            var listOffset = (int)(list == WhiteListFlatFileList.Active ? BinaryDayFormat.ActiveListOffset : day.Layout.ExemptListOffset);
+            var indexOffset = (int)(list == WhiteListFlatFileList.Active ? day.Layout.ActiveIndexOffset : day.Layout.ExemptIndexOffset);
+            var name = list == WhiteListFlatFileList.Active ? "active" : "exempt";
+            var position = LoneHash(hashes);
+            var slot = indexOffset + (Prefix(hashes[position]) * sizeof(uint));
+            var hash = listOffset + (position * WhiteListFlatFileHash.Size) + 40;
+            yield return new Corruption(name + " index slot changed, checksums kept", file => Changed(file, copy => copy[slot] ^= 0x01),
+                [BlockDamaged], [BlockDamaged, Valid]);
+            yield return new Corruption(name + " hash changed, checksums kept", file => Changed(file, copy => copy[hash] ^= 0x01),
+                [BlockDamaged], [BlockDamaged, Valid]);
+        }
+
+        var masks = (int)day.Layout.MasksOffset;
+        yield return new Corruption("mask character Z, checksums kept", file => Changed(file, copy => copy[masks + 30] = (byte)'Z'), [BlockDamaged]);
+    }
+
+    /// <summary>
+    /// Changes behind the header with the checksums written anew: index entries moved inside their list (a lookup without the full check
+    /// would miss a hash) or swapped (a bucket ending before it starts), hashes swapped, masks changed.
     /// </summary>
     internal static IEnumerable<Corruption> BodyChanges(SweepDay day)
     {
@@ -306,20 +354,50 @@ internal static class DayCorruptions
 
         var masks = (int)day.Layout.MasksOffset;
         yield return Field("mask character Z", copy => copy[masks + 30] = (byte)'Z', HeaderInvalid("masks"));
-
-        // Without a new checksum the validator stops at the checksum; the store reads the masks when it maps the file, before its check.
-        yield return new Corruption("mask character Z, checksum kept", file => Changed(file, copy => copy[masks + 30] = (byte)'Z'),
-            [ChecksumMismatch], [HeaderInvalid("masks")]);
     }
 
-    /// <summary>Writes the header's SHA-256 anew (bytes [4096, end), then [0, 96)), as the writer does.</summary>
+    /// <summary>
+    /// Writes the block table and the header's checksum anew, as the writer does, independently of the library: an XXH3-64 of each 4 KiB
+    /// block before the table, then the XXH128 of the header's first <see cref="BinaryDayFormat.ChecksumOffset"/> bytes and the table.
+    /// Where the header's table offset or block count don't fit the file, the table is left and the checksum covers what the file holds.
+    /// </summary>
     internal static void RewriteChecksum(byte[] file)
     {
-        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        sha.AppendData(file, BinaryDayFormat.HeaderLength, file.Length - BinaryDayFormat.HeaderLength);
-        sha.AppendData(file, 0, BinaryDayFormat.ChecksumOffset);
-        sha.GetHashAndReset().CopyTo(file, BinaryDayFormat.ChecksumOffset);
+        var tableOffset = BinaryPrimitives.ReadInt64LittleEndian(file.AsSpan(BinaryDayFormat.TableOffsetOffset));
+        var blocks = BinaryPrimitives.ReadInt64LittleEndian(file.AsSpan(BinaryDayFormat.BlockCountOffset));
+        var fits = tableOffset == BinaryDayFormat.HeaderLength + (blocks * 4096) && tableOffset + (blocks * 8) <= file.Length;
+        if (fits)
+        {
+            for (var block = 0; block < blocks; block++)
+            {
+                var hash = XxHash3.HashToUInt64(file.AsSpan(BinaryDayFormat.HeaderLength + (block * 4096), 4096));
+                BinaryPrimitives.WriteUInt64LittleEndian(file.AsSpan((int)tableOffset + (block * 8)), hash);
+            }
+        }
+
+        var start = (int)Math.Min(Math.Max(tableOffset, BinaryDayFormat.HeaderLength), file.Length);
+        var length = fits ? (int)(blocks * 8) : 0;
+        HeaderChecksum(file, file.AsSpan(start, length)).CopyTo(file, BinaryDayFormat.ChecksumOffset);
     }
+
+    /// <summary>The XXH128 of the header's first <see cref="BinaryDayFormat.ChecksumOffset"/> bytes, then <paramref name="table"/>.</summary>
+    internal static byte[] HeaderChecksum(byte[] file, ReadOnlySpan<byte> table)
+    {
+        var hash = new XxHash128();
+        hash.Append(file.AsSpan(0, BinaryDayFormat.ChecksumOffset));
+        hash.Append(table);
+        return hash.GetHashAndReset();
+    }
+
+    /// <summary>The XXH128 the header should hold for the table the file holds now (the table isn't written anew).</summary>
+    internal static byte[] HeaderChecksumOfTheTable(byte[] file)
+    {
+        var tableOffset = (int)BinaryPrimitives.ReadInt64LittleEndian(file.AsSpan(BinaryDayFormat.TableOffsetOffset));
+        return HeaderChecksum(file, file.AsSpan(tableOffset));
+    }
+
+    /// <summary>The offset of the 4 KiB block that holds the byte at <paramref name="offset"/>.</summary>
+    internal static long BlockOf(long offset) => BinaryDayFormat.HeaderLength + ((offset - BinaryDayFormat.HeaderLength) / 4096 * 4096);
 
     // The file cut to (or extended to) a length, and the outcome of that length.
     private static Corruption Cut(int length, int fileLength)
@@ -333,7 +411,7 @@ internal static class DayCorruptions
     {
         var lengths = new SortedSet<int>();
         foreach (var boundary in new[] { 0L, BinaryDayFormat.HeaderLength, layout.ExemptListOffset, layout.ActiveIndexOffset, layout.ExemptIndexOffset,
-            layout.MasksOffset, layout.FileLength })
+            layout.MasksOffset, layout.MasksEnd, layout.TableOffset, layout.FileLength })
         {
             lengths.Add((int)boundary);
             lengths.Add((int)boundary + 1);
@@ -421,8 +499,8 @@ internal static class DayCorruptions
 /// <param name="Name">What changed, for the failure message.</param>
 /// <param name="Damage">Makes the damaged copy from the valid file (which it leaves as it is).</param>
 /// <param name="Outcomes">The outcomes the validator may return (<see cref="DayCorruptions.Outcome{T}"/>).</param>
-/// <param name="StoreOutcomes">The outcomes the store may return, when they differ: it checks the masks when it maps the file, before
-/// the full check.</param>
+/// <param name="StoreOutcomes">The outcomes the store may return, when they differ: it checks a block only when a lookup reads it, so a
+/// lookup that reads only intact blocks gets the reference answer.</param>
 internal sealed record Corruption(string Name, Func<byte[], byte[]> Damage, string[] Outcomes, string[]? StoreOutcomes = null)
 {
     internal string[] ForStore => StoreOutcomes ?? Outcomes;

@@ -17,9 +17,12 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// the first mappings in progress and the lock of the writes. The public class checks the arguments and forwards here.
 /// </summary>
 /// <remarks>
-/// The first lookup of a day in the process maps its file and checks it in full (<see cref="BinaryDayValidator"/>, through the mapping) on
-/// the thread pool, outside the lock of the mappings: concurrent lookups of the day wait for that one check, lookups of other days don't
-/// wait at all. A damaged file is handled as <see cref="WhiteListFlatFileDamagedDay"/> says.
+/// The first lookup of a day in the process maps its file and checks its header and block table (<see cref="MappedDayLookup"/>, #506) on
+/// the thread pool, outside the lock of the mappings: concurrent lookups of the day wait for that one opening, lookups of other days
+/// don't wait at all. Then each lookup checks the blocks it reads the first time it reads them. A table that the header's checksum doesn't
+/// cover makes the opening check the whole file instead (<see cref="BinaryDayValidator"/>, through the mapping; #497). A damaged file is
+/// handled as <see cref="WhiteListFlatFileDamagedDay"/> says; a damaged block found by a lookup fails only the lookups that read it with
+/// <see cref="WhiteListFlatFileDamagedDay.Keep"/>, and removes or quarantines the day with the other values.
 /// </remarks>
 /// <param name="directory">The directory of the days.</param>
 /// <param name="damagedDay">What to do with a stored file that fails its check.</param>
@@ -65,8 +68,11 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
     /// </summary>
     internal Func<string, FileStream> OpenCopy { get; set; } = static path => new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None, 1);
 
-    /// <summary>Runs after a first mapping of a day mapped its file, before it checks the file; tests make it wait there.</summary>
-    internal Action? AfterMapping { get; set; }
+    /// <summary>
+    /// Runs after a first mapping of a day mapped its file, before it checks the header's checksum and the table, with the day and the
+    /// mapping's token; tests make the opening wait there.
+    /// </summary>
+    internal Func<DateOnly, CancellationToken, Task>? AfterMapping { get; set; }
 
     /// <summary>Checks a mapped day file (its stream, the day, the token); tests count the checks or make one wait.</summary>
     internal Func<Stream, DateOnly, CancellationToken, Task<OpenUrzednikResult<BinaryDayInfo>>> Validate { get; set; } = BinaryDayValidator.ValidateAsync;
@@ -111,7 +117,7 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
         // The cached mapping answers here, without an async method's state machine (performance.md).
         DayLease? lease;
         if (_leases.TryGetValue(day.DayNumber, out lease) && lease.TryAcquire())
-            return Task.FromResult(Find(lease, hashes));
+            return Find(day, lease, hashes, cancellationToken);
 
         return FindCoreAsync(day, hashes, cancellationToken);
     }
@@ -287,7 +293,7 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
         if (opened.IsFailure)
             return OpenUrzednikResult.Failure<WhiteListFlatFileMatch>(opened.Errors);
 
-        return Find(opened.Value, hashes);
+        return await Find(day, opened.Value, hashes, cancellationToken).ConfigureAwait(false);
     }
 
     // The day's info from a lease the lookup acquired, which it gives back.
@@ -296,6 +302,41 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
         var info = lease.Lookup.Info;
         lease.Release();
         return OpenUrzednikResult.Success(info);
+    }
+
+    // Looks the candidates up in a lease the lookup acquired, which it gives back. A damaged block fails only this lookup with
+    // WhiteListFlatFileDamagedDay.Keep; the other values remove or quarantine the day, which completes asynchronously.
+    private Task<OpenUrzednikResult<WhiteListFlatFileMatch>> Find(DateOnly day, DayLease lease, IReadOnlyList<WhiteListFlatFileHash> hashes,
+        CancellationToken cancellationToken)
+    {
+        var found = Find(lease, hashes);
+        var damagedBlock = found.IsFailure ? found.Errors[0] as WhiteListFlatFileBlockDamagedError : null;
+        return damagedBlock is null || damagedDay == WhiteListFlatFileDamagedDay.Keep
+            ? Task.FromResult(found)
+            : BlockDamagedAsync(day, lease, damagedBlock, cancellationToken);
+    }
+
+    // A damaged block a lookup found, with WhiteListFlatFileDamagedDay.Remove or Quarantine: the day's file is recorded as damaged and
+    // its lease retired, so later lookups of the day go through the opening, which tries only the rename again if this one fails; then
+    // the file is removed or quarantined as a damaged file found by the opening is.
+    private async Task<OpenUrzednikResult<WhiteListFlatFileMatch>> BlockDamagedAsync(DateOnly day, DayLease lease,
+        WhiteListFlatFileBlockDamagedError found, CancellationToken cancellationToken)
+    {
+        var lookup = (MappedDayLookup)lease.Lookup;
+        var identity = new FileIdentity(lookup.FileLength, lookup.LastWriteTimeUtc);
+        var damaged = new DamagedFile(identity, [new WhiteListFlatFileBlockDamagedError(
+            damagedDay == WhiteListFlatFileDamagedDay.Remove
+                ? "A block of the hot store's day file doesn't match its checksum; the store removes the day."
+                : "A block of the hot store's day file doesn't match its checksum; the store quarantines the day.",
+            found.Offset)]);
+        lock (_opening)
+        {
+            _damaged[day.DayNumber] = damaged;
+            Retire(day.DayNumber, lease);
+        }
+
+        await HandleDamagedAsync(day, identity, cancellationToken).ConfigureAwait(false);
+        return OpenUrzednikResult.Failure<WhiteListFlatFileMatch>(damaged.Errors);
     }
 
     // Looks the candidates up in a lease the lookup acquired, which it gives back.
@@ -429,7 +470,8 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
         }
     }
 
-    // Maps the day's file and checks it in full, through the mapping; a damaged file's errors and identity go to the opening.
+    // Maps the day's file and checks its header and block table; a table the header's checksum doesn't cover makes it check the whole
+    // file, through the mapping. A damaged file's errors and identity go to the opening.
     private async Task<OpenUrzednikResult<MappedDayLookup>> MapAsync(DateOnly day, DayOpening opening)
     {
         var path = DayPath(day);
@@ -453,14 +495,30 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
             OpenUrzednikResult<BinaryDayInfo> validated;
             using (var guard = new DisposeGuard<MappedDayLookup>(opened.Value))
             {
-                AfterMapping?.Invoke();
-                using (var stream = guard.Value.OpenRead())
+                var afterMapping = AfterMapping;
+                if (afterMapping is not null)
+                {
+                    // Stryker disable once Boolean : equivalent, a first mapping runs on the thread pool (Task.Run), where no SynchronizationContext is captured
+                    await afterMapping(day, opening.Token).ConfigureAwait(false);
+                }
+
+                var lookup = guard.Value;
+                lookup.OnBlockDamaged = offset => BlockDamaged(day, offset);
+                if (lookup.TableValid)
+                {
+                    guard.Release();
+                    return opened;
+                }
+
+                using (var stream = lookup.OpenRead())
                 {
                     // Stryker disable once Boolean : equivalent, a first mapping runs on the thread pool (Task.Run), where no SynchronizationContext is captured
                     validated = await Validate(stream, day, opening.Token).ConfigureAwait(false);
                 }
                 if (validated.IsSuccess)
                 {
+                    // Every block passed the whole check, against a table that matches by now (the file was rewritten in place).
+                    lookup.MarkAllVerified();
                     guard.Release();
                     return opened;
                 }
@@ -491,6 +549,12 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
         // Stryker disable once Boolean : equivalent, a first mapping runs on the thread pool (Task.Run), where no SynchronizationContext is captured
         await HandleDamagedAsync(day, damaged.Identity, cancellationToken).ConfigureAwait(false);
     }
+
+    // A damaged block the first lookup that read it found, logged once per block in that lookup's execution context.
+    private void BlockDamaged(DateOnly day, long offset)
+        => logger.Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.StoredDayDamaged, null,
+            "MF White List flat file of {date} in the disk store has a damaged block at offset {offset}; handled by {damagedDay}",
+            "date", day.ToIso8601String(), "offset", offset, "damagedDay", damagedDay);
 
     // Keeps, removes or quarantines a damaged file, if it is still the one that was checked: another process may have replaced it
     // meanwhile, and the next lookup checks that one. A removed or quarantined file's record goes with its import or delete.

@@ -85,7 +85,7 @@ internal sealed partial class Verifier
         {
             foreach (var blockSize in IntegrityImages.BlockSizes)
             {
-                var builder = new BlockTableBuilder(hash, blockSize, bytes.Length);
+                var builder = new Alternatives.Integrity.BlockTableBuilder(hash, blockSize, bytes.Length);
                 var offset = 0;
                 var chunk = 1;
                 while (offset < bytes.Length)
