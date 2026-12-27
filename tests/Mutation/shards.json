@@ -87,6 +87,7 @@
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileList.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileLogEvents.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileOptions.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileReadMethod.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefreshResult.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefreshSource.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileTelemetry.cs",

@@ -39,4 +39,30 @@ public sealed partial class WhiteListFlatFileDiskStoreOptionsTest
         exception.ParamName.ShouldBe(nameof(WhiteListFlatFileDiskStoreOptions.DamagedDay));
         exception.ActualValue.ShouldBe((WhiteListFlatFileDamagedDay)value);
     }
+
+    [Fact]
+    public void Validate_ReadMethodMemoryMapped_DoesNotThrow()
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileDiskStoreOptions { ReadMethod = WhiteListFlatFileReadMethod.MemoryMapped };
+
+        // Act & Assert
+        Should.NotThrow(sut.Validate);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void Validate_ReadMethodUndefined_ThrowsArgumentOutOfRangeException(int value)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileDiskStoreOptions { ReadMethod = (WhiteListFlatFileReadMethod)value };
+
+        // Act
+        var exception = Should.Throw<ArgumentOutOfRangeException>(sut.Validate);
+
+        // Assert
+        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileDiskStoreOptions.ReadMethod));
+        exception.ActualValue.ShouldBe((WhiteListFlatFileReadMethod)value);
+    }
 }

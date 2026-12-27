@@ -7,7 +7,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Days are compared by their date only. With the defaults (<see cref="WhiteListFlatFileOptions.HotCacheMaxDays"/> 2) and a hot store
+/// Days are compared by their date only. With the defaults (<see cref="WhiteListFlatFileOptions.MaxStoreDays"/> 2) and a hot store
 /// of [11.12, 10.12]: restoring 07.12 gives [11.12, 10.12, 07.12], restoring 06.12 gives [11.12, 10.12, 07.12, 06.12], and the refresh
 /// of 12.12 gives [12.12, 11.12]. So restored days stay until the next new day arrives, about 250 MB each (on the managed heap of
 /// every process with <see cref="WhiteListFlatFileMemoryStore"/>); an app that needs a cap during audits supplies its own policy.

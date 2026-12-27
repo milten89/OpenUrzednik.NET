@@ -102,4 +102,12 @@ public static class WhiteListFlatFileLogEvents
     /// and the store's <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> handling are logged.
     /// </summary>
     public const int StoredDayDamaged = 2005;
+
+    /// <summary>
+    /// <see cref="WhiteListFlatFileRefresher"/> found a day's archive in the archive store damaged (it fails its check, or the archive
+    /// format doesn't recognize it) and handled it as <see cref="WhiteListFlatFileOptions.DamagedArchive"/> says: it replaced the archive
+    /// with a checked download, or restored the day from its previous archive. Warning. Only the day, the damaged archive's error code
+    /// and where the day came from (<c>download</c> or <c>previous_archive</c>) are logged.
+    /// </summary>
+    public const int ArchiveDamaged = 2006;
 }

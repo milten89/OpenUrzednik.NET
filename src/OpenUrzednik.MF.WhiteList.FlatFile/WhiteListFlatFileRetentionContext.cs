@@ -2,12 +2,26 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
 /// What <see cref="WhiteListFlatFileRefresher"/> tells a retention policy (ADR-0027): the days the hot store lists after the import,
-/// the day just imported and why. Only the refresher creates it; minor versions may add members (ADR-0029).
+/// the day just imported and why. The refresher creates it for each call; the public constructor lets an app unit-test its own
+/// <see cref="IWhiteListFlatFileRetentionPolicy"/>. Minor versions may add members, as <c>init</c> properties, never as constructor
+/// parameters (ADR-0029).
 /// </summary>
 public sealed class WhiteListFlatFileRetentionContext
 {
-    internal WhiteListFlatFileRetentionContext(IReadOnlyList<DateTime> storedDays, DateTime? addedDay, WhiteListFlatFileRetentionReason reason)
+    /// <summary>
+    /// Initializes a new instance of the <see cref="WhiteListFlatFileRetentionContext"/> class, as the refresher does after an import.
+    /// </summary>
+    /// <param name="storedDays">The days the hot store lists after the import.</param>
+    /// <param name="addedDay">The day just imported, or <see langword="null"/> when nothing was imported.</param>
+    /// <param name="reason">Why the refresher asks.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="storedDays"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="reason"/> isn't a defined value.</exception>
+    public WhiteListFlatFileRetentionContext(IReadOnlyList<DateTime> storedDays, DateTime? addedDay, WhiteListFlatFileRetentionReason reason)
     {
+        ArgumentNullException.ThrowIfNull(storedDays);
+        if (!Enum.IsDefined(reason))
+            throw new ArgumentOutOfRangeException(nameof(reason), reason, "Invalid MF White List flat file retention reason.");
+
         StoredDays = storedDays;
         AddedDay = addedDay;
         Reason = reason;
