@@ -105,6 +105,63 @@ if (result.IsSuccess)
 
 On .NET 10 and later, `WhiteListFlatFileDateOnlyExtensions` adds `DateOnly` overloads of both checks.
 
+## Choosing a profile
+
+`WhiteListFlatFileOptions.Profile` picks one of three performance profiles. A profile is a preset of the few options where speed costs memory or threads; every other step runs the same code in every profile. [ADR-0027](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0027-white-list-flat-file-storage-and-lookup.md) records the decision (**Performance profiles**), and [#464's run](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-22-flat-file-alternatives/README.md#proposed-profiles) has every measurement.
+
+```csharp
+var verifier = new WhiteListFlatFileVerifier(store, new WhiteListFlatFileOptions { Profile = WhiteListFlatFileProfile.Speed });
+```
+
+### The three profiles
+
+| Profile | For | A check's mask candidates | Disk store |
+|---|---|---|---|
+| `Balanced` (the default) | A server that runs many checks at once | On the calling thread | Maps the day file |
+| `Memory` | A small container or a low memory limit | On the calling thread | Maps the day file: in this version `Memory` sets what `Balanced` does |
+| `Speed` | An app that waits on one check at a time | Spread over the cores | Maps the day file |
+
+Resource use, the same in every profile except for the threads:
+
+- **Threads:** `Balanced` and `Memory` start none. `Speed` runs a check's mask candidates on up to one thread-pool thread per logical processor, the calling thread among them, and at most one thread per four candidates (per candidate where the CPU has no AVX2, and on .NET Framework).
+- **Private memory:** about 50 MB with the disk store.
+- **Working set:** about 300 MB, mostly the mapped day file's pages, which processes on one machine share and the operating system takes back under memory pressure.
+- **Disk:** about 237 MB per stored day, and about 0.5 GB more while a day is prepared ([Work directory and disk space](#work-directory-and-disk-space)).
+
+Whole checks of an account at the bank with the most masks (the exact hash and 23 candidates, then their lookups), on the real day of 14.12.2026 (Windows, 24 logical processors with AVX-512):
+
+| Profile | One check at a time, .NET 10 | Every core busy, .NET 10 | One check at a time, .NET Framework | Every core busy, .NET Framework |
+|---|---:|---:|---:|---:|
+| `Balanced` | 10.4 ms | 853 checks/s | 53.5 ms | 141 checks/s |
+| `Memory` | as `Balanced` | as `Balanced` | as `Balanced` | as `Balanced` |
+| `Speed` | 3.8 ms (2.7 times as fast) | 667 checks/s (22 % fewer) | 8.5 ms (6.3 times as fast) | 142 checks/s (the same) |
+
+Only a check that misses the account's own hash at a bank with masks computes candidates, so a check of a NIP alone, or of a pair the list holds, takes the same time in every profile (about 3.5 ms on .NET 10). A refresh takes the same in every profile in this version: about 12 s, at a peak working set of about 115 MB.
+
+### Options a profile sets
+
+An option you set on its own wins over the profile's default:
+
+```csharp
+var options = new WhiteListFlatFileOptions
+{
+    Profile = WhiteListFlatFileProfile.Speed,
+    MaskCandidateParallelism = 4, // at most four threads per check instead of every logical processor
+};
+```
+
+| Option | `Balanced` | `Memory` | `Speed` | What it changes |
+|---|---|---|---|---|
+| `MaskCandidateParallelism` | 1 | 1 | `Environment.ProcessorCount` | The most threads one check's mask candidates run on. More threads cut one check's latency: the 24 chains take 3.60 ms over 24 cores against 10.26 ms on one thread (.NET 10; 7.65 ms against 52.45 ms on .NET Framework). But each check splits and joins its work, and runs four vector lanes per thread instead of eight, so with every core busy a server does about 20 to 25 % fewer checks per second. Memory: a few kilobytes per check either way. |
+
+### Containers
+
+On Linux a container's memory limit (cgroup v2) counts the mapped day file's page cache. With a limit that can't hold the 237 MB day file next to the process, below about 320 MB, lookups lose most of their speed (about 30 thousand per second at 256 MiB, against 2.2 million without a limit), and at 128 MiB or less lookups through the mapping don't finish. Every profile maps the day file in this version, so give such a container at least about 320 MB. A refresh needs a limit of at least 128 MiB with every profile; it fails at 64 MiB. Windows keeps the mapping usable under a limit (about 700 thousand lookups per second at 64 MiB).
+
+### Cold cache
+
+On Linux the first lookup in a day file opened with a cold page cache takes about 9 ms with the mapping, and p99 of the first 1,000 lookups is 7.5 ms, while the median stays at about 3 µs; once the pages in use are cached, lookups take microseconds. Every profile maps the day file in this version, so the first checks after a restart or a refresh can take a few milliseconds more.
+
 ## Logging and tracing
 
 The client's last constructor parameter, `telemetry`, takes an `OpenUrzednikTelemetry` with `Logger`, `TraceSource` and `Metrics`, as the [White List clients](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#logging-and-tracing) do. Without them it logs nothing, and on .NET 10 and later it records spans and metrics on the `OpenUrzednik.MF.WhiteList.FlatFile` source and meter (`WhiteListFlatFileTelemetry.SourceName`); on the `netstandard2.0` build (.NET Framework, .NET 8 and .NET 9) it records none. Logs go to a category named after the client's full type name. The disk store's constructor takes an `OpenUrzednikTelemetry` too, for its one log event (`StoredDayDamaged`, below); it records no spans or metrics. The refresher's last constructor parameter, `telemetry`, takes one for its spans and metrics on the same source and meter; it writes no log entries, and the download client it's given keeps its own telemetry. No tag, log entry or error carries a hash from the lists: they hold days, sizes, counts and outcomes (a checksum error carries only the file's checksums).
