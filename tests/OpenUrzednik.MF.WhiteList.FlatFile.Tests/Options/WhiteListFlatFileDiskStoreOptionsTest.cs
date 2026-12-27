@@ -14,4 +14,11 @@ public sealed partial class WhiteListFlatFileDiskStoreOptionsTest
         // Assert
         damagedDay.ShouldBe(WhiteListFlatFileDamagedDay.Keep);
     }
+
+    [Fact]
+    public void ReadMethod_NotSet_IsNull()
+    {
+        // Act & Assert
+        new WhiteListFlatFileDiskStoreOptions().ReadMethod.ShouldBeNull();
+    }
 }

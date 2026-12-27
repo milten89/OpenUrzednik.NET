@@ -26,13 +26,13 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
     }
 
     [Theory]
-    [InlineData(0, 30, "HotCacheMaxDays")]
-    [InlineData(2, -1, "ColdCacheMaxFiles")]
+    [InlineData(0, 30, "MaxStoreDays")]
+    [InlineData(2, -1, "MaxArchiveDays")]
     public void Ctor_InvalidOptions_ThrowsArgumentException(int hotCacheMaxDays, int coldCacheMaxFiles, string paramName)
     {
         // Arrange
         using var httpClient = new HttpClient();
-        var options = new WhiteListFlatFileOptions { HotCacheMaxDays = hotCacheMaxDays, ColdCacheMaxFiles = coldCacheMaxFiles };
+        var options = new WhiteListFlatFileOptions { MaxStoreDays = hotCacheMaxDays, MaxArchiveDays = coldCacheMaxFiles };
 
         // Act & Assert
         Should.Throw<ArgumentException>(() => new WhiteListFlatFileDownloadClient(httpClient, options)).ParamName.ShouldBe(paramName);

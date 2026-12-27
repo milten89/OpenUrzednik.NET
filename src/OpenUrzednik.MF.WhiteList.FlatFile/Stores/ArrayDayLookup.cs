@@ -16,8 +16,7 @@ internal sealed class ArrayDayLookup(WhiteListFlatFileDayInfo info, WhiteListFla
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     internal static Task<ArrayDayLookup> ReadAsync(WhiteListFlatFileDay day, CancellationToken cancellationToken)
     {
-        var info = new WhiteListFlatFileDayInfo(day.Date, day.TransformationCount, day.Masks, day.ActiveCount, day.ExemptCount);
-        return ReadAsync(info, () => day.OpenActive(), () => day.OpenExempt(), cancellationToken);
+        return ReadAsync(day.Info, () => day.OpenActive(), () => day.OpenExempt(), cancellationToken);
     }
 
     /// <summary>

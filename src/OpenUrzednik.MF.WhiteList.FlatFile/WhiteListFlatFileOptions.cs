@@ -47,25 +47,26 @@ public sealed class WhiteListFlatFileOptions
     public TimeSpan? Timeout { get; set; }
 
     /// <summary>
-    /// How many imported days the hot cache keeps, the input of the default retention policy
+    /// How many days the hot store (the refresher's <c>store</c>) keeps, the input of the default retention policy
     /// (<see cref="WhiteListFlatFileNewestDaysRetentionPolicy"/>; a policy of the app's own decides on its own). Must be at least 1.
     /// Defaults to 2.
     /// </summary>
-    public int HotCacheMaxDays { get; set; } = 2;
+    public int MaxStoreDays { get; set; } = 2;
 
     /// <summary>
-    /// How many downloaded archives the cold cache keeps, oldest first out. 0 switches the cold cache off; a negative number is invalid.
-    /// Defaults to 30, the number of days the ministry keeps its files.
+    /// How many days the archive store, the cold cache (the refresher's <c>archiveStore</c>), keeps archives of, oldest first out; a
+    /// day's previous archive counts with its day. 0 switches the cold cache off; a negative number is invalid. Defaults to 30, the
+    /// number of days the ministry keeps its files.
     /// </summary>
-    public int ColdCacheMaxFiles { get; set; } = 30;
+    public int MaxArchiveDays { get; set; } = 30;
 
     /// <summary>
-    /// How many of the ministry's original <c>.7z</c> archives the refresher keeps in its optional second archive store, oldest first
-    /// out (see <see cref="WhiteListFlatFileRefresher"/>); without that store it has no effect. Must be at least 1. Defaults to 30, the
+    /// How many days the refresher keeps the ministry's original <c>.7z</c> archives of in its optional ministry archive store (its
+    /// <c>ministryArchiveStore</c>), oldest first out (see <see cref="WhiteListFlatFileRefresher"/>); without that store it has no effect. Must be at least 1. Defaults to 30, the
     /// number of days the ministry keeps its files. That store needs a directory of its own, e.g. an <c>originals</c> folder next to the
     /// cold cache's: the refresher rejects two <see cref="WhiteListFlatFileDiskArchiveStore"/>s of one directory.
     /// </summary>
-    public int MinistryArchiveMaxFiles { get; set; } = 30;
+    public int MaxMinistryArchiveDays { get; set; } = 30;
 
     /// <summary>
     /// What the refresher does when a day's archive in the archive store fails its check:
@@ -80,7 +81,7 @@ public sealed class WhiteListFlatFileOptions
     /// <exception cref="ArgumentException"><see cref="DownloadUrl"/> isn't an absolute <c>https</c> URL without a query or fragment,
     /// <see cref="WorkDirectory"/> is empty or not a rooted path, <see cref="Timeout"/> isn't positive (at most
     /// <see cref="int.MaxValue"/> milliseconds) or <see cref="System.Threading.Timeout.InfiniteTimeSpan"/>,
-    /// <see cref="HotCacheMaxDays"/> or <see cref="MinistryArchiveMaxFiles"/> is less than 1, or <see cref="ColdCacheMaxFiles"/> is
+    /// <see cref="MaxStoreDays"/> or <see cref="MaxMinistryArchiveDays"/> is less than 1, or <see cref="MaxArchiveDays"/> is
     /// negative.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="DamagedArchive"/> isn't a defined value.</exception>
     public void Validate()
@@ -96,20 +97,20 @@ public sealed class WhiteListFlatFileOptions
 
         RestOptions.ValidateTimeout(Timeout, WhiteListFlatFileConnection.DisplayName, nameof(Timeout));
 
-        if (HotCacheMaxDays < 1)
+        if (MaxStoreDays < 1)
             throw new ArgumentException(
-                $"Invalid {WhiteListFlatFileConnection.DisplayName} hot cache size: {HotCacheMaxDays.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 day.",
-                nameof(HotCacheMaxDays));
+                $"Invalid {WhiteListFlatFileConnection.DisplayName} hot store size: {MaxStoreDays.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 day.",
+                nameof(MaxStoreDays));
 
-        if (ColdCacheMaxFiles < 0)
+        if (MaxArchiveDays < 0)
             throw new ArgumentException(
-                $"Invalid {WhiteListFlatFileConnection.DisplayName} cold cache size: {ColdCacheMaxFiles.ToString(CultureInfo.InvariantCulture)}. It must be 0 (cache off) or more.",
-                nameof(ColdCacheMaxFiles));
+                $"Invalid {WhiteListFlatFileConnection.DisplayName} archive store size: {MaxArchiveDays.ToString(CultureInfo.InvariantCulture)}. It must be 0 (cold cache off) or more.",
+                nameof(MaxArchiveDays));
 
-        if (MinistryArchiveMaxFiles < 1)
+        if (MaxMinistryArchiveDays < 1)
             throw new ArgumentException(
-                $"Invalid {WhiteListFlatFileConnection.DisplayName} ministry archive count: {MinistryArchiveMaxFiles.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 archive.",
-                nameof(MinistryArchiveMaxFiles));
+                $"Invalid {WhiteListFlatFileConnection.DisplayName} ministry archive store size: {MaxMinistryArchiveDays.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 day.",
+                nameof(MaxMinistryArchiveDays));
 
         if (!Enum.IsDefined(DamagedArchive))
             throw new ArgumentOutOfRangeException(nameof(DamagedArchive), DamagedArchive, $"Invalid {WhiteListFlatFileConnection.DisplayName} damaged-archive handling.");

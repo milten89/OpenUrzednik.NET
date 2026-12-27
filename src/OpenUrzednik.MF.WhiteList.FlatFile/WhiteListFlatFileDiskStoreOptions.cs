@@ -26,10 +26,19 @@ public sealed class WhiteListFlatFileDiskStoreOptions
     public WhiteListFlatFileDamagedDay DamagedDay { get; set; }
 
     /// <summary>
+    /// How the store reads a day file for lookups. When <see langword="null"/> (the default), the store maps the file
+    /// (<see cref="WhiteListFlatFileReadMethod.MemoryMapped"/>, the only read method so far). Once the flat file has performance profiles,
+    /// <see langword="null"/> means the read method of the app's profile, set by whoever builds the store (the dependency injection
+    /// package from the flat-file options), and a value set here wins over the profile (ADR-0027).
+    /// </summary>
+    public WhiteListFlatFileReadMethod? ReadMethod { get; set; }
+
+    /// <summary>
     /// Checks the values the store would reject, e.g. to fail at startup.
     /// </summary>
     /// <exception cref="ArgumentException"><see cref="Directory"/> is empty or not a rooted path.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><see cref="DamagedDay"/> isn't a defined value.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="DamagedDay"/>, or <see cref="ReadMethod"/> when set, isn't a defined
+    /// value.</exception>
     public void Validate()
     {
         var directory = Directory;
@@ -37,5 +46,10 @@ public sealed class WhiteListFlatFileDiskStoreOptions
             throw new ArgumentException("Invalid MF White List flat file disk store directory: it must be a rooted path.", nameof(Directory));
         if (!Enum.IsDefined(DamagedDay))
             throw new ArgumentOutOfRangeException(nameof(DamagedDay), DamagedDay, "Invalid MF White List flat file disk store damaged-day handling.");
+
+        // A local, not a pattern variable in the condition: Stryker's mutants of the condition would leave it unassigned (ADR-0028).
+        var readMethod = ReadMethod;
+        if (readMethod.HasValue && !Enum.IsDefined(readMethod.Value))
+            throw new ArgumentOutOfRangeException(nameof(ReadMethod), readMethod.Value, "Invalid MF White List flat file disk store read method.");
     }
 }
