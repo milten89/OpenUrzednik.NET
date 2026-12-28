@@ -5,8 +5,8 @@ name: Mutation tests
 # tests/Mutation/shards.json and run by tests/Mutation/run.py, which fails a shard on an untested run, an undetected mutant in a
 # strict file, or a score below the shard's break value. The same schedule and a manual run also run the flat file's properties
 # with a random seed (the job property: the binary day file, #500, the managed SHA-512, #477, the lookups' interpolation search, #481,
-# the Speed profile's parallel mask candidates and the multi-buffer SHA-512, #479, the hex digit decoders, and the JSON tokenizer and
-# decoder, #483).
+# the Speed profile's parallel mask candidates and the multi-buffer SHA-512, #479, the hex digit decoders, the JSON tokenizer and
+# decoder, #483, and the day file's block table, #506).
 
 on:
   pull_request:
@@ -223,6 +223,7 @@ jobs:
         OPEN_URZEDNIK_PROPERTY_CASES: '1000'
       run: >-
         dotnet test --project tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests --framework net10.0
+        --filter-method "*.Append_RandomBytesInRandomChunks_BuildsTheReferenceTable"
         --filter-method "*.CompleteAsync_RandomListsInEitherOrder_ValidatesAndBothLookupsMatchTheReference"
         --filter-method "*.Compute_RandomMessages_AgreeWithTheBclAndTheHashChain"
         --filter-method "*.Compute_RandomMessages_AgreeWithTheBclAndTheFusedChain"

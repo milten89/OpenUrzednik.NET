@@ -54,6 +54,7 @@ public class ErrorMetadataTest
 
         // OpenUrzednik.MF.WhiteList.FlatFile
         [typeof(WhiteListFlatFileArchiveNotFoundError)] = () => new WhiteListFlatFileArchiveNotFoundError("Not in the archive store.", Date),
+        [typeof(WhiteListFlatFileBlockDamagedError)] = () => new WhiteListFlatFileBlockDamagedError("Damaged block.", 8_192),
         [typeof(WhiteListFlatFileChecksumInvalidError)] = () => new WhiteListFlatFileChecksumInvalidError("No valid checksum."),
         [typeof(WhiteListFlatFileChecksumMismatchError)] = () => new WhiteListFlatFileChecksumMismatchError("Checksum mismatch.", "SHA-512", new string('a', 128), new string('b', 128)),
         [typeof(WhiteListFlatFileChecksumMissingError)] = () => new WhiteListFlatFileChecksumMissingError("No checksum."),
