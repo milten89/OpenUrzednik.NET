@@ -13,15 +13,16 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
 
 // Library code awaits with ConfigureAwait(false): a day written on a UI or ASP.NET (.NET Framework) context never resumes on it.
 // Each run makes one read or write of the files late, so every await on the way to it starts on the caller's context. The writer awaits a
-// block only when one is full, so the days below fill a block (8 KiB here, 1 MiB in production) at the await each case names.
+// block only when one is full, so the days below fill a block (64 KiB here, 1 MiB in production) at the await each case names. A block
+// of 64 KiB holds each index (256 KiB) in four blocks: the awaits are the same as with smaller blocks, with fewer runs for each case.
 public partial class BinaryDayWriterTest
 {
-    private const int SmallBlockLength = 2 * BinaryDayFormat.HeaderLength;
+    private const int SmallBlockLength = 16 * BinaryDayFormat.HeaderLength;
 
-    // The first block holds 4,096 bytes of the file after the header: 64 hashes.
-    private const int HashesInFirstBlock = 64;
+    // The first block holds the file after the header: 60 KiB, or 960 hashes.
+    private const int HashesInFirstBlock = (SmallBlockLength - BinaryDayFormat.HeaderLength) / WhiteListFlatFileHash.Size;
 
-    // Three masks (78 bytes), so that the list of 63 hashes leaves the masks across the end of the block.
+    // Three masks (78 bytes), so that the list of one hash less leaves the masks across the end of the block.
     private static readonly string[] Masks = [Mask, Mask, Mask];
 
     [Theory]
@@ -35,14 +36,14 @@ public partial class BinaryDayWriterTest
         var faker = new Faker().WithConstantSeed();
         var active = SortedHashes(faker, activeCount).SelectMany(h => h).ToArray();
         var exempt = SortedHashes(faker, exemptCount).SelectMany(h => h).ToArray();
-        var counted = await WriteOnContextAsync(active, exempt, exemptFirst, new YieldSchedule(0));
+        var counted = await WriteOnContextAsync(active, exempt, exemptFirst, new YieldSchedule(0, held: true));
         counted.Directory.Dispose();
         var calls = counted.Schedule.Calls;
 
         for (var yieldAt = 1; yieldAt <= calls; yieldAt++)
         {
             // Act
-            var (posts, info, _, directory) = await WriteOnContextAsync(active, exempt, exemptFirst, new YieldSchedule(yieldAt));
+            var (posts, info, _, directory) = await WriteOnContextAsync(active, exempt, exemptFirst, new YieldSchedule(yieldAt, held: true));
             using var scope = directory;
 
             // Assert
@@ -61,7 +62,20 @@ public partial class BinaryDayWriterTest
         var path = directory.File("day.bin");
         using var writer = new BinaryDayWriter(path, file => new YieldingStream(file, schedule), SmallBlockLength);
         Task<BinaryDayInfo>? write = null;
-        var posts = await CountingSynchronizationContext.CountPostsAsync(() => write = WriteDayAsync(writer, active, exempt, exemptFirst));
+
+        // The call returns when the writer awaits the late one, so the awaits before it ran on the context and the continuation is
+        // registered: only then does the late call finish, with no timer, and the same on every run.
+        var posts = await CountingSynchronizationContext.CountPostsAsync(() =>
+        {
+            try
+            {
+                return write = WriteDayAsync(writer, active, exempt, exemptFirst);
+            }
+            finally
+            {
+                schedule.Release();
+            }
+        });
         return (posts, await write!, schedule, directory);
     }
 
