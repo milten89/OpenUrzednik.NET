@@ -8,6 +8,7 @@ using OpenUrzednik.Benchmarks.Infrastructure;
 using OpenUrzednik.Benchmarks.Verification;
 using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
 
 namespace OpenUrzednik.Benchmarks.Alternatives.Writer;
 

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Common;
@@ -32,7 +33,8 @@ internal sealed class BinaryDayWriter : IDisposable
     private readonly FileStream _disk;
     private readonly Stream _file;
     private readonly BlockTableBuilder _blocks = new(0);
-    private readonly byte[] _block;
+    private readonly int _blockLength;
+    private byte[]? _block;
     private Stream? _side;
     private Stream? _target;
     private SortedHashScanner? _scanner;
@@ -56,7 +58,7 @@ internal sealed class BinaryDayWriter : IDisposable
     {
         _path = path;
         _wrap = wrap;
-        _block = new byte[blockLength];
+        _blockLength = blockLength;
         _limit = blockLength - BinaryDayFormat.HeaderLength;
         // A writer that fails to start is never disposed: it closes and deletes its new file itself, and the exception goes on.
         var delete = false;
@@ -77,6 +79,9 @@ internal sealed class BinaryDayWriter : IDisposable
             if (delete)
                 DeleteQuietly(path);
         }
+
+        // Rented last, so a constructor that fails has nothing to return; Dispose returns it.
+        _block = ArrayPool<byte>.Shared.Rent(blockLength);
     }
 
     internal SortedHashScanner Active { get; } = new();
@@ -178,6 +183,14 @@ internal sealed class BinaryDayWriter : IDisposable
     {
         _side?.Dispose();
         _file.Dispose();
+
+        // Returned here, not after the last write: a write that is cancelled or fails leaves the writer to its Dispose, and the block
+        // isn't needed once the file is closed. The pool may hand out a longer array than asked for, so the block's length is _blockLength.
+        var block = _block;
+        _block = null;
+        if (block is not null)
+            ArrayPool<byte>.Shared.Return(block);
+
         if (_completed)
             return;
 
@@ -213,7 +226,7 @@ internal sealed class BinaryDayWriter : IDisposable
         while (length != 0)
         {
             var take = Math.Min(length, _limit - _fill);
-            Buffer.BlockCopy(bytes, offset, _block, _fill, take);
+            Buffer.BlockCopy(bytes, offset, _block!, _fill, take);
             _fill += take;
             offset += take;
             length -= take;
@@ -227,9 +240,9 @@ internal sealed class BinaryDayWriter : IDisposable
         if (_fill == 0)
             return;
 
-        _blocks.Append(_block.AsSpan(0, _fill));
+        _blocks.Append(_block!.AsSpan(0, _fill));
         await _file.WriteAsync(_block.AsMemory(0, _fill), cancellationToken).ConfigureAwait(false);
         _fill = 0;
-        _limit = _block.Length;
+        _limit = _blockLength;
     }
 }
