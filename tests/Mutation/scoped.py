@@ -191,7 +191,7 @@ def main(argv: list[str]) -> int:
         return 0
     # This worktree's check.py lock first: a check.py run (or the done-gate) here would build into the obj/ and bin/ folders Stryker
     # replaces assemblies in, so it waits for this run, and this run for it. Then the machine's lock: one scoped run at a time.
-    worktree = take_lock(tools.passes_dir(), "the check.py run in this worktree")
+    worktree = take_lock(tools.passes_dir(), "the check.py or scoped run in this worktree")
     if worktree is None:
         return 2
     try:
