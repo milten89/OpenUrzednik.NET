@@ -1046,8 +1046,10 @@ s = json.load(open(sys.argv[1]))[\"hooks\"]
 stop = [h[\"command\"] for g in s[\"SubagentStop\"] if g.get(\"matcher\") == \"implementer\" for h in g[\"hooks\"]]
 back = [h[\"command\"] for g in s[\"PreToolUse\"] if g.get(\"matcher\") == \"SubagentHandback\" for h in g[\"hooks\"]]
 fm = open(sys.argv[2], encoding=\"utf-8\").read().split(\"---\")[1]
-ok = len(stop) == 1 and \" subagent-stop \" in stop[0] and len(back) == 1 and \" subagent-handback \" in back[0] and re.search(r\"checks\\.py\\S* reviewer-bash \\|\\| exit 1\", fm)
+ok = len(stop) == 1 and \" subagent-stop \" in stop[0] and len(back) == 1 and \" subagent-handback \" in back[0] and re.search(r\"checks\\.py\\S* reviewer-bash \\|\\| \\{ .*exit 2; \\}\", fm)
 sys.exit(0 if ok else 1)' '$repo/.claude/settings.json' '$repo/.claude/agents/reviewer.md'"
+expect "P14c hooks reviewer-bash: input it can't read is denied, not allowed (it fails closed)" 0 "\"permissionDecision\": \"deny\"" phook "$d" reviewer-bash 'not json'
+expect "P15b hooks: the reviewer's hook command exits 2 (a block) when the guard can't run" 2 "Bash guard could not run" bash -c "cmd=\$(python3 -I -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1], encoding=\"utf-8\").read().split(\"---\")[1])[\"hooks\"][\"PreToolUse\"][0][\"hooks\"][0][\"command\"])' '$repo/.claude/agents/reviewer.md') && CLAUDE_PROJECT_DIR='$work/no-such-project' bash -c \"\$cmd\" < /dev/null"
 
 # ---------- Q: .github/scripts/install-hooks.py (the opt-in pre-push hook), in generated git repos ----------
 inst="$repo/.github/scripts/install-hooks.py"

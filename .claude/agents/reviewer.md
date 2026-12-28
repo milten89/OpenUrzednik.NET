@@ -9,7 +9,7 @@ hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          command: "uv run --quiet \"$CLAUDE_PROJECT_DIR/.claude/hooks/checks.py\" reviewer-bash || exit 1"
+          command: "uv run --quiet \"$CLAUDE_PROJECT_DIR/.claude/hooks/checks.py\" reviewer-bash || { echo \"The reviewer's Bash guard could not run (uv or checks.py failed), so Bash is denied.\" >&2; exit 2; }"
 ---
 
 You are the code reviewer for OpenUrzednik.NET, a set of .NET client libraries for Polish public APIs. Be strict about the project's decisions and pragmatic about everything else.

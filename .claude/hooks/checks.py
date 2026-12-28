@@ -20,7 +20,9 @@
               tree comes back (the agent changed nothing), and then lets the agent report; Claude Code adds its own cap.
               Other agent types are never touched, and the main session's `stop` is unchanged.
   reviewer-bash   PreToolUse on Bash, in the reviewer agent's frontmatter: only read-only git commands and a curl GET of a
-              dotnet/ file at a commit pass; any other command is denied, so the reviewer stays read-only with Bash.
+              dotnet/ file at a commit pass; any other command is denied, so the reviewer stays read-only with Bash. Unlike the
+              others it fails closed: unreadable input is denied here, and the frontmatter command turns a failing launcher into
+              exit 2 (a PreToolUse block) instead of settings.json's exit 1.
 
 Wired in .claude/settings.json. The checks run in the repository the event is about: the command's working directory (stop;
 pre-bash, after any `cd <path>` before `gh pr create`) or the edited file's (post-edit), so a worktree is checked in its own tree. CLAUDE_PROJECT_DIR is the fallback
@@ -413,7 +415,7 @@ def main(argv: list[str]) -> int:
     try:
         event = json.loads(sys.stdin.read() or "{}")
     except json.JSONDecodeError:
-        return 0
+        return reviewer_bash({}) if argv[0] == "reviewer-bash" else 0  # the guard fails closed: no command to judge is a deny
     return handlers[argv[0]](event if isinstance(event, dict) else {})
 
 
