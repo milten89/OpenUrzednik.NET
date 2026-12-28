@@ -11,15 +11,15 @@
   post-edit   PostToolUse on Edit/Write: agent configuration (CLAUDE.md, AGENTS.md, .claude/) runs agent_config_check.py;
               CI and project lists (workflows, version.json, csproj, solution files, shards.json, docs/GITHUB-SETUP.md) run
               ProjectListsTest and RequiredChecksTest. A failure is reported to the agent; the edit stays.
-  subagent-stop, subagent-handback   The implementer's done-gate (#565): SubagentStop (matcher `implementer`), and PreToolUse on
-              SubagentHandback, the tool an auto-mode subagent reports through (a deny sends the agent back to work, up to three
-              times, per Claude Code's docs). Both run the same gate in the worktree the agent edited (found from its transcript):
-              when build inputs differ from the merge base with origin/develop (commits included, unlike `stop`), `check.py --fast
-              --skip-if-passed --quiet`, then, for a `.cs` change, `codeql_local.py`. A failure blocks (SubagentStop) or denies
-              (handback) with the summary. It ends after at most MAX_GATE_BLOCKS blocks per agent, or at once when the same failing
-              tree comes back (the agent changed nothing), and then lets the agent report; Claude Code adds its own cap.
-              Other agent types are never touched, and the main session's `stop` is unchanged.
-  reviewer-bash   PreToolUse on Bash, in the reviewer agent's frontmatter: only read-only git commands and a curl GET of a
+  subagent-stop   The implementer's done-gate (#565): SubagentStop (matcher `implementer`) runs in the worktree the agent edited,
+              found from `agent_transcript_path`, a field only SubagentStop's input documents (so there is no PreToolUse gate on
+              SubagentHandback: its input has no such path, and the cwd is the main checkout). No edit found means no check. When
+              build inputs differ from the merge base with origin/develop (commits included, unlike `stop`), `check.py --fast
+              --skip-if-passed --quiet`, then, for a `.cs` change, `codeql_local.py`. A failure blocks with the summary. It ends
+              after at most MAX_GATE_BLOCKS blocks per agent, or at once when the same failing tree comes back (the agent
+              changed nothing), and then lets the agent report; Claude Code adds its own cap. Other agent types are never
+              touched, and the main session's `stop` is unchanged.
+  reviewer-bash   PreToolUse on Bash, in the reviewer agent's frontmatter: only read-only git commands, `gh issue view <n>` and a curl GET of a
               dotnet/ file at a commit pass; any other command is denied, so the reviewer stays read-only with Bash. Unlike the
               others it fails closed: unreadable input is denied here, and the frontmatter command turns a failing launcher into
               exit 2 (a PreToolUse block) instead of settings.json's exit 1.
@@ -65,13 +65,18 @@ REPO_PATH = re.compile(r"^.*?[\\/](?=(?:src|tests|samples|benchmarks)[\\/])")
 MAX_DIAGNOSTICS = 15
 DIAGNOSTIC_TEXT = 140
 GATE_AGENT = "implementer"
-MAX_GATE_BLOCKS = 3  # the number of times Claude Code re-sends a subagent whose SubagentHandback a hook denied
+MAX_GATE_BLOCKS = 3  # blocks of one agent before the gate lets it report whatever fails
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 # The reviewer's Bash: one read-only git command with no shell syntax and no option that writes (--output), or a GET of a dotnet/
 # file at a commit (a polyfill's source). SHELL_SYNTAX is anything that could chain, redirect or substitute.
-SHELL_SYNTAX = re.compile(r"[;&|<>`$()\n\\{}]")
-READ_ONLY_GIT = re.compile(r"^(?:git (?:diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame|branch --show-current)(?: |$)"
-                           r"|git fetch (?:origin|upstream)$)")
+SHELL_SYNTAX = re.compile(r"""[;&|<>`$()\n\\{}'"]""")  # quotes too: --out''put is --output to git, but not to a text match
+# `git -C <path>` (a path without shell syntax or spaces) lets the reviewer read the branch in a worktree: its cwd is the main checkout.
+READ_ONLY_GIT = re.compile(r"^(?:git (?:-C (?!-)\S+ )?(?:diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame|branch --show-current)(?: |$)"
+                           r"|git (?:-C (?!-)\S+ )?fetch (?:origin|upstream)$)")
+# Options that write a file or run a configured program. Git accepts any unambiguous prefix of a long option, so a word that is a
+# prefix of one of these (--out, --ext) counts too.
+WRITING_OPTIONS = ("output", "ext-diff", "textconv")
+ISSUE_VIEW = re.compile(r"^gh issue view \d+(?: --comments)?(?: -R [\w.-]+/[\w.-]+)?$")  # the spec the reviewer reads itself
 RUNTIME_FILE = re.compile(r"^curl -sL? https://raw\.githubusercontent\.com/dotnet/[\w.-]+/[0-9a-f]{40}/[\w./-]+$")
 
 
@@ -275,11 +280,11 @@ def edited_roots(transcript: str) -> Counter[str]:
     return counts
 
 
-def agent_root(event: dict) -> Path:
-    """The work tree the subagent worked in: where it edited most files, else the event's cwd. A subagent's Bash starts in the
+def agent_root(event: dict) -> Path | None:
+    """The work tree the subagent worked in: where it edited most files; None when no edit is found. A subagent's Bash starts in the
     session's folder every time, so its own worktree can only be told from what it edited (the implementer works in one)."""
     counts = edited_roots(str(event.get("agent_transcript_path") or ""))
-    return Path(counts.most_common(1)[0][0]) if counts else repo_root(event.get("cwd"))
+    return Path(counts.most_common(1)[0][0]) if counts else None
 
 
 def local_codeql(root: Path, tree: str) -> str | None:
@@ -313,11 +318,13 @@ def gate_state(root: Path, agent_id: str) -> tuple[Path | None, dict]:
     return path, state if isinstance(state, dict) else {}
 
 
-def done_gate(event: dict, handback: bool) -> int:
+def subagent_stop(event: dict) -> int:
     """The implementer's done-gate: `check.py --fast` and, for C# changes, local CodeQL on the work tree it edited."""
     if event.get("agent_type") != GATE_AGENT:
         return 0
     root = agent_root(event)
+    if root is None:
+        return 0  # no edit found in its transcript: the cwd is the main checkout, which this agent didn't change
     base = merge_base(root)
     if not changed_since(root, base, *BUILD_INPUTS):
         return 0  # nothing the build sees differs from the base: nothing to check
@@ -342,27 +349,29 @@ def done_gate(event: dict, handback: bool) -> int:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"blocks": blocks + 1, "trees": [*seen, tree] if tree else seen}), encoding="utf-8")
     reason = "\n".join(problems) + f"\nFix it, then finish ({blocks + 1} of {MAX_GATE_BLOCKS} attempts)."
-    return deny(reason) if handback else block(reason)
+    return block(reason)
 
 
-def subagent_stop(event: dict) -> int:
-    return done_gate(event, handback=False)
-
-
-def subagent_handback(event: dict) -> int:
-    return done_gate(event, handback=True)
+def writes_or_runs(command: str) -> bool:
+    """True when a word of the command is (a prefix of) a long option that writes a file or runs a program; unparseable counts."""
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return True
+    names = [word[2:].split("=", 1)[0] for word in words if word.startswith("--") and len(word) > 2]
+    return any(option.startswith(name) for name in names for option in WRITING_OPTIONS)
 
 
 def reviewer_bash(event: dict) -> int:
     """The reviewer is read-only: pass one read-only git command or a GET of a dotnet/ file at a commit; deny everything else."""
     command = str((event.get("tool_input") or {}).get("command") or "").strip()
-    git_ok = READ_ONLY_GIT.match(command) and not SHELL_SYNTAX.search(command) and "--output" not in command and "--ext-diff" not in command
-    if git_ok or RUNTIME_FILE.match(command):
+    git_ok = bool(READ_ONLY_GIT.match(command)) and not SHELL_SYNTAX.search(command) and not writes_or_runs(command)
+    if git_ok or RUNTIME_FILE.match(command) or ISSUE_VIEW.match(command):
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                                  "permissionDecisionReason": "a read-only command"}}))
         return 0
     return deny("The reviewer is read-only: Bash runs only `git diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame`, "
-                "`git fetch origin|upstream` (no shell syntax, no --output), and `curl -s https://raw.githubusercontent.com/dotnet/<repo>/<40-hex commit>/<path>`. "
+                "`gh issue view <n> [--comments]`, `git fetch origin|upstream`, each optionally after `git -C <path>` (no quotes or other shell syntax, no --output), and `curl -s https://raw.githubusercontent.com/dotnet/<repo>/<40-hex commit>/<path>`. "
                 "Use Read, Grep and Glob for files; report a finding that needs more.")
 
 
@@ -408,7 +417,7 @@ def post_edit(event: dict) -> int:
 
 def main(argv: list[str]) -> int:
     handlers = {"stop": stop, "pre-bash": pre_bash, "post-edit": post_edit, "subagent-stop": subagent_stop,
-                "subagent-handback": subagent_handback, "reviewer-bash": reviewer_bash}
+                "reviewer-bash": reviewer_bash}
     if len(argv) != 1 or argv[0] not in handlers:
         print(f"usage: checks.py {{{'|'.join(handlers)}}} < hook-input.json", file=sys.stderr)
         return 1  # a wiring mistake never blocks the agent
