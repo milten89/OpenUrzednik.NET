@@ -27,7 +27,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// </para>
 /// <para>
 /// A lookup answers only from bytes it checked: it reads the whole blocks its bucket lies in, checks those no lookup checked yet, and
-/// searches the bucket in the bytes it checked. The file can still change on disk while it is open, so a bucket that an index entry
+/// searches the bucket in the bytes it checked. A block is checked the first time any lookup reads it, so a block rewritten in place
+/// after that isn't caught by later lookups. The file can still change on disk while it is open, so a bucket that an index entry
 /// puts outside its list is reported as a damaged index, and a read that finds the file shorter than it was opened throws
 /// <see cref="EndOfStreamException"/>.
 /// </para>
@@ -52,6 +53,12 @@ internal sealed class RandomAccessDayLookup : FileDayLookup
         _exemptIndex = exemptIndex;
         _damagedIndexBlocks = damagedIndexBlocks;
     }
+
+    /// <summary>
+    /// The most bytes one lookup reads into its buffer, the blocks of a bucket and their table entries (1 GiB, 16 million hashes); a
+    /// bucket that needs more is reported as a damaged index. Tests set a small one.
+    /// </summary>
+    internal long MaxReadLength { get; set; } = 1L << 30;
 
     /// <summary>The pool the lookups rent their bucket buffers from; tests count what they rent and return.</summary>
     internal ArrayPool<byte> Buffers { get; set; } = ArrayPool<byte>.Shared;
@@ -173,11 +180,19 @@ internal sealed class RandomAccessDayLookup : FileDayLookup
     {
         damagedOffset = BlockChecks.NoneDamaged;
         var first = BlockTable.Of(offset);
-        var blockCount = (int)(BlockTable.Of(offset + length - 1) - first + 1);
+        var blockCount = BlockTable.Of(offset + length - 1) - first + 1;
         var verified = Blocks.AreVerified(first, blockCount);
-        var blocksLength = blockCount * BinaryDayFormat.BlockSize;
-        var entriesLength = blockCount * BinaryDayFormat.BlockChecksumLength;
-        var buffer = Buffers.Rent(verified ? length : blocksLength + entriesLength);
+
+        // The buffer holds the bucket, or its whole blocks and their entries: in a long, which a bucket near IsBucket's largest would
+        // overflow an int with. One too large for MaxReadLength is no bucket of a real day (it holds 16 million hashes or more), so its
+        // index doesn't fit the list.
+        var rentLength = verified ? length : blockCount * (BinaryDayFormat.BlockSize + BinaryDayFormat.BlockChecksumLength);
+        if (rentLength > MaxReadLength)
+            return Damaged;
+
+        var blocksLength = (int)blockCount * BinaryDayFormat.BlockSize;
+        var entriesLength = (int)blockCount * BinaryDayFormat.BlockChecksumLength;
+        var buffer = Buffers.Rent((int)rentLength);
         try
         {
             var bucket = buffer.AsSpan(0, length);

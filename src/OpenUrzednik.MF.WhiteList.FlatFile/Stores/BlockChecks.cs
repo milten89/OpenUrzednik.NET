@@ -27,9 +27,9 @@ internal sealed class BlockChecks(BinaryDayLayout layout)
     internal bool IsVerified(long block) => (Volatile.Read(ref _verified[Word(block)]) & Bit(block)) != 0;
 
     /// <summary>Whether a lookup checked every one of the <paramref name="count"/> blocks from <paramref name="first"/> on and found them intact.</summary>
-    internal bool AreVerified(long first, int count)
+    internal bool AreVerified(long first, long count)
     {
-        for (var i = 0; i < count; i++)
+        for (var i = 0L; i < count; i++)
         {
             if (!IsVerified(first + i))
                 return false;

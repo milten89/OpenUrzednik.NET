@@ -334,6 +334,51 @@ public sealed partial class RandomAccessDayLookupTest
         damaged.ShouldBe([layout.ExemptIndexOffset]);
     }
 
+    [Theory]
+    [InlineData(4103, false)]
+    [InlineData(4104, true)]
+    public async Task Find_BucketNeedingMoreThanTheLimit_ReturnsAnIndexThatDoesntFitTheList(long limit, bool answers)
+    {
+        // Arrange: the first lookup of a bucket in block 0 reads the block and its entry: 4,096 + 8 bytes.
+        var (path, active, _) = await BlockDays.CreateAsync(_directory);
+        using var lookup = RandomAccessDayLookup.Open(path, FlatFileSamples.SampleDay).Value;
+        var pool = new CountingPool();
+        lookup.Buffers = pool;
+        lookup.MaxReadLength = limit;
+
+        // Act
+        var result = lookup.Find([active[0]]);
+
+        // Assert
+        if (answers)
+        {
+            result.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+            pool.Rented.ShouldBe(1);
+        }
+        else
+        {
+            result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe("activeIndex");
+            pool.Rented.ShouldBe(0);
+            lookup.IsVerified(0).ShouldBeFalse();
+        }
+    }
+
+    [Fact]
+    public async Task Find_BucketOfCheckedBlocksLongerThanTheLimit_ReturnsAnIndexThatDoesntFitTheList()
+    {
+        // Arrange: block 0 checked, then a limit under the bucket's own length (the hashes of active hash 5's prefix).
+        var (path, active, _) = await BlockDays.CreateAsync(_directory);
+        using var lookup = RandomAccessDayLookup.Open(path, FlatFileSamples.SampleDay).Value;
+        lookup.Find([active[0]]).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        lookup.MaxReadLength = WhiteListFlatFileHash.Size - 1;
+
+        // Act
+        var result = lookup.Find([active[5]]);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe("activeIndex");
+    }
+
     [Fact]
     public async Task Find_BucketAcrossABlockBoundary_ChecksBothBlocks()
     {
