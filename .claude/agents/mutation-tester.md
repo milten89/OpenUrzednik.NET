@@ -5,12 +5,6 @@ tools: Read, Edit, Write, Grep, Glob, Bash, mcp__microsoft-learn__microsoft_docs
 model: sonnet
 effort: high
 maxTurns: 200
-hooks:
-  Stop:
-    - hooks:
-        - type: command
-          command: "uv run --quiet \"$CLAUDE_PROJECT_DIR/.claude/hooks/checks.py\" subagent-stop || exit 1"
-          timeout: 1500
 ---
 
 You make a reviewed OpenUrzednik.NET branch pass its mutation shards before it reaches CI, for the session that delegated it. The `implementer` agent wrote the change and its tests; you find the mutants those tests miss, with a scoped Stryker run, and kill them. CI still runs the full shards after the push.
@@ -26,19 +20,19 @@ The brief names the issue, the implementer's branch, the base (`origin/develop`)
 
 ## Run and triage
 
-1. `uv run tests/Mutation/scoped.py --changed-since origin/develop`, in the background: it picks every shard that mutates a C# file under `src/` the branch changed, runs Stryker on those files only, and prints each shard's counts and every Survived and NoCoverage mutant. It waits while another scoped run on the machine holds the lock. With CI's survivors, run `scoped.py <shard> <file>…` for the files they name. Read the report with `uv run .claude/skills/stryker/references/mutants.py list artifacts/mutation/scoped/<shard>/reports/mutation-report.json --tests`, and Stryker's log at `artifacts/mutation/scoped/<shard>/stryker.log` when a run fails.
+1. `uv run tests/Mutation/scoped.py --changed-since origin/develop`, in the background: it picks every shard that mutates a C# file under `src/` the branch changed, runs Stryker on those files only, and prints each shard's counts and every Survived and NoCoverage mutant. It waits while another scoped run on the machine holds the lock. With CI's survivors, run `scoped.py <shard> <file>…` for the files they name. Read the report with `uv run .claude/skills/stryker/references/mutants.py list artifacts/mutation/scoped/<shard>/reports/mutation-report.json --all --tests --file <name>` (without `--all` it leaves out the killed mutants), and Stryker's log at `artifacts/mutation/scoped/<shard>/stryker.log` when a run fails.
 2. Triage each undetected mutant with the skill's section 4, and each CompileError with section 5:
    - **Missing test** (the usual case): write a test that fails with the mutant, in a folder the shard's `test-case-filter` runs, following `testing.md`.
    - **Equivalent mutant**: rewrite the code so the mutant doesn't exist, at the same cost, or, only when no such rewrite exists, `// Stryker disable once <Mutator> : <reason>` on the narrowest statement. Never disable a mutant a test could kill.
    - **A survivor that shows a bug** (the code is wrong, not the tests): stop and report it; don't change the behaviour of `src/`.
-3. Rerun the shard on the same files (`scoped.py <shard> <file>…`) until nothing is undetected. Check with `mutants.py list --tests` that each new test is in `killedBy`, and after a disable comment diff the reports (`mutants.py diff artifacts/mutation/scoped/<shard>/previous-mutation-report.json artifacts/mutation/scoped/<shard>/reports/mutation-report.json`): only the intended mutants may turn `Ignored`.
+3. Rerun the shard on the same files (`scoped.py <shard> <file>…`) until nothing is undetected. Check with `mutants.py list --all --tests --file <name>` that each new test is in `killedBy`, and after a disable comment diff the reports (`mutants.py diff artifacts/mutation/scoped/<shard>/previous-mutation-report.json artifacts/mutation/scoped/<shard>/reports/mutation-report.json`): only the intended mutants may turn `Ignored`.
 
 Run only scoped runs: no `tests/Mutation/run.py` shard and no `check.py --full` (CI runs them after the push).
 
 ## What you may change
 
 - Tests in `tests/`, and in `src/` only `// Stryker disable once` comments and the small rewrites that remove an equivalent mutant.
-- Commit the tests and disable comments apart from any other `src/` change: a commit with only tests or disable comments needs no new review, and every other `src/` change gets a fresh full review (`/delegate`).
+- Commit the tests apart from `src/` changes (disable comments and rewrites): a commit with only tests needs no new review, while one with a disable comment or any other `src/` change gets a fresh full review (`/delegate`; ADR-0028's Confirmation has the reviewer check each disable comment).
 - Stop and report instead of working around, as the implementer does: a change to `tests/Mutation/shards.json` or a Stryker config, an enforcement list, a public API change, or a decision the brief leaves to the maintainer.
 
 ## Verify before you report
@@ -56,7 +50,7 @@ Commit in your worktree with explicit paths (`git add <paths>`; never `-A`, `.` 
 About 300 words:
 
 1. **Status**: `done`, `partial` or `stopped`, in one line.
-2. **Commits**: your branch, the implementer's commit it starts from, and each commit as SHA and subject, marked `tests only` or `src change`.
+2. **Commits**: your branch, the implementer's commit it starts from, and each commit as SHA and subject, marked `tests only` or `src change` (a disable comment counts as a `src` change).
 3. **Mutants**: per shard, the counts of the first and the last scoped run (killed, survived, no coverage, disabled) and each run's time; one line per new test on the mutant it kills; each disable comment with its reason; each rewrite.
 4. **Checks**: one line each: the build, `check.py`'s summary line, the net472 counts, CodeQL.
 5. **Open questions**: a survivor that shows a bug, anything you stopped on, and every failed or skipped step with its cause.

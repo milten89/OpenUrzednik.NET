@@ -11,17 +11,20 @@ The `mutation-tester` agent runs this after the last review (/delegate); the ful
 A shard takes a file when the file is one of the shard's inputs (run.py's `inputs`: its project, strict files and what its project
 compiles from outside its folder) and the `mutate` globs of the shard's Stryker config keep it. --changed-since takes the C# files
 under src/ changed between the merge-base and HEAD (committed changes, as run.py), less those whose code didn't change (run.py's
-Roslyn comparison). Each shard runs `dotnet stryker` from its workdir with its config and `-m **/<file name>` for each file
-(the config's `!` globs repeated, because a CLI `-m` replaces the config's `mutate`), `-r json`, into
+Roslyn comparison). Each shard runs `dotnet stryker` from its workdir with its config and `-m **/<folder>/<file name>` for each
+file (its own folder's name: Stryker matches a glob against the file's full path, so a same-named file in another folder of the
+shard stays out, and linked shared source matches too; the config's `!` globs repeated, because a CLI `-m` replaces the config's
+`mutate`), `-r json`, into
 artifacts/mutation/scoped/<shard>; the report before it is kept as previous-mutation-report.json, for
 `.claude/skills/stryker/references/mutants.py diff`. Stryker's output goes to stryker.log there.
 
 One scoped run at a time on the machine: a run takes the lock `openurzednik-stryker/lock` in the git common directory, which every
 worktree of the checkout shares (check.py's lock, `acquire_lock`), and waits while another live run holds it; a dead run's lock
-is taken over. Two Stryker runs side by side slow each other down and change neither result.
+is taken over. A lock it can't take (no git, or the file can't be created or removed after LOCK_TRIES pauses) stops the run before
+Stryker starts: it never runs unlocked. Two Stryker runs side by side slow each other down and change neither result.
 Output: per shard its counts and each undetected (Survived, NoCoverage) mutant as `file:line status mutator: replacement`.
 Exit codes: 0 no undetected mutant (also when no shard takes a changed file), 1 an undetected mutant, 2 a run failed (Stryker
-exited non-zero, no report, a RuntimeError), a file no named shard takes, or bad arguments.
+exited non-zero, no report, a RuntimeError), a file no named shard takes, a lock it can't take, or bad arguments.
 """
 
 from __future__ import annotations
@@ -33,12 +36,13 @@ import shutil
 import subprocess
 import sys
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_ROOT = ROOT / "artifacts" / "mutation" / "scoped"
 LOCK_POLL_SECONDS = 2
+LOCK_TRIES = 5  # attempts when the lock can't be created or removed (an OSError), before the run stops
 
 
 def load(name: str, path: Path) -> ModuleType:
@@ -83,14 +87,19 @@ def lock_folder() -> Path | None:
 
 
 def take_lock() -> Path | None:
-    """Waits until no other scoped run holds the lock, then takes it; None when there is no git to hold it in."""
+    """Waits until no other scoped run holds the lock, then takes it; None when it can't be taken (the run must not start)."""
     folder = lock_folder()
     if folder is None:
-        print("warning: no git common directory, so this run takes no lock", file=sys.stderr)
+        print("can't take the scoped-run lock: no git common directory", file=sys.stderr)
         return None
-    waiting_for = None
-    while isinstance(lock := tools.acquire_lock(folder), int):
-        if lock != waiting_for:
+    waiting_for, failures = None, 0
+    while not isinstance(lock := tools.acquire_lock(folder), Path):
+        if lock is None:  # an OSError (a full disk, no permission, a file another process keeps open)
+            failures += 1
+            if failures >= LOCK_TRIES:
+                print(f"can't take the scoped-run lock {tools.shown(folder / 'lock')} after {LOCK_TRIES} tries", file=sys.stderr)
+                return None
+        elif lock != waiting_for:
             print(f"waiting for the scoped Stryker run of pid {lock} (one at a time on this machine)", flush=True)
             waiting_for = lock
         time.sleep(LOCK_POLL_SECONDS)
@@ -110,7 +119,7 @@ def run_shard(shard, files: list[str]) -> tuple[object, float]:
     _, excluded = mutate_globs(shard)
     command = ["dotnet", "stryker", "--config-file", os.path.relpath(shard.config, shard.workdir), "--output", str(output),
                "-r", "json", "--verbosity", "warning", "--skip-version-check"]
-    for glob in [f"**/{Path(file).name}" for file in files] + [f"!{glob}" for glob in excluded]:
+    for glob in [f"**/{PurePosixPath(file).parent.name}/{PurePosixPath(file).name}" for file in files] + [f"!{glob}" for glob in excluded]:
         command += ["-m", glob]
     log = output / "stryker.log"
     log.unlink(missing_ok=True)
@@ -173,11 +182,12 @@ def main(argv: list[str]) -> int:
         print("No shard mutates a C# file under src/ that changed: nothing to run.")
         return 0
     lock = take_lock()
+    if lock is None:
+        return 2
     try:
         results = [run_shard(shards[name], files) for name, files in chosen.items()]
     finally:
-        if lock is not None:
-            lock.unlink(missing_ok=True)
+        lock.unlink(missing_ok=True)
     code = 0
     for result, took in results:
         counts = ", ".join(f"{status} {result.counts.get(status, 0)}"

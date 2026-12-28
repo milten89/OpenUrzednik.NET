@@ -142,7 +142,7 @@
     ],
     "SubagentStop": [
       {
-        "matcher": "implementer",
+        "matcher": "implementer|mutation-tester",
         "hooks": [
           {
             "type": "command",

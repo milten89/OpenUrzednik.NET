@@ -14,9 +14,8 @@
   subagent-stop, subagent-handback   The done-gate of the agents that change code: the implementer (#565) and the
               mutation-tester (#571). An auto-mode subagent delivers its report through the SubagentHandback tool *before*
               SubagentStop fires, so the gate is a PreToolUse hook on SubagentHandback (a deny sends the agent back to work, up to
-              three times, per Claude Code's docs); SubagentStop covers the other modes (settings.json's matcher `implementer`, and
-              the mutation-tester's own frontmatter `Stop` hook, which Claude Code runs as its SubagentStop). Both run in the
-              worktree the agent edited. SubagentStop's input documents `agent_transcript_path` (its Edit and Write calls name the
+              three times, per Claude Code's docs); SubagentStop (matcher `implementer|mutation-tester`) covers the other modes.
+              Both run in the worktree the agent edited. SubagentStop's input documents `agent_transcript_path` (its Edit and Write calls name the
               worktree); PreToolUse documents only the common `agent_id`, so post-edit records
               agent_id -> worktree for the gated agents' edits, and the handback gate looks the agent up there. No edit found
               means no check, never the cwd (the main checkout). When build inputs differ from the merge base with origin/develop
@@ -32,7 +31,7 @@
               failing launcher into exit 2 (a block), and it has onFailure block. It doesn't run when Claude Code skips the agent's
               frontmatter hooks (an untrusted folder, a `-p` session): the agent's Bash is unrestricted there.
 
-Wired in .claude/settings.json, and in the agents' frontmatter (read-only-bash, the mutation-tester's subagent-stop). The checks run in the repository the event is about: the command's working directory (stop;
+Wired in .claude/settings.json, and read-only-bash in the read-only agents' frontmatter. The checks run in the repository the event is about: the command's working directory (stop;
 pre-bash, after any `cd <path>` before `gh pr create`) or the edited file's (post-edit), so a worktree is checked in its own tree. CLAUDE_PROJECT_DIR is the fallback
 only when that isn't inside a git work tree; a work tree without check.py (an older ref) gets no check and a message saying so.
 The hook blocks only through its JSON output with exit code 0 (`decision: block`, or a PreToolUse `deny`); every other exit
