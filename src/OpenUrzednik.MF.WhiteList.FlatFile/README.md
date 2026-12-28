@@ -90,10 +90,11 @@ if (result.IsSuccess)
 - `CheckNipBankAccountAsync` looks up the pair's own hash first; only when that isn't found and the account's bank has masks of virtual accounts in the file does it look up the account through each mask (`VirtualAccount` is then `true`). `CheckNipAsync` checks a NIP alone.
 - `VatStatus` is `Active` or `Exempt` for the list that holds the pair, and `null` when the file doesn't hold it. The result carries the file's day, never a hash.
 - An invalid NIP (format or check digit) or an account that isn't 26 digits is a `ValidationError<string>` with the value masked, both at once, and the store isn't asked. The account's NRB check digits aren't checked, as in the ministry's specification: its own test accounts fail them but are on the list. A mistyped account isn't an error; it just isn't found (`VatStatus` is `null`).
-- `WhiteListFlatFileDiskStore` keeps each day as its binary day file in one directory (`WhiteListFlatFileDiskStoreOptions.Directory`) and maps it into memory for lookups, so processes on one machine share the pages (`WhiteListFlatFileDiskStoreOptions.ReadMethod`: `MemoryMapped` is the only read method so far, and `null`, the default, maps too). The import takes the day's working file over by a rename, so disposing the day afterwards leaves the stored file alone. Dispose the store to unmap its days.
+- `WhiteListFlatFileDiskStore` keeps each day as its binary day file in one directory (`WhiteListFlatFileDiskStoreOptions.Directory`) and maps it into memory for lookups, so processes on one machine share the pages, or reads it with file reads (`WhiteListFlatFileDiskStoreOptions.ReadMethod`: `MemoryMapped`, and `RandomAccess`, which keeps the two prefix indexes in memory and reads one bucket of each list it searches; `null`, the default, maps; [Choosing a profile](#choosing-a-profile) says which profile picks which). The import takes the day's working file over by a rename, so disposing the day afterwards leaves the stored file alone. Dispose the store to unmap or close its days.
 - The day's file reaches the disk (`FileStream.Flush(true)`, a flush to the disk) before the import renames it into place, so after a power loss a stored day doesn't miss data the operating system still held in its cache. The rename itself isn't flushed: .NET has no API for that (a flush of the directory on Linux and macOS), so a power loss or an operating system crash just after an import can lose the day, which the next refresh imports again. A work directory (`WhiteListFlatFileOptions.WorkDirectory`) on another volume than the store's makes the operating system copy the file instead of renaming it, and that copy isn't flushed: keep both on one volume, as the defaults are.
 - The store's directory belongs to the app and to the processes that share it through a store. While the app runs, nothing else may write to, truncate or replace the files in it. The store itself never changes a stored file in place: it moves or copies the day into a hidden file that is already flushed, then renames it into place, and it deletes or renames a day's file, never edits it. To restore a day from a backup, import it; don't copy over its file.
 - If another process truncates a file the store has mapped (a `truncate` command, an editor, a restore that writes in place), the next read of a page past the new end crashes the app. On Linux (tested with .NET 10) the read faults (the kernel sends SIGBUS), and the runtime turns that into a fatal `AccessViolationException` that no `catch` handles: the process aborts with exit code 134. The operating system doesn't prevent it, because file locks on Linux and macOS are advisory, so the store's `FileShare.Read | FileShare.Delete` on the mapped file keeps no other process out. On Windows that share mode makes the operating system refuse other writers, but it lets them delete or rename the file. On Linux a file another process deletes or renames while it is mapped is harmless, since the mapping stays valid until the store unmaps it. A file rewritten in place doesn't crash the app, but lookups read whatever the file holds then.
+- With `ReadMethod = RandomAccess` the store holds the file open instead of mapped, with the same sharing, so a truncation can't crash the app: the next lookup that reads past the new end throws an `EndOfStreamException` (an `IOException`). A file rewritten in place is read as it is then; the two prefix indexes are the ones the store read when it opened the day.
 - The disk store checks each stored file in full (checksum, counts, sort order, indexes, masks) once per process, on the first `FindAsync` or `GetDayAsync` of its day, which takes about 0.1 s more. Lookups of other days don't wait for it, and later lookups of the day don't repeat it. The check runs again when `GetDayAsync` finds that the file's length or last write time changed since the store mapped it; `FindAsync` on a day that is already mapped doesn't compare them and reads a changed file unchecked. A file that changed on disk since its import (another process, a failing disk) and is checked fails that lookup with the check's error, usually a `WhiteListFlatFileChecksumMismatchError`, and is logged as `StoredDayDamaged`. `WhiteListFlatFileDiskStoreOptions.DamagedDay` decides what happens to the file:
   - `Keep` (the default) leaves it in place, and lookups of the day return the same error until the file's length or last write time changes. A good copy restored with the damaged file's length and last write time is checked again after `ImportAsync` or `DeleteDayAsync` of the day, or after a restart.
   - `Remove` deletes the day, as `DeleteDayAsync` does; it is missing (`NotFoundError`) until you import it again.
@@ -118,14 +119,14 @@ var verifier = new WhiteListFlatFileVerifier(store, new WhiteListFlatFileOptions
 | Profile | For | A check's mask candidates | Disk store |
 |---|---|---|---|
 | `Balanced` (the default) | A server that runs many checks at once | On the calling thread | Maps the day file |
-| `Memory` | A small container or a low memory limit | On the calling thread | Maps the day file: in this version `Memory` sets what `Balanced` does |
+| `Memory` | A small container or a low memory limit | On the calling thread | Reads the day file with file reads (`RandomAccess`), the prefix indexes in memory |
 | `Speed` | An app that waits on one check at a time | Spread over the cores | Maps the day file |
 
 Resource use, the same in every profile except for the threads:
 
 - **Threads:** `Balanced` and `Memory` start none. `Speed` runs a check's mask candidates on up to one thread-pool thread per logical processor, the calling thread among them, and at most one thread per four candidates (per candidate where the CPU has no AVX2, and on the `netstandard2.0` build: .NET Framework, .NET 8 and .NET 9).
 - **Private memory:** about 50 MB with the disk store.
-- **Working set:** about 300 MB, mostly the mapped day file's pages, which processes on one machine share and the operating system takes back under memory pressure.
+- **Working set:** about 300 MB with `Balanced` and `Speed`, mostly the mapped day file's pages, which processes on one machine share and the operating system takes back under memory pressure; about 73 MB with `Memory`, which maps nothing (.NET 10, Windows, as measured in #464 for the same design; the prefix indexes add 512 KiB).
 - **Disk:** about 237 MB per stored day, and about 0.5 GB more while a day is prepared ([Work directory and disk space](#work-directory-and-disk-space)).
 
 Whole checks of an account at the bank with the most masks (the exact hash and 23 candidates, then their lookups), on the real day of 14.12.2026 (Windows, 24 logical processors with AVX-512):
@@ -133,7 +134,7 @@ Whole checks of an account at the bank with the most masks (the exact hash and 2
 | Profile | One check at a time, .NET 10 | Every core busy, .NET 10 | One check at a time, .NET Framework | Every core busy, .NET Framework |
 |---|---:|---:|---:|---:|
 | `Balanced` | 10.4 ms | 853 checks/s | 53.5 ms | 141 checks/s |
-| `Memory` | as `Balanced` | as `Balanced` | as `Balanced` | as `Balanced` |
+| `Memory` | 10.2 ms (a tie) | 860 checks/s (a tie) | as `Balanced` | as `Balanced` |
 | `Speed` | 3.8 ms (2.7 times as fast) | 667 checks/s (22 % fewer) | 8.5 ms (6.3 times as fast) | 142 checks/s (the same) |
 
 Only a check that misses the account's own hash at a bank with masks computes candidates, so a check of a NIP alone, or of a pair the list holds, takes the same time in every profile (about 3.5 ms on .NET 10). A refresh takes the same in every profile in this version: about 12 s, at a peak working set of about 115 MB.
@@ -148,19 +149,26 @@ var options = new WhiteListFlatFileOptions
     Profile = WhiteListFlatFileProfile.Speed,
     MaxMaskCandidateThreads = 4, // at most four threads per check instead of every logical processor
 };
+var storeOptions = new WhiteListFlatFileDiskStoreOptions
+{
+    ReadMethod = WhiteListFlatFileReadMethod.RandomAccess, // file reads, whatever the profile says
+};
 ```
+
+The disk store takes no `WhiteListFlatFileOptions`, so it doesn't see the profile: its `ReadMethod` is `null` (it maps the day file) unless you set it. Whoever builds the store from the profile, such as the dependency injection package, sets it to the profile's read method. Until then, pass `RandomAccess` yourself to get the `Memory` profile's store.
 
 | Option | `Balanced` | `Memory` | `Speed` | What it changes |
 |---|---|---|---|---|
+| `WhiteListFlatFileDiskStoreOptions.ReadMethod` | `MemoryMapped` | `RandomAccess` | `MemoryMapped` | How a lookup reads the day file. `MemoryMapped` maps it: a lookup reads the pages through the mapping and takes 0.3 to 0.4 µs for a hit or a miss and about 9 µs for the 24 candidates of a virtual account (.NET 10, Windows; .NET Framework: 0.35 to 0.7 µs and 16 µs), and the pages are the working set. `RandomAccess` reads the two prefix indexes into memory (512 KiB) when it opens a day, then one bucket of each list a lookup searches (about 3 KB in today's active list) with one positioned read, and maps nothing: a hit in the active list takes 3 to 5 µs, a hit in the exempt list or a miss 6 to 10 µs (it reads both lists), and the 24 candidates 0.2 ms (.NET Framework: 4.5, 8 to 9 µs and 0.19 ms). A lookup allocates the same either way (a pooled buffer holds the bucket); `RandomAccess` holds one open file per stored day, and the process's working set falls from about 300 MB to about 73 MB. A whole check takes about 10.2 to 10.4 ms with either, since the lookups are 1 to 4 % of it. |
 | `MaxMaskCandidateThreads` | 1 | 1 | `Environment.ProcessorCount` | The most threads one check's mask candidates run on. More threads cut one check's latency: the 24 chains take 3.60 ms over 24 cores against 10.26 ms on one thread (.NET 10; 7.65 ms against 52.45 ms on .NET Framework). But each check splits and joins its work, and runs four vector lanes per thread instead of eight (on a CPU with AVX-512), so with every core busy a server does about 20 to 25 % fewer checks per second. Memory: a few kilobytes per check either way. |
 
 ### Containers
 
-On Linux a container's memory limit (cgroup v2) counts the mapped day file's page cache. With a limit that can't hold the 237 MB day file next to the process, below about 320 MB, lookups lose most of their speed (about 30 thousand per second at 256 MiB, against 2.2 million without a limit), and at 128 MiB or less lookups through the mapping don't finish. Every profile maps the day file in this version, so give such a container at least about 320 MB. A refresh needs a limit of at least 128 MiB with every profile; it fails at 64 MiB. Windows keeps the mapping usable under a limit (about 700 thousand lookups per second at 64 MiB).
+On Linux a container's memory limit (cgroup v2) counts the mapped day file's page cache. With a limit that can't hold the 237 MB day file next to the process, below about 320 MB, lookups through the mapping lose most of their speed (about 30 thousand per second at 256 MiB, against 2.2 million without a limit), and at 128 MiB or less they don't finish. `Balanced` and `Speed` map the day file, so give such a container at least about 320 MB. `Memory` reads the file instead and keeps working under a small limit (3 to 5 thousand lookups per second at 128 MiB or less, in the prototype's run). A refresh needs a limit of at least 128 MiB with every profile; it fails at 64 MiB. Windows keeps the mapping usable under a limit (about 700 thousand lookups per second at 64 MiB).
 
 ### Cold cache
 
-On Linux the first lookup in a day file opened with a cold page cache takes about 9 ms with the mapping, and p99 of the first 1,000 lookups is 7.5 ms, while the median stays at about 3 µs; once the pages in use are cached, lookups take microseconds. Every profile maps the day file in this version, so the first checks after a restart or a refresh can take a few milliseconds more.
+On Linux the first lookup in a day file opened with a cold page cache takes about 9 ms with the mapping, and p99 of the first 1,000 lookups is 7.5 ms, while the median stays at about 3 µs; once the pages in use are cached, lookups take microseconds. With `Balanced` and `Speed` the first checks after a restart or a refresh can take a few milliseconds more. File reads (`Memory`) have a short tail: a median of 0.48 ms and p99 of 0.78 ms (in the prototype's run), since each lookup reads only its own buckets.
 
 ## Logging and tracing
 
