@@ -46,7 +46,7 @@ public partial class BinaryDayWriterTest
     }
 
     [Fact]
-    public async Task CompleteAsync_BytesEndOnABlockBoundary_WritesNoEmptyBlock()
+    public async Task WriteAsync_BytesEndOnABlockBoundary_WritesNoEmptyBlock()
     {
         // Arrange: 64 hashes and no mask make the bytes before the table 4,096 + 4,096 + 2 * 262,144 = 65 blocks of 8,192 exactly.
         const int blockLength = 2 * BinaryDayFormat.HeaderLength;
