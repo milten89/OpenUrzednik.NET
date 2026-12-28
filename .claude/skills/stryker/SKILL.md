@@ -115,6 +115,8 @@ Report the before/after counts per shard in the PR, as PRs #237, #240 and #247 d
 
 ## 5. Compile-error collateral (the main pitfall)
 
+`StrictFilesTest` (`tests/OpenUrzednik.Architecture.Tests`) fails the build of any file on a strict list that declares a pattern variable or an `out` variable inside `&&`, `||` or a ternary condition, the first two shapes below.
+
 Stryker compiles all mutants together. When that fails, it rolls back the mutant **enclosing** each compiler error, even if that one compiles fine, or, finding none, every mutant of the method or file (Safe Mode); all of them become `CompileError` ([compile-errors.md](references/compile-errors.md)). So one uncompilable mutant can silently remove compilable, killable neighbours from testing, and the gate can't see it. Shapes found here and their fixes (PRs #237, #247):
 
 | Shape | Uncompilable mutant | Fix used |

@@ -23,6 +23,7 @@ Tiers:
   --fast   build OpenUrzednik.slnx for net10.0 with TreatWarningsAsErrors (every analyzer: CA, IDE, IDISP, Sonar, Meziantou,
            StyleCop), run its tests (the unit and architecture tests; explicit tests against real APIs don't run), then
            dotnet format whitespace and dotnet format style with --verify-no-changes.
+           It also runs stale_names.py: no README, doc or XML doc names a public type or member the branch removed from a PublicAPI.*.txt.
   default  everything in --fast, plus package_guard.py, analyzer_globalconfig.py --check (the root .globalconfig lists exactly
            the rules of the pinned opt-in analyzers), the agent-config checker (agent_config_check.py), the pack of
            OpenUrzednik.Packages.slnf (package validation, which builds every target, netstandard2.0 included).
