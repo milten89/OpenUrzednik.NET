@@ -459,13 +459,14 @@ def pid_alive(pid: int) -> bool:
     return True
 
 
-def acquire_lock() -> Path | int | None:
+def acquire_lock(folder: Path | None = None) -> Path | int | None:
     """Take this working tree's lock: its path when taken, the holder's pid when another live run holds it, None outside git.
 
     Two runs in one tree would build into the same obj/ and bin/ folders and fail each other (file locks on Windows). A lock
-    left by a run that died is taken over.
+    left by a run that died is taken over. `folder` names another lock folder: tests/Mutation/scoped.py takes one shared by
+    every worktree (#571).
     """
-    folder = passes_dir()
+    folder = folder if folder is not None else passes_dir()
     if folder is None:
         return None
     lock = folder / "lock"
