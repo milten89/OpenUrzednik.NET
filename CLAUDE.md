@@ -24,20 +24,10 @@ dotnet test tests/OpenUrzednik.Nbp.Tests --filter-class "*NbpGoldPriceClientTest
 dotnet format whitespace OpenUrzednik.slnx --verify-no-changes   # with `dotnet format style`: CI fails if either reports changes
 uv run .github/scripts/codeql_local.py                          # CI's CodeQL analysis locally (~4 min); fails on an unsuppressed result; run it when the diff touches .cs files
 dotnet pack OpenUrzednik.Packages.slnf -c Release    # runs package validation, as CI does
-dotnet test tests/OpenUrzednik.IntegrationTests --explicit on   # also hits the real NBP API
-dotnet tool restore                                             # once: Stryker.NET (local tool)
-uv run tests/Mutation/run.py nbp                                # mutation tests of one shard (--all, --list); reports in artifacts/mutation
-uv run tests/Mutation/run.py --changed-since origin/develop --all   # only the shards the branch's committed changes affect, as on a PR into develop
-uv run .github/scripts/package_guard.py                         # suppressions, package-validation properties, signing, baseline (CI runs it)
-uv run .github/scripts/analyzer_globalconfig.py                 # regenerate .globalconfig after an analyzer update (--check: CI, check.py)
-uv run .github/scripts/agent_config_check.py --root . --profile project --strict   # CLAUDE.md, rules, skills, agents, settings (CI runs it)
-bash tests/Scripts/edge-tests.sh                                # edge cases of the scripts and workflow steps (Linux or WSL 2; CI runs it)
-EDGE_TESTS_ONLY=NT bash tests/Scripts/edge-tests.sh            # only the sections of the scripts you changed (letters in the file's header)
 uv run .github/scripts/check.py [--fast|--full] [--quiet] [--list]   # the local checks in one command, with a pass/fail summary (tiers below)
-uv run .github/scripts/check.py --status                        # the state of the current or last run: step, shard, ETA (logs in artifacts/check/logs)
-uv run .github/scripts/pr_status.py <n> [--wait]                # a PR's checks, why the failed ones failed, and its open CodeQL/zizmor alerts
-dotnet run -c Release --project benchmarks/OpenUrzednik.Benchmarks -f net10.0 -- verify   # benchmarks: prepare, verify, run, scenario; run needs the .NET 11 SDK (benchmarks/README.md)
 ```
+
+The other scripts (mutation shards, edge tests, package guard, analyzer rule list, agent-config checker, `check.py --status`, `pr_status.py`, integration tests, benchmarks) are listed in [`packaging-and-ci.md`](.claude/rules/packaging-and-ci.md#script-commands).
 
 Tests run on Microsoft.Testing.Platform (`global.json`), so filters are xUnit's (`--filter-class`, `--filter-method`, `--filter-trait`), not VSTest's `--filter`. Filter one project: on the whole solution, projects with no matching test make the run exit with code 8 (add `--ignore-exit-code 8`).
 
@@ -83,8 +73,7 @@ Strongly prefer the faster code over the more convenient one in library code (`s
 ## Workflow
 
 - Branch from `develop` (`feature/…`, `fix/…`, `docs/…`, `chore/…`). PRs target `develop` and are merged with a merge commit (squash is disabled). Releases go from a `release/X.Y` branch, made from `develop`, into `main` ([ADR-0008](docs/adr/0008-branching-versioning-and-release.md)).
-- Prepare a release only with `/prepare-release` (it never publishes: the maintainer merges the PR into `main` and approves the `nuget-release` deployment); after the publish, `/prepare-release after` checks it and opens the back-merge.
-- Bug fixes in released code ([ADR-0013](docs/adr/0013-version-support-policy.md)) go into `develop` unless the maintainer wrote "hotfix" in the issue; hotfixes, backports into a support branch `release/N.x` and security fixes follow [`docs/RELEASE-PROCESS.md`](docs/RELEASE-PROCESS.md). A vulnerability never goes into a public issue or PR first: report it privately ([`SECURITY.md`](SECURITY.md)).
+- Releases only through `/prepare-release`, which never publishes. A fix goes into `develop` unless the issue says "hotfix". Hotfixes, backports and security fixes: [`docs/RELEASE-PROCESS.md`](docs/RELEASE-PROCESS.md). A vulnerability is reported privately first, never in a public issue or PR ([`SECURITY.md`](SECURITY.md)).
 - Commit or push only when asked. One issue per PR; the PR body starts with `Closes #<n>`. Never start, change or close a `maintainer-only` issue, and change no project or issue field except Status (`/start-issue`). Open the PR with at least one release label from `.github/release.yml`, normally the one the `reviewer` agent proposes. A problem outside the current issue gets a follow-up issue, which stays in `Triage`.
 - Stage explicit paths (`git add <paths>`), never `git add -A`, `git add .` or `git commit -a`: a checkout can hold local files that aren't part of the change.
 - Change only what the issue needs: no drive-by refactors, renames or reformatting. Related consistency updates (docs, skills, the Project section, `README.pl.md`, cross-references) belong in the same PR; list the optional ones in the PR for the maintainer to decide.

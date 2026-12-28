@@ -26,6 +26,25 @@ paths:
 - `.github/scripts/agent_config_check.py` is vendored (its first line names the source commit): update it only by replacing the whole file with a newer copy. Its findings are fixed, or accepted in `.github/agent-config-allowlist.toml` with a reason (CONTRIBUTING, "Working with AI agents").
 - A release or hotfix PR into `main`, or a backport PR into a support branch `release/N.x`, must add `docs/release-notes/v<version>.md` (`/release-notes`): the `build (net10.0)` job checks it on the PR, and `nuget-release.yml` checks it again before publishing.
 
+## Script commands
+
+Moved from CLAUDE.md (#565); the build, test, format, pack, CodeQL and `check.py` commands stay there.
+
+```bash
+dotnet test tests/OpenUrzednik.IntegrationTests --explicit on   # also hits the real NBP API
+dotnet tool restore                                             # once: Stryker.NET (local tool)
+uv run tests/Mutation/run.py nbp                                # mutation tests of one shard (--all, --list); reports in artifacts/mutation
+uv run tests/Mutation/run.py --changed-since origin/develop --all   # only the shards the branch's committed changes affect, as on a PR into develop
+uv run .github/scripts/package_guard.py                         # suppressions, package-validation properties, signing, baseline (CI runs it)
+uv run .github/scripts/analyzer_globalconfig.py                 # regenerate .globalconfig after an analyzer update (--check: CI, check.py)
+uv run .github/scripts/agent_config_check.py --root . --profile project --strict   # CLAUDE.md, rules, skills, agents, settings (CI runs it)
+bash tests/Scripts/edge-tests.sh                                # edge cases of the scripts and workflow steps (Linux or WSL 2; CI runs it)
+EDGE_TESTS_ONLY=NT bash tests/Scripts/edge-tests.sh            # only the sections of the scripts you changed (letters in the file's header)
+uv run .github/scripts/check.py --status                        # the state of the current or last run: step, shard, ETA (logs in artifacts/check/logs)
+uv run .github/scripts/pr_status.py <n> [--wait]                # a PR's checks, why the failed ones failed, and its open CodeQL/zizmor alerts
+dotnet run -c Release --project benchmarks/OpenUrzednik.Benchmarks -f net10.0 -- verify   # benchmarks: prepare, verify, run, scenario; run needs the .NET 11 SDK (benchmarks/README.md)
+```
+
 ## Local checks and hooks
 
 - **`check.py` output** (`.github/scripts/check.py`): a start line with the ETA, a result line per step and a line every two minutes while a step runs; each step's full output is in `artifacts/check/logs/<step>.log`, `--status` prints the state of the current or last run, `--verbose` streams everything, and `--quiet` prints only the failed steps (with the end of their logs) and the summary, for a run an agent reads. A change to that output comes with its edge cases (`tests/Scripts/edge-tests.sh`, section N).
