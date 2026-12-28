@@ -882,6 +882,11 @@ expect "N18c check: a run with recorded durations has an ETA" 0 "^check\.py fast
 expect "N18d check: a failed step prints the end of its log" 1 '^      \| \$ dotnet build OpenUrzednik\.slnx' bash -c "PATH='$work/nbin':\$PATH NFAIL=build NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast"
 expect "N18e check: --verbose streams the output as before" 0 "^=== build net10\.0: dotnet build" bash -c "PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast --verbose"
 expect "N18f check: --status without a recorded run says so" 1 "No check\.py run recorded" env CHECK_PY_OUTPUT="$work/no-check-output" python3 -I -B "$chk" --status
+expect "N19 check: --quiet prints no start, ETA or PASS line, only the summary" 0 "^4 passed, 0 failed, 0 skipped" bash -c "out=\$(PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast --quiet --base HEAD) && ! grep -qE 'started|ETA|^\[[0-9]+/[0-9]+\]|running' <<< \"\$out\" && grep -q '^=== Summary' <<< \"\$out\" && grep -q '^PASS  format' <<< \"\$out\" && echo \"\$out\""
+expect "N19b check: --quiet still prints a failed step's result line" 1 "^\[1/4\] FAIL build net10\.0" bash -c "PATH='$work/nbin':\$PATH NFAIL=build NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast --quiet"
+expect "N19c check: ... and the end of its log" 1 '^      \| \$ dotnet build OpenUrzednik\.slnx' bash -c "PATH='$work/nbin':\$PATH NFAIL=build NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast --quiet"
+expect "N19d check: --quiet and --verbose together are a usage error" 2 "not allowed with" python3 -I -B "$chk" --fast --quiet --verbose
+expect "N19e check: --quiet keeps the status file, so --status shows the run" 0 "^  \[3/4\] PASS format" bash -c "PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast --quiet >/dev/null && python3 -I -B '$chk' --status"
 
 
 # ---------- O: .github/scripts/agent_config_check.py (vendored; the repo and generated roots, as build.yml runs it) ----------
@@ -990,6 +995,59 @@ expect "P12 hooks: malformed input never blocks" 0 "" bash -c "$(declare -f phoo
 expect "P12d hooks: no git on PATH never blocks and prints no traceback" 0 "" bash -c "py=\$(command -v python3); out=\$(for sub in stop pre-bash post-edit; do PATH='$d/pbin' CLAUDE_PROJECT_DIR='$d' CHECK_EXIT=0 \"\$py\" -I -B '$d/.claude/hooks/checks.py' \$sub <<< '{\"cwd\":\"$d/src\",\"tool_input\":{\"command\":\"$pr_create\",\"file_path\":\"$d/CLAUDE.md\"}}' 2>&1 || echo \"exit \$?\"; done); ! echo \"\$out\" | grep -qE 'Traceback|exit [0-9]|decision|deny'"
 expect "P12b hooks: an unknown subcommand exits 1, which Claude Code doesn't treat as a block" 1 "usage: checks.py" phook "$d" nope '{}'
 expect "P12c hooks: settings.json turns a failing launcher into exit 1, never 2 (a block)" 0 "" bash -c "python3 -I -c 'import json, sys; cmds = [h[\"command\"] for e in json.load(open(sys.argv[1]))[\"hooks\"].values() for g in e for h in g[\"hooks\"] if \"checks.py\" in h[\"command\"]]; sys.exit(0 if cmds and all(c.endswith(\"|| exit 1\") for c in cmds) else 1)' '$repo/.claude/settings.json'"
+
+# The implementer's done-gate (#565): the work tree to check is the one the agent edited (from its transcript's Edit calls), not
+# the cwd. ptrans <transcript> <edited file> writes a one-line transcript; pgate <repo> <subcommand> <agent_type> <agent id>
+# <transcript> <cwd> runs the hook for that subagent event in <repo>'s hooks (CLAUDE_PROJECT_DIR).
+ptrans() { printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"%s"}}]}}\n' "$2" > "$1"; }
+pgate() {
+  local json; json=$(python3 -c 'import json,sys; print(json.dumps({"agent_type": sys.argv[1], "agent_id": sys.argv[2], "agent_transcript_path": sys.argv[3], "cwd": sys.argv[4]}))' "$3" "$4" "$5" "$6")
+  phook "$1" "$2" "$json"
+}
+d=$(p gate-main); g=$(p gate-tree); ptrans "$work/gate.jsonl" "$g/src/A.cs"
+rm -f "$g/.github/scripts/calls"; echo "class G {}" >> "$g/src/A.cs"
+expect "P13 hooks subagent-stop: another agent type is never gated" 0 "" bash -c "$(declare -f phook pgate pcalls); out=\$(CHECK_EXIT=1 pgate '$d' subagent-stop reviewer r1 '$work/gate.jsonl' '$d') && [ -z \"\$out\" ] && [ -z \"\$(pcalls '$g')\" ]"
+ptrans "$work/gate-clean.jsonl" "$d/src/A.cs"
+expect "P13b hooks subagent-stop: an implementer whose work tree has no changed build input runs nothing" 0 "" bash -c "$(declare -f phook pgate pcalls); out=\$(CHECK_EXIT=1 pgate '$d' subagent-stop implementer i0 '$work/gate-clean.jsonl' '$d') && [ -z \"\$out\" ] && [ -z \"\$(pcalls '$d')\" ]"
+expect "P13c hooks subagent-stop: a failing check blocks the stop, in the work tree the agent edited and not the cwd's" 0 "" bash -c "$(declare -f phook pgate pcalls); out=\$(CHECK_EXIT=1 pgate '$d' subagent-stop implementer i1 '$work/gate.jsonl' '$d') && grep -q '\"decision\": \"block\"' <<< \"\$out\" && grep -q 'STUB SUMMARY --fast --skip-if-passed --quiet' <<< \"\$out\" && grep -qx -- '--fast --skip-if-passed --quiet' <(pcalls '$g') && [ -z \"\$(pcalls '$d')\" ]"
+expect "P13d hooks subagent-stop: the same failing tree at the next stop ends the loop (a message, no block)" 0 "systemMessage.*done-gate still fails" env CHECK_EXIT=1 bash -c "$(declare -f phook pgate); pgate '$d' subagent-stop implementer i1 '$work/gate.jsonl' '$d'"
+expect "P13e hooks subagent-handback: a failing check denies the report, and the same tree again lets it through" 0 "" bash -c "$(declare -f phook pgate); out=\$(CHECK_EXIT=1 pgate '$d' subagent-handback implementer i2 '$work/gate.jsonl' '$d') && grep -q '\"permissionDecision\": \"deny\"' <<< \"\$out\" && out=\$(CHECK_EXIT=1 pgate '$d' subagent-handback implementer i2 '$work/gate.jsonl' '$d') && ! grep -q 'deny' <<< \"\$out\" && grep -q 'done-gate still fails' <<< \"\$out\""
+expect "P13f hooks subagent-stop: a changing failing tree is sent back three times, then the fourth stop ends the loop" 0 "" bash -c "$(declare -f phook pgate); for t in t1 t2 t3; do out=\$(CHECK_EXIT=1 TREE=\$t pgate '$d' subagent-stop implementer i3 '$work/gate.jsonl' '$d') && grep -q '\"decision\": \"block\"' <<< \"\$out\" || exit 1; done; out=\$(CHECK_EXIT=1 TREE=t4 pgate '$d' subagent-stop implementer i3 '$work/gate.jsonl' '$d') && ! grep -q decision <<< \"\$out\" && grep -q 'done-gate still fails' <<< \"\$out\""
+expect "P13g hooks subagent-stop: a passing check lets the agent stop, silently" 0 "" bash -c "$(declare -f phook pgate); out=\$(CHECK_EXIT=0 pgate '$d' subagent-stop implementer i4 '$work/gate.jsonl' '$d') && [ -z \"\$out\" ]"
+g2=$(p gate-cwd); echo "class H {}" >> "$g2/src/A.cs"
+expect "P13h hooks subagent-stop: an unreadable transcript falls back to the work tree of the event's cwd" 0 "\"decision\": \"block\"" env CHECK_EXIT=1 bash -c "$(declare -f phook pgate); pgate '$d' subagent-stop implementer i5 '$work/no-such.jsonl' '$g2/src'"
+g3=$(p gate-old); rm "$g3/.github/scripts/check.py"; echo "class I {}" >> "$g3/src/A.cs"; ptrans "$work/gate-old.jsonl" "$g3/src/A.cs"
+expect "P13i hooks subagent-stop: a work tree without check.py is not blocked and says why" 0 "systemMessage.*has no .github/scripts/check.py" env CHECK_EXIT=1 bash -c "$(declare -f phook pgate); pgate '$d' subagent-stop implementer i6 '$work/gate-old.jsonl' '$d'"
+# The CodeQL part: for a .cs change once check.py passes, run codeql_local.py (a stub that logs and exits $CQ_EXIT), once per tree.
+cq() { # cq <name> -> a repo with a stub codeql_local.py and a changed .cs file, and its transcript at $work/cq-<name>.jsonl
+  local r; r=$(p "cq-$1"); printf 'import os, sys\nopen(os.path.join(os.path.dirname(__file__), "cq-calls"), "a").write("x\\n")\nprint("CODEQL STUB")\nsys.exit(int(os.environ.get("CQ_EXIT", "0")))\n' > "$r/.github/scripts/codeql_local.py"
+  echo "class J {}" >> "$r/src/A.cs"; ptrans "$work/cq-$1.jsonl" "$r/src/A.cs"; echo "$r"
+}
+c=$(cq a)
+expect "P13j hooks subagent-stop: a C# change with an unsuppressed CodeQL result (exit 1) blocks with its output" 0 "\"decision\": \"block\".*codeql_local.py. reports an unsuppressed result.*CODEQL STUB" env CQ_EXIT=1 bash -c "$(declare -f phook pgate); pgate '$d' subagent-stop implementer j1 '$work/cq-a.jsonl' '$d'"
+c=$(cq b)
+expect "P13k hooks subagent-stop: ... a clean CodeQL run passes, and runs once for the same tree" 0 "" bash -c "$(declare -f phook pgate); for n in 1 2; do out=\$(pgate '$d' subagent-stop implementer j2 '$work/cq-b.jsonl' '$d') && [ -z \"\$out\" ] || exit 1; done; [ \"\$(wc -l < '$c/.github/scripts/cq-calls')\" = 1 ]"
+c=$(cq c)
+expect "P13l hooks subagent-stop: CodeQL's exit 3 (no bundle, offline) is not a failure" 0 "" env CQ_EXIT=3 bash -c "$(declare -f phook pgate); out=\$(pgate '$d' subagent-stop implementer j3 '$work/cq-c.jsonl' '$d') && [ -z \"\$out\" ]"
+c=$(cq d); git -C "$c" checkout -q -- src/A.cs; echo "# changed" >> "$c/Directory.Build.props"
+expect "P13m hooks subagent-stop: a build input change without a .cs file doesn't run CodeQL" 0 "" env CQ_EXIT=1 bash -c "$(declare -f phook pgate); out=\$(pgate '$d' subagent-stop implementer j4 '$work/cq-d.jsonl' '$d') && [ -z \"\$out\" ] && [ ! -e '$c/.github/scripts/cq-calls' ]"
+c=$(cq e)
+expect "P13n hooks subagent-stop: a failing check.py blocks before CodeQL runs" 0 "STUB SUMMARY" env CHECK_EXIT=1 bash -c "$(declare -f phook pgate); pgate '$d' subagent-stop implementer j5 '$work/cq-e.jsonl' '$d'; [ ! -e '$c/.github/scripts/cq-calls' ]"
+# The reviewer's Bash guard: read-only git and a GET of a dotnet/ file at a commit pass; everything else is denied.
+sha=$(printf 'a%.0s' {1..40})
+for cmd in "git diff origin/develop...HEAD" "git log --oneline -5" "git show HEAD:src/A.cs" "git status --short" "git merge-base HEAD origin/develop" "git fetch origin" "curl -s https://raw.githubusercontent.com/dotnet/runtime/$sha/src/libraries/X.cs"; do
+  expect "P14 hooks reviewer-bash: allows $cmd" 0 "\"permissionDecision\": \"allow\"" bash -c "$(declare -f phook); phook '$d' reviewer-bash \"\$(python3 -c 'import json,sys; print(json.dumps({\"tool_input\": {\"command\": sys.argv[1]}}))' '$cmd')\""
+done
+for cmd in "rm -rf src" "git diff > x.patch" "git diff && rm x" "git diff; ls" "git diff --output=x" "git push origin HEAD" "git checkout main" "git -c core.pager=x log" "git log \$(id)" "git diff \`id\`" "git fetch origin main" "curl -s https://example.com/x" "curl -s -o x https://raw.githubusercontent.com/dotnet/runtime/$sha/x" "curl -s https://raw.githubusercontent.com/dotnet/runtime/main/x" "uv run .github/scripts/check.py" "git status | sh"; do
+  expect "P14b hooks reviewer-bash: denies $cmd" 0 "\"permissionDecision\": \"deny\".*reviewer is read-only" bash -c "$(declare -f phook); phook '$d' reviewer-bash \"\$(python3 -c 'import json,sys; print(json.dumps({\"tool_input\": {\"command\": sys.argv[1]}}))' '$cmd')\""
+done
+expect "P15 hooks: settings.json gates the implementer on SubagentStop and on its SubagentHandback, and the reviewer's own hook guards its Bash" 0 "" bash -c "python3 -I -c 'import json, re, sys
+s = json.load(open(sys.argv[1]))[\"hooks\"]
+stop = [h[\"command\"] for g in s[\"SubagentStop\"] if g.get(\"matcher\") == \"implementer\" for h in g[\"hooks\"]]
+back = [h[\"command\"] for g in s[\"PreToolUse\"] if g.get(\"matcher\") == \"SubagentHandback\" for h in g[\"hooks\"]]
+fm = open(sys.argv[2], encoding=\"utf-8\").read().split(\"---\")[1]
+ok = len(stop) == 1 and \" subagent-stop \" in stop[0] and len(back) == 1 and \" subagent-handback \" in back[0] and re.search(r\"checks\\.py\\S* reviewer-bash \\|\\| exit 1\", fm)
+sys.exit(0 if ok else 1)' '$repo/.claude/settings.json' '$repo/.claude/agents/reviewer.md'"
 
 # ---------- Q: .github/scripts/install-hooks.py (the opt-in pre-push hook), in generated git repos ----------
 inst="$repo/.github/scripts/install-hooks.py"

@@ -10,7 +10,8 @@ Usage (from anywhere in the repository):
                                               #   zizmor, CodeQL and the mutation shards the branch's committed changes affect
     uv run .github/scripts/check.py --list    # print the steps of the chosen tier and what each would do, run nothing
 Options: --base <ref> is the branch the mutation shards are selected against (default origin/develop); --skip-if-passed
-exits at once when this tier (or a higher one) already passed for the same working tree.
+exits at once when this tier (or a higher one) already passed for the same working tree; --quiet prints only the failed
+steps (with the end of their logs) and the summary, for a run an agent reads (#565).
 
 A run with no failed step records a hash of the working tree (every tracked and untracked, not ignored file, through a
 temporary git index) for its tier, under .git/openurzednik-check/ (per worktree). A run holds that folder's lock, so a
@@ -39,7 +40,9 @@ Tiers:
 
 Output: one line when a step starts ([3/9] <step> · started · ETA · log) and one when it ends (PASS/FAIL/SKIP and its duration;
 a failed step adds the last lines of its log), a line every two minutes while a step runs, and the summary at the end. Each step's
-full output goes to artifacts/check/logs/<step>.log; --verbose streams it to the terminal instead, as before. The state of the run
+full output goes to artifacts/check/logs/<step>.log; --verbose streams it to the terminal instead, as before. --quiet drops the
+start lines, the two-minute lines and the PASS and SKIP lines: a failed step still prints its result line and the end of its log,
+and the summary is the same (the status file and `--status` are written as in any run). The state of the run
 is kept in artifacts/check/status.json (`check.py --status` prints it, also while another run goes on, with the mutation shard in
 progress), and each passed step's duration in artifacts/check/durations.json, which the ETA is computed from.
 
@@ -284,8 +287,8 @@ def slug(name: str) -> str:
 class Progress:
     """The progress lines of a run, its status file and the step durations its ETA comes from."""
 
-    def __init__(self, tier: str, steps: list[Step], base: str) -> None:
-        self.tier, self.steps, self.base = tier, steps, base
+    def __init__(self, tier: str, steps: list[Step], base: str, quiet: bool = False) -> None:
+        self.tier, self.steps, self.base, self.quiet = tier, steps, base, quiet
         self.started = time.time()
         history = read_json(DURATIONS_FILE)
         self.history: dict[str, float] = history if isinstance(history, dict) else {}
@@ -310,19 +313,25 @@ class Progress:
     def start(self, step: Step) -> None:
         self.current, self.current_started = step, time.time()
         self.write()
+        if self.quiet:
+            return
         log = shown(self.log(step))
         print(f"{self.number(step)} {step.name} · started {clock(self.current_started)} · ETA {self.eta()} · log {log}", flush=True)
 
     def heartbeat(self, step: Step, elapsed: float) -> None:
         self.write()
+        if self.quiet:
+            return
         print(f"      … {step.name} running {duration(elapsed)} · ETA {self.eta(elapsed)}", flush=True)
 
     def end(self, step: Step) -> None:
         self.current = None
         took = f" {duration(step.seconds)}" if step.status in ("PASS", "FAIL") else ""
         detail = f" ({step.detail})" if step.detail else ""
-        print(f"{self.number(step)} {step.status} {step.name}{took}{detail}", flush=True)
-        if step.status == "FAIL" and not step.stream:
+        if step.status == "FAIL" or not self.quiet:
+            print(f"{self.number(step)} {step.status} {step.name}{took}{detail}", flush=True)
+        # A streamed step (the mutation run) has already shown its log, unless --quiet kept it back.
+        if step.status == "FAIL" and (not step.stream or self.quiet):
             for line in log_tail(self.log(step)):
                 print(f"      | {line}", flush=True)
         if step.status in ("PASS", "FAIL", "SKIP"):  # a skipped step takes no time, which the next ETA needs to know too
@@ -539,9 +548,9 @@ def run_step(step: Step, done: dict[str, Step], runtimes: set[str] | None = None
                 print(f"\n=== {step.name}: {' '.join(command)}", flush=True)
                 code = subprocess.run(command, cwd=ROOT).returncode
             else:
-                if len(step.commands) > 1:
+                if len(step.commands) > 1 and not progress.quiet:
                     print(f"      ({number}/{len(step.commands)}) {' '.join(command[:3])}", flush=True)
-                code = run_logged(command, ROOT, progress.log(step), echo=step.stream,
+                code = run_logged(command, ROOT, progress.log(step), echo=step.stream and not progress.quiet,
                                   heartbeat=None if step.stream else lambda _: progress.heartbeat(step, time.monotonic() - start))
         except OSError as error:
             step.status, step.detail = "FAIL", f"{command[0]}: {error.strerror or error}"
@@ -584,7 +593,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--base", default="origin/develop", help="ref the mutation shards are selected against")
     parser.add_argument("--skip-if-passed", action="store_true", help="exit at once if this tier already passed for this tree")
     parser.add_argument("--tree-hash", action="store_true", help="print the working tree's hash (what a pass records) and exit")
-    parser.add_argument("--verbose", action="store_true", help="stream every step's output to the terminal instead of its log file")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--verbose", action="store_true", help="stream every step's output to the terminal instead of its log file")
+    output.add_argument("--quiet", action="store_true", help="print only the failed steps (with the end of their logs) and the summary")
     parser.add_argument("--status", action="store_true", help="print the state of the current or last run and exit")
     args = parser.parse_args(argv)
     if args.tree_hash:
@@ -619,9 +630,10 @@ def main(argv: list[str]) -> int:
             for s in chosen:
                 if s.stream:
                     s.commands = [[*command, "--verbose"] for command in s.commands]
-        progress = Progress(tier, chosen, args.base)
-        print(f"check.py {tier} tier: {len(chosen)} steps · started {clock(progress.started)} · ETA {progress.eta()}"
-              f" · `check.py --status` shows the state", flush=True)
+        progress = Progress(tier, chosen, args.base, args.quiet)
+        if not args.quiet:
+            print(f"check.py {tier} tier: {len(chosen)} steps · started {clock(progress.started)} · ETA {progress.eta()}"
+                  f" · `check.py --status` shows the state", flush=True)
         done: dict[str, Step] = {}
         runtimes = installed_runtimes()
         for s in chosen:
