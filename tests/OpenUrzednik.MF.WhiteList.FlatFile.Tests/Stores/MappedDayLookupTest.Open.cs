@@ -70,7 +70,7 @@ public sealed partial class MappedDayLookupTest
     public async Task Open_TableMatchesTheHeader_VerifiesOnlyTheBlocksOfTheMasks()
     {
         // Arrange
-        var (path, _, _) = await BlockDayAsync();
+        var (path, _, _) = await BlockDays.CreateAsync(_directory);
 
         // Act
         using var lookup = MappedDayLookup.Open(path, FlatFileSamples.SampleDay).Value;
@@ -84,7 +84,7 @@ public sealed partial class MappedDayLookupTest
     public async Task Open_MaskBlockDamaged_ReturnsBlockDamagedAndUnmapsTheFile()
     {
         // Arrange
-        var (path, _, _) = await BlockDayAsync();
+        var (path, _, _) = await BlockDays.CreateAsync(_directory);
         var masks = Layout(path).MasksOffset;
         Overwrite(path, masks + 3, [(byte)'Z']);
 
@@ -102,7 +102,7 @@ public sealed partial class MappedDayLookupTest
     public async Task Open_TableNotMatchingTheHeader_ReturnsChecksumMismatchAndUnmapsTheFile()
     {
         // Arrange: block 0's table entry changes, so the header's checksum no longer covers the table.
-        var (path, _, _) = await BlockDayAsync();
+        var (path, _, _) = await BlockDays.CreateAsync(_directory);
         var tableOffset = Layout(path).TableOffset;
         var good = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
         Overwrite(path, tableOffset, [(byte)(good[tableOffset] ^ 0x01)]);
@@ -121,9 +121,9 @@ public sealed partial class MappedDayLookupTest
     public async Task Open_PaddingNotZeroWithItsChecksums_ReturnsHeaderInvalidAndUnmapsTheFile()
     {
         // Arrange: the last byte before the table, in the padding, with the block table and the header's checksum written anew.
-        var (path, _, _) = await BlockDayAsync();
+        var (path, _, _) = await BlockDays.CreateAsync(_directory);
         Overwrite(path, Layout(path).TableOffset - 1, [1]);
-        RewriteChecksums(path);
+        BlockDays.RewriteChecksums(path);
 
         // Act
         var result = MappedDayLookup.Open(path, FlatFileSamples.SampleDay);
@@ -137,7 +137,7 @@ public sealed partial class MappedDayLookupTest
     public async Task Open_ZeroAfterTheMasksChanged_ReturnsBlockDamaged()
     {
         // Arrange: the last byte before the table, in the padding the last block covers.
-        var (path, _, _) = await BlockDayAsync();
+        var (path, _, _) = await BlockDays.CreateAsync(_directory);
         var tableOffset = Layout(path).TableOffset;
         Overwrite(path, tableOffset - 1, [1]);
 

@@ -67,4 +67,37 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
                 new WhiteListFlatFileDiskStoreOptions { Directory = directory.FullPath, ReadMethod = WhiteListFlatFileReadMethod.MemoryMapped });
         });
     }
+
+    [Theory]
+    [InlineData(null, typeof(MappedDayLookup))]
+    [InlineData(WhiteListFlatFileReadMethod.MemoryMapped, typeof(MappedDayLookup))]
+    [InlineData(WhiteListFlatFileReadMethod.RandomAccess, typeof(RandomAccessDayLookup))]
+    public async Task Ctor_ReadMethod_OpensTheDaysWithIt(WhiteListFlatFileReadMethod? readMethod, Type opened)
+    {
+        // Arrange: none set maps (ADR-0027).
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory, readMethod: readMethod);
+        (await store.ImportAsync(await MinistryAsync(), Token)).IsSuccess.ShouldBeTrue();
+
+        // Act
+        var result = await store.GetDayAsync(MinistryDay, Token);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        store.Days.OpenLookupType(DateOnly.FromDateTime(MinistryDay)).ShouldBe(opened);
+    }
+
+    [Fact]
+    public void Ctor_NoDayOpened_HasNoLookupType()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
+
+        // Act
+        var lookupType = store.Days.OpenLookupType(DateOnly.FromDateTime(MinistryDay));
+
+        // Assert
+        lookupType.ShouldBeNull();
+    }
 }

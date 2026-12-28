@@ -503,6 +503,19 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     [Fact]
     public async Task FindAsync_CorruptedDayFile_ReturnsATypedErrorOrTheReferenceAnswer()
     {
+        // Act & Assert
+        await SweepCorruptedDayFilesAsync(null);
+    }
+
+    [Fact]
+    public async Task FindAsync_CorruptedDayFileReadWithFileReads_ReturnsATypedErrorOrTheReferenceAnswer()
+    {
+        // Act & Assert
+        await SweepCorruptedDayFilesAsync(WhiteListFlatFileReadMethod.RandomAccess);
+    }
+
+    private static async Task SweepCorruptedDayFilesAsync(WhiteListFlatFileReadMethod? readMethod)
+    {
         // Arrange: the corruption sweep's cases for the store (DayCorruptions): the header bits that get past the header check, the
         // lengths the store tells apart, the header changes that pass that check and damaged blocks. Each case is a day file in a
         // directory and a store of its own.
@@ -526,7 +539,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
             var caseDirectory = directory.File((cases++).ToString(CultureInfo.InvariantCulture));
             Directory.CreateDirectory(caseDirectory);
             await File.WriteAllBytesAsync(Path.Join(caseDirectory, "20261212.bin"), corruption.Damage(day.File), Token);
-            using var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = caseDirectory });
+            using var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = caseDirectory, ReadMethod = readMethod });
             var probeCount = !everyProbe && corruption.ForStore.Contains(DayCorruptions.Valid) ? probes.Count : 2;
             everyProbe |= probeCount == probes.Count;
             foreach (var (candidates, expected) in probes.Take(probeCount))
@@ -559,12 +572,14 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         return (logger, logged.Task);
     }
 
-    [Fact]
-    public async Task FindAsync_DamagedBlockKept_FailsOnlyTheLookupsThatReadItAndLogsItOnce()
+    [Theory]
+    [InlineData(WhiteListFlatFileReadMethod.MemoryMapped)]
+    [InlineData(WhiteListFlatFileReadMethod.RandomAccess)]
+    public async Task FindAsync_DamagedBlockKept_FailsOnlyTheLookupsThatReadItAndLogsItOnce(WhiteListFlatFileReadMethod readMethod)
     {
         // Arrange
         var logger = Substitute.For<IOpenUrzednikLogger>();
-        var (store, directory, active) = await DamagedBlockStoreAsync(WhiteListFlatFileDamagedDay.Keep, logger);
+        var (store, directory, active) = await DamagedBlockStoreAsync(WhiteListFlatFileDamagedDay.Keep, logger, readMethod);
 
         // Act
         var first = await store.FindAsync(SyntheticDay, [StoreDays.Hash(active[10])], Token);
@@ -586,14 +601,16 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Theory]
-    [InlineData(WhiteListFlatFileDamagedDay.Remove, "the store removes the day.", 0)]
-    [InlineData(WhiteListFlatFileDamagedDay.Quarantine, "the store quarantines the day.", 1)]
+    [InlineData(WhiteListFlatFileDamagedDay.Remove, "the store removes the day.", 0, WhiteListFlatFileReadMethod.MemoryMapped)]
+    [InlineData(WhiteListFlatFileDamagedDay.Quarantine, "the store quarantines the day.", 1, WhiteListFlatFileReadMethod.MemoryMapped)]
+    [InlineData(WhiteListFlatFileDamagedDay.Remove, "the store removes the day.", 0, WhiteListFlatFileReadMethod.RandomAccess)]
+    [InlineData(WhiteListFlatFileDamagedDay.Quarantine, "the store quarantines the day.", 1, WhiteListFlatFileReadMethod.RandomAccess)]
     public async Task FindAsync_DamagedBlockRemovedOrQuarantined_FailsTheLookupThenTheDayIsGone(WhiteListFlatFileDamagedDay damagedDay, string ending,
-        int filesLeft)
+        int filesLeft, WhiteListFlatFileReadMethod readMethod)
     {
         // Arrange
         var logger = Substitute.For<IOpenUrzednikLogger>();
-        var (store, directory, active) = await DamagedBlockStoreAsync(damagedDay, logger);
+        var (store, directory, active) = await DamagedBlockStoreAsync(damagedDay, logger, readMethod);
         (await store.FindAsync(SyntheticDay, [StoreDays.Hash(active[150])], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
 
         // Act
@@ -612,14 +629,16 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Theory]
-    [InlineData(WhiteListFlatFileDamagedDay.Remove, ".deleted-", 0)]
-    [InlineData(WhiteListFlatFileDamagedDay.Quarantine, ".damaged-", 1)]
+    [InlineData(WhiteListFlatFileDamagedDay.Remove, ".deleted-", 0, WhiteListFlatFileReadMethod.MemoryMapped)]
+    [InlineData(WhiteListFlatFileDamagedDay.Quarantine, ".damaged-", 1, WhiteListFlatFileReadMethod.MemoryMapped)]
+    [InlineData(WhiteListFlatFileDamagedDay.Remove, ".deleted-", 0, WhiteListFlatFileReadMethod.RandomAccess)]
+    [InlineData(WhiteListFlatFileDamagedDay.Quarantine, ".damaged-", 1, WhiteListFlatFileReadMethod.RandomAccess)]
     public async Task FindAsync_DamagedBlockCannotBeRenamed_ThrowsAndLaterTriesOnlyTheRenameAgain(WhiteListFlatFileDamagedDay damagedDay, string prefix,
-        int filesLeft)
+        int filesLeft, WhiteListFlatFileReadMethod readMethod)
     {
         // Arrange
         var logger = Substitute.For<IOpenUrzednikLogger>();
-        var (store, directory, active) = await DamagedBlockStoreAsync(damagedDay, logger);
+        var (store, directory, active) = await DamagedBlockStoreAsync(damagedDay, logger, readMethod);
         var openings = CountOpenings(store);
         var failing = true;
         FailMoves(store, (_, destination) => failing && Path.GetFileName(destination).StartsWith(prefix, StringComparison.Ordinal),
@@ -641,14 +660,16 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         logger.ReceivedCalls().Count().ShouldBe(1);
     }
 
-    [Fact]
-    public async Task FindAsync_TableNotMatchingTheHeader_FailsTheOpeningWithoutAWholeCheck()
+    [Theory]
+    [InlineData(WhiteListFlatFileReadMethod.MemoryMapped)]
+    [InlineData(WhiteListFlatFileReadMethod.RandomAccess)]
+    public async Task FindAsync_TableNotMatchingTheHeader_FailsTheOpeningWithoutAWholeCheck(WhiteListFlatFileReadMethod readMethod)
     {
         // Arrange: the first table entry changed, so the header's checksum no longer covers the table; every other byte is as imported,
         // so a whole check of the file would pass it, and no lookup reads block 0's entry.
         var faker = NewFaker();
         var active = Hashes(faker, 200);
-        var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(active, []));
+        var (store, directory) = await DiskStoreWithAsync(readMethod, await SyntheticAsync(active, []));
         var path = directory.File(SyntheticName);
         var tableOffset = Layout(path).TableOffset;
         var good = await File.ReadAllBytesAsync(path, Token);

@@ -9,7 +9,7 @@ using Shouldly;
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 
 // The lookup's own guards: an index that doesn't fit its list (a file rewritten with its checksums, which the per-block checks can't
-// see), and the per-block checks of #506 on the day of BlockDayAsync, each block checked against the table the first time a lookup
+// see), and the per-block checks of #506 on the day of BlockDays.CreateAsync, each block checked against the table the first time a lookup
 // reads it. These tests map a damaged file directly, without the store.
 public sealed partial class MappedDayLookupTest
 {
@@ -20,7 +20,7 @@ public sealed partial class MappedDayLookupTest
         var (path, active, _) = await MinistryCopyAsync();
         var layout = Layout(path);
         Overwrite(path, layout.ActiveIndexOffset, Enumerable.Repeat((byte)0xFF, BinaryDayFormat.IndexLength).ToArray());
-        RewriteChecksums(path);
+        BlockDays.RewriteChecksums(path);
         using var lookup = MappedDayLookup.Open(path, ArchiveFixtures.Day).Value;
 
         // Act
@@ -39,7 +39,7 @@ public sealed partial class MappedDayLookupTest
         exempt[0].CopyTo(bytes);
         var slot = DayCorruptions.Prefix(bytes);
         Overwrite(path, Layout(path).ExemptIndexOffset + (slot * 4L), [2, 0, 0, 0, 1, 0, 0, 0]);
-        RewriteChecksums(path);
+        BlockDays.RewriteChecksums(path);
         using var lookup = MappedDayLookup.Open(path, ArchiveFixtures.Day).Value;
 
         // Act
@@ -65,18 +65,7 @@ public sealed partial class MappedDayLookupTest
         exemptMatch.Value.ShouldBe(WhiteListFlatFileMatch.Exempt(0));
     }
 
-    // A copy of the ministry's day file of its own, with both of its lists.
-    private async Task<(string Path, List<WhiteListFlatFileHash> Active, List<WhiteListFlatFileHash> Exempt)> MinistryCopyAsync()
-    {
-        using var day = await StoreDays.MinistryAsync(_directory, "day-" + Guid.NewGuid().ToString("N") + ".bin");
-        using var activeReader = day.OpenActive();
-        using var exemptReader = day.OpenExempt();
-        var active = (await FlatFileSamples.ReadAllAsync(activeReader, 8)).Select(StoreDays.Hash).ToList();
-        var exempt = (await FlatFileSamples.ReadAllAsync(exemptReader, 8)).Select(StoreDays.Hash).ToList();
-        var path = _directory.File("copy-" + Guid.NewGuid().ToString("N") + ".bin");
-        File.Copy(day.CurrentPath, path);
-        return (path, active, exempt);
-    }
+    private Task<(string Path, List<WhiteListFlatFileHash> Active, List<WhiteListFlatFileHash> Exempt)> MinistryCopyAsync() => StoreDays.MinistryCopyAsync(_directory);
 
     private static BinaryDayLayout Layout(string path)
     {
@@ -118,20 +107,13 @@ public sealed partial class MappedDayLookupTest
         allocated.ShouldBe(0, "a lookup allocates nothing per call: no result object, no enumerator, no span copy (performance.md)");
     }
 #endif
-    // Writes the file's block table and header checksum anew (DayCorruptions.RewriteChecksum), as a deliberate rewrite would.
-    private static void RewriteChecksums(string path)
-    {
-        var bytes = File.ReadAllBytes(path);
-        DayCorruptions.RewriteChecksum(bytes);
-        File.WriteAllBytes(path, bytes);
-    }
 
     [Fact]
     public async Task Find_ByteChangedInABlockALookupReads_FailsOnlyTheLookupsThatReadIt()
     {
         // Arrange: a byte of active hash 10, in block 0.
-        var (path, active, exempt) = await BlockDayAsync();
-        FlipActive(path, 10);
+        var (path, active, exempt) = await BlockDays.CreateAsync(_directory);
+        BlockDays.FlipActive(path, 10);
         using var lookup = MappedDayLookup.Open(path, FlatFileSamples.SampleDay).Value;
         var damaged = new List<long>();
         lookup.OnBlockDamaged = damaged.Add;
@@ -144,12 +126,12 @@ public sealed partial class MappedDayLookupTest
 
         // Assert
         var error = first.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>();
-        error.Offset.ShouldBe(BlockOffset(0));
+        error.Offset.ShouldBe(BlockDays.BlockOffset(0));
         error.Message.ShouldContain("partially damaged");
-        again.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BlockOffset(0));
+        again.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BlockDays.BlockOffset(0));
         otherBlock.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
         exemptList.Value.ShouldBe(WhiteListFlatFileMatch.Exempt(0));
-        damaged.ShouldBe([BlockOffset(0)]);
+        damaged.ShouldBe([BlockDays.BlockOffset(0)]);
         lookup.IsVerified(0).ShouldBeFalse();
         lookup.IsVerified(2).ShouldBeTrue();
     }
@@ -159,23 +141,23 @@ public sealed partial class MappedDayLookupTest
     {
         // Arrange: a byte of active hash 100, in block 1, which none of the lookups reads: every hash but those of block 1, and but the
         // exempt hashes whose prefix has its active bucket in block 1 (a lookup searches the active list first).
-        var (path, active, exempt) = await BlockDayAsync();
-        FlipActive(path, 100);
+        var (path, active, exempt) = await BlockDays.CreateAsync(_directory);
+        BlockDays.FlipActive(path, 100);
         using var lookup = MappedDayLookup.Open(path, FlatFileSamples.SampleDay).Value;
         var damaged = new List<long>();
         lookup.OnBlockDamaged = damaged.Add;
-        var blockOne = active.Skip(64).Take(64).Select(Prefix).ToHashSet();
+        var blockOne = active.Skip(64).Take(64).Select(BlockDays.Prefix).ToHashSet();
         var activeProbes = active.Take(64).Concat(active.Skip(128)).ToArray();
-        var exemptProbes = exempt.Where(hash => !blockOne.Contains(Prefix(hash))).ToArray();
+        var exemptProbes = exempt.Where(hash => !blockOne.Contains(BlockDays.Prefix(hash))).ToArray();
 
         // Act
         var activeResults = activeProbes.Select(hash => lookup.Find([hash]).Value).ToList();
         var exemptResults = exemptProbes.Select(hash => lookup.Find([hash]).Value).ToList();
 
         // Assert
-        activeResults.Count.ShouldBe(BlockDayActiveCount - 64);
+        activeResults.Count.ShouldBe(BlockDays.ActiveCount - 64);
         activeResults.ShouldAllBe(match => match == WhiteListFlatFileMatch.Active(0));
-        exemptResults.Count.ShouldBeGreaterThan(BlockDayExemptCount / 2);
+        exemptResults.Count.ShouldBeGreaterThan(BlockDays.ExemptCount / 2);
         exemptResults.ShouldAllBe(match => match == WhiteListFlatFileMatch.Exempt(0));
         damaged.ShouldBeEmpty();
         lookup.IsVerified(0).ShouldBeTrue();
@@ -187,9 +169,9 @@ public sealed partial class MappedDayLookupTest
     public async Task Find_EmptyBucketWhereADamagedBlockIs_ReturnsNone()
     {
         // Arrange: a hash of neither list whose prefix's bucket is empty and would start among the hashes of block 0, which is damaged.
-        var (path, active, exempt) = await BlockDayAsync();
-        var absent = AbsentInBlockZero(active, exempt);
-        FlipActive(path, 5);
+        var (path, active, exempt) = await BlockDays.CreateAsync(_directory);
+        var absent = BlockDays.AbsentInBlockZero(active, exempt);
+        BlockDays.FlipActive(path, 5);
         using var lookup = MappedDayLookup.Open(path, FlatFileSamples.SampleDay).Value;
 
         // Act
@@ -223,21 +205,21 @@ public sealed partial class MappedDayLookupTest
     public async Task Find_BucketAcrossABlockBoundary_ChecksBothBlocks()
     {
         // Arrange: active hashes 63 and 64 share their prefix, so their bucket ends in block 1; a byte of hash 100 (block 1) changes.
-        var (path, active, _) = await BlockDayAsync(SharePrefixAcrossTheBoundary);
+        var (path, active, _) = await BlockDays.CreateAsync(_directory, BlockDays.SharePrefixAcrossTheBoundary);
         using (var intact = MappedDayLookup.Open(path, FlatFileSamples.SampleDay).Value)
         {
             intact.Find([active[63]]).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
             (intact.IsVerified(0), intact.IsVerified(1), intact.IsVerified(2)).ShouldBe((true, true, false));
         }
 
-        FlipActive(path, 100);
+        BlockDays.FlipActive(path, 100);
         using var lookup = MappedDayLookup.Open(path, FlatFileSamples.SampleDay).Value;
 
         // Act
         var result = lookup.Find([active[63]]);
 
         // Assert: block 0 matched, block 1 didn't.
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BlockOffset(1));
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BlockDays.BlockOffset(1));
         lookup.IsVerified(0).ShouldBeTrue();
         lookup.IsVerified(1).ShouldBeFalse();
     }
@@ -246,8 +228,8 @@ public sealed partial class MappedDayLookupTest
     public async Task Find_DamagedBlockBetweenVerifiedOnesOfOneWord_KeepsEveryBit()
     {
         // Arrange: blocks 0, 1 and 2 share a 64-bit word of each bitmap; block 1 is damaged.
-        var (path, active, _) = await BlockDayAsync();
-        FlipActive(path, 70);
+        var (path, active, _) = await BlockDays.CreateAsync(_directory);
+        BlockDays.FlipActive(path, 70);
         using var lookup = MappedDayLookup.Open(path, FlatFileSamples.SampleDay).Value;
         var damaged = new List<long>();
         lookup.OnBlockDamaged = damaged.Add;
@@ -259,11 +241,11 @@ public sealed partial class MappedDayLookupTest
         var after = lookup.Find([active[150]]);
 
         // Assert
-        inDamaged.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BlockOffset(1));
-        inDamagedAgain.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BlockOffset(1));
+        inDamaged.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BlockDays.BlockOffset(1));
+        inDamagedAgain.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BlockDays.BlockOffset(1));
         after.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
         (lookup.IsVerified(0), lookup.IsVerified(1), lookup.IsVerified(2)).ShouldBe((true, false, true));
-        damaged.ShouldBe([BlockOffset(1)]);
+        damaged.ShouldBe([BlockDays.BlockOffset(1)]);
     }
 
     [Fact]
@@ -271,17 +253,17 @@ public sealed partial class MappedDayLookupTest
     {
         // Arrange: block 1 is damaged; eight threads of their own, released together, look up hashes of blocks 0, 1 and 2 of a fresh
         // mapping, in a different order each.
-        var (path, active, _) = await BlockDayAsync();
-        FlipActive(path, 90);
+        var (path, active, _) = await BlockDays.CreateAsync(_directory);
+        BlockDays.FlipActive(path, 90);
         using var lookup = MappedDayLookup.Open(path, FlatFileSamples.SampleDay).Value;
         var damaged = 0;
         lookup.OnBlockDamaged = _ => Interlocked.Increment(ref damaged);
         int[] probes = [3, 70, 130, 4, 71, 131];
         // Act
-        var results = await LookUpConcurrentlyAsync(lookup, active, probes);
+        var results = await BlockDays.LookUpConcurrentlyAsync(lookup, active, probes);
 
         // Assert
-        results.Count.ShouldBe(ThreadCount * probes.Length);
+        results.Count.ShouldBe(BlockDays.ThreadCount * probes.Length);
         foreach (var (probe, outcome) in results)
             outcome.ShouldBe(probe / 64 == 1 ? DayCorruptions.BlockDamaged : DayCorruptions.Valid, "probe " + probe);
         damaged.ShouldBe(1);

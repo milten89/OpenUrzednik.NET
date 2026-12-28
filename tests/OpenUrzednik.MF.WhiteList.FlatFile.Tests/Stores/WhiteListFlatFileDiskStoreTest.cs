@@ -24,9 +24,9 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
 
     // A store in the caller's directory, which the caller may dispose; the fixture disposes it too (a second Dispose does nothing).
     private WhiteListFlatFileDiskStore CreateDiskStore(TempDirectory directory, WhiteListFlatFileDamagedDay damagedDay = WhiteListFlatFileDamagedDay.Keep,
-        IOpenUrzednikLogger? logger = null)
+        IOpenUrzednikLogger? logger = null, WhiteListFlatFileReadMethod? readMethod = null)
     {
-        var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = directory.FullPath, DamagedDay = damagedDay },
+        var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = directory.FullPath, DamagedDay = damagedDay, ReadMethod = readMethod },
             new OpenUrzednikTelemetry { Logger = logger });
         Disposables.Add(store);
         return store;
@@ -145,12 +145,16 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
             File.ReadAllText("/proc/self/maps").ShouldNotContain(directory.FullPath);
     }
 
-    private async Task<(WhiteListFlatFileDiskStore Store, TempDirectory Directory)> DiskStoreWithAsync(params WhiteListFlatFileDay[] days)
+    private Task<(WhiteListFlatFileDiskStore Store, TempDirectory Directory)> DiskStoreWithAsync(params WhiteListFlatFileDay[] days)
+        => DiskStoreWithAsync(WhiteListFlatFileReadMethod.MemoryMapped, days);
+
+    private async Task<(WhiteListFlatFileDiskStore Store, TempDirectory Directory)> DiskStoreWithAsync(WhiteListFlatFileReadMethod readMethod,
+        params WhiteListFlatFileDay[] days)
     {
         // The fixture disposes both: they go to the caller.
         var directory = new TempDirectory();
         Disposables.Add(directory);
-        var store = CreateDiskStore(directory);
+        var store = CreateDiskStore(directory, readMethod: readMethod);
         foreach (var day in days)
             (await store.ImportAsync(day, Token)).IsSuccess.ShouldBeTrue();
         return (store, directory);
@@ -215,13 +219,14 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
 
     // A store holding a synthetic day of 200 active hashes whose block 0 (active hash 10's byte 40) then changes on disk.
     private async Task<(WhiteListFlatFileDiskStore Store, TempDirectory Directory, byte[][] Active)> DamagedBlockStoreAsync(
-        WhiteListFlatFileDamagedDay damagedDay, IOpenUrzednikLogger logger)
+        WhiteListFlatFileDamagedDay damagedDay, IOpenUrzednikLogger logger,
+        WhiteListFlatFileReadMethod readMethod = WhiteListFlatFileReadMethod.MemoryMapped)
     {
         var faker = NewFaker();
         var active = Hashes(faker, 200);
         var directory = new TempDirectory();
         Disposables.Add(directory);
-        var store = CreateDiskStore(directory, damagedDay, logger);
+        var store = CreateDiskStore(directory, damagedDay, logger, readMethod);
         (await store.ImportAsync(await SyntheticAsync(active, []), Token)).IsSuccess.ShouldBeTrue();
         var offset = BinaryDayFormat.ActiveListOffset + (10 * WhiteListFlatFileHash.Size) + 40;
         var path = directory.File(SyntheticName);
