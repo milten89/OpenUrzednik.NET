@@ -23,14 +23,11 @@
               denies (handback) with the summary. It ends after at most MAX_GATE_BLOCKS blocks per agent across both gates, or at
               once when the same failing tree comes back, and then lets the agent report. Other agent types are never touched,
               and the main session's `stop` is unchanged.
-  reviewer-bash, reviewer-bash-settings   PreToolUse on Bash: only read-only git commands, `gh issue view <n>` and a curl GET of a
-              dotnet/ file at a commit or of a code.claude.com/docs or learn.microsoft.com page pass; any other command is denied,
-              so the reviewer stays read-only with Bash. Two layers, because Claude Code skips an agent's frontmatter hooks until
-              the folder is trusted, and in `-p` sessions (sub-agents doc): `reviewer-bash` is the reviewer's frontmatter hook and
-              fails closed (unreadable input is denied, and its command turns a failing launcher into exit 2, a block, and has
-              onFailure block); `reviewer-bash-settings` is the same guard in settings.json, where the hooks always run, acting
-              only when agent_type is `reviewer` (any other agent, and the main session, pass untouched, and an unreadable input or
-              a failing launcher never blocks them: exit 1 as for every settings hook).
+  reviewer-bash   PreToolUse on Bash, in the reviewer agent's frontmatter only: read-only git commands, `gh issue view <n>` and a
+              curl GET of a dotnet/ file at a commit or of a code.claude.com/docs or learn.microsoft.com page pass; any other command
+              is denied, so the reviewer stays read-only with Bash. It fails closed when it runs: unreadable input is denied, its
+              command turns a failing launcher into exit 2 (a block), and it has onFailure block. It doesn't run when Claude Code
+              skips the agent's frontmatter hooks (an untrusted folder, a `-p` session): the reviewer's Bash is unrestricted there.
 
 Wired in .claude/settings.json. The checks run in the repository the event is about: the command's working directory (stop;
 pre-bash, after any `cd <path>` before `gh pr create`) or the edited file's (post-edit), so a worktree is checked in its own tree. CLAUDE_PROJECT_DIR is the fallback
@@ -418,11 +415,6 @@ def writes_or_runs(command: str) -> bool:
     return any(option.startswith(name) for name in names for option in WRITING_OPTIONS)
 
 
-def reviewer_bash_settings(event: dict) -> int:
-    """The same guard from settings.json (where hooks always run): only for the reviewer, whatever the frontmatter hook did."""
-    return reviewer_bash(event) if event.get("agent_type") == "reviewer" else 0
-
-
 def reviewer_bash(event: dict) -> int:
     """The reviewer is read-only: pass one read-only git command, `gh issue view`, or a GET of a dotnet/ file or a docs page; deny the rest."""
     command = str((event.get("tool_input") or {}).get("command") or "").strip()
@@ -479,8 +471,7 @@ def post_edit(event: dict) -> int:
 
 def main(argv: list[str]) -> int:
     handlers = {"stop": stop, "pre-bash": pre_bash, "post-edit": post_edit, "subagent-stop": subagent_stop,
-                "subagent-handback": subagent_handback, "reviewer-bash": reviewer_bash,
-                "reviewer-bash-settings": reviewer_bash_settings}
+                "subagent-handback": subagent_handback, "reviewer-bash": reviewer_bash}
     if len(argv) != 1 or argv[0] not in handlers:
         print(f"usage: checks.py {{{'|'.join(handlers)}}} < hook-input.json", file=sys.stderr)
         return 1  # a wiring mistake never blocks the agent
