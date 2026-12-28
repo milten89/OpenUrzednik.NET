@@ -66,8 +66,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// renames it into place, and it deletes or renames a day's file, never edits it. With <see cref="WhiteListFlatFileReadMethod.RandomAccess"/>
 /// the store holds the file open instead of mapped, with the same sharing: another process that truncates it makes the next lookup that
 /// reads past the new end throw an <see cref="EndOfStreamException"/> (an <see cref="IOException"/>) instead of crashing the app, and a
-/// file rewritten in place is read as it is then, but each block a lookup reads is checked against the block table first, and the prefix
-/// indexes are the ones the opening read and checked.
+/// file rewritten in place is read as it is then. A block is checked against the block table the first time any lookup reads it, so a
+/// block rewritten after that isn't caught by later lookups; the prefix indexes are the ones the opening read and checked.
 /// </para>
 /// </remarks>
 public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDisposable
