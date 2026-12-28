@@ -11,6 +11,7 @@ using OpenUrzednik.Benchmarks.Alternatives.Lookup;
 using OpenUrzednik.Benchmarks.Alternatives.MaskCandidates;
 using OpenUrzednik.Benchmarks.Alternatives.Profiles;
 using OpenUrzednik.Benchmarks.Alternatives.Writer;
+using OpenUrzednik.Benchmarks.Components;
 using OpenUrzednik.Benchmarks.Data;
 using OpenUrzednik.Benchmarks.Infrastructure;
 using OpenUrzednik.Benchmarks.Prepare;
@@ -107,7 +108,7 @@ internal sealed partial class Verifier
         await CheckAsync("#464 day file checksum and validator: every checksum, sequential and parallel", () => CheckDayValidatorsAsync(day, work))
             .ConfigureAwait(false);
 
-        await CheckAsync("#464 day file writer: every mode writes day.bin's bytes", () => CheckWritersAsync(day, work)).ConfigureAwait(false);
+        await CheckAsync("#464 day file writer: the sequential and the coalescing writer write day.bin's bytes", () => CheckWritersAsync(day, work)).ConfigureAwait(false);
     }
 
     // The 7z paths: the layout, every variant, the refresh profiles, and a wrong .sha512sum.
@@ -556,30 +557,25 @@ internal sealed partial class Verifier
             yield return ("7-Zip's decoder, SHA-512 inline", new RefreshOptions(ArchiveSource.NativeSevenZip, ArchiveChecksum.Inline));
     }
 
-    // Each writer mode this runtime has writes the same file as the package's writer did (day.bin).
+    // Both writers (the baseline's and the package's, which coalesces the batches into blocks) write the same file, day.bin.
     private async Task<string?> CheckWritersAsync(DayFile day, string work)
     {
         var active = day.ReadListBytes(WhiteListFlatFileList.Active);
         var exempt = day.ReadListBytes(WhiteListFlatFileList.Exempt);
-        var modes = 0;
-        foreach (WriterMode mode in Enum.GetValues<WriterMode>())
+        var output = Path.Join(work, "writer.bin");
+        foreach (var coalesced in new[] { false, true })
         {
-            if (mode == WriterMode.Preallocated && !RunsOnAttribute.CanRunHere(Runs.Net))
-                continue;
-            foreach (var block in new[] { 1 << 20, 4 << 20 })
-            {
-                var output = Path.Join(work, "writer-" + mode + ".bin");
-                PathUtil.DeleteQuietly(output);
-                var info = await WriterAlternatives.WriteAsync(output, mode, block, active, exempt, day, DataSet.SizeOf(data.JsonPath)).ConfigureAwait(false);
-                Expect(info.ActiveCount == day.ActiveCount && info.ExemptCount == day.ExemptCount, "the " + mode + " writer returned other counts");
-                CheckSameFile(data.BinaryPath, output, "the " + mode + " writer's file");
-                PathUtil.DeleteQuietly(output);
-            }
-
-            modes++;
+            var name = coalesced ? "coalescing" : "sequential";
+            PathUtil.DeleteQuietly(output);
+            var info = coalesced
+                ? await DayWriting.WriteAsync(output, active, exempt, exemptFirst: false, WriterAlternatives.BatchHashes, day).ConfigureAwait(false)
+                : await WriterAlternatives.WriteSequentialAsync(output, active, exempt, day).ConfigureAwait(false);
+            Expect(info.ActiveCount == day.ActiveCount && info.ExemptCount == day.ExemptCount, "the " + name + " writer returned other counts");
+            CheckSameFile(data.BinaryPath, output, "the " + name + " writer's file");
+            PathUtil.DeleteQuietly(output);
         }
 
-        return modes.ToString(CultureInfo.InvariantCulture) + " modes, 1 and 4 MiB blocks";
+        return "sequential and coalescing";
     }
 
     // The layout reader finds the JSON and its .sha512sum with the lengths of the data set's files, and the three decoders give the

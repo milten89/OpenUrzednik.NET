@@ -12,10 +12,12 @@ using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 namespace OpenUrzednik.Benchmarks.Alternatives.Writer;
 
 /// <summary>
-/// #464, step 7: the binary day file written from memory in the decoder's batches (1,024 hashes, 64 KiB, about what a 256 KiB JSON
-/// buffer gives), active list first. <c>Baseline</c> is the package's <see cref="BinaryDayWriter"/> (each batch one unbuffered write);
-/// the prototypes (<see cref="CoalescingDayWriter"/>) copy the batches into 1 or 4 MiB blocks written at aligned offsets, with
-/// preallocation and <c>RandomAccess</c> (.NET), or with write-through. One file per iteration, checked against <c>day.bin</c>.
+/// #464, step 7, and #484: the binary day file written from memory in the decoder's batches (1,024 hashes, 64 KiB, about what a 256 KiB
+/// JSON buffer gives), active list first. <c>Baseline</c> is the writer as it was (<see cref="SequentialDayWriter"/>: each batch one
+/// unbuffered write); <c>Coalesced</c> is the package's <see cref="BinaryDayWriter"/>, which copies the batches into 1 MiB blocks
+/// written at aligned offsets. One file per iteration, checked against <c>day.bin</c>. The report of #464's run
+/// (<c>docs/benchmarks/2026-12-22-flat-file-alternatives</c>) also measured 4 MiB blocks, preallocation with <c>RandomAccess</c> and
+/// write-through, which the prototype it ran isn't kept for.
 /// </summary>
 [MemoryDiagnoser]
 [Config(typeof(FlatFileConfig))]
@@ -48,23 +50,11 @@ public class WriterAlternatives : DataBenchmark
 
     [Benchmark(Baseline = true)]
     public async Task Baseline()
+        => _info = await WriteSequentialAsync(_output, _active, _exempt, _day!).ConfigureAwait(false);
+
+    [Benchmark]
+    public async Task Coalesced()
         => _info = await DayWriting.WriteAsync(_output, _active, _exempt, exemptFirst: false, BatchHashes, _day!).ConfigureAwait(false);
-
-    [Benchmark]
-    public Task Coalesced1M() => Write(WriterMode.Coalesced, 1 << 20);
-
-    [Benchmark]
-    public Task Coalesced4M() => Write(WriterMode.Coalesced, 4 << 20);
-
-    [Benchmark]
-    [RunsOn(Runs.Net)]
-    public Task Preallocated1M() => Write(WriterMode.Preallocated, 1 << 20);
-
-    [Benchmark]
-    public Task WriteThrough1M() => Write(WriterMode.WriteThrough, 1 << 20);
-
-    [Benchmark]
-    public Task WriteThrough4M() => Write(WriterMode.WriteThrough, 4 << 20);
 
     [IterationCleanup]
     public void AfterWrite()
@@ -76,10 +66,10 @@ public class WriterAlternatives : DataBenchmark
 
     internal static BenchmarkVolume Volume(DataSet data) => new(DataSet.SizeOf(data.BinaryPath), data.Hashes, 0);
 
-    /// <summary>The prototype's whole write, as <c>verify</c> runs it too.</summary>
-    internal static async Task<BinaryDayInfo> WriteAsync(string path, WriterMode mode, int blockLength, byte[] active, byte[] exempt, DayFile day, long jsonLength)
+    /// <summary>The baseline's whole write, as <c>verify</c> runs it too.</summary>
+    internal static async Task<BinaryDayInfo> WriteSequentialAsync(string path, byte[] active, byte[] exempt, DayFile day)
     {
-        using var writer = new CoalescingDayWriter(path, mode, blockLength, CoalescingDayWriter.Preallocation(jsonLength));
+        using var writer = new SequentialDayWriter(path);
         var batch = BatchHashes * WhiteListFlatFileHash.Size;
         writer.BeginActive();
         for (var offset = 0; offset < active.Length; offset += batch)
@@ -87,10 +77,7 @@ public class WriterAlternatives : DataBenchmark
         writer.BeginExempt();
         for (var offset = 0; offset < exempt.Length; offset += batch)
             await writer.WriteAsync(exempt, offset, Math.Min(batch, exempt.Length - offset)).ConfigureAwait(false);
-        Verifier.Expect(writer.Active.IsSorted && writer.Exempt.IsSorted, "the prototype writer found a list out of order");
+        Verifier.Expect(writer.Active.IsSorted && writer.Exempt.IsSorted, "the baseline writer found a list out of order");
         return await writer.CompleteAsync(day.Header.Date, day.Header.TransformationCount, day.Masks).ConfigureAwait(false);
     }
-
-    private async Task Write(WriterMode mode, int blockLength)
-        => _info = await WriteAsync(_output, mode, blockLength, _active, _exempt, _day!, DataSet.SizeOf(Data.JsonPath)).ConfigureAwait(false);
 }
