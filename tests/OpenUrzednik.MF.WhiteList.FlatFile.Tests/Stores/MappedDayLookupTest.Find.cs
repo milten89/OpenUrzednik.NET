@@ -261,29 +261,4 @@ public sealed partial class MappedDayLookupTest
         damaged.ShouldBe(1);
         (lookup.IsVerified(0), lookup.IsVerified(1), lookup.IsVerified(2)).ShouldBe((true, false, true));
     }
-
-    [Fact]
-    public async Task Find_TableNotMatchingTheHeader_ChecksAgainstItUntilEveryBlockIsMarkedVerified()
-    {
-        // Arrange: the first table entry (block 0's) changes, so the header's checksum no longer covers the table.
-        var (path, active, _) = await BlockDayAsync();
-        var layout = Layout(path);
-        var entry = (await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken))[layout.TableOffset];
-        Overwrite(path, layout.TableOffset, [(byte)(entry ^ 0x01)]);
-        using var lookup = MappedDayLookup.Open(path, FlatFileSamples.SampleDay).Value;
-        var before = lookup.Find([active[0]]);
-        var otherBlock = lookup.Find([active[150]]);
-
-        // Act
-        lookup.MarkAllVerified();
-        var after = lookup.Find([active[0]]);
-
-        // Assert
-        lookup.TableValid.ShouldBeFalse();
-        before.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BlockOffset(0));
-        otherBlock.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
-        after.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
-        for (var block = 0L; block < layout.BlockCount; block++)
-            lookup.IsVerified(block).ShouldBeTrue();
-    }
 }

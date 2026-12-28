@@ -37,9 +37,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// them, so a day answers after a few milliseconds instead of a full check (#506). A block that doesn't match (changed on disk, a bit
 /// error) fails the lookups that read it with <see cref="WhiteListFlatFileBlockDamagedError"/>, logs
 /// <see cref="WhiteListFlatFileLogEvents.StoredDayDamaged"/> once, and with <see cref="WhiteListFlatFileDamagedDay.Keep"/> the
-/// lookups that read other blocks still answer. A table that doesn't match the header's checksum can't vouch for the blocks: the first
-/// lookup then checks the whole file once, as the import did (the sort order of both lists, both indexes and the masks, 0.2 to 0.35 s
-/// for a day of December 2026). A file that fails the opening or that check (an interrupted copy, a damaged header or table) makes that
+/// lookups that read other blocks still answer. A table that doesn't match the header's checksum can't vouch for the blocks, so the
+/// opening fails with <see cref="WhiteListFlatFileChecksumMismatchError"/> (<c>XXH128</c>), without a check of the whole file. A file
+/// that fails the opening (an interrupted copy, a damaged header, table or masks, other bytes than zeros before the table) makes that
 /// call return its <see cref="Core.Errors.IntegrityCheckFailedError"/>, logs <see cref="WhiteListFlatFileLogEvents.StoredDayDamaged"/>
 /// and fails every lookup of the day. Either way the file is kept, removed or quarantined as
 /// <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> says. A removal or quarantine that the operating system refuses

@@ -64,14 +64,13 @@ internal static class BinaryDayValidator
         await ReadAsync(file, blocks, buffer, masksLength, cancellationToken).ConfigureAwait(false);
         var masks = ReadMasks(buffer, read.MaskCount);
 
-        // The zeros that complete the last block, then the table.
-        await ReadAsync(file, blocks, buffer, (int)(layout.TableOffset - layout.MasksEnd), cancellationToken).ConfigureAwait(false);
-        var table = new byte[layout.TableLength];
-        await file.ReadExactlyAsync(table.AsMemory(), cancellationToken).ConfigureAwait(false);
+        var (paddingValid, table) = await ReadPaddingAndTableAsync(file, layout, blocks, buffer, cancellationToken).ConfigureAwait(false);
 
         var checksumError = CheckChecksums(header, table, blocks);
         if (checksumError is not null)
             return Fail(checksumError);
+        if (!paddingValid)
+            return Fail(new WhiteListFlatFileHeaderInvalidError("The binary day file holds other bytes than zeros before its block table.", "padding"));
 
         var listError = CheckLists(active, exempt, activeIndexValid, exemptIndexValid);
         if (listError is not null)
@@ -83,22 +82,43 @@ internal static class BinaryDayValidator
             new BinaryDayInfo(read.Date, read.TransformationCount, read.ActiveCount, read.ExemptCount, masks));
     }
 
+    // The zeros that complete the last block (whether they are zeros), then the table.
+    private static async Task<(bool PaddingValid, byte[] Table)> ReadPaddingAndTableAsync(Stream file, BinaryDayLayout layout,
+        BlockTableBuilder blocks, byte[] buffer, CancellationToken cancellationToken)
+    {
+        var paddingLength = (int)(layout.TableOffset - layout.MasksEnd);
+        await ReadAsync(file, blocks, buffer, paddingLength, cancellationToken).ConfigureAwait(false);
+        var paddingValid = BlockTable.IsPadding(buffer.AsSpan(0, paddingLength));
+        var table = new byte[layout.TableLength];
+        await file.ReadExactlyAsync(table.AsMemory(), cancellationToken).ConfigureAwait(false);
+        return (paddingValid, table);
+    }
+
     internal static WhiteListFlatFileNotSortedError NotSorted(WhiteListFlatFileList list, SortedHashScanner scanner)
         => new("A list of the flat file isn't strictly ascending.", list, scanner.FirstUnsortedIndex);
 
     private static OpenUrzednikResult<BinaryDayInfo> Fail(OpenUrzednikError error) => new(error);
 
-    // The header's checksum of the header and the table, then each block against the table: the first block that differs.
-    private static OpenUrzednikError? CheckChecksums(byte[] header, byte[] table, BlockTableBuilder blocks)
+    /// <summary>
+    /// The header's checksum against the header and the table: <see langword="null"/> when it matches, else the mismatch with
+    /// <paramref name="message"/>. The disk store's opening checks it too.
+    /// </summary>
+    internal static WhiteListFlatFileChecksumMismatchError? CheckHeaderChecksum(ReadOnlySpan<byte> header, ReadOnlySpan<byte> table, string message)
     {
         Span<byte> actual = stackalloc byte[BinaryDayFormat.ChecksumLength];
         BlockTable.Checksum(header, table, actual);
-        var expected = header.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength);
-        if (!expected.SequenceEqual(actual))
-        {
-            return new WhiteListFlatFileChecksumMismatchError("The binary day file's header and block table don't match their XXH128.",
-                "XXH128", Convert.ToHexStringLower(expected), Convert.ToHexStringLower(actual));
-        }
+        var expected = header.Slice(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength);
+        return expected.SequenceEqual(actual)
+            ? null
+            : new WhiteListFlatFileChecksumMismatchError(message, "XXH128", Convert.ToHexStringLower(expected), Convert.ToHexStringLower(actual));
+    }
+
+    // The header's checksum of the header and the table, then each block against the table: the first block that differs.
+    private static OpenUrzednikError? CheckChecksums(byte[] header, byte[] table, BlockTableBuilder blocks)
+    {
+        var mismatch = CheckHeaderChecksum(header, table, "The binary day file's header and block table don't match their XXH128.");
+        if (mismatch is not null)
+            return mismatch;
 
         for (var block = 0; block < blocks.Count; block++)
         {

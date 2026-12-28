@@ -10,6 +10,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 /// </summary>
 internal static class BlockTable
 {
+    // The padding's reference: the zeros between the masks and the table are fewer than a block.
+    private static readonly byte[] Zeros = new byte[BinaryDayFormat.BlockSize];
+
     /// <summary>The XXH3-64 (seed 0) of one block, as the table holds it.</summary>
     internal static ulong Hash(ReadOnlySpan<byte> block) => XxHash3.HashToUInt64(block);
 
@@ -22,6 +25,12 @@ internal static class BlockTable
     /// <summary>The table's entry of block <paramref name="block"/>, little-endian.</summary>
     internal static ulong Entry(ReadOnlySpan<byte> table, long block)
         => BinaryPrimitives.ReadUInt64LittleEndian(table.Slice((int)(block * BinaryDayFormat.BlockChecksumLength), BinaryDayFormat.BlockChecksumLength));
+
+    /// <summary>
+    /// Whether <paramref name="padding"/>, the bytes between the masks and the table (fewer than <see cref="BinaryDayFormat.BlockSize"/>),
+    /// are all zeros, as the writer leaves them.
+    /// </summary>
+    internal static bool IsPadding(ReadOnlySpan<byte> padding) => padding.SequenceEqual(Zeros.AsSpan(0, padding.Length));
 
     /// <summary>
     /// Writes the header's checksum into <paramref name="destination"/> (<see cref="BinaryDayFormat.ChecksumLength"/> bytes): the XXH128

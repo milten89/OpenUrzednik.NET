@@ -20,7 +20,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// The first lookup of a day in the process maps its file and checks its header and block table (<see cref="MappedDayLookup"/>, #506) on
 /// the thread pool, outside the lock of the mappings: concurrent lookups of the day wait for that one opening, lookups of other days
 /// don't wait at all. Then each lookup checks the blocks it reads the first time it reads them. A table that the header's checksum doesn't
-/// cover makes the opening check the whole file instead (<see cref="BinaryDayValidator"/>, through the mapping; #497). A damaged file is
+/// cover fails the opening, as any damaged header does; no check of the whole file is the fallback. A damaged file is
 /// handled as <see cref="WhiteListFlatFileDamagedDay"/> says; a damaged block found by a lookup fails only the lookups that read it with
 /// <see cref="WhiteListFlatFileDamagedDay.Keep"/>, and removes or quarantines the day with the other values.
 /// </remarks>
@@ -69,13 +69,10 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
     internal Func<string, FileStream> OpenCopy { get; set; } = static path => new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None, 1);
 
     /// <summary>
-    /// Runs after a first mapping of a day mapped its file, before it checks the header's checksum and the table, with the day and the
-    /// mapping's token; tests make the opening wait there.
+    /// Runs after a first mapping of a day opened its file, also when the file failed its checks, before the opening stores the day's
+    /// lease or handles the damaged file, with the day and the mapping's token; tests count the openings or make one wait there.
     /// </summary>
     internal Func<DateOnly, CancellationToken, Task>? AfterMapping { get; set; }
-
-    /// <summary>Checks a mapped day file (its stream, the day, the token); tests count the checks or make one wait.</summary>
-    internal Func<Stream, DateOnly, CancellationToken, Task<OpenUrzednikResult<BinaryDayInfo>>> Validate { get; set; } = BinaryDayValidator.ValidateAsync;
 
     /// <summary>The lock of the writes (imports, lists and deletes); tests hold it to make a write wait.</summary>
     internal SemaphoreSlim Writes => _writes;
@@ -471,8 +468,8 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
         }
     }
 
-    // Maps the day's file and checks its header and block table; a table the header's checksum doesn't cover makes it check the whole
-    // file, through the mapping. A damaged file's errors and identity go to the opening.
+    // Maps the day's file and checks its header, its block table and its masks (MappedDayLookup.Open). A damaged file's errors and
+    // identity go to the opening.
     private async Task<OpenUrzednikResult<MappedDayLookup>> MapAsync(DateOnly day, DayOpening opening)
     {
         var path = DayPath(day);
@@ -490,50 +487,23 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
             return new(NotFoundError(day));
         }
 
-        IReadOnlyList<OpenUrzednikError> errors;
-        if (opened.IsSuccess)
+        using var guard = new DisposeGuard<MappedDayLookup>(opened.IsSuccess ? opened.Value : null);
+        var afterMapping = AfterMapping;
+        if (afterMapping is not null)
         {
-            OpenUrzednikResult<BinaryDayInfo> validated;
-            using (var guard = new DisposeGuard<MappedDayLookup>(opened.Value))
-            {
-                var afterMapping = AfterMapping;
-                if (afterMapping is not null)
-                {
-                    // Stryker disable once Boolean : equivalent, a first mapping runs on the thread pool (Task.Run), where no SynchronizationContext is captured
-                    await afterMapping(day, opening.Token).ConfigureAwait(false);
-                }
-
-                var lookup = guard.Value;
-                lookup.OnBlockDamaged = offset => BlockDamaged(day, offset);
-                if (lookup.TableValid)
-                {
-                    guard.Release();
-                    return opened;
-                }
-
-                using (var stream = lookup.OpenRead())
-                {
-                    // Stryker disable once Boolean : equivalent, a first mapping runs on the thread pool (Task.Run), where no SynchronizationContext is captured
-                    validated = await Validate(stream, day, opening.Token).ConfigureAwait(false);
-                }
-                if (validated.IsSuccess)
-                {
-                    // Every block passed the whole check, against a table that matches by now (the file was rewritten in place).
-                    lookup.MarkAllVerified();
-                    guard.Release();
-                    return opened;
-                }
-            }
-
-            errors = validated.Errors;
-        }
-        else
-        {
-            errors = opened.Errors;
+            // Stryker disable once Boolean : equivalent, a first mapping runs on the thread pool (Task.Run), where no SynchronizationContext is captured
+            await afterMapping(day, opening.Token).ConfigureAwait(false);
         }
 
-        opening.Damaged = new DamagedFile(identity, errors);
-        return OpenUrzednikResult.Failure<MappedDayLookup>(errors);
+        if (opened.IsFailure)
+        {
+            opening.Damaged = new DamagedFile(identity, opened.Errors);
+            return opened;
+        }
+
+        guard.Value.OnBlockDamaged = offset => BlockDamaged(day, offset);
+        guard.Release();
+        return opened;
     }
 
     // A stored file that failed its check (unmapped by now): logged in the execution context of the lookup that started the first

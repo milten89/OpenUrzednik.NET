@@ -204,6 +204,26 @@ public sealed partial class BinaryDayValidatorTest
         (await ValidateAsync(copy)).IsSuccess.ShouldBeTrue();
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]
+    public async Task ValidateAsync_PaddingNotZeroWithItsChecksums_IsHeaderInvalidPadding(int fromTheTable)
+    {
+        // Arrange: the first or the last byte of the zeros between the masks and the table, with the checksums written anew.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+        BinaryDayHeader.TryRead(file.AsSpan(0, BinaryDayFormat.HeaderLength), out var header).ShouldBeNull();
+        var layout = header.Layout;
+        file[fromTheTable == 1 ? layout.TableOffset - 1 : layout.MasksEnd] = 0x20;
+        DayCorruptions.RewriteChecksum(file);
+
+        // Act
+        var result = await ValidateAsync(file);
+
+        // Assert
+        result.Errors.Single().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe("padding");
+    }
+
     [Fact]
     public async Task ValidateAsync_UnsortedAndChangedFile_ReportsTheDamagedBlockFirst()
     {

@@ -190,15 +190,13 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         // Arrange
         var (active, _) = await MinistryHashesAsync();
         var (store, _, _) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Keep);
-        var checks = CountChecks(store);
         var first = await store.FindAsync(MinistryDay, [active[0]], Token);
 
         // Act
         var second = await store.FindAsync(MinistryDay, [active[0]], Token);
         var info = await store.GetDayAsync(MinistryDay, Token);
 
-        // Assert
-        checks.Value.ShouldBe(1);
+        // Assert: the same error, not one of a new check.
         ShouldBeDamaged(second);
         second.Errors[0].ShouldBeSameAs(first.Errors[0]);
         info.Errors.ShouldHaveSingleItem().ShouldBeSameAs(first.Errors[0]);
@@ -351,7 +349,6 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var (active, _) = await MinistryHashesAsync();
         var logger = Substitute.For<IOpenUrzednikLogger>();
         var (store, directory, _) = await DamagedStoreAsync(damagedDay, logger);
-        var checks = CountChecks(store);
         var failing = true;
         FailMoves(store, (_, destination) => failing && Path.GetFileName(destination).StartsWith(prefix, StringComparison.Ordinal),
             () => new UnauthorizedAccessException("Denied."));
@@ -363,12 +360,11 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         failing = false;
         var renamed = await store.FindAsync(MinistryDay, [active[0]], Token);
 
-        // Assert: one check and one log entry in all.
+        // Assert: one check and one log entry in all (each check of a damaged file logs it).
         refused.ShouldBe(["20191121.bin"]);
         ShouldBeDamaged(renamed);
         ShouldBeDayNotFound(await store.FindAsync(MinistryDay, [active[0]], Token), MinistryDay);
         Names(directory).Length.ShouldBe(filesLeft);
-        checks.Value.ShouldBe(1);
         logger.ReceivedCalls().Count().ShouldBe(1);
     }
 
@@ -646,50 +642,27 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Fact]
-    public async Task FindAsync_TableNotMatchingTheHeaderButTheWholeFileValid_ChecksItOnceAndAnswers()
+    public async Task FindAsync_TableNotMatchingTheHeader_FailsTheOpeningWithoutAWholeCheck()
     {
-        // Arrange: the first table entry changed, so the header's checksum no longer covers the table, and the opening checks the whole
-        // file; the check here reads the file as imported, so it passes, and every block counts as checked although entry 0 is wrong.
+        // Arrange: the first table entry changed, so the header's checksum no longer covers the table; every other byte is as imported,
+        // so a whole check of the file would pass it, and no lookup reads block 0's entry.
         var faker = NewFaker();
         var active = Hashes(faker, 200);
         var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(active, []));
         var path = directory.File(SyntheticName);
+        var tableOffset = Layout(path).TableOffset;
         var good = await File.ReadAllBytesAsync(path, Token);
-        Overwrite(path, Layout(path).TableOffset, [(byte)(good[Layout(path).TableOffset] ^ 0x01)]);
-        var checks = CountChecks(store);
-        var validate = store.Days.Validate;
-        store.Days.Validate = async (_, day, token) =>
-        {
-            using var stream = new MemoryStream(good);
-            return await validate(stream, day, token);
-        };
-
-        // Act
-        var result = await store.FindAsync(SyntheticDay, [StoreDays.Hash(active[0])], Token);
-        var again = await store.FindAsync(SyntheticDay, [StoreDays.Hash(active[1])], Token);
-
-        // Assert
-        result.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
-        again.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
-        checks.Value.ShouldBe(1);
-    }
-
-    [Fact]
-    public async Task FindAsync_TableNotMatchingTheHeader_ReturnsTheWholeChecksChecksumMismatch()
-    {
-        // Arrange: a stale table (the header's checksum covers another one) fails the whole check of the file (#497's fallback).
-        var faker = NewFaker();
-        var active = Hashes(faker, 200);
-        var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(active, []));
-        var path = directory.File(SyntheticName);
-        var checks = CountChecks(store);
-        Damage(path);
+        Overwrite(path, tableOffset, [(byte)(good[tableOffset] ^ 0x01)]);
 
         // Act
         var result = await store.FindAsync(SyntheticDay, [StoreDays.Hash(active[150])], Token);
 
-        // Assert
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>().Algorithm.ShouldBe("XXH128");
-        checks.Value.ShouldBe(1);
+        // Assert: the day is damaged like any other (Keep, the default, leaves the file and answers with the same error).
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
+        error.Algorithm.ShouldBe("XXH128");
+        error.Expected.ShouldBe(Convert.ToHexStringLower(good.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength)));
+        error.Actual.ShouldNotBe(error.Expected);
+        (await store.GetDayAsync(SyntheticDay, Token)).Errors.ShouldHaveSingleItem().ShouldBeSameAs(error);
+        Names(directory).ShouldBe([SyntheticName]);
     }
 }

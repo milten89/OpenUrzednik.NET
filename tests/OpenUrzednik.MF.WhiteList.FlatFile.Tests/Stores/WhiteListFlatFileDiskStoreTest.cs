@@ -72,19 +72,6 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
         return openings;
     }
 
-    // Counts the store's full checks of a mapped file (only for a table that doesn't match the header's checksum).
-    private static StrongBox<int> CountChecks(WhiteListFlatFileDiskStore store)
-    {
-        var checks = new StrongBox<int>();
-        var validate = store.Days.Validate;
-        store.Days.Validate = (stream, day, token) =>
-        {
-            Interlocked.Increment(ref checks.Value);
-            return validate(stream, day, token);
-        };
-        return checks;
-    }
-
     // Makes the openings (first mappings) of `day` wait, once mapped, until `gate` completes or the opening's own token is cancelled;
     // `started` completes when one waits. Give it sources that run continuations asynchronously: a test resumed inline would block the
     // opening it waits for. `ended` completes with whether the opening's token was cancelled, after the wait.
