@@ -51,7 +51,7 @@ public sealed class WhiteListFlatFileRefresherDiskTest : IDisposable
         result.IsSuccess.ShouldBeTrue(string.Join("; ", result.Errors.Select(e => e.Message)));
         (await hot.GetDayAsync(Day, Token)).Value.ShouldBe(result.Value.Day);
         result.Value.Source.ShouldBe(WhiteListFlatFileRefreshSource.Download);
-        (await cold.ListAsync(Token)).Value.ShouldHaveSingleItem().Date.ShouldBe(Day);
+        (await cold.ListDaysAsync(Token)).Value.ShouldHaveSingleItem().Date.ShouldBe(Day);
         StoredArchive.Recognize(await FirstBytesAsync(cold)).ShouldBe(kind);
         Directory.GetFiles(_root.File("hot")).Select(Path.GetFileName).ShouldBe(["20191121.bin"]);
         Directory.GetFiles(_root.File("cold")).Select(Path.GetFileName).ShouldBe(["20191121.archive"]);
@@ -79,6 +79,21 @@ public sealed class WhiteListFlatFileRefresherDiskTest : IDisposable
         _requests.ShouldBe(1);
         Directory.GetFiles(_root.File("cold")).Select(Path.GetFileName).ShouldBe(["20191121.archive"]);
         Directory.GetFiles(WorkDirectory).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RestoreAsync_DayNotInTheDiskArchiveStore_ReturnsArchiveNotFoundErrorWithTheDay()
+    {
+        // Arrange
+        var cold = new WhiteListFlatFileDiskArchiveStore(new WhiteListFlatFileDiskArchiveStoreOptions { Directory = _root.File("cold") });
+        using var hot = HotStore("hot");
+
+        // Act
+        var result = await CreateSut(hot, cold, WhiteListFlatFileArchiveKind.Binary).RestoreAsync(Day, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileArchiveNotFoundError>().Date.ShouldBe(Day);
+        _requests.ShouldBe(0);
     }
 
     [Fact]
@@ -124,7 +139,7 @@ public sealed class WhiteListFlatFileRefresherDiskTest : IDisposable
         // Act & Assert
         await Should.ThrowAsync<IOException>(async () => await CreateSut(hot, cold, WhiteListFlatFileArchiveKind.Binary).RefreshAsync(Day, Token));
         (await hot.ListDaysAsync(Token)).Value.ShouldBeEmpty();
-        (await cold.ListAsync(Token)).Value.ShouldBeEmpty();
+        (await cold.ListDaysAsync(Token)).Value.ShouldBeEmpty();
         Directory.GetFiles(_root.File("cold")).ShouldBeEmpty();
         Directory.Exists(_root.File("hot")).ShouldBeFalse();
         Directory.GetFiles(WorkDirectory).ShouldBeEmpty();

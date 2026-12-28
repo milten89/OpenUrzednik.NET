@@ -26,8 +26,8 @@ public sealed partial class WhiteListFlatFileOptionsTest
             DownloadUrl = "https://mirror.example.com/plikplaski",
             WorkDirectory = RootedDirectory,
             Timeout = TimeSpan.FromMinutes(5),
-            HotCacheMaxDays = 1,
-            ColdCacheMaxFiles = 0,
+            MaxStoreDays = 1,
+            MaxArchiveDays = 0,
         };
 
         // Act & Assert
@@ -93,78 +93,78 @@ public sealed partial class WhiteListFlatFileOptionsTest
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    public void Validate_HotCacheMaxDaysBelowOne_ThrowsArgumentExceptionForHotCacheMaxDays(int days)
+    public void Validate_MaxStoreDaysBelowOne_ThrowsArgumentExceptionForMaxStoreDays(int days)
     {
         // Arrange
-        var sut = new WhiteListFlatFileOptions { HotCacheMaxDays = days };
+        var sut = new WhiteListFlatFileOptions { MaxStoreDays = days };
 
         // Act
         var exception = Should.Throw<ArgumentException>(sut.Validate);
 
         // Assert
-        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.HotCacheMaxDays));
-        exception.Message.ShouldStartWith($"Invalid MF White List flat file hot cache size: {days.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 day.");
+        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.MaxStoreDays));
+        exception.Message.ShouldStartWith($"Invalid MF White List flat file hot store size: {days.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 day.");
     }
 
     [Fact]
-    public void Validate_HotCacheMaxDaysNegativeInACultureWithAnotherMinusSign_FormatsTheNumberInvariantly()
+    public void Validate_MaxStoreDaysNegativeInACultureWithAnotherMinusSign_FormatsTheNumberInvariantly()
     {
         // Arrange
         using var _ = new CultureScope("sv-SE");
-        var sut = new WhiteListFlatFileOptions { HotCacheMaxDays = -1 };
+        var sut = new WhiteListFlatFileOptions { MaxStoreDays = -1 };
 
         // Act
         var exception = Should.Throw<ArgumentException>(sut.Validate);
 
         // Assert
-        exception.Message.ShouldStartWith("Invalid MF White List flat file hot cache size: -1. It must be at least 1 day.");
+        exception.Message.ShouldStartWith("Invalid MF White List flat file hot store size: -1. It must be at least 1 day.");
     }
 
     [Fact]
-    public void Validate_ColdCacheMaxFilesNegativeInACultureWithAnotherMinusSign_FormatsTheNumberInvariantly()
+    public void Validate_MaxArchiveDaysNegativeInACultureWithAnotherMinusSign_FormatsTheNumberInvariantly()
     {
         // Arrange
         using var _ = new CultureScope("sv-SE");
-        var sut = new WhiteListFlatFileOptions { ColdCacheMaxFiles = -1 };
+        var sut = new WhiteListFlatFileOptions { MaxArchiveDays = -1 };
 
         // Act
         var exception = Should.Throw<ArgumentException>(sut.Validate);
 
         // Assert
-        exception.Message.ShouldStartWith("Invalid MF White List flat file cold cache size: -1. It must be 0 (cache off) or more.");
+        exception.Message.ShouldStartWith("Invalid MF White List flat file archive store size: -1. It must be 0 (cold cache off) or more.");
     }
 
     [Fact]
-    public void Validate_ColdCacheMaxFilesNegative_ThrowsArgumentExceptionForColdCacheMaxFiles()
+    public void Validate_MaxArchiveDaysNegative_ThrowsArgumentExceptionForMaxArchiveDays()
     {
         // Arrange
-        var sut = new WhiteListFlatFileOptions { ColdCacheMaxFiles = -1 };
+        var sut = new WhiteListFlatFileOptions { MaxArchiveDays = -1 };
 
         // Act
         var exception = Should.Throw<ArgumentException>(sut.Validate);
 
         // Assert
-        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.ColdCacheMaxFiles));
-        exception.Message.ShouldStartWith("Invalid MF White List flat file cold cache size: -1. It must be 0 (cache off) or more.");
+        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.MaxArchiveDays));
+        exception.Message.ShouldStartWith("Invalid MF White List flat file archive store size: -1. It must be 0 (cold cache off) or more.");
     }
 
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
-    public void Validate_HotCacheMaxDaysAtLeastOne_DoesNotThrow(int days)
+    public void Validate_MaxStoreDaysAtLeastOne_DoesNotThrow(int days)
     {
         // Arrange
-        var sut = new WhiteListFlatFileOptions { HotCacheMaxDays = days };
+        var sut = new WhiteListFlatFileOptions { MaxStoreDays = days };
 
         // Act & Assert
         Should.NotThrow(sut.Validate);
     }
 
     [Fact]
-    public void Validate_MinistryArchiveMaxFilesOne_DoesNotThrow()
+    public void Validate_MaxMinistryArchiveDaysOne_DoesNotThrow()
     {
         // Arrange
-        var sut = new WhiteListFlatFileOptions { MinistryArchiveMaxFiles = 1 };
+        var sut = new WhiteListFlatFileOptions { MaxMinistryArchiveDays = 1 };
 
         // Act & Assert
         Should.NotThrow(sut.Validate);
@@ -173,32 +173,32 @@ public sealed partial class WhiteListFlatFileOptionsTest
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    public void Validate_MinistryArchiveMaxFilesBelowOne_ThrowsArgumentExceptionForMinistryArchiveMaxFiles(int files)
+    public void Validate_MaxMinistryArchiveDaysBelowOne_ThrowsArgumentExceptionForMaxMinistryArchiveDays(int files)
     {
         // Arrange
-        var sut = new WhiteListFlatFileOptions { MinistryArchiveMaxFiles = files };
+        var sut = new WhiteListFlatFileOptions { MaxMinistryArchiveDays = files };
 
         // Act
         var exception = Should.Throw<ArgumentException>(sut.Validate);
 
         // Assert
-        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.MinistryArchiveMaxFiles));
+        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.MaxMinistryArchiveDays));
         exception.Message.ShouldStartWith(
-            $"Invalid MF White List flat file ministry archive count: {files.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 archive.");
+            $"Invalid MF White List flat file ministry archive store size: {files.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 day.");
     }
 
     [Fact]
-    public void Validate_MinistryArchiveMaxFilesNegativeInACultureWithAnotherMinusSign_FormatsTheNumberInvariantly()
+    public void Validate_MaxMinistryArchiveDaysNegativeInACultureWithAnotherMinusSign_FormatsTheNumberInvariantly()
     {
         // Arrange
         using var _ = new CultureScope("sv-SE");
-        var sut = new WhiteListFlatFileOptions { MinistryArchiveMaxFiles = -1 };
+        var sut = new WhiteListFlatFileOptions { MaxMinistryArchiveDays = -1 };
 
         // Act
         var exception = Should.Throw<ArgumentException>(sut.Validate);
 
         // Assert
-        exception.Message.ShouldStartWith("Invalid MF White List flat file ministry archive count: -1. It must be at least 1 archive.");
+        exception.Message.ShouldStartWith("Invalid MF White List flat file ministry archive store size: -1. It must be at least 1 day.");
     }
 
     [Theory]
@@ -228,5 +228,78 @@ public sealed partial class WhiteListFlatFileOptionsTest
         exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.DamagedArchive));
         exception.ActualValue.ShouldBe((WhiteListFlatFileDamagedArchive)value);
         exception.Message.ShouldStartWith("Invalid MF White List flat file damaged-archive handling.");
+    }
+
+    [Theory]
+    [InlineData(WhiteListFlatFileProfile.Balanced)]
+    [InlineData(WhiteListFlatFileProfile.Memory)]
+    [InlineData(WhiteListFlatFileProfile.Speed)]
+    public void Validate_ProfileDefined_DoesNotThrow(WhiteListFlatFileProfile profile)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { Profile = profile };
+
+        // Act & Assert
+        Should.NotThrow(sut.Validate);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(3)]
+    public void Validate_ProfileUndefined_ThrowsArgumentOutOfRangeException(int value)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { Profile = (WhiteListFlatFileProfile)value };
+
+        // Act
+        var exception = Should.Throw<ArgumentOutOfRangeException>(sut.Validate);
+
+        // Assert
+        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.Profile));
+        exception.ActualValue.ShouldBe((WhiteListFlatFileProfile)value);
+        exception.Message.ShouldStartWith("Invalid MF White List flat file performance profile.");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(64)]
+    public void Validate_MaxMaskCandidateThreadsAtLeastOne_DoesNotThrow(int parallelism)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { MaxMaskCandidateThreads = parallelism };
+
+        // Act & Assert
+        Should.NotThrow(sut.Validate);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Validate_MaxMaskCandidateThreadsBelowOne_ThrowsArgumentExceptionForMaxMaskCandidateThreads(int parallelism)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { MaxMaskCandidateThreads = parallelism };
+
+        // Act
+        var exception = Should.Throw<ArgumentException>(sut.Validate);
+
+        // Assert
+        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.MaxMaskCandidateThreads));
+        exception.Message.ShouldStartWith(
+            $"Invalid MF White List flat file mask candidate thread limit: {parallelism.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 thread.");
+    }
+
+    [Fact]
+    public void Validate_MaxMaskCandidateThreadsNegativeInACultureWithAnotherMinusSign_FormatsTheNumberInvariantly()
+    {
+        // Arrange
+        using var _ = new CultureScope("sv-SE");
+        var sut = new WhiteListFlatFileOptions { MaxMaskCandidateThreads = -1 };
+
+        // Act
+        var exception = Should.Throw<ArgumentException>(sut.Validate);
+
+        // Assert
+        exception.Message.ShouldStartWith("Invalid MF White List flat file mask candidate thread limit: -1. It must be at least 1 thread.");
     }
 }

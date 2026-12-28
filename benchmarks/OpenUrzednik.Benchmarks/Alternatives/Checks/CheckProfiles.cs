@@ -11,13 +11,19 @@ public enum CheckProfile
     /// <summary>Today: the baseline chain (<c>SHA512.HashData</c> + hex), one by one, and ADR-0027's store.</summary>
     Baseline,
 
-    /// <summary>One thread: the best single-thread chains here (AVX-512 or AVX2 multi-buffer, else fused scalar), <c>RandomAccess</c> reads.</summary>
+    /// <summary>
+    /// One thread: the package's chains in the verifier's order (#478: AVX-512 or AVX2 multi-buffer, else the chain of one message),
+    /// <c>RandomAccess</c> reads.
+    /// </summary>
     Memory,
 
     /// <summary>The Memory profile's chains and the mapped day file.</summary>
     Balanced,
 
-    /// <summary>Multi-buffer chains across cores (AVX2, else fused scalar on <c>Parallel.For</c>) and the mapped day file.</summary>
+    /// <summary>
+    /// The package's Speed profile (#479): the candidates over every core, in runs of a Vector256 pass (else one chain), and the mapped
+    /// day file.
+    /// </summary>
     Speed,
 }
 
@@ -34,15 +40,9 @@ internal static class CheckProfiles
             case CheckProfile.Baseline:
                 return ("baseline-sequential", static (m, c, d) => CandidateChains.Sequential(HashChains.Baseline, m, c, d));
             case CheckProfile.Speed:
-                return RunsOnAttribute.CanRunHere(Runs.Net | Runs.Vector256)
-                    ? ("multi-buffer-x4-parallel", static (m, c, d) => CandidateChains.MultiBufferParallel(LaneWidth.V256, m, c, d))
-                    : ("fused-scalar-parallel", static (m, c, d) => CandidateChains.Parallel(Sha512Fused.Chain, m, c, d));
+                return ("package-parallel", static (m, c, d) => CandidateChains.PackageParallel(m, c, d));
             default:
-                if (RunsOnAttribute.CanRunHere(Runs.Net | Runs.Vector512))
-                    return ("multi-buffer-x8", static (m, c, d) => CandidateChains.MultiBuffer(LaneWidth.V512, m, c, d));
-                if (RunsOnAttribute.CanRunHere(Runs.Net | Runs.Vector256))
-                    return ("multi-buffer-x4", static (m, c, d) => CandidateChains.MultiBuffer(LaneWidth.V256, m, c, d));
-                return ("fused-scalar-sequential", static (m, c, d) => CandidateChains.Sequential(Sha512Fused.Chain, m, c, d));
+                return ("package", static (m, c, d) => CandidateChains.Package(m, c, d));
         }
     }
 

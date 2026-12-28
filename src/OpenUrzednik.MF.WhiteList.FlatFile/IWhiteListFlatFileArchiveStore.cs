@@ -16,7 +16,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// before use. Every method returns its failures as results (ADR-0031), as <see cref="IWhiteListFlatFileStore"/>'s do: a store that
 /// keeps its data elsewhere maps its own library's exceptions to the library's error types (a connection failure to
 /// <see cref="ConnectionFailedError"/>, a timeout to <see cref="RequestTimeoutError"/>, …). A day the store doesn't have is a
-/// <see cref="NotFoundError"/>. Only caller cancellation and <see langword="null"/> or unreadable arguments throw (synchronously,
+/// <see cref="NotFoundError"/> (the built-in store's is a <see cref="WhiteListFlatFileArchiveNotFoundError"/>, with the day). Only caller cancellation and <see langword="null"/> or unreadable arguments throw (synchronously,
 /// before the task exists); the built-in store also lets an <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/>
 /// of the app's own file system propagate (a full disk, missing permissions), as each of its methods documents.
 /// </para>
@@ -81,13 +81,13 @@ public interface IWhiteListFlatFileArchiveStore
     Task<OpenUrzednikResult<Stream>> OpenPreviousAsync(DateTime day, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Lists the archives the store has, oldest first: each day (midnight, <see cref="DateTimeKind.Unspecified"/>) with the length of
-    /// what the store keeps for it, the archive and its previous archive together.
+    /// Lists the days the store has an archive of, oldest first: each day (midnight, <see cref="DateTimeKind.Unspecified"/>) with the
+    /// length of what the store keeps for it, the archive and its previous archive together.
     /// </summary>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The archives (empty when the store has none), or the store's error.</returns>
+    /// <returns>One entry per day (empty when the store has none), or the store's error.</returns>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
-    Task<OpenUrzednikResult<IReadOnlyList<WhiteListFlatFileArchiveInfo>>> ListAsync(CancellationToken cancellationToken = default);
+    Task<OpenUrzednikResult<IReadOnlyList<WhiteListFlatFileArchiveInfo>>> ListDaysAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Deletes the archive of a day and its previous archive. A reader that opened one before keeps reading what it opened.
@@ -97,5 +97,5 @@ public interface IWhiteListFlatFileArchiveStore
     /// <returns>Success; a <see cref="NotFoundError"/> when the store has nothing of the day (two processes that share a store can both
     /// delete a day: the second should treat it as already deleted); or the store's error.</returns>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
-    Task<OpenUrzednikResult> DeleteAsync(DateTime day, CancellationToken cancellationToken = default);
+    Task<OpenUrzednikResult> DeleteDayAsync(DateTime day, CancellationToken cancellationToken = default);
 }

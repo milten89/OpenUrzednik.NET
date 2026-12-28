@@ -90,7 +90,7 @@ if (result.IsSuccess)
 - `CheckNipBankAccountAsync` looks up the pair's own hash first; only when that isn't found and the account's bank has masks of virtual accounts in the file does it look up the account through each mask (`VirtualAccount` is then `true`). `CheckNipAsync` checks a NIP alone.
 - `VatStatus` is `Active` or `Exempt` for the list that holds the pair, and `null` when the file doesn't hold it. The result carries the file's day, never a hash.
 - An invalid NIP (format or check digit) or an account that isn't 26 digits is a `ValidationError<string>` with the value masked, both at once, and the store isn't asked. The account's NRB check digits aren't checked, as in the ministry's specification: its own test accounts fail them but are on the list. A mistyped account isn't an error; it just isn't found (`VatStatus` is `null`).
-- `WhiteListFlatFileDiskStore` keeps each day as its binary day file in one directory (`WhiteListFlatFileDiskStoreOptions.Directory`) and maps it into memory for lookups, so processes on one machine share the pages. The import takes the day's working file over by a rename, so disposing the day afterwards leaves the stored file alone. Dispose the store to unmap its days.
+- `WhiteListFlatFileDiskStore` keeps each day as its binary day file in one directory (`WhiteListFlatFileDiskStoreOptions.Directory`) and maps it into memory for lookups, so processes on one machine share the pages (`WhiteListFlatFileDiskStoreOptions.ReadMethod`: `MemoryMapped` is the only read method so far, and `null`, the default, maps too). The import takes the day's working file over by a rename, so disposing the day afterwards leaves the stored file alone. Dispose the store to unmap its days.
 - The day's file reaches the disk (`FileStream.Flush(true)`, a flush to the disk) before the import renames it into place, so after a power loss a stored day doesn't miss data the operating system still held in its cache. The rename itself isn't flushed: .NET has no API for that (a flush of the directory on Linux and macOS), so a power loss or an operating system crash just after an import can lose the day, which the next refresh imports again. A work directory (`WhiteListFlatFileOptions.WorkDirectory`) on another volume than the store's makes the operating system copy the file instead of renaming it, and that copy isn't flushed: keep both on one volume, as the defaults are.
 - The store's directory belongs to the app and to the processes that share it through a store. While the app runs, nothing else may write to, truncate or replace the files in it. The store itself never changes a stored file in place: it moves or copies the day into a hidden file that is already flushed, then renames it into place, and it deletes or renames a day's file, never edits it. To restore a day from a backup, import it; don't copy over its file.
 - If another process truncates a file the store has mapped (a `truncate` command, an editor, a restore that writes in place), the next read of a page past the new end crashes the app. On Linux (tested with .NET 10) the read faults (the kernel sends SIGBUS), and the runtime turns that into a fatal `AccessViolationException` that no `catch` handles: the process aborts with exit code 134. The operating system doesn't prevent it, because file locks on Linux and macOS are advisory, so the store's `FileShare.Read | FileShare.Delete` on the mapped file keeps no other process out. On Windows that share mode makes the operating system refuse other writers, but it lets them delete or rename the file. On Linux a file another process deletes or renames while it is mapped is harmless, since the mapping stays valid until the store unmaps it. A file rewritten in place doesn't crash the app, but lookups read whatever the file holds then.
@@ -101,13 +101,70 @@ if (result.IsSuccess)
   - When the file system refuses the delete or the rename of `Remove` or `Quarantine`, the lookup throws the `IOException` or `UnauthorizedAccessException`, and the file stays. The next lookup of the day tries only the rename again, without a second check or log entry.
 - `WhiteListFlatFileMemoryStore` keeps the hashes on the managed heap (about 237 MB per day in December 2026). On .NET Framework a list longer than about 33 million hashes needs `gcAllowVeryLargeObjects`.
 - Importing a day a store already has keeps the stored day and returns success: the ministry publishes one file per day, so it's the same day again. To store a day anew, delete it first.
-- Both stores return a day they don't have as a `NotFoundError`, also from `DeleteDayAsync`: two processes sharing a directory can both delete a day, and the second one gets the error. The disk store lets an `IOException` or `UnauthorizedAccessException` of its directory propagate, after it cleans up: a failed import leaves the stored days as they were.
+- Both stores return a day they don't have as a `WhiteListFlatFileDayNotFoundError` (a `NotFoundError`, with the day), also from `DeleteDayAsync`: two processes sharing a directory can both delete a day, and the second one gets the error. The disk store lets an `IOException` or `UnauthorizedAccessException` of its directory propagate, after it cleans up: a failed import leaves the stored days as they were.
 
-On .NET 10 and later, `WhiteListFlatFileDateOnlyExtensions` adds `DateOnly` overloads of both checks.
+On .NET 10 and later, `WhiteListFlatFileDateOnlyExtensions` adds `DateOnly` overloads of both checks, of the download client's methods and of the refresher's (`IWhiteListFlatFileRefresher`, which `WhiteListFlatFileRefresher` implements so you can mock it).
+
+## Choosing a profile
+
+`WhiteListFlatFileOptions.Profile` picks one of three performance profiles. A profile is a preset of the few options where speed costs memory or threads; every other step runs the same code in every profile. [ADR-0027](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0027-white-list-flat-file-storage-and-lookup.md) records the decision (**Performance profiles**), and [#464's run](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-22-flat-file-alternatives/README.md#proposed-profiles) has every measurement.
+
+```csharp
+var verifier = new WhiteListFlatFileVerifier(store, new WhiteListFlatFileOptions { Profile = WhiteListFlatFileProfile.Speed });
+```
+
+### The three profiles
+
+| Profile | For | A check's mask candidates | Disk store |
+|---|---|---|---|
+| `Balanced` (the default) | A server that runs many checks at once | On the calling thread | Maps the day file |
+| `Memory` | A small container or a low memory limit | On the calling thread | Maps the day file: in this version `Memory` sets what `Balanced` does |
+| `Speed` | An app that waits on one check at a time | Spread over the cores | Maps the day file |
+
+Resource use, the same in every profile except for the threads:
+
+- **Threads:** `Balanced` and `Memory` start none. `Speed` runs a check's mask candidates on up to one thread-pool thread per logical processor, the calling thread among them, and at most one thread per four candidates (per candidate where the CPU has no AVX2, and on the `netstandard2.0` build: .NET Framework, .NET 8 and .NET 9).
+- **Private memory:** about 50 MB with the disk store.
+- **Working set:** about 300 MB, mostly the mapped day file's pages, which processes on one machine share and the operating system takes back under memory pressure.
+- **Disk:** about 237 MB per stored day, and about 0.5 GB more while a day is prepared ([Work directory and disk space](#work-directory-and-disk-space)).
+
+Whole checks of an account at the bank with the most masks (the exact hash and 23 candidates, then their lookups), on the real day of 14.12.2026 (Windows, 24 logical processors with AVX-512):
+
+| Profile | One check at a time, .NET 10 | Every core busy, .NET 10 | One check at a time, .NET Framework | Every core busy, .NET Framework |
+|---|---:|---:|---:|---:|
+| `Balanced` | 10.4 ms | 853 checks/s | 53.5 ms | 141 checks/s |
+| `Memory` | as `Balanced` | as `Balanced` | as `Balanced` | as `Balanced` |
+| `Speed` | 3.8 ms (2.7 times as fast) | 667 checks/s (22 % fewer) | 8.5 ms (6.3 times as fast) | 142 checks/s (the same) |
+
+Only a check that misses the account's own hash at a bank with masks computes candidates, so a check of a NIP alone, or of a pair the list holds, takes the same time in every profile (about 3.5 ms on .NET 10). A refresh takes the same in every profile in this version: about 12 s, at a peak working set of about 115 MB.
+
+### Options a profile sets
+
+An option you set on its own wins over the profile's default:
+
+```csharp
+var options = new WhiteListFlatFileOptions
+{
+    Profile = WhiteListFlatFileProfile.Speed,
+    MaxMaskCandidateThreads = 4, // at most four threads per check instead of every logical processor
+};
+```
+
+| Option | `Balanced` | `Memory` | `Speed` | What it changes |
+|---|---|---|---|---|
+| `MaxMaskCandidateThreads` | 1 | 1 | `Environment.ProcessorCount` | The most threads one check's mask candidates run on. More threads cut one check's latency: the 24 chains take 3.60 ms over 24 cores against 10.26 ms on one thread (.NET 10; 7.65 ms against 52.45 ms on .NET Framework). But each check splits and joins its work, and runs four vector lanes per thread instead of eight (on a CPU with AVX-512), so with every core busy a server does about 20 to 25 % fewer checks per second. Memory: a few kilobytes per check either way. |
+
+### Containers
+
+On Linux a container's memory limit (cgroup v2) counts the mapped day file's page cache. With a limit that can't hold the 237 MB day file next to the process, below about 320 MB, lookups lose most of their speed (about 30 thousand per second at 256 MiB, against 2.2 million without a limit), and at 128 MiB or less lookups through the mapping don't finish. Every profile maps the day file in this version, so give such a container at least about 320 MB. A refresh needs a limit of at least 128 MiB with every profile; it fails at 64 MiB. Windows keeps the mapping usable under a limit (about 700 thousand lookups per second at 64 MiB).
+
+### Cold cache
+
+On Linux the first lookup in a day file opened with a cold page cache takes about 9 ms with the mapping, and p99 of the first 1,000 lookups is 7.5 ms, while the median stays at about 3 µs; once the pages in use are cached, lookups take microseconds. Every profile maps the day file in this version, so the first checks after a restart or a refresh can take a few milliseconds more.
 
 ## Logging and tracing
 
-The client's last constructor parameter, `telemetry`, takes an `OpenUrzednikTelemetry` with `Logger`, `TraceSource` and `Metrics`, as the [White List clients](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#logging-and-tracing) do. Without them it logs nothing, and on .NET 10 and later it records spans and metrics on the `OpenUrzednik.MF.WhiteList.FlatFile` source and meter (`WhiteListFlatFileTelemetry.SourceName`); on the `netstandard2.0` build (.NET Framework, .NET 8 and .NET 9) it records none. Logs go to a category named after the client's full type name. The disk store's constructor takes an `OpenUrzednikTelemetry` too, for its one log event (`StoredDayDamaged`, below); it records no spans or metrics. The refresher's last constructor parameter, `telemetry`, takes one for its spans and metrics on the same source and meter; it writes no log entries, and the download client it's given keeps its own telemetry. No tag, log entry or error carries a hash from the lists: they hold days, sizes, counts and outcomes (a checksum error carries only the file's checksums).
+The client's last constructor parameter, `telemetry`, takes an `OpenUrzednikTelemetry` with `Logger`, `TraceSource` and `Metrics`, as the [White List clients](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#logging-and-tracing) do. Without them it logs nothing, and on .NET 10 and later it records spans and metrics on the `OpenUrzednik.MF.WhiteList.FlatFile` source and meter (`WhiteListFlatFileTelemetry.SourceName`); on the `netstandard2.0` build (.NET Framework, .NET 8 and .NET 9) it records none. Logs go to a category named after the client's full type name. The disk store's constructor takes an `OpenUrzednikTelemetry` too, for its one log event (`StoredDayDamaged`, below); it records no spans or metrics. The refresher's last constructor parameter, `telemetry`, takes one for its spans and metrics on the same source and meter, and for its one log event (`ArchiveDamaged`, below); the download client it's given keeps its own telemetry. No tag, log entry or error carries a hash from the lists: they hold days, sizes, counts and outcomes (a checksum error carries only the file's checksums).
 
 ## Telemetry reference
 
@@ -167,6 +224,7 @@ Every entry has an event id; `WhiteListFlatFileLogEvents` lists them as constant
 | 2003 | `DayNotFound` | Warning | A check asked for a day the hot store doesn't have. Only the operation and the day are logged. |
 | 2004 | `StoreFailed` | Warning | The hot store returned an error to a check, or a day's info that doesn't fit it. Only the operation, the day and the error code are logged. |
 | 2005 | `StoredDayDamaged` | Warning | The disk store's check of a stored day file failed. Only the day, the error code and the `DamagedDay` handling are logged; for a damaged 4 KiB block, the day, the block's offset and the handling, once per block. |
+| 2006 | `ArchiveDamaged` | Warning | The refresher found a day's archive in the archive store damaged and replaced it with a checked download, or restored the day's previous archive (`WhiteListFlatFileOptions.DamagedArchive`). Only the day, the damaged archive's error code and where the day came from (`download`, `previous_archive`) are logged. |
 
 ## .NET Framework
 

@@ -12,7 +12,7 @@ namespace OpenUrzednik.Benchmarks.Alternatives.MaskCandidates;
 /// exact hash and 23 candidates, 24 chains. <c>Baseline</c> runs them one by one with the baseline chain; the others one by one with a
 /// faster chain, across cores, several per vector, or both. <c>ExactThenCandidates512</c> is the verifier's order (ADR-0027: the exact
 /// hash first, the candidates after a miss) with the candidates eight at a time; <c>Package</c> the same order with the package's code
-/// (#478). The global setup checks every case's 24 digests
+/// (#478), and <c>PackageSpeed</c> with the Speed profile's candidates over the cores (#479). The global setup checks every case's 24 digests
 /// against the baseline's.
 /// </summary>
 [MemoryDiagnoser]
@@ -82,6 +82,9 @@ public class MaskCandidateAlternatives
     [Benchmark]
     public byte Package() => Run(static (m, c, d) => CandidateChains.Package(m, c, d));
 
+    [Benchmark]
+    public byte PackageSpeed() => Run(static (m, c, d) => CandidateChains.PackageParallel(m, c, d));
+
     /// <summary>Every strategy the class measures (and <c>verify</c> checks), with the runtimes and hardware it needs.</summary>
     internal static (string Name, Runs Runs, Action<byte[], int, byte[]> Strategy)[] Strategies =>
     [
@@ -96,6 +99,7 @@ public class MaskCandidateAlternatives
         ("multi-buffer x8, parallel", Runs.Net | Runs.Vector512, static (m, c, d) => CandidateChains.MultiBufferParallel(LaneWidth.V512, m, c, d)),
         ("exact, then candidates x8", Runs.Net | Runs.Vector512, static (m, c, d) => CandidateChains.ExactThenCandidates(LaneWidth.V512, m, c, d)),
         ("package: exact, then HashChain.ComputeAll", Runs.All, static (m, c, d) => CandidateChains.Package(m, c, d)),
+        ("package, Speed: exact, then HashChain.ComputeAllParallel", Runs.All, static (m, c, d) => CandidateChains.PackageParallel(m, c, d)),
     ];
 
     /// <summary>

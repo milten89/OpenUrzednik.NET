@@ -2,7 +2,9 @@ using System.Net;
 
 using NSubstitute;
 
+using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
@@ -96,6 +98,82 @@ public sealed partial class WhiteListFlatFileRefresherTest
         // Assert
         restore.Received(1).SetTag("mf_white_list_flat_file.source", "previous_archive");
         restore.DidNotReceive().SetTag("mf_white_list_flat_file.source", "download");
+    }
+
+    private const string ArchiveDamagedTemplate =
+        "MF White List flat file archive of {date} in the archive store is damaged: {code}; the day came from {source}";
+
+    [Fact]
+    public async Task RefreshAsync_DamagedArchiveDownloaded_LogsArchiveDamagedOnce()
+    {
+        // Arrange
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var sut = CreateSut(telemetry: new OpenUrzednikTelemetry { Logger = logger });
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        result.Value.ReplacedDamagedArchive.ShouldBeTrue();
+        logger.Received(1).Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.ArchiveDamaged, null, ArchiveDamagedTemplate,
+            "date", "2019-11-21", "code", IntegrityCheckFailedError.ErrorCode, "source", "download");
+        logger.ReceivedCalls().Count().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_PreviousArchiveRestored_LogsArchiveDamagedOnce()
+    {
+        // Arrange
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        _cold.AddPrevious(Day, await BinaryFileAsync());
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var sut = CreateSut(options: KeepPrevious, telemetry: new OpenUrzednikTelemetry { Logger = logger });
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        result.Value.Source.ShouldBe(WhiteListFlatFileRefreshSource.PreviousArchive);
+        logger.Received(1).Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.ArchiveDamaged, null, ArchiveDamagedTemplate,
+            "date", "2019-11-21", "code", IntegrityCheckFailedError.ErrorCode, "source", "previous_archive");
+        logger.ReceivedCalls().Count().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_DamagedArchiveReplaceFails_LogsNothing()
+    {
+        // Arrange: the download works, but the store can't replace the damaged archive, and the day has no previous archive.
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        _cold.ReplaceError = new OpenUrzednik.TestCommon.TestError("Full.");
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var sut = CreateSut(telemetry: new OpenUrzednikTelemetry { Logger = logger });
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        result.IsFailure.ShouldBeTrue();
+        logger.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefreshAsync_NoDamagedArchive_LogsNothing(bool fromArchive)
+    {
+        // Arrange: a plain download, or a good archive in the cold cache.
+        if (fromArchive)
+            _cold.Add(Day, await BinaryFileAsync());
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var sut = CreateSut(telemetry: new OpenUrzednikTelemetry { Logger = logger });
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        logger.ReceivedCalls().ShouldBeEmpty();
     }
 
     [Fact]

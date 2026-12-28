@@ -50,7 +50,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         result.Value.DeletedDays.ShouldBeEmpty();
         result.Value.ReplacedDamagedArchive.ShouldBeFalse();
         _requests.ShouldBe(0);
-        _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.ListAsync)]);
+        _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.ListDaysAsync)]);
         await store.DidNotReceive().ImportAsync(Arg.Any<WhiteListFlatFileDay>(), Arg.Any<CancellationToken>());
         var context = policy.Contexts.ShouldHaveSingleItem();
         context.AddedDay.ShouldBeNull();
@@ -309,7 +309,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
     {
         // Arrange
         _cold.Add(D(20), [1]);
-        var sut = CreateSut(options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 0 });
+        var sut = CreateSut(options: new WhiteListFlatFileOptions { MaxArchiveDays = 0 });
 
         // Act
         var result = await sut.RefreshAsync(Day, Token);
@@ -325,7 +325,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
     public async Task RefreshAsync_ColdCacheOffWithoutArchiveStore_DownloadsAndImports()
     {
         // Arrange
-        var sut = CreateSut(options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 0 }, withoutArchiveStore: true);
+        var sut = CreateSut(options: new WhiteListFlatFileOptions { MaxArchiveDays = 0 }, withoutArchiveStore: true);
 
         // Act
         var result = await sut.RefreshAsync(Day, Token);
@@ -429,7 +429,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
     {
         // Arrange
         var ministry = new FakeArchiveStore();
-        var sut = CreateSut(ministryArchiveStore: ministry, options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 0 });
+        var sut = CreateSut(ministryArchiveStore: ministry, options: new WhiteListFlatFileOptions { MaxArchiveDays = 0 });
 
         // Act
         var result = await sut.RefreshAsync(Day, Token);
@@ -510,16 +510,16 @@ public sealed partial class WhiteListFlatFileRefresherTest
         await store.Received(1).GetDayAsync(D(22), Token);
     }
 
-    // The limits a refresh applies after the import: the retention policy to the hot store, ColdCacheMaxFiles and
-    // MinistryArchiveMaxFiles to the archive stores.
+    // The limits a refresh applies after the import: the retention policy to the hot store, MaxArchiveDays and
+    // MaxMinistryArchiveDays to the archive stores.
     [Fact]
-    public async Task RefreshAsync_MinistryArchiveMaxFiles_DeletesTheOldestOriginals()
+    public async Task RefreshAsync_MaxMinistryArchiveDays_DeletesTheOldestOriginals()
     {
         // Arrange: the fake lists newest first; the oldest go first all the same.
         var ministry = new FakeArchiveStore();
         foreach (var day in new[] { D(18), D(19), D(20) })
             ministry.Add(day, [1]);
-        var sut = CreateSut(ministryArchiveStore: ministry, options: new WhiteListFlatFileOptions { MinistryArchiveMaxFiles = 2 });
+        var sut = CreateSut(ministryArchiveStore: ministry, options: new WhiteListFlatFileOptions { MaxMinistryArchiveDays = 2 });
 
         // Act
         var result = await sut.RefreshAsync(Day, Token);
@@ -533,12 +533,12 @@ public sealed partial class WhiteListFlatFileRefresherTest
     }
 
     [Fact]
-    public async Task RefreshAsync_ColdCacheMaxFiles_DeletesTheOldestArchives()
+    public async Task RefreshAsync_MaxArchiveDays_DeletesTheOldestArchives()
     {
         // Arrange
         foreach (var day in new[] { D(18), D(19), D(20) })
             _cold.Add(day, [1]);
-        var sut = CreateSut(options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 2 });
+        var sut = CreateSut(options: new WhiteListFlatFileOptions { MaxArchiveDays = 2 });
 
         // Act
         var result = await sut.RefreshAsync(Day, Token);
@@ -554,7 +554,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
     {
         // Arrange
         _cold.Add(D(20), [1]);
-        var sut = CreateSut(options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 2 });
+        var sut = CreateSut(options: new WhiteListFlatFileOptions { MaxArchiveDays = 2 });
 
         // Act
         await sut.RefreshAsync(Day, Token);
@@ -569,7 +569,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         // Arrange
         _cold.Add(D(22), [1]);
         _cold.Add(D(23), [1]);
-        var sut = CreateSut(options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 1 });
+        var sut = CreateSut(options: new WhiteListFlatFileOptions { MaxArchiveDays = 1 });
 
         // Act
         var result = await sut.RefreshAsync(new DateTime(2019, 11, 21, 9, 0, 0), Token);
@@ -586,7 +586,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         foreach (var day in new[] { D(18), D(19), D(20) })
             _cold.Add(day, [1]);
         _cold.DeleteError = static day => day == D(18) ? new NotFoundError("Gone.") : null;
-        var sut = CreateSut(options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 2 });
+        var sut = CreateSut(options: new WhiteListFlatFileOptions { MaxArchiveDays = 2 });
 
         // Act
         var result = await sut.RefreshAsync(Day, Token);
@@ -604,7 +604,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         foreach (var day in new[] { D(18), D(19) })
             _cold.Add(day, [1]);
         _cold.DeleteError = static _ => new TestError("Refused.");
-        var sut = CreateSut(ministryArchiveStore: ministry, options: new WhiteListFlatFileOptions { ColdCacheMaxFiles = 1 });
+        var sut = CreateSut(ministryArchiveStore: ministry, options: new WhiteListFlatFileOptions { MaxArchiveDays = 1 });
 
         // Act
         var result = await sut.RefreshAsync(Day, Token);
@@ -612,8 +612,8 @@ public sealed partial class WhiteListFlatFileRefresherTest
         // Assert: the first failed delete ends the refresh; the ministry store isn't trimmed.
         ShouldFailWith<TestError>(result);
         (await HotHasDayAsync()).ShouldBeTrue();
-        _cold.Calls.Count(call => call == nameof(IWhiteListFlatFileArchiveStore.DeleteAsync)).ShouldBe(1);
-        ministry.Calls.ShouldNotContain(nameof(IWhiteListFlatFileArchiveStore.ListAsync));
+        _cold.Calls.Count(call => call == nameof(IWhiteListFlatFileArchiveStore.DeleteDayAsync)).ShouldBe(1);
+        ministry.Calls.ShouldNotContain(nameof(IWhiteListFlatFileArchiveStore.ListDaysAsync));
     }
 
     [Fact]
@@ -645,11 +645,11 @@ public sealed partial class WhiteListFlatFileRefresherTest
     }
 
     [Fact]
-    public async Task RefreshAsync_DefaultPolicy_KeepsTheHotCacheMaxDaysNewestDays()
+    public async Task RefreshAsync_DefaultPolicy_KeepsTheMaxStoreDaysNewestDays()
     {
         // Arrange
         var store = HotStore(hasDay: false, D(18), D(19), D(20), Day);
-        var sut = CreateSut(store, options: new WhiteListFlatFileOptions { HotCacheMaxDays = 2 });
+        var sut = CreateSut(store, options: new WhiteListFlatFileOptions { MaxStoreDays = 2 });
 
         // Act
         var result = await sut.RefreshAsync(Day, Token);
@@ -715,7 +715,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
         // Arrange
         var store = HotStore(hasDay: false, D(19), D(20), Day);
         store.DeleteDayAsync(D(19), Arg.Any<CancellationToken>()).Returns(OpenUrzednikResult.Failure(new NotFoundError("Gone.")));
-        var sut = CreateSut(store, options: new WhiteListFlatFileOptions { HotCacheMaxDays = 1 });
+        var sut = CreateSut(store, options: new WhiteListFlatFileOptions { MaxStoreDays = 1 });
 
         // Act
         var result = await sut.RefreshAsync(Day, Token);
@@ -732,14 +732,14 @@ public sealed partial class WhiteListFlatFileRefresherTest
         // Arrange
         var store = HotStore(hasDay: false, D(20), Day);
         store.DeleteDayAsync(D(20), Arg.Any<CancellationToken>()).Returns(OpenUrzednikResult.Failure(new TestError("Refused.")));
-        var sut = CreateSut(store, options: new WhiteListFlatFileOptions { HotCacheMaxDays = 1 });
+        var sut = CreateSut(store, options: new WhiteListFlatFileOptions { MaxStoreDays = 1 });
 
         // Act
         var result = await sut.RefreshAsync(Day, Token);
 
         // Assert
         ShouldFailWith<TestError>(result);
-        _cold.Calls.ShouldNotContain(nameof(IWhiteListFlatFileArchiveStore.ListAsync));
+        _cold.Calls.ShouldNotContain(nameof(IWhiteListFlatFileArchiveStore.ListDaysAsync));
     }
 
     [Fact]
