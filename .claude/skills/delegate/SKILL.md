@@ -1,6 +1,6 @@
 ---
 name: delegate
-description: Hand an OpenUrzednik.NET issue to the implementer agent and take its work to a reviewed PR - when two issues may run at once, the brief and the model to pick, what the implementer's done-gate checks, the reviewer run and watching the PR's checks. Use when delegating implementation, when a PR's CI reports a mutation survivor, or before you run the reviewer.
+description: Hand an OpenUrzednik.NET issue to the implementer agent and take its work to a reviewed PR - when two issues may run at once, when an Opus design note comes first, the brief, what the implementer's done-gate checks, the reviewer run and watching the PR's checks. Use when delegating implementation, when a PR's CI reports a mutation survivor, or before you run the reviewer.
 ---
 
 # Delegate an issue
@@ -16,7 +16,13 @@ You (the main session) brief, review and publish; the `implementer` agent builds
 
 Name the issue, the base branch, the worktree folder (outside the repository, under your scratchpad), what is in and out of scope, the decisions the maintainer already made, and the attribution lines for the commits. The implementer reads the issue itself; don't paste it.
 
-Model and effort come from the agent's frontmatter: **Sonnet, medium**, which suits a well-specified issue. Pass `model: opus` (and `effort: high`) when the issue is design-heavy: a public API shape, a new provider or endpoint family, concurrency, anything an ADR will govern, or strict mutation code. `maxTurns` caps a run at 200 turns; a run that hits it returns partial output, and you resume it with the same agent.
+Model and effort come from the agent's frontmatter: **Sonnet, medium**. `maxTurns` caps a run at 200 turns; a run that hits it returns partial output, and you resume it with the same agent.
+
+## Design first, for a design-heavy issue
+
+**Opus designs, Sonnet implements.** A well-specified issue goes straight to the implementer. A design-heavy one (a new package, a hosted service, a public API shape, a concurrency design such as a pipelined refresh, anything an ADR will govern) first gets a short design note, written by an Opus agent and posted as a comment on the issue by you; the implementer then implements that note, which you put in its brief. Examples: #360, #361 and #487 need the note; #484, #485, #491 and #541 are well specified and don't.
+
+The note's author is a **general-purpose agent with `model: opus`** and this fixed brief, not a new `designer` agent: the task is occasional and read-only by its brief, so a second agent file (with its own guard hook, rows in `AGENTS.md` and the checker) would add upkeep for no enforcement the brief doesn't give; make it an agent if it is used often. The brief: *Read the issue with its comments, `CLAUDE.md`, the rule files for the paths it touches and the ADRs of the area; write no code and change no file. Return a note of at most 500 words with: the types and the public API (the `PublicAPI.Unshipped.txt` lines); where each part lives (project, folder, shared source); the error and telemetry behaviour (result types, error codes, telemetry names); the tests to write, with what each proves and the error paths; the risks and open decisions for the maintainer; and the ADR it needs or contradicts, if any.* Post the note on the issue before the implementer starts, and give an open decision to the maintainer first.
 
 ## What the implementer checks
 

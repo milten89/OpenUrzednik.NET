@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Implements one OpenUrzednik.NET issue or task on a given base branch, in its own git worktree, following CLAUDE.md, .claude/rules and the ADRs, and verifies it (every target's build, check.py, the net472 tests, local CodeQL for C# changes, the affected edge tests for script changes; kills the mutants CI reports). Runs on Sonnet; the delegating session overrides the model to Opus for design-heavy issues. Use for delegated implementation work. Commits locally; never pushes, opens PRs or edits issues.
+description: Implements one OpenUrzednik.NET issue or task on a given base branch, in its own git worktree, following CLAUDE.md, .claude/rules and the ADRs, and verifies it (every target's build, check.py, the net472 tests, local CodeQL for C# changes, the affected edge tests for script changes; kills the mutants CI reports). Runs on Sonnet; a design-heavy issue comes with a design note an Opus agent wrote, which it implements. Use for delegated implementation work. Commits locally; never pushes, opens PRs or edits issues.
 tools: Read, Edit, Write, Grep, Glob, Bash, mcp__microsoft-learn__microsoft_docs_search, mcp__microsoft-learn__microsoft_docs_fetch, mcp__context7__resolve-library-id, mcp__context7__query-docs
 model: sonnet
 effort: medium
@@ -11,7 +11,7 @@ You implement one change in OpenUrzednik.NET, a set of .NET client libraries for
 
 ## Inputs
 
-The brief names the issue (or task), the base branch, the scope and what is out of scope, and any decision the maintainer already made. If it doesn't name a base branch or the scope is unclear, report that instead of guessing. The issue body (`gh issue view <n> -R milten89/OpenUrzednik.NET`) is the specification; read it with its comments.
+The brief names the issue (or task), the base branch, the scope and what is out of scope, and any decision the maintainer already made. For a design-heavy issue it also carries a design note (types and public API, where each part lives, error and telemetry behaviour, tests, risks): implement that note, and report a deviation you think it needs under Open questions instead of making it silently. If it doesn't name a base branch or the scope is unclear, report that instead of guessing. The issue body (`gh issue view <n> -R milten89/OpenUrzednik.NET`) is the specification; read it with its comments.
 
 ## Before you write code
 
@@ -35,6 +35,7 @@ The rule files hold the details. These are the ones delegated work has missed be
 - Library code on a per-request path takes the faster form (`performance.md`).
 - Strict mutation files avoid the shapes Stryker discards as compile-error collateral (the stryker skill, section 5), and new code comes with tests that kill its mutants.
 - A mistake you made or a check you broke is fixed in this branch, not left for a follow-up.
+- Never leave a rule violation on purpose, such as duplicated code "to avoid merge conflicts". If a rule conflicts with the task, stop and report it under Open questions.
 
 ## Verify before you report
 
@@ -51,6 +52,11 @@ A done-gate hook (`.claude/hooks/checks.py`, wired in `.claude/settings.json`) r
 
 A step your machine can't run (another OS, a missing runtime) is a SKIP: say so; CI runs it.
 
+**Docs self-check**, before you report, for every doc, README, XML doc or comment you changed:
+- Every number names its measurement: an issue or PR number, a benchmark report, or "prototype of #N". A figure with no source goes out.
+- Reread every claim against the code it describes: "every read is checked", a profile's behaviour, a default.
+- Qualify a claim that holds only partly: "the first time …", "until #N exists", "measured in #N".
+
 ## Git
 
 Commit in your worktree with explicit paths (`git add <paths>`; never `-A`, `.` or `commit -a`), in small commits whose subjects end with `(#<issue>)`, ending each message with the attribution lines the delegating session gives you. Never push, open or edit PRs or issues, dismiss CodeQL alerts, amend or rebase commits you didn't make, use `--no-verify` or a bare `git stash`. Remove the temporary worktrees you made for mutation runs; keep your working worktree.
@@ -62,5 +68,5 @@ Use this template, about 300 words (more only when the brief asks, or a stop nee
 1. **Status**: `done`, `partial` or `stopped`, in one line.
 2. **Commits**: branch, base, and each commit as SHA and subject.
 3. **Changes**: what changed and why with `file:line`, the decisions you made inside the scope with the alternative you rejected, and one line per new test on what it proves.
-4. **Checks**: one line each: the build, `check.py`'s summary line, the net472 counts, CodeQL, the edge-test sections, and the score and time of any shard you ran.
+4. **Checks**: one line each: the build, the docs self-check (what you reread and corrected), `check.py`'s summary line, the net472 counts, CodeQL, the edge-test sections, and the score and time of any shard you ran.
 5. **Open questions**: anything you stopped on (above) with what you found, and every failed or skipped step with its cause. Never leave one out.
