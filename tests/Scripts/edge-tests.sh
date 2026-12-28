@@ -1228,7 +1228,7 @@ expect "T7 pr_status: no gh on PATH exits 3 without a traceback" 3 "^gh: " env P
 # ---------- U: .github/scripts/stale_names.py, on generated repositories ----------
 sn="$repo/.github/scripts/stale_names.py"
 # ucase <name> -> a git repo with a package (one shipped type with a member, one unshipped type), a README and an XML doc that name
-# them, the base branch `base` at that commit, and the work on `main` after it.
+# them, the base branch `base` at that commit, and the work on `work` after it.
 ucase() {
   local d="$work/u-$1"; rm -rf "$d"; mkdir -p "$d/src/P" "$d/docs/adr" "$d/docs/release-notes"
   printf 'P.Old\nP.Old.Name.get -> string!\nP.Old.Old() -> void\nP.Keep\n' > "$d/src/P/PublicAPI.Shipped.txt"
@@ -1262,6 +1262,20 @@ printf 'P.Old\nP.Old.Name.get -> string!\nP.Old.Old() -> void\nP.Keep\nP.Fresh\n
 printf 'Old and Fresh.Value.\n' > "$d/README.md"
 ucommit "$d"
 expect "U4 stale_names: names moved from the unshipped to the shipped list are not removed" 0 "no removed public API name" python3 -I -B "$sn" --root "$d" --base base
+d=$(ucase rename)
+git -C "$d" checkout -q base; printf 'P.Keep\nP.Keep.DeleteAsync() -> int\n' > "$d/src/P/PublicAPI.Shipped.txt"
+git -C "$d" -c user.name=t -c user.email=t@t commit -qam delete; git -C "$d" checkout -q work; git -C "$d" -c user.name=t -c user.email=t@t merge -q base
+printf 'P.Keep\nP.Keep.DeleteDayAsync() -> int\n' > "$d/src/P/PublicAPI.Shipped.txt"
+printf 'Call DeleteAsync, then DeleteDayAsync.\n' > "$d/README.md"
+ucommit "$d"
+expect "U6 stale_names: a renamed member (DeleteAsync to DeleteDayAsync) still named alone in the README fails" 1 "README.md:1: .DeleteAsync. was removed" python3 -I -B "$sn" --root "$d" --base base
+expect "U6b stale_names: ... and the new name isn't flagged" 0 "" bash -c "! python3 -I -B '$sn' --root '$d' --base base | grep -q 'DeleteDayAsync. was'"
+d=$(ucase moved-package); mkdir -p "$d/src/Q"
+printf 'P.Keep\n' > "$d/src/P/PublicAPI.Shipped.txt"; printf 'P.Fresh\nP.Fresh.Value.get -> int\n' > "$d/src/P/PublicAPI.Unshipped.txt"
+printf 'Q.Old\nQ.Old.Name.get -> string!\n' > "$d/src/Q/PublicAPI.Unshipped.txt"; : > "$d/src/Q/PublicAPI.Shipped.txt"
+printf 'Use Old and Old.Name.\n' > "$d/README.md"
+ucommit "$d"
+expect "U7 stale_names: a type and member moved to another package aren't removed" 0 "no removed public API name" python3 -I -B "$sn" --root "$d" --base base
 d=$(ucase noversion)
 expect "U5 stale_names: a missing base is exit 3, not a pass" 3 "no merge base of HEAD and nothere" python3 -I -B "$sn" --root "$d" --base nothere
 expect "U5b stale_names: an unknown option is a usage error" 2 "unrecognized arguments" python3 -I -B "$sn" --quick

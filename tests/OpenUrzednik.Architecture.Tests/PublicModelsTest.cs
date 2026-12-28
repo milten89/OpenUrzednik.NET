@@ -34,7 +34,7 @@ public class PublicModelsTest
         var offenders = Offenders(
         [
             typeof(PlainModel), typeof(SealedRecordModel), typeof(OpenRecordModel), typeof(ClassWithAMethod), typeof(OptionsLikeClass),
-            typeof(DerivedClass), typeof(WithoutProperties),
+            typeof(DerivedClass), typeof(WithoutProperties), typeof(PlainModelWithAHelper),
         ]);
 
         // Assert
@@ -42,6 +42,7 @@ public class PublicModelsTest
         [
             typeof(PlainModel).FullName + ": a model that isn't a record",
             typeof(OpenRecordModel).FullName + ": a model that isn't sealed",
+            typeof(PlainModelWithAHelper).FullName + ": a model that isn't a record",
         ]);
     }
 
@@ -78,11 +79,12 @@ public class PublicModelsTest
     private static bool IsInitOnly(PropertyInfo property)
         => property.SetMethod!.ReturnParameter.GetRequiredCustomModifiers().Any(modifier => modifier.FullName == "System.Runtime.CompilerServices.IsExternalInit");
 
-    // A method that isn't a property accessor, a constructor, or what a record or an equality override generates.
+    // A public method that isn't a property accessor, a constructor, or what a record or an equality override generates (private helpers
+    // and compiler-generated members aren't part of the shape).
     private static bool HasOwnMethods(Type type)
     {
         string[] allowed = ["Equals", "GetHashCode", "ToString", "PrintMembers", "Deconstruct", "<Clone>$", "op_Equality", "op_Inequality", "get_EqualityContract"];
-        return type.GetMethods(Declared).Any(method => !method.IsSpecialName && !allowed.Contains(method.Name));
+        return type.GetMethods(Declared).Any(method => method.IsPublic && !method.IsSpecialName && !allowed.Contains(method.Name));
     }
 
     // Fixtures: a model written as a plain class, a sealed record, an unsealed record, and what isn't a model. The test reads them
@@ -91,6 +93,15 @@ public class PublicModelsTest
     internal sealed class PlainModel(int value)
     {
         public int Value { get; } = value;
+    }
+
+    internal sealed class PlainModelWithAHelper(int value)
+    {
+        public int Value { get; } = value;
+
+        private int Twice() => Value * 2;
+
+        public override string ToString() => Twice().ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     internal sealed record SealedRecordModel(int Value);

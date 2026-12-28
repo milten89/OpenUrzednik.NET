@@ -11,7 +11,7 @@ A removed name is one that a PublicAPI.Shipped.txt or PublicAPI.Unshipped.txt of
 --base (the working tree counts, so uncommitted changes are checked too): a line deleted, or a `*REMOVED*` line added. A name
 whose type or member is still declared in any PublicAPI file of the same package (a move from Unshipped to Shipped, a renamed
 parameter, an overload) isn't removed. A removed type is looked for as a word (`WhiteListFlatFileFoo`), a removed member as
-`Type.Member`. They are looked for in README*.md (the root's and the packages'), docs/**/*.md without docs/adr and docs/release-notes (the records
+`Type.Member`, and alone when no package declares a member of that name. They are looked for in README*.md (the root's and the packages'), docs/**/*.md without docs/adr and docs/release-notes (the records
 and the notes of a release are history), samples/**/*.md, and in the `///` lines of src/**/*.cs.
 The message names the file, the line and the name: change the text to the new name (or remove it), as the PublicAPI diff shows.
 Exit codes: 0 no stale name; 1 a stale name; 2 a usage error; 3 the merge base can't be found (a shallow clone without --base).
@@ -82,8 +82,8 @@ def current_names(root: Path, files: Iterable[str]) -> tuple[set[str], set[str]]
     return types, members
 
 
-def removed_names(root: Path, base: str) -> tuple[dict[str, set[str]], dict[str, set[str]], str]:
-    """(removed types, removed members) of each package, with where they were removed from."""
+def removed_names(root: Path, base: str) -> tuple[dict[str, set[str]], dict[str, set[str]], set[str]]:
+    """(removed types, removed members) of each package, and the `Type.Member` names still declared in any package."""
     merge_base = git(root, "merge-base", "HEAD", base)
     if merge_base.returncode != 0 or not merge_base.stdout.strip():
         print(f"stale_names: no merge base of HEAD and {base}: fetch it, or pass --base", file=sys.stderr)
@@ -109,10 +109,15 @@ def removed_names(root: Path, base: str) -> tuple[dict[str, set[str]], dict[str,
                 candidate_types.add(type_name)
             if member:
                 candidate_members.add(member)
-        still_types, still_members = current_names(root, package_files)
-        types[package] = candidate_types - still_types
-        members[package] = candidate_members - still_members
-    return types, members, merge_base.stdout.strip()
+        types[package] = candidate_types
+        members[package] = candidate_members
+    # Still declared in any package (by its short name, so a move to another namespace counts): not removed.
+    still_types, still_members = current_names(root, files)
+    still_short = {name.split(".")[-1] for name in still_types}
+    for package in by_package:
+        types[package] = {name for name in types[package] if name.split(".")[-1] not in still_short}
+        members[package] -= still_members
+    return types, members, still_members
 
 
 def scanned_files(root: Path) -> list[Path]:
@@ -126,7 +131,8 @@ def scanned_files(root: Path) -> list[Path]:
 
 
 def find_stale(root: Path, base: str) -> list[str]:
-    removed_types, removed_members, _ = removed_names(root, base)
+    removed_types, removed_members, still_members = removed_names(root, base)
+    still_bare = {member.split(".")[-1] for member in still_members}
     patterns: list[tuple[re.Pattern[str], str, str]] = []
     for package in sorted(removed_types):
         for name in sorted(removed_types[package]):
@@ -134,6 +140,9 @@ def find_stale(root: Path, base: str) -> list[str]:
             patterns.append((re.compile(rf"(?<![\w.]){re.escape(short)}(?!\w)"), short, package))
         for name in sorted(removed_members[package]):
             patterns.append((re.compile(rf"(?<!\w){re.escape(name)}(?!\w)"), name, package))
+            bare = name.split(".")[-1]
+            if bare not in still_bare:  # a renamed member (DeleteAsync -> DeleteDayAsync) is named alone in prose and crefs
+                patterns.append((re.compile(rf"(?<![\w.]){re.escape(bare)}(?!\w)"), bare, package))
     if not patterns:
         return []
     problems = []
