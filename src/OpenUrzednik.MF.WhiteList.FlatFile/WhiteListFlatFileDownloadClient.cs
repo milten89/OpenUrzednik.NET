@@ -87,7 +87,7 @@ public sealed class WhiteListFlatFileDownloadClient
         options?.Validate();
 
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _validatorSecondThread = ProfileDefaults.ValidatorSecondThread(options ?? new WhiteListFlatFileOptions());
+        _validatorSecondThread = ProfileDefaults.ValidatorSecondThread(options ?? new WhiteListFlatFileOptions(), Environment.ProcessorCount);
         _telemetry = new ClientTelemetry(telemetry?.Logger, telemetry?.TraceSource, WhiteListFlatFileTelemetry.SourceName, telemetry?.Metrics);
         _connection = WhiteListFlatFileConnection.Create(httpClient, options, _telemetry, _timeProvider);
         WorkDirectory = options?.WorkDirectory ?? DefaultWorkDirectory(

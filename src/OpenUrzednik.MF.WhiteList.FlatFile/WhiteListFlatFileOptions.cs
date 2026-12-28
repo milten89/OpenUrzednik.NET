@@ -99,7 +99,9 @@ public sealed class WhiteListFlatFileOptions
     /// the order of the lists, their indexes and the masks, on a second thread while the block checksums run on the calling thread.
     /// It cuts the check's time and costs a thread-pool thread and a second 256 KiB read buffer while a day is checked; the checks
     /// find the same errors either way. When <see langword="null"/>, <see cref="Profile"/> decides:
-    /// <see langword="false"/> with <see cref="WhiteListFlatFileProfile.Memory"/>, else <see langword="true"/>.
+    /// <see langword="false"/> with <see cref="WhiteListFlatFileProfile.Memory"/>, else <see langword="true"/>, except on a machine
+    /// with fewer than 3 logical processors (<see cref="Environment.ProcessorCount"/>), where the check stays on one thread; a value
+    /// set here always wins.
     /// </summary>
     public bool? ValidatorSecondThread { get; set; }
 

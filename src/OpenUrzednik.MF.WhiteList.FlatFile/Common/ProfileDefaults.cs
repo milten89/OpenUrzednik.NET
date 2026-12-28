@@ -8,6 +8,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Common;
 /// </summary>
 internal static class ProfileDefaults
 {
+    /// <summary>The fewest logical processors with which the validator's second thread is a profile's default.</summary>
+    internal const int MinProcessorsForValidatorSecondThread = 3;
+
     /// <summary>
     /// The most threads one check's mask candidates run on: <see cref="WhiteListFlatFileOptions.MaxMaskCandidateThreads"/> when set,
     /// else <paramref name="processorCount"/> with <see cref="WhiteListFlatFileProfile.Speed"/> and 1 with the other profiles.
@@ -27,17 +30,20 @@ internal static class ProfileDefaults
     /// <summary>
     /// Whether the binary day file's check runs its structural checks (order, indexes, masks) on a second thread while the checksums
     /// run: <see cref="WhiteListFlatFileOptions.ValidatorSecondThread"/> when set, else <see langword="false"/> with
-    /// <see cref="WhiteListFlatFileProfile.Memory"/> and <see langword="true"/> with the other profiles.
+    /// <see cref="WhiteListFlatFileProfile.Memory"/> and <see langword="true"/> with the other profiles, except that fewer than
+    /// <see cref="MinProcessorsForValidatorSecondThread"/> logical processors leave the check on one thread: a second thread has no
+    /// core of its own to run on there.
     /// </summary>
     /// <param name="options">Validated options.</param>
-    internal static bool ValidatorSecondThread(WhiteListFlatFileOptions options)
+    /// <param name="processorCount">The logical processors of the process (<see cref="Environment.ProcessorCount"/>).</param>
+    internal static bool ValidatorSecondThread(WhiteListFlatFileOptions options, int processorCount)
     {
         // HasValue and GetValueOrDefault, not `??`: Stryker's mutant that drops the right side wouldn't compile (ADR-0028).
         var configured = options.ValidatorSecondThread;
         if (configured.HasValue)
             return configured.GetValueOrDefault();
 
-        return options.Profile != WhiteListFlatFileProfile.Memory;
+        return options.Profile != WhiteListFlatFileProfile.Memory && processorCount >= MinProcessorsForValidatorSecondThread;
     }
 
     /// <summary>

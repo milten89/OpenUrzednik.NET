@@ -50,19 +50,35 @@ public sealed partial class WhiteListFlatFileRefresherTest
         calls.ShouldBeGreaterThan(5);
     }
 
+    [Theory]
+    [MemberData(nameof(Paths))]
+    public async Task AnyMethod_ValidatorOnASecondThread_PostsNothingToTheContext(string path)
+    {
+        // Arrange
+        var binary = await BinaryFileAsync();
+        var damaged = await DamagedBinaryFileAsync();
+
+        // Act: every call completes at once, and the download client checks its day file on a second thread.
+        var (posts, result) = await RefreshOnContextAsync(path, binary, damaged, new YieldSchedule(0), new YieldSchedule(0), secondThread: true);
+
+        // Assert
+        posts.ShouldBe(0, path);
+        result.IsSuccess.ShouldBeTrue(path);
+    }
+
     // The download path saves the original and the cold cache's archive and trims all three stores; the binary path restores the day
     // from the cold cache's binary day file; the restore path restores it from the archive store's ministry archive; the redownload
     // path replaces an unknown archive with a download, and the previous path restores the previous archive of a damaged one instead.
     private async Task<(int Posts, OpenUrzednikResult<WhiteListFlatFileRefreshResult> Result)> RefreshOnContextAsync(string path, byte[] binary,
-        byte[] damaged, YieldSchedule schedule, YieldSchedule clientSchedule)
+        byte[] damaged, YieldSchedule schedule, YieldSchedule clientSchedule, bool secondThread = false)
     {
         var cancellationToken = Token;
         using var served = new YieldingStream(new MemoryStream(MinistryArchive()), clientSchedule);
         var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(served) }));
         _httpClients.Add(httpClient);
-        // The validator checks on one thread here: with a second thread, a read after the first wait for a check starts on the thread pool,
-        // not on the caller's context, which this test asserts for the late call (BinaryDayValidatorTest covers the second thread).
-        var options = new WhiteListFlatFileOptions { WorkDirectory = _work.FullPath, ValidatorSecondThread = false };
+        // The validator checks on one thread unless the test asks for a second: with a second thread, a read after the first wait for a check starts on the thread pool,
+        // not on the caller's context, which the late-call test asserts (the second-thread case asserts only that nothing is posted).
+        var options = new WhiteListFlatFileOptions { WorkDirectory = _work.FullPath, ValidatorSecondThread = secondThread };
         var client = new WhiteListFlatFileDownloadClient(httpClient, options, new FakeTimeProvider(Now))
         {
             WrapWorkFile = file => new YieldingStream(file, clientSchedule),

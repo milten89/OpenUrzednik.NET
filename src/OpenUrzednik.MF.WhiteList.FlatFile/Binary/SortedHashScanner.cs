@@ -43,7 +43,8 @@ internal sealed class SortedHashScanner
     }
 
     // Eight big-endian ulongs, the most significant first, which is the order of the 64 bytes. Over the 3.3 million active hashes of the
-    // day of 14.12.2026 it takes 5.3 ms, against 9.0 ms with the hash struct's CompareTo (.NET 10, #485).
+    // day of 14.12.2026 the sort check takes 5.3 ms, against 9.0 ms for the scanner before #485, which compared with SequenceCompareTo
+    // and copied each hash aside (.NET 10, #485's prototype).
     private static int CompareTo(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right)
     {
         for (var offset = 0; offset < WhiteListFlatFileHash.Size; offset += sizeof(ulong))

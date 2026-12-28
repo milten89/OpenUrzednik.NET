@@ -5,6 +5,7 @@ using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 using OpenUrzednik.TestCommon;
 
 using Shouldly;
@@ -52,9 +53,10 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         // Act
         var result = await sut.OpenBinaryAsync(Day, binary, TestContext.Current.CancellationToken);
 
-        // Assert
+        // Assert: a profile's default is one thread on a machine with fewer than 3 logical processors.
+        var onOneThread = secondThread is null && Environment.ProcessorCount < ProfileDefaults.MinProcessorsForValidatorSecondThread;
         ShouldBeTheTestDay(result);
-        buffers.Count.ShouldBe(readBuffers);
+        buffers.Count.ShouldBe(onOneThread ? 1 : readBuffers);
     }
 
     [Fact]
