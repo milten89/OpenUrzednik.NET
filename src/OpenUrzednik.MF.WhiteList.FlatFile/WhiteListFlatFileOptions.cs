@@ -97,7 +97,8 @@ public sealed class WhiteListFlatFileOptions
     /// <summary>
     /// Whether the check of a binary day file (every day the download client opens, decodes or refreshes) runs its structural checks,
     /// the order of the lists, their indexes and the masks, on a second thread while the block checksums run on the calling thread.
-    /// It cuts the check's time and costs a thread-pool thread and a second 256 KiB read buffer while a day is checked; the checks
+    /// It cuts the check's time on .NET Framework by about a quarter (83.5 against 109.3 ms for the real day; no measurable gain on .NET 10,
+    /// 51.3 against 53.4 ms) and costs a thread-pool thread and a second read buffer (+0.4 MB allocated) while a day is checked; the checks
     /// find the same errors either way. When <see langword="null"/>, <see cref="Profile"/> decides:
     /// <see langword="false"/> with <see cref="WhiteListFlatFileProfile.Memory"/>, else <see langword="true"/>, except on a machine
     /// with fewer than 3 logical processors (<see cref="Environment.ProcessorCount"/>), where the check stays on one thread; a value

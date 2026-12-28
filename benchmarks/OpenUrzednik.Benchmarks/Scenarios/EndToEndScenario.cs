@@ -9,10 +9,10 @@ using OpenUrzednik.MF.WhiteList.FlatFile;
 namespace OpenUrzednik.Benchmarks.Scenarios;
 
 /// <summary>
-/// <c>scenario end-to-end [--source archive|binary|all] [--runs N]</c>: a kept file to a checked day file through the package's public
+/// <c>scenario end-to-end [--source archive|binary|all] [--runs N] [--profile memory|balanced|speed]</c>: a kept file to a checked day file through the package's public
 /// API (<c>OpenArchiveAsync</c> for the <c>.7z</c>, <c>OpenBinaryAsync</c> for the binary day file), each run in a fresh process:
 /// wall clock, peak working set, managed heap, and the peak disk use of the work folder (sampled every 10 ms, and as the drop of the
-/// volume's free space, which also sees files the sampler can't size).
+/// volume's free space, which also sees files the sampler can't size). <c>--profile</c> (#485) sets the options' profile (Balanced by default).
 /// </summary>
 internal static class EndToEndScenario
 {
@@ -20,6 +20,7 @@ internal static class EndToEndScenario
     {
         var source = options.Get("--source", "all");
         var runs = options.GetInt("--runs", 3);
+        var profile = ProfileOf(options);
         var sources = source == "all" ? new[] { "archive", "binary" } : [source];
         foreach (var name in sources)
         {
@@ -42,7 +43,7 @@ internal static class EndToEndScenario
 
             for (var run = 1; run <= runs; run++)
             {
-                if (!await RunOnceAsync(name, run).ConfigureAwait(false))
+                if (!await RunOnceAsync(name, run, profile).ConfigureAwait(false))
                     failed = 1;
             }
         }
@@ -55,9 +56,9 @@ internal static class EndToEndScenario
     }
 
     // One fresh child process and its table row; false when the child failed.
-    private static async Task<bool> RunOnceAsync(string name, int run)
+    private static async Task<bool> RunOnceAsync(string name, int run, string profile)
     {
-        using var child = SelfProcess.Start(["scenario", ScenarioCommand.ChildCommand, "--source", name]);
+        using var child = SelfProcess.Start(["scenario", ScenarioCommand.ChildCommand, "--source", name, "--profile", profile]);
         child.StandardInput.Close();
         string? result = null;
         string? line;
@@ -72,13 +73,13 @@ internal static class EndToEndScenario
         await child.WaitForExitAsync().ConfigureAwait(false);
         if (child.ExitCode != 0 || result is null)
         {
-            Console.WriteLine(FormattableString.Invariant($"| {Label(name)} | {run} | FAILED (exit code {child.ExitCode}) | | | | | | |"));
+            Console.WriteLine(FormattableString.Invariant($"| {Label(name, profile)} | {run} | FAILED (exit code {child.ExitCode}) | | | | | | |"));
             return false;
         }
 
         var values = SelfProcess.Values(result);
         Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "| {0} | {1} | {2:N0} | {3} | {4} | {5} | {6} | {7} | {8} |",
-            Label(name), run, SelfProcess.Number(values, "wallMs"), Mb(values, "peakWs"), Mb(values, "managedPeak"),
+            Label(name, profile), run, SelfProcess.Number(values, "wallMs"), Mb(values, "peakWs"), Mb(values, "managedPeak"),
             Mb(values, "allocated"), Mb(values, "dirPeak"), Mb(values, "freeDrop"), Mb(values, "dayFile")));
         return true;
     }
@@ -90,7 +91,11 @@ internal static class EndToEndScenario
         var work = data.PrepareWorkDirectory("end-to-end");
         var root = Path.GetPathRoot(Path.GetFullPath(work))!;
         using var http = new HttpClient();
-        var client = new WhiteListFlatFileDownloadClient(http, new WhiteListFlatFileOptions { WorkDirectory = work });
+        var client = new WhiteListFlatFileDownloadClient(http, new WhiteListFlatFileOptions
+        {
+            WorkDirectory = work,
+            Profile = ProfileOf(options) switch { "memory" => WhiteListFlatFileProfile.Memory, "speed" => WhiteListFlatFileProfile.Speed, _ => WhiteListFlatFileProfile.Balanced },
+        });
 
 #pragma warning disable S1215 // The scenario measures the child's managed heap and allocations: a full collection first gives every run the same clean baseline.
         GC.Collect();
@@ -122,7 +127,14 @@ internal static class EndToEndScenario
         return 0;
     }
 
-    private static string Label(string source) => source == "archive" ? ".7z (OpenArchiveAsync)" : "binary (OpenBinaryAsync)";
+    private static string Label(string source, string profile)
+        => (source == "archive" ? ".7z (OpenArchiveAsync" : "binary (OpenBinaryAsync") + (profile == "balanced" ? ")" : ", " + profile + ")");
+
+    private static string ProfileOf(CommandOptions options)
+    {
+        var profile = options.Get("--profile", "balanced");
+        return profile is "memory" or "balanced" or "speed" ? profile : throw new UsageException("--profile is memory, balanced or speed.");
+    }
 
     private static string Mb(IReadOnlyDictionary<string, string> values, string key)
     {
