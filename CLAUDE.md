@@ -22,22 +22,12 @@ dotnet test OpenUrzednik.slnx                    # all TFMs; locally only instal
 dotnet test OpenUrzednik.slnx -f net10.0         # fastest local loop
 dotnet test tests/OpenUrzednik.Nbp.Tests --filter-class "*NbpGoldPriceClientTest"
 dotnet format whitespace OpenUrzednik.slnx --verify-no-changes   # with `dotnet format style`: CI fails if either reports changes
-uv run .github/scripts/codeql_local.py                          # CI's CodeQL analysis locally; fails on an unsuppressed result (check.py --full runs it)
+uv run .github/scripts/codeql_local.py                          # CI's CodeQL analysis locally (~4 min); fails on an unsuppressed result; run it when the diff touches .cs files
 dotnet pack OpenUrzednik.Packages.slnf -c Release    # runs package validation, as CI does
-dotnet test tests/OpenUrzednik.IntegrationTests --explicit on   # also hits the real NBP API
-dotnet tool restore                                             # once: Stryker.NET (local tool)
-uv run tests/Mutation/run.py nbp                                # mutation tests of one shard (--all, --list); reports in artifacts/mutation
-uv run tests/Mutation/run.py --changed-since origin/develop --all   # only the shards the branch's committed changes affect, as on a PR into develop
-uv run .github/scripts/package_guard.py                         # suppressions, package-validation properties, signing, baseline (CI runs it)
-uv run .github/scripts/analyzer_globalconfig.py                 # regenerate .globalconfig after an analyzer update (--check: CI, check.py)
-uv run .github/scripts/agent_config_check.py --root . --profile project --strict   # CLAUDE.md, rules, skills, agents, settings (CI runs it)
-bash tests/Scripts/edge-tests.sh                                # edge cases of the scripts and workflow steps (Linux or WSL 2; CI runs it)
-EDGE_TESTS_ONLY=NT bash tests/Scripts/edge-tests.sh            # only the sections of the scripts you changed (letters in the file's header)
-uv run .github/scripts/check.py [--fast|--full] [--list]        # the local checks in one command, with a pass/fail summary (tiers below)
-uv run .github/scripts/check.py --status                        # the state of the current or last run: step, shard, ETA (logs in artifacts/check/logs)
-uv run .github/scripts/pr_status.py <n> [--wait]                # a PR's checks, why the failed ones failed, and its open CodeQL/zizmor alerts
-dotnet run -c Release --project benchmarks/OpenUrzednik.Benchmarks -f net10.0 -- verify   # benchmarks: prepare, verify, run, scenario; run needs the .NET 11 SDK (benchmarks/README.md)
+uv run .github/scripts/check.py [--fast|--full] [--quiet] [--list]   # the local checks in one command, with a pass/fail summary (tiers below)
 ```
+
+The other scripts (mutation shards, edge tests, package guard, analyzer rule list, agent-config checker, `check.py --status`, `pr_status.py`, integration tests, benchmarks) are listed in [`packaging-and-ci.md`](.claude/rules/packaging-and-ci.md#script-commands).
 
 Tests run on Microsoft.Testing.Platform (`global.json`), so filters are xUnit's (`--filter-class`, `--filter-method`, `--filter-trait`), not VSTest's `--filter`. Filter one project: on the whole solution, projects with no matching test make the run exit with code 8 (add `--ignore-exit-code 8`).
 
@@ -50,12 +40,12 @@ C# `latest`, nullable enabled, file-scoped namespaces, `_camelCase` private fiel
 
 ## Done checklist
 
-Before you say a task is done, run `uv run .github/scripts/check.py` and report its summary. It builds with `TreatWarningsAsErrors` (every warning fails, as in CI; the NuGet audit warnings stay warnings), runs the net10.0 tests, `dotnet format whitespace` and `dotnet format style` with `--verify-no-changes`, `package_guard.py`, `analyzer_globalconfig.py --check`, the agent-config checker and the pack (package validation fails it when the builds of a package differ).
+Before you say a task is done, run `uv run .github/scripts/check.py --quiet` and report its summary. It builds with `TreatWarningsAsErrors` (every warning fails, as in CI; the NuGet audit warnings stay warnings), runs the net10.0 tests, `dotnet format whitespace` and `dotnet format style` with `--verify-no-changes`, `package_guard.py`, `analyzer_globalconfig.py --check`, the agent-config checker and the pack (package validation fails it when the builds of a package differ). `--quiet` prints only the failed steps and the summary; each step's log is in `artifacts/check/logs/<step>.log` and `check.py --status` shows the progress. Run it in the background.
 - `--fast` (build, tests and format on net10.0) is the inner loop.
-- `--full` adds net472 (Windows), the Native AOT smoke app, the edge tests (Linux or WSL 2), zizmor's workflow audit (needs `uvx`), CodeQL (ADR-0030) and the mutation shards the branch's committed changes affect. Locally, run the smallest set that covers the change (the changed project's tests, `--fast` or the default tier, the edge-test sections of a changed script) and leave the rest to CI; run `--full` only when the maintainer asks: CI runs all of it after the push, the mutation shards in parallel in about 10 minutes, where a laptop needs over an hour.
-- While it runs, each step prints a start line (with the ETA) and a result line; the full output is in `artifacts/check/logs/<step>.log`. Run it in the background without redirecting its output, and read `check.py --status` or the logs instead of the whole output.
+- `--full` adds net472 (Windows), the Native AOT smoke app, the edge tests (Linux or WSL 2), zizmor's workflow audit (needs `uvx`), CodeQL (ADR-0030) and the mutation shards the branch's committed changes affect. Run it only when the maintainer asks: CI runs all of it after the push, the mutation shards in parallel in about 10 minutes, where a laptop needs over an hour.
+- Beyond the tier, run the smallest set the diff needs and leave the rest to CI: the changed project's tests, `codeql_local.py` when the diff touches `.cs` files (a CodeQL alert that only CI found has failed a PR), and the edge-test sections of what you changed (`EDGE_TESTS_ONLY=<letters>`, Linux or WSL 2) when the diff touches a script, a hook, a workflow step with logic or `check.py`'s steps (a stale case fails CI). The `implementer` agent's done-gate runs the first two for it.
 - A step the machine can't run (another OS, a runtime that isn't installed) shows as SKIP: say so in the report, CI runs it.
-- Claude Code enforces this through hooks (`.claude/hooks/checks.py`, `.claude/settings.json`): ending a turn with changed build inputs runs `--fast`, opening a PR runs the default tier, and `dotnet format` without `--verify-no-changes` is denied. A tree that already passed isn't checked again (`check.py` records each pass). Other agents and people: `uv run .github/scripts/install-hooks.py` adds a pre-push hook that runs `--fast`.
+- Claude Code runs the checks through hooks and a pre-push hook is available to other agents and people ([`packaging-and-ci.md`](.claude/rules/packaging-and-ci.md), "Local checks and hooks"); `dotnet format` without `--verify-no-changes` is denied.
 
 A public API change adds its lines to `PublicAPI.Unshipped.txt` (RS0016/RS0017 fail the build otherwise; details in [`compatibility.md`](.claude/rules/compatibility.md) and [`packaging-and-ci.md`](.claude/rules/packaging-and-ci.md)).
 
@@ -83,19 +73,18 @@ Strongly prefer the faster code over the more convenient one in library code (`s
 ## Workflow
 
 - Branch from `develop` (`feature/…`, `fix/…`, `docs/…`, `chore/…`). PRs target `develop` and are merged with a merge commit (squash is disabled). Releases go from a `release/X.Y` branch, made from `develop`, into `main` ([ADR-0008](docs/adr/0008-branching-versioning-and-release.md)).
-- Prepare a release only with `/prepare-release` (it never publishes: the maintainer merges the PR into `main` and approves the `nuget-release` deployment); after the publish, `/prepare-release after` checks it and opens the back-merge.
-- Bug fixes in released code ([ADR-0013](docs/adr/0013-version-support-policy.md)) go into `develop` unless the maintainer wrote "hotfix" in the issue; hotfixes, backports into a support branch `release/N.x` and security fixes follow [`docs/RELEASE-PROCESS.md`](docs/RELEASE-PROCESS.md). A vulnerability never goes into a public issue or PR first: report it privately ([`SECURITY.md`](SECURITY.md)).
+- Releases only through `/prepare-release`, which never publishes. A fix goes into `develop` unless the issue says "hotfix". Hotfixes, backports and security fixes: [`docs/RELEASE-PROCESS.md`](docs/RELEASE-PROCESS.md). A vulnerability is reported privately first, never in a public issue or PR ([`SECURITY.md`](SECURITY.md)).
 - Commit or push only when asked. One issue per PR; the PR body starts with `Closes #<n>`. Never start, change or close a `maintainer-only` issue, and change no project or issue field except Status (`/start-issue`). Open the PR with at least one release label from `.github/release.yml`, normally the one the `reviewer` agent proposes. A problem outside the current issue gets a follow-up issue, which stays in `Triage`.
 - Stage explicit paths (`git add <paths>`), never `git add -A`, `git add .` or `git commit -a`: a checkout can hold local files that aren't part of the change.
 - Change only what the issue needs: no drive-by refactors, renames or reformatting. Related consistency updates (docs, skills, the Project section, `README.pl.md`, cross-references) belong in the same PR; list the optional ones in the PR for the maintainer to decide.
 - If a change contradicts an ADR, stop and use `/adr` instead of working around it. A decision that shapes the architecture or is hard to reverse (public API shape, the error or telemetry contract, dependencies, target frameworks, the release and support flow) gets an ADR in the same PR, also when it was settled in chat ([`adr.md`](.claude/rules/adr.md), ADR-0022).
 - A bug fix adds a test or check that prevents the whole bug class, or the PR body says why not in a line `No regression test: <why>` (the `release-label` check fails a `bug` PR with neither).
-- Delegate implementation work to the `implementer` agent (one issue, a named base branch, its own worktree; it commits locally and reports), not to a general-purpose agent (override the implementer's model when spawning it for a routine edit), a mutation survivor a PR's CI reports back to the implementer with the report's file, line and mutation, and benchmark runs (an optimisation's numbers, a spike's measurements) to the `benchmarker` agent, only while nothing else builds or tests on the machine. Before opening a PR, run the `reviewer` agent on the diff.
-- After opening it, run `uv run .github/scripts/pr_status.py <n> --wait` in the background: it waits for the checks, then prints the failed ones with the log lines that say why and the open code-scanning alerts of the PR's merge ref (the `Analyze (…)` jobs pass even when they find something; the alerts include zizmor's, category `zizmor`, from the `scripts` job). Fix them in the same PR. Extend that script instead of writing `gh` queries of your own.
+- Delegate implementation work to the `implementer` agent (one issue, a named base branch, its own worktree; it commits locally and reports; Sonnet; a design-heavy issue first gets a design note from an Opus agent, which the implementer then implements), not to a general-purpose agent, and run the `reviewer` agent on the diff before opening a PR (again, fresh and on the whole branch, after fixing a blocking finding, until none is left). Merge `develop` into the base before an implementer starts, and don't run two on the same area at once: serialise PRs that touch the same options types, `PublicAPI.*.txt`, ADR-0027 flat-file code or `tests/Mutation/shards.json`. The brief, the design note, mutation survivors, benchmark runs and the reviewer's timing are in `/delegate`.
+- After opening a PR, run `uv run .github/scripts/pr_status.py <n> --wait` in the background and fix the failed checks and open code-scanning alerts it prints in the same PR (`/delegate`).
 - Contributors without write access: [`CONTRIBUTING.md`](CONTRIBUTING.md#contributors-without-write-access).
 
 ## Where to look
 
 - Area rules: [`.claude/rules/`](.claude/rules/) (path map in [`AGENTS.md`](AGENTS.md)). Packaging, package icons and required CI job names: [`packaging-and-ci.md`](.claude/rules/packaging-and-ci.md). Documentation language and prose style: [`docs.md`](.claude/rules/docs.md).
 - Decisions: [`docs/adr/`](docs/adr/README.md). Release, hotfix and support flow: [`docs/RELEASE-PROCESS.md`](docs/RELEASE-PROCESS.md). GitHub settings, project fields and issue types: [`docs/GITHUB-SETUP.md`](docs/GITHUB-SETUP.md).
-- Procedures: the skills in `.claude/skills/` (each describes when to use it). Code review: the `reviewer` agent; delegated implementation: the `implementer` agent; benchmark runs: the `benchmarker` agent.
+- Procedures: the skills in `.claude/skills/` (each describes when to use it). Delegating an issue: `/delegate`; code review: the `reviewer` agent; delegated implementation: the `implementer` agent; benchmark runs: the `benchmarker` agent.

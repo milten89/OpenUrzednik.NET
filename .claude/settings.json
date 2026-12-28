@@ -100,6 +100,16 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "SubagentHandback",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --quiet \"$CLAUDE_PROJECT_DIR/.claude/hooks/checks.py\" subagent-handback || exit 1",
+            "timeout": 1500
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -126,6 +136,18 @@
             "type": "command",
             "command": "uv run --quiet \"$CLAUDE_PROJECT_DIR/.claude/hooks/checks.py\" stop || exit 1",
             "timeout": 600
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "implementer",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --quiet \"$CLAUDE_PROJECT_DIR/.claude/hooks/checks.py\" subagent-stop || exit 1",
+            "timeout": 1500
           }
         ]
       }
