@@ -1,4 +1,5 @@
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
@@ -194,5 +195,78 @@ public sealed partial class BinaryDayValidatorTest
         // Act & Assert
         (await Should.ThrowAsync<InvalidOperationException>(async () => await pass.ReadChunkAsync(BinaryDayValidator.Region.Padding, 100, TestContext.Current.CancellationToken)))
             .Message.ShouldBe("check");
+    }
+
+    [Fact]
+    public async Task ReadPass_RunAsync_LastCheckThrows_Throws()
+    {
+        // Arrange: the only chunk is the last one, and nothing after it awaits its check but RunAsync.
+        using var stream = new MemoryStream(Pattern(100));
+        var pass = new BinaryDayValidator.ReadPass(stream, new BlockTableBuilder(0), (_, _, _) => throw new InvalidOperationException("check"), secondThread: true);
+
+        // Act & Assert
+        (await Should.ThrowAsync<InvalidOperationException>(() => pass.RunAsync(async running =>
+        {
+            await running.ReadChunkAsync(BinaryDayValidator.Region.Masks, 100, TestContext.Current.CancellationToken);
+            return 0;
+        }))).Message.ShouldBe("check");
+    }
+
+    [Fact]
+    public async Task ReadPass_RunAsync_ReadFails_WaitsForTheRunningCheckThenThrowsTheReadsError()
+    {
+        // Arrange: a check is held when the next read fails.
+        using var stream = new MemoryStream(Pattern(100));
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var finished = false;
+        var pass = new BinaryDayValidator.ReadPass(stream, new BlockTableBuilder(0), (_, _, _) =>
+        {
+            started.Set();
+            release.Wait();
+            finished = true;
+        }, secondThread: true);
+
+        // Act
+        var run = pass.RunAsync<int>(async running =>
+        {
+            await running.ReadChunkAsync(BinaryDayValidator.Region.Masks, 100, TestContext.Current.CancellationToken);
+            started.Wait(TestContext.Current.CancellationToken);
+            throw new IOException("read");
+        });
+
+        // Assert
+        run.IsCompleted.ShouldBeFalse();
+        release.Set();
+        (await Should.ThrowAsync<IOException>(() => run)).Message.ShouldBe("read");
+        finished.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadPass_RunAsync_WaitingForTheChecks_NeverResumesOnTheCallersSynchronizationContext(bool readFails)
+    {
+        // Arrange: a check is held while RunAsync awaits it (in FinishAsync, or after a failed read in StopAsync).
+        using var stream = new MemoryStream(Pattern(100));
+        using var release = new ManualResetEventSlim();
+        var pass = new BinaryDayValidator.ReadPass(stream, new BlockTableBuilder(0), (_, _, _) => release.Wait(), secondThread: true);
+        Task? run = null;
+
+        // Act
+        var posts = await CountingSynchronizationContext.CountPostsAsync(() =>
+        {
+            run = pass.RunAsync(async running =>
+            {
+                await running.ReadChunkAsync(BinaryDayValidator.Region.Masks, 100, TestContext.Current.CancellationToken);
+                return readFails ? throw new IOException("read") : 0;
+            });
+            release.Set();
+            return run.ContinueWith(static task => task.Exception, TaskScheduler.Default);
+        });
+
+        // Assert
+        posts.ShouldBe(0);
+        run!.IsFaulted.ShouldBe(readFails);
     }
 }

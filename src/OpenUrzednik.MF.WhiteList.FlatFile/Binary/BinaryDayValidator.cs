@@ -58,17 +58,7 @@ internal static class BinaryDayValidator
         var blocks = new BlockTableBuilder((int)layout.BlockCount);
         var checks = new StructuralChecks(read.MaskCount);
         var pass = new ReadPass(file, blocks, checks.Check, secondThread);
-        byte[] table;
-        try
-        {
-            table = await ReadBodyAsync(file, read, pass, cancellationToken).ConfigureAwait(false);
-            await pass.FinishAsync().ConfigureAwait(false);
-        }
-        finally
-        {
-            // A failed read or a cancellation leaves no structural check running.
-            await pass.StopAsync().ConfigureAwait(false);
-        }
+        var table = await pass.RunAsync(running => ReadBodyAsync(file, read, running, cancellationToken)).ConfigureAwait(false);
 
         var checksumError = CheckChecksums(header, table, blocks);
         if (checksumError is not null)
@@ -251,6 +241,8 @@ internal static class BinaryDayValidator
             _blocks = blocks;
             _check = check;
             _secondThread = secondThread;
+
+            // Stryker disable once Conditional : equivalent, the mutant allocates the second buffer also without a second thread, which never uses it (memory only)
             _buffers = secondThread ? [new byte[BufferLength], new byte[BufferLength]] : [new byte[BufferLength]];
         }
 
@@ -263,6 +255,24 @@ internal static class BinaryDayValidator
                 var length = (int)Math.Min(BufferLength, remaining);
                 await ReadChunkAsync(region, length, cancellationToken).ConfigureAwait(false);
                 remaining -= length;
+            }
+        }
+
+        /// <summary>
+        /// Runs <paramref name="read"/> on this pass, then waits for the last chunk's checks and throws what they threw. A failed read or a
+        /// cancellation leaves no structural check running when this method returns.
+        /// </summary>
+        internal async Task<T> RunAsync<T>(Func<ReadPass, Task<T>> read)
+        {
+            try
+            {
+                var result = await read(this).ConfigureAwait(false);
+                await FinishAsync().ConfigureAwait(false);
+                return result;
+            }
+            finally
+            {
+                await StopAsync().ConfigureAwait(false);
             }
         }
 

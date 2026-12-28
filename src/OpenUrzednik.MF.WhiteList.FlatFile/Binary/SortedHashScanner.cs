@@ -49,10 +49,10 @@ internal sealed class SortedHashScanner
     {
         for (var offset = 0; offset < WhiteListFlatFileHash.Size; offset += sizeof(ulong))
         {
-            var a = BinaryPrimitives.ReadUInt64BigEndian(left.Slice(offset));
-            var b = BinaryPrimitives.ReadUInt64BigEndian(right.Slice(offset));
-            if (a != b)
-                return a < b ? -1 : 1;
+            // CompareTo rather than `a < b ? -1 : 1` under `a != b`: that form has an equivalent mutant (ADR-0028).
+            var order = BinaryPrimitives.ReadUInt64BigEndian(left.Slice(offset)).CompareTo(BinaryPrimitives.ReadUInt64BigEndian(right.Slice(offset)));
+            if (order != 0)
+                return order;
         }
 
         return 0;
