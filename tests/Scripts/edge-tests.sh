@@ -18,7 +18,7 @@
 # M the /prepare-release script that moves the unshipped public API to the shipped list, N .github/scripts/check.py, O .github/scripts/agent_config_check.py,
 # P the Claude Code hooks (.claude/hooks/checks.py), Q .github/scripts/install-hooks.py, R .github/scripts/codeql_local.py,
 # S .github/scripts/analyzer_globalconfig.py and build.yml's analyzer rule list step, T .github/scripts/pr_status.py,
-# U .github/scripts/stale_names.py.
+# U .github/scripts/stale_names.py, V tests/Mutation/scoped.py.
 # EDGE_TESTS_ONLY=<section letters> (e.g. EDGE_TESTS_ONLY=NT) runs only those sections' cases; the setup of the others still runs.
 # When a script or a workflow step with logic is added or changed, add its cases here: the normal case, then the edge cases
 # (empty or missing input, unusual names and characters, re-runs, failures of the tools it calls). Single-command steps
@@ -1048,23 +1048,36 @@ lockout='SKIP  another check.py run (pid 1): not started, so the two builds do n
 expect "P16g hooks subagent-handback: a work tree whose check.py run holds the lock isn't passed: the report is denied until it ends" 0 "" bash -c "$(declare -f phook pedit pback); pedit '$d4' h5 implementer '$g4/src/A.cs'; out=\$(CHECK_EXIT=0 CHECK_OUT='$lockout' pback '$d4' h5) && grep -q '\"permissionDecision\": \"deny\"' <<< \"\$out\" && grep -q 'Another .check.py. run is still going' <<< \"\$out\""
 expect "P16h hooks: ... the same tree again is denied again (waiting isn't a failure to fix), up to the three attempts" 0 "" bash -c "$(declare -f phook pedit pback pgate); pedit '$d4' h6 implementer '$g4/src/A.cs'; for n in 1 2 3; do out=\$(CHECK_EXIT=0 CHECK_OUT='$lockout' pback '$d4' h6) && grep -q deny <<< \"\$out\" || exit 1; done; out=\$(CHECK_EXIT=0 CHECK_OUT='$lockout' pgate '$d4' subagent-stop implementer h6 '' '$d4') && ! grep -q 'decision' <<< \"\$out\" && grep -q 'done-gate still fails' <<< \"\$out\""
 expect "P16i hooks subagent-stop: ... and a stop in the same state is blocked, not passed" 0 "\"decision\": \"block\".*Another .check.py. run is still going" env CHECK_EXIT=0 CHECK_OUT="$lockout" bash -c "$(declare -f phook pgate); pgate '$d4' subagent-stop implementer h7 '$work/gate.jsonl' '$d4'; true"
-# The reviewer's Bash guard: read-only git and a GET of a dotnet/ file at a commit pass; everything else is denied.
+# The read-only agents' Bash guard (the reviewer, the designer; #571 renamed it from reviewer-bash): read-only git and a GET of a
+# dotnet/ file at a commit pass; everything else is denied.
 sha=$(printf 'a%.0s' {1..40})
 for cmd in "git diff origin/develop...HEAD" "git log --oneline -5" "git show HEAD:src/A.cs" "git status --short" "git merge-base HEAD origin/develop" "git fetch origin" "git -C /w/repo diff origin/develop...feature/x" "git -C /w/repo fetch origin" "gh issue view 565 --comments" "gh issue view 565 -R milten89/OpenUrzednik.NET" "gh issue view 565 -R milten89/OpenUrzednik.NET --comments" "gh issue view 565 --comments -R milten89/OpenUrzednik.NET" "git log --oneline --no-ext-diff" "curl -s https://code.claude.com/docs/en/hooks.md" "curl -sL https://learn.microsoft.com/dotnet/api/system.index" "curl -s https://raw.githubusercontent.com/dotnet/runtime/$sha/src/libraries/X.cs"; do
-  expect "P14 hooks reviewer-bash: allows $cmd" 0 "\"permissionDecision\": \"allow\"" env CMD="$cmd" bash -c "$(declare -f phook); phook '$d' reviewer-bash \"\$(python3 -c 'import json,os; print(json.dumps({\"tool_input\": {\"command\": os.environ[\"CMD\"]}}))')\""
+  expect "P14 hooks read-only-bash: allows $cmd" 0 "\"permissionDecision\": \"allow\"" env CMD="$cmd" bash -c "$(declare -f phook); phook '$d' read-only-bash \"\$(python3 -c 'import json,os; print(json.dumps({\"tool_input\": {\"command\": os.environ[\"CMD\"]}}))')\""
 done
 for cmd in "rm -rf src" "git diff > x.patch" "git diff && rm x" "git diff; ls" "git diff --output=x" "git push origin HEAD" "git checkout main" "git -c core.pager=x log" "git log \$(id)" "git diff \`id\`" "git fetch origin main" "curl -s https://example.com/x" "curl -s -o x https://raw.githubusercontent.com/dotnet/runtime/$sha/x" "curl -s https://raw.githubusercontent.com/dotnet/runtime/main/x" "uv run .github/scripts/check.py" "git status | sh" "git diff --out''put=x" "git diff \"--ext\"-diff" "git diff --outp=x" "git -C /w/repo diff --output=y" "git log --ext=1" "git -C \$(id) log" "git -C -c x log" "cd /w/repo && git log" "git -C /w/repo push" "gh issue view 565 --web" "gh issue edit 565" "gh issue view 565; id" "curl -s -o x https://learn.microsoft.com/a" "curl https://code.claude.com/docs/en/hooks.md" "curl -s https://code.claude.com.evil.test/docs/x" "curl -s https://learn.microsoft.com/a?x=1&y=2" "curl -s -X POST https://learn.microsoft.com/a"; do
-  expect "P14b hooks reviewer-bash: denies $cmd" 0 "\"permissionDecision\": \"deny\".*reviewer is read-only" env CMD="$cmd" bash -c "$(declare -f phook); phook '$d' reviewer-bash \"\$(python3 -c 'import json,os; print(json.dumps({\"tool_input\": {\"command\": os.environ[\"CMD\"]}}))')\""
+  expect "P14b hooks read-only-bash: denies $cmd" 0 "\"permissionDecision\": \"deny\".*agent is read-only" env CMD="$cmd" bash -c "$(declare -f phook); phook '$d' read-only-bash \"\$(python3 -c 'import json,os; print(json.dumps({\"tool_input\": {\"command\": os.environ[\"CMD\"]}}))')\""
 done
 expect "P15 hooks: settings.json gates the implementer on SubagentStop and on its SubagentHandback; the reviewer's own hook guards its Bash with a timeout and onFailure block" 0 "" bash -c "python3 -I -c 'import json, re, sys, yaml
 s = json.load(open(sys.argv[1]))[\"hooks\"]
 stop = [h[\"command\"] for g in s[\"SubagentStop\"] if g.get(\"matcher\") == \"implementer\" for h in g[\"hooks\"]]
 back = [h[\"command\"] for g in s.get(\"PreToolUse\", []) if g.get(\"matcher\") == \"SubagentHandback\" for h in g[\"hooks\"]]
 hook = yaml.safe_load(open(sys.argv[2], encoding=\"utf-8\").read().split(\"---\")[1])[\"hooks\"][\"PreToolUse\"][0][\"hooks\"][0]
-ok = len(stop) == 1 and \" subagent-stop \" in stop[0] and len(back) == 1 and \" subagent-handback \" in back[0] and hook.get(\"onFailure\") == \"block\" and 0 < hook.get(\"timeout\", 0) <= 30 and re.search(r\"checks\\.py\\S* reviewer-bash \\|\\| \\{ .*exit 2; \\}\", hook[\"command\"])
+ok = len(stop) == 1 and \" subagent-stop \" in stop[0] and len(back) == 1 and \" subagent-handback \" in back[0] and hook.get(\"onFailure\") == \"block\" and 0 < hook.get(\"timeout\", 0) <= 30 and re.search(r\"checks\\.py\\S* read-only-bash \\|\\| \\{ .*exit 2; \\}\", hook[\"command\"])
 sys.exit(0 if ok else 1)' '$repo/.claude/settings.json' '$repo/.claude/agents/reviewer.md'"
-expect "P14c hooks reviewer-bash: input it can't read is denied, not allowed (it fails closed)" 0 "\"permissionDecision\": \"deny\"" phook "$d" reviewer-bash 'not json'
-expect "P15b hooks: the reviewer's hook command exits 2 (a block) when the guard can't run" 2 "Bash guard could not run" bash -c "cmd=\$(python3 -I -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1], encoding=\"utf-8\").read().split(\"---\")[1])[\"hooks\"][\"PreToolUse\"][0][\"hooks\"][0][\"command\"])' '$repo/.claude/agents/reviewer.md') && CLAUDE_PROJECT_DIR='$work/no-such-project' bash -c \"\$cmd\" < /dev/null"
+expect "P14c hooks read-only-bash: input it can't read is denied, not allowed (it fails closed)" 0 "\"permissionDecision\": \"deny\"" phook "$d" read-only-bash 'not json'
+expect "P14d hooks: the old name reviewer-bash still runs the guard: it allows a read-only command, denies a write and fails closed" 0 "" bash -c "$(declare -f phook); phook '$d' reviewer-bash '{\"tool_input\":{\"command\":\"git status\"}}' | grep -q '\"permissionDecision\": \"allow\"' && phook '$d' reviewer-bash '{\"tool_input\":{\"command\":\"git push origin HEAD\"}}' | grep -q '\"permissionDecision\": \"deny\"' && phook '$d' reviewer-bash 'not json' | grep -q '\"permissionDecision\": \"deny\"'"
+# fm <agent file> <python expression over the frontmatter `f`>: prints the expression's value (the agents' frontmatter is YAML).
+fm() { python3 -I -c 'import sys, yaml; f = yaml.safe_load(open(sys.argv[1], encoding="utf-8").read().split("---")[1]); print(eval(sys.argv[2]))' "$1" "$2"; }
+for agent in reviewer designer; do
+  expect "P15b hooks: the $agent's hook command exits 2 (a block) when the guard can't run" 2 "Bash guard could not run" bash -c "$(declare -f fm); cmd=\$(fm '$repo/.claude/agents/$agent.md' 'f[\"hooks\"][\"PreToolUse\"][0][\"hooks\"][0][\"command\"]') && CLAUDE_PROJECT_DIR='$work/no-such-project' bash -c \"\$cmd\" < /dev/null"
+done
+expect "P15c hooks: the designer is read-only: its own hook guards its Bash with read-only-bash, a timeout and onFailure block, and it has no Edit or Write" 0 "^ok$" fm "$repo/.claude/agents/designer.md" '"ok" if (lambda h, tools: f["hooks"]["PreToolUse"][0]["matcher"] == "Bash" and h.get("onFailure") == "block" and 0 < h.get("timeout", 0) <= 30 and __import__("re").search(r"checks\.py\S* read-only-bash \|\| \{ .*exit 2; \}", h["command"]) and not {"Edit", "Write", "MultiEdit", "NotebookEdit"} & tools)(f["hooks"]["PreToolUse"][0]["hooks"][0], {t.strip() for t in f["tools"].split(",")}) else "bad"'
+expect "P15d hooks: the mutation-tester's own Stop hook (its SubagentStop) runs the done-gate, with a timeout, and a failing launcher exits 1 (never a block)" 0 "^ok$" fm "$repo/.claude/agents/mutation-tester.md" '"ok" if (lambda h: __import__("re").search(r"checks\.py\S* subagent-stop \|\| exit 1$", h["command"]) and h.get("timeout", 0) >= 600 and "onFailure" not in h)(f["hooks"]["Stop"][0]["hooks"][0]) else "bad"'
+expect "P15e hooks: ... and that command exits 1 when the gate can't run" 1 "" bash -c "$(declare -f fm); cmd=\$(fm '$repo/.claude/agents/mutation-tester.md' 'f[\"hooks\"][\"Stop\"][0][\"hooks\"][0][\"command\"]') && CLAUDE_PROJECT_DIR='$work/no-such-project' bash -c \"\$cmd\" < /dev/null"
+# The mutation-tester is gated like the implementer (#571): on SubagentStop from its transcript, and on its handback from the edits post-edit recorded.
+expect "P13o hooks subagent-stop: a mutation-tester's failing check blocks the stop, in the work tree it edited" 0 "" bash -c "$(declare -f phook pgate pcalls); rm -f '$g/.github/scripts/calls'; out=\$(CHECK_EXIT=1 TREE=m1 pgate '$d4' subagent-stop mutation-tester m1 '$work/gate.jsonl' '$d4') && grep -q '\"decision\": \"block\"' <<< \"\$out\" && grep -qx -- '--fast --skip-if-passed --quiet' <(pcalls '$g')"
+expect "P13p hooks subagent-stop: ... and the same failing tree again ends its loop with a message naming it" 0 "systemMessage.*The mutation-tester's done-gate still fails" env CHECK_EXIT=1 TREE=m1 bash -c "$(declare -f phook pgate); pgate '$d4' subagent-stop mutation-tester m1 '$work/gate.jsonl' '$d4'"
+expect "P16j hooks subagent-handback: a mutation-tester's edits are recorded and its report is denied on a failing check" 0 "" bash -c "$(declare -f phook pedit pcalls); pedit '$d4' mt1 mutation-tester '$g4/src/A.cs'; out=\$(CHECK_EXIT=1 TREE=m2 phook '$d4' subagent-handback '{\"agent_type\":\"mutation-tester\",\"agent_id\":\"mt1\",\"cwd\":\"$d4\"}') && grep -q '\"permissionDecision\": \"deny\"' <<< \"\$out\" && grep -qx -- '--fast --skip-if-passed --quiet' <(pcalls '$g4')"
 
 # ---------- Q: .github/scripts/install-hooks.py (the opt-in pre-push hook), in generated git repos ----------
 inst="$repo/.github/scripts/install-hooks.py"
@@ -1354,6 +1367,61 @@ expect "U7 stale_names: a type and member moved to another package aren't remove
 d=$(ucase noversion)
 expect "U5 stale_names: a missing base is exit 3, not a pass" 3 "no merge base of HEAD and nothere" python3 -I -B "$sn" --root "$d" --base nothere
 expect "U5b stale_names: an unknown option is a usage error" 2 "unrecognized arguments" python3 -I -B "$sn" --quick
+
+# ---------- V: tests/Mutation/scoped.py (the mutation-tester's scoped Stryker run), with a stub dotnet ----------
+# A repo with run.py, scoped.py, check.py and one shard `demo` (src/Demo; its config leaves out Polyfills/). The stub dotnet logs each
+# `stryker` call's arguments to vcalls, writes $V_REPORT (unless empty) as the run's report, sleeps $V_SLEEP and exits $V_EXIT; any
+# other call (run.py's Roslyn comparison) fails, so every changed file counts.
+v() { # v <name> -> the repo
+  local d="$work/v $1"; rm -rf "$d"; mkdir -p "$d/tests/Mutation" "$d/.github/scripts" "$d/src/Demo/Polyfills" "$d/src/Other" "$d/vbin"
+  cp "$repo/tests/Mutation/run.py" "$repo/tests/Mutation/scoped.py" "$d/tests/Mutation/"; cp "$repo/.github/scripts/check.py" "$d/.github/scripts/"
+  printf '{"shards": {"demo": {"workdir": "src/Demo", "config": "tests/Mutation/stryker-demo.json", "strict": ["src/Demo/**"], "break": 100}}}\n' > "$d/tests/Mutation/shards.json"
+  printf '{"stryker-config": {"project": "Demo.csproj", "test-projects": [], "mutate": ["**/*.cs", "!**/Polyfills/**"]}}\n' > "$d/tests/Mutation/stryker-demo.json"
+  printf '<Project Sdk="Microsoft.NET.Sdk"></Project>\n' > "$d/src/Demo/Demo.csproj"
+  echo "class A {}" > "$d/src/Demo/A.cs"; echo "class P {}" > "$d/src/Demo/Polyfills/P.cs"; echo "class B {}" > "$d/src/Other/B.cs"
+  cat > "$d/vbin/dotnet" <<'STUB'
+#!/usr/bin/env bash
+[ "$1" = stryker ] || exit 1
+echo "$*" >> "$V_CALLS"
+out=""; prev=""; for a in "$@"; do [ "$prev" = --output ] && out="$a"; prev="$a"; done
+if [ -n "${V_REPORT:-}" ]; then mkdir -p "$out/reports"; printf '%s' "$V_REPORT" > "$out/reports/mutation-report.json"; fi
+sleep "${V_SLEEP:-0}"
+exit "${V_EXIT:-0}"
+STUB
+  chmod +x "$d/vbin/dotnet"; printf 'artifacts/\nvbin/\nvcalls\n' > "$d/.gitignore"
+  git -C "$d" init -q -b develop && git -C "$d" -c user.name=t -c user.email=t@t add -A && git -C "$d" -c user.name=t -c user.email=t@t commit -qm base
+  echo "$d"
+}
+vrun() { # vrun <repo> <arguments…>: scoped.py in that repo, with the stub dotnet
+  local d="$1"; shift
+  (cd "$d" && PATH="$d/vbin:$PATH" V_CALLS="$d/vcalls" python3 -I -B "$d/tests/Mutation/scoped.py" "$@")
+}
+vreport() { # vreport <status>…: a report of one mutant per status in src/Demo/A.cs
+  python3 -c 'import json, sys; print(json.dumps({"files": {"A.cs": {"mutants": [{"id": str(i), "mutatorName": "Equality", "replacement": "a != b", "location": {"start": {"line": 3 + i}}, "status": s} for i, s in enumerate(sys.argv[1:])]}}}))' "$@"
+}
+d=$(v plain)
+expect "V1 scoped: a killed mutant passes, with the shard's config, -m for the file plus the config's exclusions, and -r json" 0 "" bash -c "$(declare -f vrun); out=\$(V_REPORT='$(vreport Killed)' vrun '$d' demo src/Demo/A.cs) && grep -q 'demo: Killed 1, Timeout 0, Survived 0' <<< \"\$out\" && grep -q -- '--config-file ../../tests/Mutation/stryker-demo.json .*-r json .*-m \*\*/A.cs -m !\*\*/Polyfills/\*\*' '$d/vcalls'"
+expect "V2 scoped: a survivor and a NoCoverage mutant fail it (exit 1), each listed with file and line" 1 "src/Demo/A.cs:4 Survived Equality.*" bash -c "$(declare -f vrun); out=\$(V_REPORT='$(vreport Killed Survived NoCoverage)' vrun '$d' demo src/Demo/A.cs); code=\$?; echo \"\$out\"; grep -q 'src/Demo/A.cs:5 NoCoverage' <<< \"\$out\" && exit \$code"
+expect "V3 scoped: the report before a run (V2's) is kept as previous-mutation-report.json" 0 "" bash -c "$(declare -f vrun); V_REPORT='$(vreport Killed)' vrun '$d' demo src/Demo/A.cs >/dev/null && grep -q NoCoverage '$d/artifacts/mutation/scoped/demo/previous-mutation-report.json'"
+expect "V4 scoped: a file the shard doesn't mutate (excluded by its config, or another project's) is refused before Stryker runs" 2 "demo doesn't mutate: src/Demo/Polyfills/P.cs, src/Other/B.cs" bash -c "$(declare -f vrun); rm -f '$d/vcalls'; vrun '$d' demo src/Demo/Polyfills/P.cs src/Other/B.cs; code=\$?; [ ! -e '$d/vcalls' ] && exit \$code"
+expect "V4b scoped: an unknown shard, no file, and --changed-since without a commit are usage errors" 0 "" bash -c "$(declare -f vrun); vrun '$d' nope src/Demo/A.cs; [ \$? = 2 ] || exit 1; vrun '$d' demo; [ \$? = 2 ] || exit 1; vrun '$d' --changed-since; [ \$? = 2 ] || exit 1; vrun '$d' --changed-since nosuchref; [ \$? = 2 ]"
+expect "V5 scoped: Stryker's non-zero exit fails it (exit 2) with the log's end, and releases the lock" 2 "FAIL dotnet stryker exited with 3" bash -c "$(declare -f vrun); V_EXIT=3 V_REPORT='$(vreport Killed)' vrun '$d' demo src/Demo/A.cs; code=\$?; [ ! -e '$d/.git/openurzednik-stryker/lock' ] && exit \$code"
+expect "V5b scoped: a run with no report fails it (exit 2)" 2 "no report at artifacts/mutation/scoped/demo/reports/mutation-report.json" bash -c "$(declare -f vrun); V_REPORT= vrun '$d' demo src/Demo/A.cs"
+expect "V5c scoped: a RuntimeError (the test run itself failed) fails it (exit 2)" 2 "RuntimeError: the test run itself failed" bash -c "$(declare -f vrun); V_REPORT='$(vreport Killed RuntimeError)' vrun '$d' demo src/Demo/A.cs"
+expect "V5d scoped: a file with no mutant to test passes and says so" 0 "no mutant was tested" bash -c "$(declare -f vrun); V_REPORT='$(vreport Ignored)' vrun '$d' demo src/Demo/A.cs"
+# --changed-since: only C# files under src/ that a shard mutates, committed on the branch.
+git -C "$d" checkout -q -b work
+echo "class A2 {}" >> "$d/src/Demo/A.cs"; echo "class P2 {}" >> "$d/src/Demo/Polyfills/P.cs"; echo "class B2 {}" >> "$d/src/Other/B.cs"; mkdir -p "$d/docs"; echo x > "$d/docs/a.md"
+git -C "$d" -c user.name=t -c user.email=t@t add -A && git -C "$d" -c user.name=t -c user.email=t@t commit -qm change
+expect "V6 scoped --changed-since: runs the shard on its changed file only (not the excluded one, another project's or a doc)" 0 "" bash -c "$(declare -f vrun); rm -f '$d/vcalls'; V_REPORT='$(vreport Killed)' vrun '$d' --changed-since develop >/dev/null && [ \$(wc -l < '$d/vcalls') = 1 ] && grep -q -- '-m \*\*/A.cs -m !\*\*/Polyfills/\*\*\$' '$d/vcalls' && ! grep -q 'P.cs\|B.cs' '$d/vcalls'"
+git -C "$d" checkout -q -b docs-only develop; echo y > "$d/README.md"; git -C "$d" -c user.name=t -c user.email=t@t add -A && git -C "$d" -c user.name=t -c user.email=t@t commit -qm docs
+expect "V6b scoped --changed-since: a branch with no mutated src/ change runs nothing and passes" 0 "nothing to run" bash -c "$(declare -f vrun); rm -f '$d/vcalls'; vrun '$d' --changed-since develop; code=\$?; [ ! -e '$d/vcalls' ] && exit \$code"
+# One run at a time on the machine: the lock in the git common directory, shared by every worktree.
+d=$(v lock)
+expect "V7 scoped: a second run waits while the first holds the lock, then runs" 0 "" bash -c "$(declare -f vrun); V_SLEEP=3 V_REPORT='$(vreport Killed)' vrun '$d' demo src/Demo/A.cs > '$work/v-first.out' & first=\$!; for n in \$(seq 50); do [ -e '$d/.git/openurzednik-stryker/lock' ] && break; sleep 0.1; done; out=\$(V_REPORT='$(vreport Killed)' vrun '$d' demo src/Demo/A.cs); code=\$?; wait \$first && [ \$code = 0 ] && grep -q 'waiting for the scoped Stryker run of pid' <<< \"\$out\" && [ \$(wc -l < '$d/vcalls') = 2 ] && [ ! -e '$d/.git/openurzednik-stryker/lock' ]"
+expect "V7b scoped: a dead run's lock is taken over without waiting" 0 "" bash -c "$(declare -f vrun); mkdir -p '$d/.git/openurzednik-stryker'; echo 2147483646 > '$d/.git/openurzednik-stryker/lock'; out=\$(V_REPORT='$(vreport Killed)' vrun '$d' demo src/Demo/A.cs) && ! grep -q waiting <<< \"\$out\" && [ ! -e '$d/.git/openurzednik-stryker/lock' ]"
+git -C "$d" worktree add -q "$work/v lock-wt" -b other 2>/dev/null
+expect "V7c scoped: a run in another worktree waits for a live holder of the common directory's lock" 0 "waiting for the scoped Stryker run of pid" bash -c "$(declare -f vrun); sleep 3 & holder=\$!; mkdir -p '$d/.git/openurzednik-stryker'; echo \$holder > '$d/.git/openurzednik-stryker/lock'; mkdir -p '$work/v lock-wt/vbin'; cp '$d/vbin/dotnet' '$work/v lock-wt/vbin/'; V_REPORT='$(vreport Killed)' vrun '$work/v lock-wt' demo src/Demo/A.cs"
 
 printf '%s\n' "${results[@]}"
 echo "== $pass passed, $fail failed, $known known failures, $skipped skipped"
