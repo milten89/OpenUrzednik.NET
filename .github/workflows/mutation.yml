@@ -4,8 +4,8 @@ name: Mutation tests
 # develop and on demand; on a PR into develop, only the shards its changes affect (run.py --changed-since). Shards are listed in
 # tests/Mutation/shards.json and run by tests/Mutation/run.py, which fails a shard on an untested run, an undetected mutant in a
 # strict file, or a score below the shard's break value. The same schedule and a manual run also run the flat file's properties
-# with a random seed (the job property: the binary day file, #500, the managed SHA-512, #477, the lookups' interpolation search, #481, and
-# the Speed profile's parallel mask candidates, #479).
+# with a random seed (the job property: the binary day file, #500, the managed SHA-512, #477, the lookups' interpolation search, #481,
+# the Speed profile's parallel mask candidates, #479, and the JSON tokenizer and decoder, #483).
 
 on:
   pull_request:
@@ -37,10 +37,10 @@ jobs:
       # Each job aims at 5 minutes and never takes more than 10 (ADR-0028): Stryker runs single-threaded (concurrency 1,
       # stryker-net #3832), so parallel runners are the speed-up. Small shards share a runner (core also runs transport-http); a
       # project whose job would exceed 10 minutes is split into shards along its folders (the flat-file package: Archive/, Binary/,
-      # Json/, Checks/, four groups of Stores/, the hash and its reader, the cold cache, the refresher, the rest), each on its own
-      # runner; a shard whose mutants only some test folders kill runs only those (its config's test-case-filter). Shared source
-      # (src/Identifiers, src/Privacy, src/Dates, src/Http) is mutated in its test-only host's shard, by its own tests, and its netstandard2.0
-      # branches in the -netstandard shard; a provider's shards mutate only the provider's code (!**/Http/**).
+      # Json/ and its tokenizer, Checks/, four groups of Stores/, the hash and its reader, the cold cache, the refresher, the rest),
+      # each on its own runner; a shard whose mutants only some test folders kill runs only those (its config's test-case-filter).
+      # Shared source (src/Identifiers, src/Privacy, src/Dates, src/Http) is mutated in its test-only host's shard, by its own tests,
+      # and its netstandard2.0 branches in the -netstandard shard; a provider's shards mutate only the provider's code (!**/Http/**).
       matrix:
         include:
           - name: identifiers
@@ -59,6 +59,8 @@ jobs:
             shards: mf-white-list-flat-file-binary
           - name: flat-file-json
             shards: mf-white-list-flat-file-json
+          - name: flat-file-json-tokenizer
+            shards: mf-white-list-flat-file-json-tokenizer
           - name: flat-file-checks
             shards: mf-white-list-flat-file-checks
           - name: flat-file-sha512
@@ -193,12 +195,12 @@ jobs:
         fi
 
   property:
-    # The flat file's FsCheck properties (testing.md: the binary day file's round trip, #500, and the managed SHA-512 against the BCL,
-    # #477) with a random seed and 1,000 cases each; every other run of them (CI, local) uses a fixed seed and the test's own number of
-    # cases. A failure prints the case, shrunk, and a "Replay directly at failing step with (seed,gamma,size)" line: set
-    # OPEN_URZEDNIK_PROPERTY_REPLAY to those three numbers to replay that step
-    # (tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/PropertyChecks.cs). It isn't a required check: it reports, the next weekly run
-    # tries other inputs.
+    # The flat file's FsCheck properties (testing.md: the binary day file's round trip, #500, the managed SHA-512 against the BCL,
+    # #477, and the JSON tokenizer and decoder against Utf8JsonReader, #483) with a random seed and 1,000 cases each; every other run
+    # of them (CI, local) uses a fixed seed and the test's own number of cases. A failure prints the case, shrunk, and a "Replay
+    # directly at failing step with (seed,gamma,size)" line: set OPEN_URZEDNIK_PROPERTY_REPLAY to those three numbers to replay that
+    # step (tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/PropertyChecks.cs). It isn't a required check: it reports, the next weekly
+    # run tries other inputs.
     name: property (random seed)
     if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
@@ -225,3 +227,5 @@ jobs:
         --filter-method "*.ComputeAllParallel_RandomSplits_ComputesWhatOneThreadComputes"
         --filter-method "*.LowerBound_RandomListsAndKeys_AgreesWithABinarySearch"
         --filter-method "*.LowerBound_RandomUnsortedListsAndBounds_EndInsideTheListWithinTheReadLimit"
+        --filter-method "*.Read_RandomJsonLikeInputs_MatchesUtf8JsonReader"
+        --filter-method "*.DecodeAsync_RandomDocuments_MatchTheReference"

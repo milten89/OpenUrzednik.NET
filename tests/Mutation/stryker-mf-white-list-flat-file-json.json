@@ -12,6 +12,7 @@
     "mutation-level": "Standard",
     "mutate": [
       "**/Json/**/*.cs",
+      "!**/Json/JsonTokenizer.cs",
       "!**/Polyfills/**",
       "!**/Dto/**"
     ],
