@@ -30,7 +30,7 @@ public class LookupBenchmarks : DataBenchmark
     private QuerySet? _queries;
     private int _next;
 
-    [Params(StoreKind.RandomAccess, StoreKind.MemoryMapped, StoreKind.ManagedArray, StoreKind.Sqlite, StoreKind.LibraryDisk, StoreKind.LibraryMemory)]
+    [Params(StoreKind.RandomAccess, StoreKind.MemoryMapped, StoreKind.ManagedArray, StoreKind.Sqlite, StoreKind.LibraryDisk, StoreKind.LibraryDiskRandomAccess, StoreKind.LibraryMemory)]
     public StoreKind Store { get; set; }
 
     [GlobalSetup]

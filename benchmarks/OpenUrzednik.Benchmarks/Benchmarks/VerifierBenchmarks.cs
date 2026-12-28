@@ -23,7 +23,7 @@ public class VerifierBenchmarks : DataBenchmark
     private WhiteListFlatFileVerifier? _verifier;
     private string _busiestBankAccount = ChainInputs.BenchmarkAccount;
 
-    [Params(StoreKind.LibraryDisk, StoreKind.LibraryMemory)]
+    [Params(StoreKind.LibraryDisk, StoreKind.LibraryDiskRandomAccess, StoreKind.LibraryMemory)]
     public StoreKind Store { get; set; }
 
     [GlobalSetup]
