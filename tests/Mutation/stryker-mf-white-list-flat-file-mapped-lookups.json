@@ -15,8 +15,6 @@
       "**/Stores/FileDayLookup.cs",
       "**/Stores/MappedDayLookup.cs",
       "**/Stores/MappedView.cs",
-      "**/Stores/PositionedFile.cs",
-      "**/Stores/RandomAccessDayLookup.cs",
       "!**/Polyfills/**",
       "!**/Dto/**"
     ],

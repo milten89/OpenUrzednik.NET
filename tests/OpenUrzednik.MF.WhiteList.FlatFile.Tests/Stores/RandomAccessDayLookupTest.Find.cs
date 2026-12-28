@@ -406,6 +406,24 @@ public sealed partial class RandomAccessDayLookupTest
     }
 
     [Fact]
+    public async Task Find_BucketInALaterBlock_ReadsAndChecksThatBlockOnly()
+    {
+        // Arrange: active hash 100 lies in block 1.
+        var (path, active, _) = await BlockDays.CreateAsync(_directory);
+        using var lookup = RandomAccessDayLookup.Open(path, FlatFileSamples.SampleDay).Value;
+        var pool = new CountingPool();
+        lookup.Buffers = pool;
+
+        // Act
+        var result = lookup.Find([active[100]]);
+
+        // Assert
+        result.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        pool.LastRequest.ShouldBe(BinaryDayFormat.BlockSize + BinaryDayFormat.BlockChecksumLength);
+        (lookup.IsVerified(0), lookup.IsVerified(1), lookup.IsVerified(2)).ShouldBe((false, true, false));
+    }
+
+    [Fact]
     public async Task Find_BucketOfCheckedBlocks_ReadsOnlyTheBucket()
     {
         // Arrange: block 0 checked by a lookup of active hash 0, then another hash of the block.

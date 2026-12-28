@@ -192,6 +192,26 @@ public sealed partial class RandomAccessDayLookupTest
     }
 
     [Fact]
+    public async Task Open_TwoBlocksOfTheMasksDamaged_ReturnsTheFirstOne()
+    {
+        // Arrange: 160 masks (4,160 bytes) after 3 hashes start at byte 192 of a block, so the masks and the zeros after them lie in two
+        // blocks; a byte of each changes.
+        var masks = Enumerable.Range(0, 160).Select(i => "XX" + (10_000_000 + i).ToString(System.Globalization.CultureInfo.InvariantCulture) + new string('Y', 16)).ToArray();
+        var faker = new Faker().WithConstantSeed();
+        using var day = await StoreDays.SyntheticAsync(_directory, FlatFileSamples.SortedHashes(faker, 3), [], masks: masks);
+        var layout = BlockDays.Layout(day.CurrentPath);
+        BlockTable.Of(layout.MasksOffset).ShouldNotBe(BlockTable.Of(layout.TableOffset - 1));
+        BlockDays.Overwrite(day.CurrentPath, layout.MasksOffset + 3, [(byte)'Z']);
+        BlockDays.Overwrite(day.CurrentPath, layout.TableOffset - 1, [1]);
+
+        // Act
+        var result = RandomAccessDayLookup.Open(day.CurrentPath, FlatFileSamples.SampleDay);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(DayCorruptions.BlockOf(layout.MasksOffset));
+    }
+
+    [Fact]
     public async Task Open_TableNotMatchingTheHeader_ReturnsChecksumMismatchAndClosesTheFile()
     {
         // Arrange: block 0's table entry changes, so the header's checksum no longer covers the table.

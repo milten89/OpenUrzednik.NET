@@ -230,8 +230,7 @@ internal sealed class RandomAccessDayLookup : FileDayLookup
         if (headerError is not null)
             return Fail(headerError);
 
-        // The table vouches for the blocks only when the header's checksum covers it. It is read once, for that check, into a buffer
-        // the opening returns.
+        // The table vouches for the blocks only when the header's checksum covers it. It is read once, for that check, and not kept.
         var layout = header.Layout;
         var mismatch = CheckHeaderChecksum(file, headerBytes, layout);
         if (mismatch is not null)
@@ -255,20 +254,12 @@ internal sealed class RandomAccessDayLookup : FileDayLookup
             new RandomAccessDayLookup(info, file, layout, blocks, activeIndex, exemptIndex, reader.DamagedBlocks));
     }
 
-    // The header's checksum against the header and the table, which is read into a rented buffer for it.
+    // The header's checksum against the header and the table, which is read once, for this check: a buffer the opening doesn't keep.
     private static WhiteListFlatFileChecksumMismatchError? CheckHeaderChecksum(PositionedFile file, byte[] headerBytes, BinaryDayLayout layout)
     {
-        var tableLength = (int)layout.TableLength;
-        var table = ArrayPool<byte>.Shared.Rent(tableLength);
-        try
-        {
-            file.ReadExactly(layout.TableOffset, table, tableLength);
-            return CheckTable(headerBytes, table.AsSpan(0, tableLength));
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(table);
-        }
+        var table = new byte[layout.TableLength];
+        file.ReadExactly(layout.TableOffset, table, table.Length);
+        return CheckTable(headerBytes, table);
     }
 
     // A prefix index's entries, from its bytes.
