@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
-using System.Text;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
@@ -150,55 +149,28 @@ internal sealed class MappedDayLookup : FileDayLookup
     private static OpenUrzednikResult<MappedDayLookup> Read(MappedView view, DateOnly day)
     {
         var headerBytes = view.Read(0, BinaryDayFormat.HeaderLength);
-        var invalidField = BinaryDayHeader.TryRead(headerBytes, out var header);
-        if (invalidField is not null)
-            return Fail(new WhiteListFlatFileHeaderInvalidError("The hot store's day file has an invalid header.", invalidField));
-        if (header.Date.DayNumber != day.DayNumber)
-        {
-            return Fail(new WhiteListFlatFileDateMismatchError("The hot store's day file holds another day than its name.", day.ToPublicDate(),
-                header.Date.ToPublicDate()));
-        }
-
-        var layout = header.Layout;
-        if (view.Length != layout.FileLength)
-        {
-            return Fail(new WhiteListFlatFileCountMismatchError("The hot store's day file's length doesn't match the counts in its header.",
-                header.ActiveCount, header.ExemptCount, header.MaskCount, layout.FileLength, view.Length));
-        }
+        var headerError = CheckHeader(headerBytes, day, view.Length, out var header);
+        if (headerError is not null)
+            return Fail(headerError);
 
         // The table vouches for the blocks only when the header's checksum covers it; the opening then checks the blocks of the masks,
         // which it reads with the zeros after them.
-        var mismatch = BinaryDayValidator.CheckHeaderChecksum(headerBytes, view.Read(layout.TableOffset, (int)layout.TableLength),
-            "The hot store's day file's header and block table don't match their XXH128.");
+        var layout = header.Layout;
+        var mismatch = CheckTable(headerBytes, view.Read(layout.TableOffset, (int)layout.TableLength));
         if (mismatch is not null)
             return Fail(mismatch);
 
         var blocks = new BlockChecks(layout);
         var damagedOffset = blocks.Ensure(view, layout.MasksOffset, (int)(layout.TableOffset - layout.MasksOffset));
         if (damagedOffset != BlockChecks.NoneDamaged)
-        {
-            return Fail(new WhiteListFlatFileBlockDamagedError("A block of the hot store's day file that holds its masks doesn't match its checksum.",
-                damagedOffset));
-        }
-
-        if (!BlockTable.IsPadding(view.Read(layout.MasksEnd, (int)(layout.TableOffset - layout.MasksEnd))))
-            return Fail(new WhiteListFlatFileHeaderInvalidError("The hot store's day file holds other bytes than zeros before its block table.", "padding"));
-
-        var masksLength = header.MaskCount * BinaryDayFormat.MaskLength;
+            return Fail(MasksBlockDamaged(damagedOffset));
 
         // Copied once per opening: the masks become strings of the day's info.
-        var maskBytes = view.Read(layout.MasksOffset, masksLength).ToArray();
-        var masks = new string[header.MaskCount];
-        for (var i = 0; i < masks.Length; i++)
-        {
-            var offset = i * BinaryDayFormat.MaskLength;
-            if (!DayMasks.IsValid(maskBytes.AsSpan(offset, BinaryDayFormat.MaskLength)))
-                return Fail(new WhiteListFlatFileHeaderInvalidError("The hot store's day file holds an invalid mask.", "masks"));
-            masks[i] = Encoding.ASCII.GetString(maskBytes, offset, BinaryDayFormat.MaskLength);
-        }
+        var masksError = ReadMasks(view.Read(layout.MasksOffset, (int)(layout.TableOffset - layout.MasksOffset)).ToArray(), header.MaskCount, out var masks);
+        if (masksError is not null)
+            return Fail(masksError);
 
-        var info = new WhiteListFlatFileDayInfo(header.Date.ToPublicDate(), header.TransformationCount, masks, header.ActiveCount, header.ExemptCount);
-        return new OpenUrzednikResult<MappedDayLookup>(new MappedDayLookup(info, view, layout, blocks));
+        return new OpenUrzednikResult<MappedDayLookup>(new MappedDayLookup(InfoOf(header, masks), view, layout, blocks));
     }
 
     /// <summary>The lowest key (a hash's first eight bytes, big-endian) of the bucket of <paramref name="prefix"/>: the prefix, then zeros.</summary>

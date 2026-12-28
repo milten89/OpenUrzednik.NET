@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
-using System.Text;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
@@ -212,52 +211,29 @@ internal sealed class RandomAccessDayLookup : FileDayLookup
     {
         var headerBytes = new byte[BinaryDayFormat.HeaderLength];
         file.ReadExactly(0, headerBytes, headerBytes.Length);
-        var invalidField = BinaryDayHeader.TryRead(headerBytes, out var header);
-        if (invalidField is not null)
-            return Fail(new WhiteListFlatFileHeaderInvalidError("The hot store's day file has an invalid header.", invalidField));
-        if (header.Date.DayNumber != day.DayNumber)
-        {
-            return Fail(new WhiteListFlatFileDateMismatchError("The hot store's day file holds another day than its name.", day.ToPublicDate(),
-                header.Date.ToPublicDate()));
-        }
-
-        var layout = header.Layout;
-        if (file.Length != layout.FileLength)
-        {
-            return Fail(new WhiteListFlatFileCountMismatchError("The hot store's day file's length doesn't match the counts in its header.",
-                header.ActiveCount, header.ExemptCount, header.MaskCount, layout.FileLength, file.Length));
-        }
+        var headerError = CheckHeader(headerBytes, day, file.Length, out var header);
+        if (headerError is not null)
+            return Fail(headerError);
 
         // The table vouches for the blocks only when the header's checksum covers it. It is read once, for that check, into a buffer
         // the opening returns.
+        var layout = header.Layout;
         var mismatch = CheckHeaderChecksum(file, headerBytes, layout);
         if (mismatch is not null)
             return Fail(mismatch);
 
         var blocks = new BlockChecks(layout);
         var reader = new RangeReader(file, layout, blocks);
-        var masksLength = header.MaskCount * BinaryDayFormat.MaskLength;
         var masksAndPadding = reader.Read(layout.MasksOffset, (int)(layout.TableOffset - layout.MasksOffset));
         if (reader.DamagedBlocks.Count != 0)
-        {
-            return Fail(new WhiteListFlatFileBlockDamagedError("A block of the hot store's day file that holds its masks doesn't match its checksum.",
-                BlockTable.Offset(reader.DamagedBlocks.Min())));
-        }
-
-        if (!BlockTable.IsPadding(masksAndPadding.AsSpan(masksLength)))
-            return Fail(new WhiteListFlatFileHeaderInvalidError("The hot store's day file holds other bytes than zeros before its block table.", "padding"));
+            return Fail(MasksBlockDamaged(BlockTable.Offset(reader.DamagedBlocks.Min())));
 
         // Copied once per opening: the masks become strings of the day's info.
-        var masks = new string[header.MaskCount];
-        for (var i = 0; i < masks.Length; i++)
-        {
-            var offset = i * BinaryDayFormat.MaskLength;
-            if (!DayMasks.IsValid(masksAndPadding.AsSpan(offset, BinaryDayFormat.MaskLength)))
-                return Fail(new WhiteListFlatFileHeaderInvalidError("The hot store's day file holds an invalid mask.", "masks"));
-            masks[i] = Encoding.ASCII.GetString(masksAndPadding, offset, BinaryDayFormat.MaskLength);
-        }
+        var masksError = ReadMasks(masksAndPadding, header.MaskCount, out var masks);
+        if (masksError is not null)
+            return Fail(masksError);
 
-        var info = new WhiteListFlatFileDayInfo(header.Date.ToPublicDate(), header.TransformationCount, masks, header.ActiveCount, header.ExemptCount);
+        var info = InfoOf(header, masks);
         var activeIndex = ToIndex(reader.Read(layout.ActiveIndexOffset, BinaryDayFormat.IndexLength));
         var exemptIndex = ToIndex(reader.Read(layout.ExemptIndexOffset, BinaryDayFormat.IndexLength));
         return new OpenUrzednikResult<RandomAccessDayLookup>(
@@ -272,8 +248,7 @@ internal sealed class RandomAccessDayLookup : FileDayLookup
         try
         {
             file.ReadExactly(layout.TableOffset, table, tableLength);
-            return BinaryDayValidator.CheckHeaderChecksum(headerBytes, table.AsSpan(0, tableLength),
-                "The hot store's day file's header and block table don't match their XXH128.");
+            return CheckTable(headerBytes, table.AsSpan(0, tableLength));
         }
         finally
         {

@@ -1,4 +1,8 @@
+using System.Text;
+
 using OpenUrzednik.Core;
+using OpenUrzednik.Core.Errors;
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
@@ -49,6 +53,78 @@ internal abstract class FileDayLookup(WhiteListFlatFileDayInfo info, BlockChecks
 
         return Upcast(MappedDayLookup.Open(path, day));
     }
+
+    /// <summary>
+    /// Reads and checks a day file's header: its fields, the day it holds against <paramref name="day"/>, and its length against its
+    /// counts. Both read methods open a day with it.
+    /// </summary>
+    /// <param name="headerBytes">The file's first <see cref="BinaryDayFormat.HeaderLength"/> bytes.</param>
+    /// <param name="day">The day the file's name says it holds.</param>
+    /// <param name="fileLength">The file's length in bytes.</param>
+    /// <param name="header">The header, when there is no error.</param>
+    /// <returns>A <see cref="WhiteListFlatFileHeaderInvalidError"/>, <see cref="WhiteListFlatFileDateMismatchError"/> or
+    /// <see cref="WhiteListFlatFileCountMismatchError"/>, or <see langword="null"/>.</returns>
+    internal static OpenUrzednikError? CheckHeader(ReadOnlySpan<byte> headerBytes, DateOnly day, long fileLength, out BinaryDayHeader header)
+    {
+        var invalidField = BinaryDayHeader.TryRead(headerBytes, out header);
+        if (invalidField is not null)
+            return new WhiteListFlatFileHeaderInvalidError("The hot store's day file has an invalid header.", invalidField);
+        if (header.Date.DayNumber != day.DayNumber)
+        {
+            return new WhiteListFlatFileDateMismatchError("The hot store's day file holds another day than its name.", day.ToPublicDate(),
+                header.Date.ToPublicDate());
+        }
+
+        if (fileLength != header.Layout.FileLength)
+        {
+            return new WhiteListFlatFileCountMismatchError("The hot store's day file's length doesn't match the counts in its header.",
+                header.ActiveCount, header.ExemptCount, header.MaskCount, header.Layout.FileLength, fileLength);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The header's checksum against the header and the block table: the table vouches for the blocks only when the header's checksum
+    /// covers it.
+    /// </summary>
+    /// <returns>The mismatch, or <see langword="null"/>.</returns>
+    internal static WhiteListFlatFileChecksumMismatchError? CheckTable(ReadOnlySpan<byte> headerBytes, ReadOnlySpan<byte> table)
+        => BinaryDayValidator.CheckHeaderChecksum(headerBytes, table, "The hot store's day file's header and block table don't match their XXH128.");
+
+    /// <summary>The error of a block of the masks (or of the zeros after them) that doesn't match its checksum, found by the opening.</summary>
+    /// <param name="offset">The block's offset in the file.</param>
+    internal static WhiteListFlatFileBlockDamagedError MasksBlockDamaged(long offset)
+        => new("A block of the hot store's day file that holds its masks doesn't match its checksum.", offset);
+
+    /// <summary>
+    /// Checks the zeros between the masks and the block table, and reads the masks: the opening checks them after the blocks that hold
+    /// them.
+    /// </summary>
+    /// <param name="masksAndPadding">The bytes from the masks' start to the table's start.</param>
+    /// <param name="maskCount">The header's mask count.</param>
+    /// <param name="masks">The masks as strings, when there is no error.</param>
+    /// <returns>A <see cref="WhiteListFlatFileHeaderInvalidError"/> (<c>padding</c> or <c>masks</c>), or <see langword="null"/>.</returns>
+    internal static OpenUrzednikError? ReadMasks(byte[] masksAndPadding, int maskCount, out string[] masks)
+    {
+        masks = new string[maskCount];
+        if (!BlockTable.IsPadding(masksAndPadding.AsSpan(maskCount * BinaryDayFormat.MaskLength)))
+            return new WhiteListFlatFileHeaderInvalidError("The hot store's day file holds other bytes than zeros before its block table.", "padding");
+
+        for (var i = 0; i < masks.Length; i++)
+        {
+            var offset = i * BinaryDayFormat.MaskLength;
+            if (!DayMasks.IsValid(masksAndPadding.AsSpan(offset, BinaryDayFormat.MaskLength)))
+                return new WhiteListFlatFileHeaderInvalidError("The hot store's day file holds an invalid mask.", "masks");
+            masks[i] = Encoding.ASCII.GetString(masksAndPadding, offset, BinaryDayFormat.MaskLength);
+        }
+
+        return null;
+    }
+
+    /// <summary>The day's info from its header and masks.</summary>
+    internal static WhiteListFlatFileDayInfo InfoOf(BinaryDayHeader header, string[] masks)
+        => new(header.Date.ToPublicDate(), header.TransformationCount, masks, header.ActiveCount, header.ExemptCount);
 
     private static OpenUrzednikResult<FileDayLookup> Upcast<T>(OpenUrzednikResult<T> opened)
         where T : FileDayLookup
