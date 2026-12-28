@@ -8,7 +8,7 @@ public sealed class WhiteListFlatFileDiskStoreOptions
 {
     /// <summary>
     /// The directory of the stored days (about 240 MB per day in December 2026), created on the first import. When set, it must be a
-    /// rooted path (not empty or white space) on a local disk: the store maps its files into memory. When <see langword="null"/>, a
+    /// rooted path (not empty or white space) on a local disk: the store maps its files into memory, or reads them with file reads. When <see langword="null"/>, a
     /// fixed folder under <see cref="Environment.SpecialFolder.LocalApplicationData"/> is used. Processes that share the directory share
     /// the days.
     /// </summary>
@@ -28,10 +28,12 @@ public sealed class WhiteListFlatFileDiskStoreOptions
     public WhiteListFlatFileDamagedDay DamagedDay { get; set; }
 
     /// <summary>
-    /// How the store reads a day file for lookups. When <see langword="null"/> (the default), the store maps the file
-    /// (<see cref="WhiteListFlatFileReadMethod.MemoryMapped"/>, the only read method so far, which every <see cref="WhiteListFlatFileProfile"/> uses for now). With a profile,
-    /// <see langword="null"/> means the read method of the app's profile, set by whoever builds the store (the dependency injection
-    /// package from the flat-file options), and a value set here wins over the profile (ADR-0027).
+    /// How the store reads a day file for lookups: <see cref="WhiteListFlatFileReadMethod.MemoryMapped"/> maps it,
+    /// <see cref="WhiteListFlatFileReadMethod.RandomAccess"/> reads it with file reads and keeps the prefix indexes in memory. When
+    /// <see langword="null"/> (the default), the store maps the file. With a profile, <see langword="null"/> means the read method of the
+    /// app's profile, set by whoever builds the store (the dependency injection package from the flat-file options): the
+    /// <see cref="WhiteListFlatFileProfile.Memory"/> profile reads with file reads and the others map. A value set here wins over the
+    /// profile (ADR-0027).
     /// </summary>
     public WhiteListFlatFileReadMethod? ReadMethod { get; set; }
 

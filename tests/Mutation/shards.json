@@ -203,8 +203,19 @@
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-mapped-lookups.json",
       "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/BlockChecks.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/FileDayLookup.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/MappedDayLookup.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/MappedView.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-random-access": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-random-access.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/PositionedFile.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/RandomAccessDayLookup.cs"
       ],
       "break": 100
     },

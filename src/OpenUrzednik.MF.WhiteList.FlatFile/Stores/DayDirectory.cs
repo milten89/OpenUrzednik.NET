@@ -17,7 +17,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// the first mappings in progress and the lock of the writes. The public class checks the arguments and forwards here.
 /// </summary>
 /// <remarks>
-/// The first lookup of a day in the process maps its file and checks its header and block table (<see cref="MappedDayLookup"/>, #506) on
+/// The first lookup of a day in the process opens its file with the store's read method (<see cref="WhiteListFlatFileReadMethod"/>: it maps
+/// the file or reads it with file reads) and checks its header and block table (<see cref="FileDayLookup"/>, #506) on
 /// the thread pool, outside the lock of the mappings: concurrent lookups of the day wait for that one opening, lookups of other days
 /// don't wait at all. Then each lookup checks the blocks it reads the first time it reads them. A table that the header's checksum doesn't
 /// cover fails the opening, as any damaged header does; no check of the whole file is the fallback. A damaged file is
@@ -27,7 +28,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// <param name="directory">The directory of the days.</param>
 /// <param name="damagedDay">What to do with a stored file that fails its check.</param>
 /// <param name="logger">The logger of the damaged files.</param>
-internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay damagedDay, IOpenUrzednikLogger logger) : IDisposable
+/// <param name="readMethod">How the lookups read a day file (a defined value).</param>
+internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay damagedDay, IOpenUrzednikLogger logger,
+    WhiteListFlatFileReadMethod readMethod = WhiteListFlatFileReadMethod.MemoryMapped) : IDisposable
 {
     private const string DayExtension = BinaryDayFormat.FileExtension;
     private const string ImportPrefix = ".import-";
@@ -320,7 +323,7 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
     private async Task<OpenUrzednikResult<WhiteListFlatFileMatch>> BlockDamagedAsync(DateOnly day, DayLease lease,
         WhiteListFlatFileBlockDamagedError found, CancellationToken cancellationToken)
     {
-        var lookup = (MappedDayLookup)lease.Lookup;
+        var lookup = (FileDayLookup)lease.Lookup;
         var identity = new FileIdentity(lookup.FileLength, lookup.LastWriteTimeUtc);
         var damaged = new DamagedFile(identity, [new WhiteListFlatFileBlockDamagedError(
             damagedDay == WhiteListFlatFileDamagedDay.Remove
@@ -446,7 +449,7 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
                 return OpenUrzednikResult.Failure<DayLease>(opened.Errors);
             }
 
-            using var guard = new DisposeGuard<MappedDayLookup>(opened.Value);
+            using var guard = new DisposeGuard<FileDayLookup>(opened.Value);
             lock (_opening)
             {
                 // Under the lock of the mappings: Dispose either retires this lease or this sees its flag (and the guard unmaps the day).
@@ -468,26 +471,26 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
         }
     }
 
-    // Maps the day's file and checks its header, its block table and its masks (MappedDayLookup.Open). A damaged file's errors and
-    // identity go to the opening.
-    private async Task<OpenUrzednikResult<MappedDayLookup>> MapAsync(DateOnly day, DayOpening opening)
+    // Opens the day's file with the store's read method and checks its header, its block table and its masks (FileDayLookup.Open). A damaged
+    // file's errors and identity go to the opening.
+    private async Task<OpenUrzednikResult<FileDayLookup>> MapAsync(DateOnly day, DayOpening opening)
     {
         var path = DayPath(day);
         FileIdentity identity;
-        OpenUrzednikResult<MappedDayLookup> opened;
+        OpenUrzednikResult<FileDayLookup> opened;
         try
         {
             // The file's identity first: if another process replaces the file in between, the identity is older than the file, so a
             // damaged replacement is checked again rather than a good one taken for damaged.
             identity = FileIdentity.Of(new FileInfo(path));
-            opened = MappedDayLookup.Open(path, day);
+            opened = FileDayLookup.Open(readMethod, path, day);
         }
         catch (IOException exception) when (IsNotFound(exception))
         {
             return new(NotFoundError(day));
         }
 
-        using var guard = new DisposeGuard<MappedDayLookup>(opened.IsSuccess ? opened.Value : null);
+        using var guard = new DisposeGuard<FileDayLookup>(opened.IsSuccess ? opened.Value : null);
         var afterMapping = AfterMapping;
         if (afterMapping is not null)
         {
@@ -690,6 +693,14 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
     internal bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(IsDisposed, typeof(WhiteListFlatFileDiskStore));
+
+    /// <summary>The type of the lookup of <paramref name="day"/> while the store has it open, for tests that check how it was opened.</summary>
+    /// <returns>The lookup's type, or <see langword="null"/> when the store hasn't opened the day.</returns>
+    internal Type? OpenLookupType(DateOnly day)
+    {
+        _leases.TryGetValue(day.DayNumber, out var lease);
+        return lease?.Lookup.GetType();
+    }
 
     // The length and last write time of a day file, as when it was checked.
     private readonly struct FileIdentity(long length, DateTime lastWriteTimeUtc)

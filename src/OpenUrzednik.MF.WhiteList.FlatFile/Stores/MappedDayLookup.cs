@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
-using System.Text;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
@@ -32,21 +31,19 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// its list is reported as a damaged index.
 /// </para>
 /// </remarks>
-internal sealed class MappedDayLookup : DayLookup
+internal sealed class MappedDayLookup : FileDayLookup
 {
     // The bits of a key after the 16-bit prefix, the one the index is made of.
     private const int KeyBitsAfterPrefix = 48;
 
     private readonly MappedView _view;
     private readonly BinaryDayLayout _layout;
-    private readonly BlockChecks _blocks;
 
     private MappedDayLookup(WhiteListFlatFileDayInfo info, MappedView view, BinaryDayLayout layout, BlockChecks blocks)
-        : base(info)
+        : base(info, blocks)
     {
         _view = view;
         _layout = layout;
-        _blocks = blocks;
     }
 
     /// <summary>
@@ -79,23 +76,10 @@ internal sealed class MappedDayLookup : DayLookup
     }
 
     /// <summary>The mapped file's length in bytes.</summary>
-    internal long FileLength => _view.Length;
+    internal override long FileLength => _view.Length;
 
     /// <summary>The mapped file's last write time (UTC), read when it was mapped (<see cref="MappedView.LastWriteTimeUtc"/>).</summary>
-    internal DateTime LastWriteTimeUtc => _view.LastWriteTimeUtc;
-
-    /// <summary>
-    /// Called once per damaged block, with its offset, by the first lookup that finds it; the store logs it. Set before the lookup is
-    /// shared.
-    /// </summary>
-    internal Action<long>? OnBlockDamaged
-    {
-        get => _blocks.Damaged;
-        set => _blocks.Damaged = value;
-    }
-
-    /// <summary>Whether a lookup checked block <paramref name="block"/> against the table and found it intact.</summary>
-    internal bool IsVerified(long block) => _blocks.IsVerified(block);
+    internal override DateTime LastWriteTimeUtc => _view.LastWriteTimeUtc;
 
     /// <inheritdoc />
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The lookup owns the view: Open hands it over on success.")]
@@ -128,7 +112,7 @@ internal sealed class MappedDayLookup : DayLookup
         var last = prefix == BinaryDayFormat.IndexEntries - 1;
         var slotOffset = indexOffset + ((long)prefix * sizeof(uint));
         var slotLength = (last ? 1 : 2) * sizeof(uint);
-        damagedOffset = _blocks.Ensure(_view, slotOffset, slotLength);
+        damagedOffset = Blocks.Ensure(_view, slotOffset, slotLength);
         if (damagedOffset != BlockChecks.NoneDamaged)
             return BlockDamaged;
 
@@ -144,7 +128,7 @@ internal sealed class MappedDayLookup : DayLookup
 
         var bucketOffset = listOffset + (start * WhiteListFlatFileHash.Size);
         var bucketLength = (int)(end - start) * WhiteListFlatFileHash.Size;
-        damagedOffset = _blocks.Ensure(_view, bucketOffset, bucketLength);
+        damagedOffset = Blocks.Ensure(_view, bucketOffset, bucketLength);
         if (damagedOffset != BlockChecks.NoneDamaged)
             return BlockDamaged;
 
@@ -165,55 +149,28 @@ internal sealed class MappedDayLookup : DayLookup
     private static OpenUrzednikResult<MappedDayLookup> Read(MappedView view, DateOnly day)
     {
         var headerBytes = view.Read(0, BinaryDayFormat.HeaderLength);
-        var invalidField = BinaryDayHeader.TryRead(headerBytes, out var header);
-        if (invalidField is not null)
-            return Fail(new WhiteListFlatFileHeaderInvalidError("The hot store's day file has an invalid header.", invalidField));
-        if (header.Date.DayNumber != day.DayNumber)
-        {
-            return Fail(new WhiteListFlatFileDateMismatchError("The hot store's day file holds another day than its name.", day.ToPublicDate(),
-                header.Date.ToPublicDate()));
-        }
-
-        var layout = header.Layout;
-        if (view.Length != layout.FileLength)
-        {
-            return Fail(new WhiteListFlatFileCountMismatchError("The hot store's day file's length doesn't match the counts in its header.",
-                header.ActiveCount, header.ExemptCount, header.MaskCount, layout.FileLength, view.Length));
-        }
+        var headerError = CheckHeader(headerBytes, day, view.Length, out var header);
+        if (headerError is not null)
+            return Fail(headerError);
 
         // The table vouches for the blocks only when the header's checksum covers it; the opening then checks the blocks of the masks,
         // which it reads with the zeros after them.
-        var mismatch = BinaryDayValidator.CheckHeaderChecksum(headerBytes, view.Read(layout.TableOffset, (int)layout.TableLength),
-            "The hot store's day file's header and block table don't match their XXH128.");
+        var layout = header.Layout;
+        var mismatch = CheckTable(headerBytes, view.Read(layout.TableOffset, (int)layout.TableLength));
         if (mismatch is not null)
             return Fail(mismatch);
 
         var blocks = new BlockChecks(layout);
         var damagedOffset = blocks.Ensure(view, layout.MasksOffset, (int)(layout.TableOffset - layout.MasksOffset));
         if (damagedOffset != BlockChecks.NoneDamaged)
-        {
-            return Fail(new WhiteListFlatFileBlockDamagedError("A block of the hot store's day file that holds its masks doesn't match its checksum.",
-                damagedOffset));
-        }
-
-        if (!BlockTable.IsPadding(view.Read(layout.MasksEnd, (int)(layout.TableOffset - layout.MasksEnd))))
-            return Fail(new WhiteListFlatFileHeaderInvalidError("The hot store's day file holds other bytes than zeros before its block table.", "padding"));
-
-        var masksLength = header.MaskCount * BinaryDayFormat.MaskLength;
+            return Fail(MasksBlockDamaged(damagedOffset));
 
         // Copied once per opening: the masks become strings of the day's info.
-        var maskBytes = view.Read(layout.MasksOffset, masksLength).ToArray();
-        var masks = new string[header.MaskCount];
-        for (var i = 0; i < masks.Length; i++)
-        {
-            var offset = i * BinaryDayFormat.MaskLength;
-            if (!DayMasks.IsValid(maskBytes.AsSpan(offset, BinaryDayFormat.MaskLength)))
-                return Fail(new WhiteListFlatFileHeaderInvalidError("The hot store's day file holds an invalid mask.", "masks"));
-            masks[i] = Encoding.ASCII.GetString(maskBytes, offset, BinaryDayFormat.MaskLength);
-        }
+        var masksError = ReadMasks(view.Read(layout.MasksOffset, (int)(layout.TableOffset - layout.MasksOffset)).ToArray(), header.MaskCount, out var masks);
+        if (masksError is not null)
+            return Fail(masksError);
 
-        var info = new WhiteListFlatFileDayInfo(header.Date.ToPublicDate(), header.TransformationCount, masks, header.ActiveCount, header.ExemptCount);
-        return new OpenUrzednikResult<MappedDayLookup>(new MappedDayLookup(info, view, layout, blocks));
+        return new OpenUrzednikResult<MappedDayLookup>(new MappedDayLookup(InfoOf(header, masks), view, layout, blocks));
     }
 
     /// <summary>The lowest key (a hash's first eight bytes, big-endian) of the bucket of <paramref name="prefix"/>: the prefix, then zeros.</summary>
@@ -224,7 +181,7 @@ internal sealed class MappedDayLookup : DayLookup
 
     // The bucket's hashes, 64 bytes each, are sorted by their bytes. Interpolation on the first eight bytes finds the first hash whose
     // key isn't below the hash's; the hashes with that key, which their other bytes tell apart, follow it.
-    private static bool Search(ReadOnlySpan<byte> bucket, ReadOnlySpan<byte> hash, ulong lowKey, ulong highKey)
+    internal static bool Search(ReadOnlySpan<byte> bucket, ReadOnlySpan<byte> hash, ulong lowKey, ulong highKey)
     {
         var count = bucket.Length / WhiteListFlatFileHash.Size;
         var key = BinaryPrimitives.ReadUInt64BigEndian(hash);
@@ -246,74 +203,4 @@ internal sealed class MappedDayLookup : DayLookup
     }
 
     private static OpenUrzednikResult<MappedDayLookup> Fail(OpenUrzednikError error) => new(error);
-
-    /// <summary>The 64-bit words of a bitmap with one bit for each of <paramref name="blockCount"/> blocks.</summary>
-    internal static int BitmapWords(long blockCount) => (int)((blockCount + 63) / 64);
-
-    // The blocks a day's lookups checked (#506): one bit per block that matched its table entry, and one per block that didn't, so the
-    // store hears of each damaged block once. Bits are only ever set, each with a compare-and-swap on its 64-bit word, and read with a
-    // volatile load: a lookup that misses a bit set meanwhile checks the block once more, never less.
-    private sealed class BlockChecks(BinaryDayLayout layout)
-    {
-        // What Ensure returns when every block matched: no block starts at offset 0, where the header is.
-        internal const long NoneDamaged = 0;
-
-        private readonly long[] _verified = new long[BitmapWords(layout.BlockCount)];
-        private readonly long[] _damaged = new long[BitmapWords(layout.BlockCount)];
-
-        internal Action<long>? Damaged { get; set; }
-
-        internal bool IsVerified(long block) => (Volatile.Read(ref _verified[Word(block)]) & Bit(block)) != 0;
-
-        // Checks the blocks of the bytes [offset, offset + length) (length at least 1) that no lookup checked yet; returns the offset of
-        // the first one that doesn't match the table, or NoneDamaged.
-        internal long Ensure(MappedView view, long offset, int length)
-        {
-            var last = BlockTable.Of(offset + length - 1);
-            for (var block = BlockTable.Of(offset); block <= last; block++)
-            {
-                if (!IsVerified(block) && !Check(view, block))
-                    return BlockTable.Offset(block);
-            }
-
-            return NoneDamaged;
-        }
-
-        // A block's check against its table entry; the first lookup to find it damaged tells the store.
-        private bool Check(MappedView view, long block)
-        {
-            var blockOffset = BlockTable.Offset(block);
-            var actual = BlockTable.Hash(view.Read(blockOffset, BinaryDayFormat.BlockSize));
-            if (actual == BlockTable.Entry(view.Read(layout.TableOffset, (int)layout.TableLength), block))
-            {
-                Set(_verified, block);
-                return true;
-            }
-
-            if (Set(_damaged, block))
-                Damaged?.Invoke(blockOffset);
-            return false;
-        }
-
-        // The word of a block's bit (blocks are never negative, so the division is the shift a 64-bit word needs).
-        private static long Word(long block) => block / 64;
-
-        // The bit of a block in its word: a long's shift count is taken modulo 64.
-        private static long Bit(long block) => 1L << (int)block;
-
-        // Sets a block's bit; true when this call set it, false when it was set already.
-        private static bool Set(long[] words, long block)
-        {
-            ref var word = ref words[Word(block)];
-            var bit = Bit(block);
-            while (true)
-            {
-                var current = Volatile.Read(ref word);
-                if ((current & bit) != 0)
-                    return false;
-                if (Interlocked.CompareExchange(ref word, current | bit, current) == current)
-                    return true;
-            }
-        }
-    }
 }

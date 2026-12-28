@@ -32,15 +32,21 @@ internal sealed class LibraryStore : IHashStore
 
     public long SizeInBytes { get; }
 
-    /// <summary>Imports <paramref name="data"/>'s day into a new store of <paramref name="kind"/> (<see cref="StoreKind.LibraryDisk"/> or
-    /// <see cref="StoreKind.LibraryMemory"/>) in a folder of its own under the data set's work folder.</summary>
+    /// <summary>Imports <paramref name="data"/>'s day into a new store of <paramref name="kind"/> (<see cref="StoreKind.LibraryDisk"/>,
+    /// <see cref="StoreKind.LibraryDiskRandomAccess"/> or <see cref="StoreKind.LibraryMemory"/>) in a folder of its own under the data set's
+    /// work folder.</summary>
     internal static LibraryStore Load(StoreKind kind, DataSet data)
     {
         var directory = Path.Join(data.WorkDirectory, "library-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var day = new DateTime(data.Day.Year, data.Day.Month, data.Day.Day);
-        IWhiteListFlatFileStore store = kind == StoreKind.LibraryDisk
-            ? new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = Path.Join(directory, "hot") })
+        var onDisk = kind != StoreKind.LibraryMemory;
+        IWhiteListFlatFileStore store = onDisk
+            ? new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions
+            {
+                Directory = Path.Join(directory, "hot"),
+                ReadMethod = kind == StoreKind.LibraryDiskRandomAccess ? WhiteListFlatFileReadMethod.RandomAccess : WhiteListFlatFileReadMethod.MemoryMapped,
+            })
             : new WhiteListFlatFileMemoryStore();
         using (var httpClient = new HttpClient())
         using (var file = File.OpenRead(data.BinaryPath))
@@ -52,7 +58,7 @@ internal sealed class LibraryStore : IHashStore
 #pragma warning restore CA2025
         }
 
-        var size = kind == StoreKind.LibraryDisk ? DataSet.SizeOf(data.BinaryPath) : data.ListBytes;
+        var size = onDisk ? DataSet.SizeOf(data.BinaryPath) : data.ListBytes;
         return new LibraryStore(store, directory, day, size);
     }
 

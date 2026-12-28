@@ -43,4 +43,7 @@ public enum StoreKind
 
     /// <summary>The library's <c>WhiteListFlatFileMemoryStore</c> (#322), through its public <c>FindAsync</c>.</summary>
     LibraryMemory,
+
+    /// <summary>The library's <c>WhiteListFlatFileDiskStore</c> with <c>ReadMethod = RandomAccess</c> (#480), through its public <c>FindAsync</c>.</summary>
+    LibraryDiskRandomAccess,
 }

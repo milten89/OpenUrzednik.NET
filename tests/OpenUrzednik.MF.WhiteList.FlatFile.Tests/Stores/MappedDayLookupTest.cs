@@ -1,8 +1,4 @@
-using Bogus;
-
-using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
-using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
@@ -16,22 +12,6 @@ public sealed partial class MappedDayLookupTest : IDisposable
     private const long MaxBucket = 33_554_431;
 
     public void Dispose() => _directory.Dispose();
-
-    [Theory]
-    [InlineData(0, 0)]
-    [InlineData(1, 1)]
-    [InlineData(64, 1)]
-    [InlineData(65, 2)]
-    [InlineData(130, 3)]
-    [InlineData(2_101_441, 32_836)]
-    public void BitmapWords_BlockCount_IsTheWordsOfOneBitEach(long blockCount, int expected)
-    {
-        // Act
-        var words = MappedDayLookup.BitmapWords(blockCount);
-
-        // Assert
-        words.ShouldBe(expected);
-    }
 
     [Theory]
     [InlineData(0, 0, 0)]
@@ -76,85 +56,64 @@ public sealed partial class MappedDayLookupTest : IDisposable
         MappedDayLookup.BucketHighKey(lowKey).ShouldBe(expected);
     }
 
-    // The day of the per-block checks (#506): 200 active hashes (blocks 0 to 3 of the file, 64 hashes each) and 100 exempt ones
-    // (blocks 3 and 4), so lookups read different blocks; block b starts at 4096 + 4096 * b.
-    private const int BlockDayActiveCount = 200;
-    private const int BlockDayExemptCount = 100;
-
-    // The threads of the concurrent first lookups.
-    private const int ThreadCount = 8;
-
-    // Looks the probes up on ThreadCount threads of their own (LongRunning), released together, each in another order; the spin waits
-    // only for the other threads to start.
-    private static async Task<List<(int Probe, string Outcome)>> LookUpConcurrentlyAsync(MappedDayLookup lookup, WhiteListFlatFileHash[] active,
-        int[] probes)
+    // A bucket of the prefix 0x1234: three hashes with the key (the first eight bytes) K + 5, which only their last byte tells apart
+    // (1, 3, 5), then one with the key K + 9.
+    private static byte[] Bucket(out ulong lowKey, out ulong highKey)
     {
-        var go = 0;
-        var lookups = Enumerable.Range(0, ThreadCount).Select(thread => Task.Factory.StartNew(() =>
-        {
-            while (Volatile.Read(ref go) == 0)
-                Thread.SpinWait(20);
-            return Enumerable.Range(0, probes.Length).Select(i => probes[(i + thread) % probes.Length])
-                .Select(probe => (Probe: probe, Outcome: Outcome(lookup.Find([active[probe]])))).ToArray();
-        }, TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
-        var all = Task.WhenAll(lookups);
-        Volatile.Write(ref go, 1);
-        var ended = await Task.WhenAny(all, Task.Delay(TimeSpan.FromSeconds(30), TimeProvider.System, TestContext.Current.CancellationToken));
-        ended.ShouldBeSameAs(all, "the lookups didn't end in time");
-        return (await all).SelectMany(results => results).ToList();
+        lowKey = MappedDayLookup.BucketLowKey(0x1234);
+        highKey = MappedDayLookup.BucketHighKey(lowKey);
+        var bucket = new byte[4 * WhiteListFlatFileHash.Size];
+        Hash(bucket, 0, lowKey + 5, 1);
+        Hash(bucket, 1, lowKey + 5, 3);
+        Hash(bucket, 2, lowKey + 5, 5);
+        Hash(bucket, 3, lowKey + 9, 2);
+        return bucket;
     }
 
-    // Valid for an active match, else the error's outcome key (DayCorruptions.Outcome).
-    private static string Outcome(Core.OpenUrzednikResult<WhiteListFlatFileMatch> result)
-        => result.IsSuccess && result.Value != WhiteListFlatFileMatch.Active(0) ? "unexpected " + result.Value : DayCorruptions.Outcome(result);
-
-    private static long BlockOffset(long block) => BinaryDayFormat.HeaderLength + (block * BinaryDayFormat.BlockSize);
-
-    // A day of BlockDayActiveCount active and BlockDayExemptCount exempt hashes in a file of its own; `shape` may change the active
-    // hashes (kept sorted) before the day is written.
-    private async Task<(string Path, WhiteListFlatFileHash[] Active, WhiteListFlatFileHash[] Exempt)> BlockDayAsync(Action<byte[][]>? shape = null)
+    private static void Hash(byte[] bucket, int index, ulong key, byte last)
     {
-        var faker = new Faker().WithConstantSeed();
-        var active = FlatFileSamples.SortedHashes(faker, BlockDayActiveCount);
-        shape?.Invoke(active);
-        var exempt = FlatFileSamples.SortedHashes(faker, BlockDayExemptCount);
-        using var day = await StoreDays.SyntheticAsync(_directory, active, exempt, "day-" + Guid.NewGuid().ToString("N") + ".bin");
-        var path = _directory.File("copy-" + Guid.NewGuid().ToString("N") + ".bin");
-        File.Copy(day.CurrentPath, path);
-        return (path, active.Select(StoreDays.Hash).ToArray(), exempt.Select(StoreDays.Hash).ToArray());
+        var hash = bucket.AsSpan(index * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt64BigEndian(hash, key);
+        hash[WhiteListFlatFileHash.Size - 1] = last;
     }
 
-    // Changes byte 40 of active hash `index`, leaving the table and the header as they were.
-    private static void FlipActive(string path, int index)
+    private static byte[] HashOf(ulong key, byte last)
     {
-        var offset = BinaryDayFormat.ActiveListOffset + (index * WhiteListFlatFileHash.Size) + 40;
-        var bytes = File.ReadAllBytes(path);
-        Overwrite(path, offset, [(byte)(bytes[offset] ^ 0x01)]);
+        var bucket = new byte[WhiteListFlatFileHash.Size];
+        Hash(bucket, 0, key, last);
+        return bucket;
     }
 
-    // Hashes 63 and 64 become one prefix's: hash 64 takes hash 63's bytes, one more in the last byte.
-    private static void SharePrefixAcrossTheBoundary(byte[][] active)
+    [Theory]
+    [InlineData(5UL, 1)]
+    [InlineData(5UL, 3)]
+    [InlineData(5UL, 5)]
+    [InlineData(9UL, 2)]
+    public void Search_HashOfTheBucket_IsTrue(ulong keyOffset, byte last)
     {
-        active[63][WhiteListFlatFileHash.Size - 1] = 0;
-        active[64] = (byte[])active[63].Clone();
-        active[64][WhiteListFlatFileHash.Size - 1] = 1;
+        // Arrange
+        var bucket = Bucket(out var lowKey, out var highKey);
+
+        // Act & Assert
+        MappedDayLookup.Search(bucket, HashOf(lowKey + keyOffset, last), lowKey, highKey).ShouldBeTrue();
     }
 
-    // A hash whose prefix neither list holds, with a bucket that starts between active hashes 1 and 63 (inside block 0).
-    private static WhiteListFlatFileHash AbsentInBlockZero(WhiteListFlatFileHash[] active, WhiteListFlatFileHash[] exempt)
+    [Theory]
+    [InlineData(5UL, 0)]
+    [InlineData(5UL, 2)]
+    [InlineData(5UL, 4)]
+    [InlineData(5UL, 6)]
+    [InlineData(9UL, 1)]
+    [InlineData(9UL, 3)]
+    [InlineData(0UL, 1)]
+    [InlineData(7UL, 1)]
+    [InlineData(20UL, 1)]
+    public void Search_HashNotInTheBucket_IsFalse(ulong keyOffset, byte last)
     {
-        var used = active.Concat(exempt).Select(Prefix).ToHashSet();
-        var prefix = Enumerable.Range(Prefix(active[1]) + 1, Prefix(active[63]) - Prefix(active[1]) - 1).First(candidate => !used.Contains(candidate));
-        var bytes = new byte[WhiteListFlatFileHash.Size];
-        bytes[0] = (byte)(prefix >> 8);
-        bytes[1] = (byte)prefix;
-        return StoreDays.Hash(bytes);
-    }
+        // Arrange
+        var bucket = Bucket(out var lowKey, out var highKey);
 
-    private static int Prefix(WhiteListFlatFileHash hash)
-    {
-        var bytes = new byte[WhiteListFlatFileHash.Size];
-        hash.CopyTo(bytes);
-        return DayCorruptions.Prefix(bytes);
+        // Act & Assert
+        MappedDayLookup.Search(bucket, HashOf(lowKey + keyOffset, last), lowKey, highKey).ShouldBeFalse();
     }
 }
