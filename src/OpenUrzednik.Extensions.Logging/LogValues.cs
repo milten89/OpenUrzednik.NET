@@ -112,7 +112,8 @@ internal sealed class LogValues : IReadOnlyList<KeyValuePair<string, object?>>
         var formatStart = hole.IndexOfAny(',', ':');
         if (formatStart < 0)
         {
-            builder.Append(value is IFormattable formattable ? formattable.ToString(null, CultureInfo.InvariantCulture) : value.ToString());
+            var formattable = value as IFormattable;
+            builder.Append(formattable is not null ? formattable.ToString(null, CultureInfo.InvariantCulture) : value.ToString());
             return;
         }
 
