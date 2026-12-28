@@ -121,4 +121,25 @@ public sealed partial class HashChainTest
 
         hashes.ShouldBe(expected);
     }
+
+#if NET
+    // The verifier's serial check (one thread, the Balanced and Memory profiles' path, and the Speed profile's when there is one core): it
+    // allocates nothing per check (performance.md; ComputeAllParallel's comment on the closure of the threaded path).
+    [Theory]
+    [InlineData(1)]
+    [InlineData(23)]
+    public void ComputeAllParallel_OneThread_AllocatesNothing(int count)
+    {
+        // Arrange
+        AllocationChecks.SkipUnderStryker();
+        var messages = PairMessages(count);
+        var hashes = new WhiteListFlatFileHash[count];
+
+        // Act
+        var allocated = AllocationChecks.Measure(() => HashChain.ComputeAllParallel(messages, ChainInput.PairMessageLength, 3, hashes, 1, default));
+
+        // Assert
+        allocated.ShouldBe(0, "the serial check allocates nothing per call: no closure, no array, no boxing (performance.md)");
+    }
+#endif
 }
