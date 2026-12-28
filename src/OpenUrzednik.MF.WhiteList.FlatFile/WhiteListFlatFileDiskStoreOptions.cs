@@ -15,10 +15,12 @@ public sealed class WhiteListFlatFileDiskStoreOptions
     public string? Directory { get; set; }
 
     /// <summary>
-    /// What the store does with a stored day file that fails its check, which runs once per process when the store first maps the day:
+    /// What the store does with a stored day file that fails its check, which runs once per process when the store first maps the day
+    /// (the header, the block table, the masks) and for each 4 KiB block the first time a lookup reads it:
     /// <see cref="WhiteListFlatFileDamagedDay.Keep"/> (the default) keeps it, <see cref="WhiteListFlatFileDamagedDay.Remove"/> deletes the
     /// day and <see cref="WhiteListFlatFileDamagedDay.Quarantine"/> renames the file to a hidden <c>.damaged-…</c> name, which stays in
-    /// the directory until the app deletes it. A kept file answers with the same error until its length or last write time changes; a
+    /// the directory until the app deletes it. A kept file with a damaged block fails only the lookups that read that block. A kept file
+    /// whose opening failed answers with the same error until its length or last write time changes; a
     /// good copy restored with the damaged file's length and last write time is checked again after
     /// <see cref="WhiteListFlatFileDiskStore.ImportAsync"/> or <see cref="WhiteListFlatFileDiskStore.DeleteDayAsync"/> of the day, or in
     /// a new store (a restart).

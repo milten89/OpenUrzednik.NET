@@ -16,9 +16,9 @@ public enum BlockHash
     Crc32,
 
     /// <summary>
-    /// CRC-32C (Castagnoli) through <c>BitOperations.Crc32C</c>, the CPU's CRC32 instruction where it has one (.NET only: the
-    /// <c>System.IO.Hashing</c> version the repository pins, 10.0.x, has no CRC-32C; 11.0 adds <c>Crc32ParameterSet.Crc32C</c>):
-    /// 4 bytes per block.
+    /// CRC-32C (Castagnoli) through <c>BitOperations.Crc32C</c>, the CPU's CRC32 instruction where it has one (.NET only), 4 bytes per
+    /// block. <c>System.IO.Hashing</c> 11.0 has it too (<c>Crc32ParameterSet.Crc32C</c>, on every target): #506 measures that in
+    /// <see cref="BlockHashAlternatives.Crc32CLibrary"/>.
     /// </summary>
     Crc32C,
 }

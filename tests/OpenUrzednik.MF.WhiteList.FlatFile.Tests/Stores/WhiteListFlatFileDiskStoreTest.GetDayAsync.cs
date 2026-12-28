@@ -107,15 +107,15 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Fact]
-    public async Task GetDayAsync_InvalidMask_ReturnsHeaderInvalid()
+    public async Task GetDayAsync_InvalidMaskWithItsChecksums_ReturnsHeaderInvalid()
     {
-        // Arrange
+        // Arrange: the checksums written anew, so the opening's check of the masks' blocks passes and the masks' own check runs.
         var bytes = await StoredMinistryBytesAsync();
+        bytes[LayoutOf(bytes).MasksOffset + 25] = (byte)'Z';
+        DayCorruptions.RewriteChecksum(bytes);
         using var directory = new TempDirectory();
         using var store = CreateDiskStore(directory);
-        var path = directory.File("20191121.bin");
-        await File.WriteAllBytesAsync(path, bytes, Token);
-        Overwrite(path, Layout(path).MasksOffset + 25, [(byte)'Z']);
+        await File.WriteAllBytesAsync(directory.File("20191121.bin"), bytes, Token);
 
         // Act
         var result = await store.GetDayAsync(MinistryDay, Token);
@@ -125,12 +125,33 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Fact]
+    public async Task GetDayAsync_MaskChangedOnDisk_ReturnsBlockDamagedAtTheMasksBlock()
+    {
+        // Arrange: without new checksums, the opening finds the block of the masks damaged before it reads them.
+        var bytes = await StoredMinistryBytesAsync();
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
+        var path = directory.File("20191121.bin");
+        await File.WriteAllBytesAsync(path, bytes, Token);
+        var offset = Layout(path).MasksOffset + 25;
+        Overwrite(path, offset, [(byte)'Z']);
+
+        // Act
+        var result = await store.GetDayAsync(MinistryDay, Token);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>();
+        error.Offset.ShouldBe(DayCorruptions.BlockOf(offset));
+        error.Message.ShouldContain("masks");
+    }
+
+    [Fact]
     public async Task GetDayAsync_FileChangedAfterImport_ReturnsChecksumMismatchUntilTheFileIsReplaced()
     {
         // Arrange
         var good = await StoredMinistryBytesAsync();
         var (store, _, path) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Keep);
-        var checks = CountChecks(store);
+        var openings = CountOpenings(store);
 
         // Act
         var first = await store.GetDayAsync(MinistryDay, Token);
@@ -144,7 +165,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         ShouldBeDamaged(first);
         second.Errors.ShouldHaveSingleItem().ShouldBeSameAs(first.Errors[0]);
         replaced.Value.ActiveCount.ShouldBe(ArchiveFixtures.ActiveCount);
-        checks.Value.ShouldBe(2);
+        openings.Value.ShouldBe(2);
     }
 
     [Fact]

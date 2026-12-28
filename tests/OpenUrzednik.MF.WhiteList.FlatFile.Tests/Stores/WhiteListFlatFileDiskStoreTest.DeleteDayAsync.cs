@@ -16,10 +16,11 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var deleted = RecordDeletes(store);
         var mapped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var gate = new ManualResetEventSlim();
-        store.Days.AfterMapping = () =>
+        store.Days.AfterMapping = (_, _) =>
         {
             mapped.TrySetResult(true);
             gate.Wait(Token);
+            return Task.CompletedTask;
         };
         Task<OpenUrzednikResult<WhiteListFlatFileMatch>> find;
         try

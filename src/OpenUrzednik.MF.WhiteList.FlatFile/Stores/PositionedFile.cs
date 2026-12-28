@@ -26,19 +26,15 @@ internal sealed class PositionedFile : IDisposable
 #endif
 
     // Takes over the stream, which it closes with itself.
-    private PositionedFile(string path, FileStream file, long length, DateTime lastWriteTimeUtc)
+    private PositionedFile(FileStream file, long length, DateTime lastWriteTimeUtc)
     {
         _file = file;
 #if NET
         _handle = file.SafeFileHandle;
 #endif
-        FilePath = path;
         Length = length;
         LastWriteTimeUtc = lastWriteTimeUtc;
     }
-
-    /// <summary>The path the file was opened by.</summary>
-    internal string FilePath { get; }
 
     /// <summary>The file's length in bytes when it was opened: every readable range ends at or before it.</summary>
     internal long Length { get; }
@@ -71,7 +67,7 @@ internal sealed class PositionedFile : IDisposable
 #if NET
         var lastWriteTimeUtc = File.GetLastWriteTimeUtc(guard.Value.SafeFileHandle);
 #endif
-        var file = new PositionedFile(path, guard.Value, length, lastWriteTimeUtc);
+        var file = new PositionedFile(guard.Value, length, lastWriteTimeUtc);
         guard.Release();
         return file;
     }
@@ -84,29 +80,34 @@ internal sealed class PositionedFile : IDisposable
     /// shorter than <paramref name="count"/>.</exception>
     /// <exception cref="EndOfStreamException">The file ends before the range does (it was truncated).</exception>
     /// <exception cref="IOException">The file can't be read.</exception>
-    internal void ReadExactly(long offset, byte[] buffer, int count)
+    internal void ReadExactly(long offset, byte[] buffer, int count) => ReadExactly(offset, buffer, 0, count);
+
+    /// <summary>
+    /// Reads the bytes [<paramref name="offset"/>, <paramref name="offset"/> + <paramref name="count"/>) of the file into
+    /// <paramref name="buffer"/>, from <paramref name="start"/> on.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The range doesn't lie inside the file's length when it was opened, or the buffer
+    /// holds fewer than <paramref name="count"/> bytes from <paramref name="start"/> on.</exception>
+    /// <exception cref="EndOfStreamException">The file ends before the range does (it was truncated).</exception>
+    /// <exception cref="IOException">The file can't be read.</exception>
+    internal void ReadExactly(long offset, byte[] buffer, int start, int count)
     {
-        // Every bound is checked before the read: a negative offset or count, a range past the end, or a buffer too short.
-        if (offset < 0 || count < 0 || offset > Length - count || count > buffer.Length)
+        // Every bound is checked before the read: a negative start or count or a buffer too short, then a negative offset or a range
+        // past the end.
+        if (start < 0 || count < 0 || start > buffer.Length - count)
+            throw new ArgumentOutOfRangeException(nameof(start), "The range lies outside the buffer.");
+        if (offset < 0 || offset > Length - count)
             throw new ArgumentOutOfRangeException(nameof(offset), "The range lies outside the file.");
 
         var done = 0;
         while (done < count)
         {
-            var read = ReadAt(offset + done, buffer, done, count - done);
+            var read = ReadAt(offset + done, buffer, start + done, count - done);
             if (read == 0)
                 throw new EndOfStreamException("The day file ends before the range that was read.");
             done += read;
         }
     }
-
-    /// <summary>
-    /// A read-only stream over the whole file, from its first byte, for the store's check of the file. It opens the path again, so it
-    /// reads the file the path has now, which the store's lease compares with this one.
-    /// </summary>
-    /// <exception cref="IOException">The file can't be opened.</exception>
-    internal Stream OpenSequential()
-        => new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.SequentialScan);
 
     /// <summary>Closes the file. A read must not run after it.</summary>
     public void Dispose() => _file.Dispose();

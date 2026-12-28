@@ -45,7 +45,8 @@ public sealed partial class BinaryDayValidatorTest
         result.IsSuccess.ShouldBeTrue();
         result.Value.ActiveCount.ShouldBe(0);
         result.Value.Masks.ShouldBeEmpty();
-        file.Length.ShouldBe(4096 + (2 * 262_144));
+        // The indexes end at a multiple of 4096: 128 blocks, then their table.
+        file.Length.ShouldBe(4096 + (2 * 262_144) + (128 * 8));
     }
 
     [Fact]
@@ -129,8 +130,37 @@ public sealed partial class BinaryDayValidatorTest
     [InlineData("activeIndex")]
     [InlineData("exemptIndex")]
     [InlineData("masks")]
+    [InlineData("zeros")]
+    public async Task ValidateAsync_ChangedByteBeforeTheTable_IsBlockDamagedAtItsBlock(string section)
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+        var offset = section switch
+        {
+            "activeList" => 4096 + 70,
+            "exemptList" => (int)ReadInt64(file, BinaryDayFormat.ExemptListOffsetOffset) + 191,
+            "activeIndex" => (int)ReadInt64(file, BinaryDayFormat.ActiveIndexOffsetOffset) + 262_143,
+            "exemptIndex" => (int)ReadInt64(file, BinaryDayFormat.ExemptIndexOffsetOffset),
+            "masks" => (int)ReadInt64(file, BinaryDayFormat.MasksOffsetOffset) + 51,
+            _ => (int)ReadInt64(file, BinaryDayFormat.TableOffsetOffset) - 1,
+        };
+        file[offset] ^= 0x01;
+
+        // Act
+        var result = await ValidateAsync(file);
+
+        // Assert
+        var error = result.Errors.Single().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>();
+        error.Offset.ShouldBe(DayCorruptions.BlockOf(offset));
+        (error.Offset % 4096).ShouldBe(0);
+    }
+
+    [Theory]
     [InlineData("checksum")]
-    public async Task ValidateAsync_ChangedByte_IsChecksumMismatch(string section)
+    [InlineData("tableFirst")]
+    [InlineData("tableLast")]
+    public async Task ValidateAsync_ChangedChecksumOrTable_IsChecksumMismatch(string section)
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
@@ -138,12 +168,9 @@ public sealed partial class BinaryDayValidatorTest
         var stored = file.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength).ToArray();
         var offset = section switch
         {
-            "activeList" => 4096 + 70,
-            "exemptList" => (int)ReadInt64(file, BinaryDayFormat.ExemptListOffsetOffset) + 191,
-            "activeIndex" => (int)ReadInt64(file, BinaryDayFormat.ActiveIndexOffsetOffset) + 262_143,
-            "exemptIndex" => (int)ReadInt64(file, BinaryDayFormat.ExemptIndexOffsetOffset),
-            "masks" => file.Length - 1,
-            _ => BinaryDayFormat.ChecksumOffset + 31,
+            "checksum" => BinaryDayFormat.ChecksumOffset + 15,
+            "tableFirst" => (int)ReadInt64(file, BinaryDayFormat.TableOffsetOffset),
+            _ => file.Length - 1,
         };
         file[offset] ^= 0x01;
 
@@ -152,16 +179,55 @@ public sealed partial class BinaryDayValidatorTest
 
         // Assert
         var error = result.Errors.Single().ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
-        error.Algorithm.ShouldBe("SHA-256");
+        error.Algorithm.ShouldBe("XXH128");
         error.Expected.ShouldBe(Hex(file.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength).ToArray()));
-        error.Actual.ShouldBe(Hex(section == "checksum" ? stored : Recomputed(file)));
+        error.Actual.ShouldBe(Hex(section == "checksum" ? stored : DayCorruptions.HeaderChecksumOfTheTable(file)));
         error.Actual.ShouldNotBe(error.Expected);
     }
 
     [Fact]
-    public async Task ValidateAsync_UnsortedAndChangedFile_ReportsTheChecksumFirst()
+    public async Task ValidateAsync_TableAndHeaderChecksumWrittenAnew_ReturnsTheDay()
     {
-        // Arrange: hashes 1 and 2 swapped without a new checksum.
+        // Arrange: the reference of the table and the header's checksum (DayCorruptions.RewriteChecksum) gives the writer's bytes.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+        var copy = (byte[])file.Clone();
+        var tableOffset = (int)ReadInt64(copy, BinaryDayFormat.TableOffsetOffset);
+        copy.AsSpan(tableOffset).Clear();
+        copy.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength).Clear();
+
+        // Act
+        DayCorruptions.RewriteChecksum(copy);
+
+        // Assert
+        copy.ShouldBe(file);
+        (await ValidateAsync(copy)).IsSuccess.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]
+    public async Task ValidateAsync_PaddingNotZeroWithItsChecksums_IsHeaderInvalidPadding(int fromTheTable)
+    {
+        // Arrange: the first or the last byte of the zeros between the masks and the table, with the checksums written anew.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+        BinaryDayHeader.TryRead(file.AsSpan(0, BinaryDayFormat.HeaderLength), out var header).ShouldBeNull();
+        var layout = header.Layout;
+        file[fromTheTable == 1 ? layout.TableOffset - 1 : layout.MasksEnd] = 0x20;
+        DayCorruptions.RewriteChecksum(file);
+
+        // Act
+        var result = await ValidateAsync(file);
+
+        // Assert
+        result.Errors.Single().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe("padding");
+    }
+
+    [Fact]
+    public async Task ValidateAsync_UnsortedAndChangedFile_ReportsTheDamagedBlockFirst()
+    {
+        // Arrange: hashes 1 and 2 swapped without new checksums.
         var faker = new Faker().WithConstantSeed();
         var file = await FileAsync(faker);
         DayCorruptions.Swap(file, BinaryDayFormat.ActiveListOffset + WhiteListFlatFileHash.Size, BinaryDayFormat.ActiveListOffset + (2 * WhiteListFlatFileHash.Size));
@@ -170,7 +236,40 @@ public sealed partial class BinaryDayValidatorTest
         var result = await ValidateAsync(file);
 
         // Assert
+        result.Errors.Single().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BinaryDayFormat.ActiveListOffset);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_DamagedBlockAndDamagedTable_ReportsTheTableFirst()
+    {
+        // Arrange: a byte of the active list and a byte of the table changed.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+        file[BinaryDayFormat.ActiveListOffset] ^= 0x01;
+        file[file.Length - 1] ^= 0x01;
+
+        // Act
+        var result = await ValidateAsync(file);
+
+        // Assert
         result.Errors.Single().ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
+    }
+
+    [Fact]
+    public async Task ValidateAsync_TwoDamagedBlocks_ReportsTheFirst()
+    {
+        // Arrange: a byte of the exempt index and, later, of the masks changed.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+        var first = (int)ReadInt64(file, BinaryDayFormat.ExemptIndexOffsetOffset) + 5000;
+        file[first] ^= 0x01;
+        file[(int)ReadInt64(file, BinaryDayFormat.MasksOffsetOffset)] ^= 0x01;
+
+        // Act
+        var result = await ValidateAsync(file);
+
+        // Assert
+        result.Errors.Single().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(DayCorruptions.BlockOf(first));
     }
 
     [Theory]
@@ -299,7 +398,8 @@ public sealed partial class BinaryDayValidatorTest
         var day = await DayCorruptions.CreateAsync(faker);
 
         // Act
-        var mismatches = await SweepAsync(day, DayCorruptions.HeaderFieldChanges(day).Concat(DayCorruptions.LayoutChanges(day)));
+        var mismatches = await SweepAsync(day, DayCorruptions.HeaderFieldChanges(day).Concat(DayCorruptions.LayoutChanges())
+            .Concat(DayCorruptions.MovedSections(day)));
 
         // Assert
         mismatches.ShouldBeEmpty();
@@ -308,12 +408,13 @@ public sealed partial class BinaryDayValidatorTest
     [Fact]
     public async Task ValidateAsync_IndexListOrMaskChanged_ReturnsTheSectionsError()
     {
-        // Arrange: index entries moved or swapped inside their list, hashes swapped and masks changed (DayCorruptions.BodyChanges).
+        // Arrange: index entries moved or swapped inside their list, hashes swapped and masks changed, with the checksums written anew
+        // (DayCorruptions.BodyChanges), and bytes of the lists and the masks changed without them (DayCorruptions.BlockDamages).
         var faker = new Faker().WithConstantSeed();
         var day = await DayCorruptions.CreateAsync(faker);
 
         // Act
-        var mismatches = await SweepAsync(day, DayCorruptions.BodyChanges(day));
+        var mismatches = await SweepAsync(day, DayCorruptions.BodyChanges(day).Concat(DayCorruptions.BlockDamages(day)));
 
         // Assert
         mismatches.ShouldBeEmpty();
@@ -344,12 +445,5 @@ public sealed partial class BinaryDayValidatorTest
         result.Value.Masks.SequenceEqual(masks).ShouldBeTrue();
         using var mapped = MappedDayLookup.Open(path, SampleDay).Value;
         mapped.Info.Masks.SequenceEqual(masks).ShouldBeTrue();
-    }
-
-    private static byte[] Recomputed(byte[] file)
-    {
-        var copy = (byte[])file.Clone();
-        DayCorruptions.RewriteChecksum(copy);
-        return copy.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength).ToArray();
     }
 }

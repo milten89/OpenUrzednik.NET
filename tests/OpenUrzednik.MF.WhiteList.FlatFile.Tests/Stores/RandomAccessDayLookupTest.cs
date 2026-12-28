@@ -1,15 +1,11 @@
 using System.Buffers;
 
-using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
-
-using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 
-// A day read with file reads: the same answers as the mapped day (MappedDayLookupTest), the prefix indexes in memory, and every file
-// held and released as the store needs it. The store checks a file in full before its first lookup; these tests open damaged files
-// directly, without that check.
+// A day read with file reads: the same answers and the same per-block checks (#506) as the mapped day (MappedDayLookupTest), the prefix
+// indexes in memory, and every file held and released as the store needs it. These tests open damaged files directly, without the store.
 public sealed partial class RandomAccessDayLookupTest : IDisposable
 {
     private readonly TempDirectory _directory = new();
@@ -23,20 +19,6 @@ public sealed partial class RandomAccessDayLookupTest : IDisposable
         return (RandomAccessDayLookup.Open(path, ArchiveFixtures.Day).Value, path, active, exempt);
     }
 
-    private static BinaryDayLayout Layout(string path)
-    {
-        var header = File.ReadAllBytes(path).AsSpan(0, BinaryDayFormat.HeaderLength);
-        BinaryDayHeader.TryRead(header, out var read).ShouldBeNull();
-        return read.Layout;
-    }
-
-    private static void Overwrite(string path, long offset, byte[] bytes)
-    {
-        using var file = new FileStream(path, FileMode.Open, FileAccess.Write);
-        file.Position = offset;
-        file.Write(bytes, 0, bytes.Length);
-    }
-
     // A pool that counts what the lookup rents and returns.
     private sealed class CountingPool : ArrayPool<byte>
     {
@@ -46,10 +28,13 @@ public sealed partial class RandomAccessDayLookupTest : IDisposable
 
         internal int LargestRequest { get; private set; }
 
+        internal int LastRequest { get; private set; }
+
         public override byte[] Rent(int minimumLength)
         {
             Rented++;
             LargestRequest = Math.Max(LargestRequest, minimumLength);
+            LastRequest = minimumLength;
             return new byte[minimumLength];
         }
 

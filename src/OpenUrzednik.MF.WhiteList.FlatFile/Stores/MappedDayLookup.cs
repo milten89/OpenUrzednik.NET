@@ -16,11 +16,21 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// them between processes.
 /// </summary>
 /// <remarks>
-/// Opening checks the header, the file's length against the counts and the masks, not the checksum: the store then checks the whole
-/// file (the checksum, the sort order and the indexes) through <see cref="OpenRead"/> once per process, before the first lookup
-/// (<see cref="DayDirectory"/>). The file can still change on disk while it is mapped, so every read goes through
-/// <see cref="MappedView.Read"/>, which keeps it inside the file, and a bucket that an index entry puts outside its list is reported as
-/// a damaged index.
+/// <para>
+/// Opening checks the header, the file's length against the counts, the header's checksum of the header and the block table (#506),
+/// the blocks of the masks and the masks. A lookup then checks each block it reads against the table the first time it reads it, and
+/// a bitmap remembers the blocks that matched, so later lookups read them without a check: a lookup answers only from blocks it
+/// checked, and a damaged block fails only the lookups that read it (<see cref="WhiteListFlatFileBlockDamagedError"/>). Two lookups
+/// that read a block for the first time at once may both check it; the bits are set atomically, so none is lost.
+/// </para>
+/// <para>
+/// A table that doesn't match the header's checksum can't vouch for the blocks, so the opening fails with
+/// <see cref="WhiteListFlatFileChecksumMismatchError"/> (<c>XXH128</c>), and the store handles the day as any damaged day; no whole
+/// check of the file is the fallback. The zeros between the masks and the table must be zeros
+/// (<see cref="WhiteListFlatFileHeaderInvalidError"/>, <c>"padding"</c>). The file can still change on disk while it is mapped, so
+/// every read goes through <see cref="MappedView.Read"/>, which keeps it inside the file, and a bucket that an index entry puts outside
+/// its list is reported as a damaged index.
+/// </para>
 /// </remarks>
 internal sealed class MappedDayLookup : FileDayLookup
 {
@@ -30,8 +40,8 @@ internal sealed class MappedDayLookup : FileDayLookup
     private readonly MappedView _view;
     private readonly BinaryDayLayout _layout;
 
-    private MappedDayLookup(WhiteListFlatFileDayInfo info, MappedView view, BinaryDayLayout layout)
-        : base(info)
+    private MappedDayLookup(WhiteListFlatFileDayInfo info, MappedView view, BinaryDayLayout layout, BlockChecks blocks)
+        : base(info, blocks)
     {
         _view = view;
         _layout = layout;
@@ -66,9 +76,6 @@ internal sealed class MappedDayLookup : FileDayLookup
         return opened;
     }
 
-    /// <summary>A read-only stream over the whole mapped file (<see cref="MappedView.OpenRead"/>), for the store's check of the file.</summary>
-    internal override Stream OpenRead() => _view.OpenRead();
-
     /// <summary>The mapped file's length in bytes.</summary>
     internal override long FileLength => _view.Length;
 
@@ -80,7 +87,7 @@ internal sealed class MappedDayLookup : FileDayLookup
     public override void Dispose() => _view.Dispose();
 
     /// <inheritdoc />
-    protected override int Contains(WhiteListFlatFileList list, in WhiteListFlatFileHash hash)
+    protected override int Contains(WhiteListFlatFileList list, in WhiteListFlatFileHash hash, out long damagedOffset)
     {
         Span<byte> bytes = stackalloc byte[WhiteListFlatFileHash.Size];
         hash.CopyTo(bytes);
@@ -101,15 +108,32 @@ internal sealed class MappedDayLookup : FileDayLookup
             indexOffset = _layout.ExemptIndexOffset;
         }
 
-        // The bucket of the prefix: from its slot to the next slot, or to the list's end for the last slot.
+        // The bucket of the prefix: from its slot to the next slot, or to the list's end for the last slot. Each read checks its blocks
+        // first.
         var last = prefix == BinaryDayFormat.IndexEntries - 1;
-        var slot = _view.Read(indexOffset + ((long)prefix * sizeof(uint)), (last ? 1 : 2) * sizeof(uint));
+        var slotOffset = indexOffset + ((long)prefix * sizeof(uint));
+        var slotLength = (last ? 1 : 2) * sizeof(uint);
+        damagedOffset = Blocks.Ensure(_view, slotOffset, slotLength);
+        if (damagedOffset != BlockChecks.NoneDamaged)
+            return BlockDamaged;
+
+        var slot = _view.Read(slotOffset, slotLength);
         long start = BinaryPrimitives.ReadUInt32LittleEndian(slot);
         long end = last ? count : BinaryPrimitives.ReadUInt32LittleEndian(slot.Slice(sizeof(uint)));
         if (!IsBucket(start, end, count))
             return Damaged;
 
-        var bucket = _view.Read(listOffset + (start * WhiteListFlatFileHash.Size), (int)(end - start) * WhiteListFlatFileHash.Size);
+        // An empty bucket reads nothing, so it checks no block: the block where it would start may hold another bucket.
+        if (start == end)
+            return Missing;
+
+        var bucketOffset = listOffset + (start * WhiteListFlatFileHash.Size);
+        var bucketLength = (int)(end - start) * WhiteListFlatFileHash.Size;
+        damagedOffset = Blocks.Ensure(_view, bucketOffset, bucketLength);
+        if (damagedOffset != BlockChecks.NoneDamaged)
+            return BlockDamaged;
+
+        var bucket = _view.Read(bucketOffset, bucketLength);
         var lowKey = BucketLowKey(prefix);
         return Search(bucket, bytes, lowKey, BucketHighKey(lowKey)) ? Found : Missing;
     }
@@ -125,7 +149,8 @@ internal sealed class MappedDayLookup : FileDayLookup
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP004:Don't ignore created IDisposable", Justification = "The new lookup goes to the caller inside the result.")]
     private static OpenUrzednikResult<MappedDayLookup> Read(MappedView view, DateOnly day)
     {
-        var invalidField = BinaryDayHeader.TryRead(view.Read(0, BinaryDayFormat.HeaderLength), out var header);
+        var headerBytes = view.Read(0, BinaryDayFormat.HeaderLength);
+        var invalidField = BinaryDayHeader.TryRead(headerBytes, out var header);
         if (invalidField is not null)
             return Fail(new WhiteListFlatFileHeaderInvalidError("The hot store's day file has an invalid header.", invalidField));
         if (header.Date.DayNumber != day.DayNumber)
@@ -141,8 +166,28 @@ internal sealed class MappedDayLookup : FileDayLookup
                 header.ActiveCount, header.ExemptCount, header.MaskCount, layout.FileLength, view.Length));
         }
 
+        // The table vouches for the blocks only when the header's checksum covers it; the opening then checks the blocks of the masks,
+        // which it reads with the zeros after them.
+        var mismatch = BinaryDayValidator.CheckHeaderChecksum(headerBytes, view.Read(layout.TableOffset, (int)layout.TableLength),
+            "The hot store's day file's header and block table don't match their XXH128.");
+        if (mismatch is not null)
+            return Fail(mismatch);
+
+        var blocks = new BlockChecks(layout);
+        var damagedOffset = blocks.Ensure(view, layout.MasksOffset, (int)(layout.TableOffset - layout.MasksOffset));
+        if (damagedOffset != BlockChecks.NoneDamaged)
+        {
+            return Fail(new WhiteListFlatFileBlockDamagedError("A block of the hot store's day file that holds its masks doesn't match its checksum.",
+                damagedOffset));
+        }
+
+        if (!BlockTable.IsPadding(view.Read(layout.MasksEnd, (int)(layout.TableOffset - layout.MasksEnd))))
+            return Fail(new WhiteListFlatFileHeaderInvalidError("The hot store's day file holds other bytes than zeros before its block table.", "padding"));
+
+        var masksLength = header.MaskCount * BinaryDayFormat.MaskLength;
+
         // Copied once per opening: the masks become strings of the day's info.
-        var maskBytes = view.Read(layout.MasksOffset, header.MaskCount * BinaryDayFormat.MaskLength).ToArray();
+        var maskBytes = view.Read(layout.MasksOffset, masksLength).ToArray();
         var masks = new string[header.MaskCount];
         for (var i = 0; i < masks.Length; i++)
         {
@@ -153,7 +198,7 @@ internal sealed class MappedDayLookup : FileDayLookup
         }
 
         var info = new WhiteListFlatFileDayInfo(header.Date.ToPublicDate(), header.TransformationCount, masks, header.ActiveCount, header.ExemptCount);
-        return new OpenUrzednikResult<MappedDayLookup>(new MappedDayLookup(info, view, layout));
+        return new OpenUrzednikResult<MappedDayLookup>(new MappedDayLookup(info, view, layout, blocks));
     }
 
     /// <summary>The lowest key (a hash's first eight bytes, big-endian) of the bucket of <paramref name="prefix"/>: the prefix, then zeros.</summary>

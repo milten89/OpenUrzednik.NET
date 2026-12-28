@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Common;
@@ -7,7 +6,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 
 /// <summary>
 /// Writes a binary day file (<see cref="BinaryDayFormat"/>) as the hashes stream in: each list once, in either order, then
-/// <see cref="CompleteAsync"/> adds the indexes, the masks and the header with its SHA-256. The active list is written in place; an
+/// <see cref="CompleteAsync"/> adds the indexes, the masks, the block table and the header with its checksum (#506): the table's
+/// XXH3-64 of each block is computed from the bytes as they are written. The active list is written in place; an
 /// exempt list that comes first goes to a side file and is copied after the active list on completion. A writer disposed before it
 /// completes deletes what it wrote.
 /// </summary>
@@ -24,7 +24,7 @@ internal sealed class BinaryDayWriter : IDisposable
     private readonly Func<Stream, Stream> _wrap;
     private readonly FileStream _disk;
     private readonly Stream _file;
-    private readonly IncrementalHash _sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+    private readonly BlockTableBuilder _blocks = new(0);
     private Stream? _side;
     private Stream? _target;
     private SortedHashScanner? _scanner;
@@ -100,11 +100,11 @@ internal sealed class BinaryDayWriter : IDisposable
         var target = _target!;
         _scanner!.Add(hashes.AsSpan(offset, length));
         if (target == _file)
-            _sha.AppendData(hashes, offset, length);
+            _blocks.Append(hashes.AsSpan(offset, length));
         await target.WriteAsync(hashes.AsMemory(offset, length), cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Adds the indexes, the masks and the header; both lists must have begun.</summary>
+    /// <summary>Adds the indexes, the masks, the zeros up to the block table, the table and the header; both lists must have begun.</summary>
     internal async Task<BinaryDayInfo> CompleteAsync(DateOnly date, int transformationCount, IReadOnlyList<string> masks, CancellationToken cancellationToken)
     {
         var buffer = new byte[CopyBufferLength];
@@ -126,11 +126,19 @@ internal sealed class BinaryDayWriter : IDisposable
             Encoding.ASCII.GetBytes(masks[i], 0, BinaryDayFormat.MaskLength, buffer, i * BinaryDayFormat.MaskLength);
         await AppendAsync(buffer, masks.Count * BinaryDayFormat.MaskLength, cancellationToken).ConfigureAwait(false);
 
+        // The zeros up to the table complete the last block, then the table follows the blocks it covers.
+        var headerFields = new BinaryDayHeader(date, transformationCount, Active.Count, Exempt.Count, masks.Count);
+        var layout = headerFields.Layout;
+        var padding = (int)(layout.TableOffset - layout.MasksEnd);
+        Array.Clear(buffer, 0, padding);
+        await AppendAsync(buffer, padding, cancellationToken).ConfigureAwait(false);
+        var table = _blocks.ToTable();
+        await _file.WriteAsync(table.AsMemory(), cancellationToken).ConfigureAwait(false);
+
         // The file is unbuffered (buffer size 1), so each write reaches the operating system before the header is written last.
         var header = new byte[BinaryDayFormat.HeaderLength];
-        new BinaryDayHeader(date, transformationCount, Active.Count, Exempt.Count, masks.Count).Write(header);
-        _sha.AppendData(header, 0, BinaryDayFormat.ChecksumOffset);
-        _sha.GetHashAndReset().CopyTo(header, BinaryDayFormat.ChecksumOffset);
+        headerFields.Write(header);
+        BlockTable.Checksum(header, table, header.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength));
         _file.Position = 0;
         await _file.WriteAsync(header.AsMemory(), cancellationToken).ConfigureAwait(false);
 
@@ -152,8 +160,6 @@ internal sealed class BinaryDayWriter : IDisposable
     {
         _side?.Dispose();
         _file.Dispose();
-        // Stryker disable once Statement : equivalent, IncrementalHash holds no file or lock; disposing it only frees its hash state early
-        _sha.Dispose();
         if (_completed)
             return;
 
@@ -184,7 +190,7 @@ internal sealed class BinaryDayWriter : IDisposable
 
     private async ValueTask AppendAsync(byte[] bytes, int length, CancellationToken cancellationToken)
     {
-        _sha.AppendData(bytes, 0, length);
+        _blocks.Append(bytes.AsSpan(0, length));
         await _file.WriteAsync(bytes.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
     }
 }

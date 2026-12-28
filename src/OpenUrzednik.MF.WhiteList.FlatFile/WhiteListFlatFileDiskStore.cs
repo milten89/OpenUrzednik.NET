@@ -33,11 +33,17 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// are left alone, because another process might be importing: delete them when no process uses the directory.
 /// </para>
 /// <para>
-/// The first lookup of a day in the process maps its file and checks it in full: the header, the length against the counts, the
-/// checksum, the sort order of both lists, both indexes and the masks (about 0.1 s for a day of December 2026). Concurrent lookups of
-/// that day wait for the one check; lookups of other days don't wait. A file that fails it (changed on disk, a bit error, an interrupted
-/// copy) makes that call return the check's <see cref="Core.Errors.IntegrityCheckFailedError"/>, logs
-/// <see cref="WhiteListFlatFileLogEvents.StoredDayDamaged"/> and is kept, removed or quarantined as
+/// The first lookup of a day in the process maps its file and checks the header, the length against the counts, the header's XXH128
+/// of the header and the block table, and the masks with their blocks; concurrent lookups of that day wait for it, lookups of other
+/// days don't. Each lookup then checks the 4 KiB blocks it reads against their XXH3-64 in the table, the first time any lookup reads
+/// them, so a day answers after a few milliseconds instead of a full check (#506). A block that doesn't match (changed on disk, a bit
+/// error) fails the lookups that read it with <see cref="WhiteListFlatFileBlockDamagedError"/>, logs
+/// <see cref="WhiteListFlatFileLogEvents.StoredDayDamaged"/> once, and with <see cref="WhiteListFlatFileDamagedDay.Keep"/> the
+/// lookups that read other blocks still answer. A table that doesn't match the header's checksum can't vouch for the blocks, so the
+/// opening fails with <see cref="WhiteListFlatFileChecksumMismatchError"/> (<c>XXH128</c>), without a check of the whole file. A file
+/// that fails the opening (an interrupted copy, a damaged header, table or masks, other bytes than zeros before the table) makes that
+/// call return its <see cref="Core.Errors.IntegrityCheckFailedError"/>, logs <see cref="WhiteListFlatFileLogEvents.StoredDayDamaged"/>
+/// and fails every lookup of the day. Either way the file is kept, removed or quarantined as
 /// <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> says. A removal or quarantine that the operating system refuses
 /// propagates, and the next lookup of the day tries only that again, without a new check. An
 /// <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> of the directory (a full disk, a missing permission) propagates
@@ -60,7 +66,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// renames it into place, and it deletes or renames a day's file, never edits it. With <see cref="WhiteListFlatFileReadMethod.RandomAccess"/>
 /// the store holds the file open instead of mapped, with the same sharing: another process that truncates it makes the next lookup that
 /// reads past the new end throw an <see cref="EndOfStreamException"/> (an <see cref="IOException"/>) instead of crashing the app, and a
-/// file rewritten in place is read as it is then, the prefix indexes as they were when the day was opened.
+/// file rewritten in place is read as it is then, but each block a lookup reads is checked against the block table first, and the prefix
+/// indexes are the ones the opening read and checked.
 /// </para>
 /// </remarks>
 public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDisposable

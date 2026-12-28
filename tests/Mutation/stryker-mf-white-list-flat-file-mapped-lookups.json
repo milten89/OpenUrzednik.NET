@@ -11,6 +11,7 @@
     "coverage-analysis": "perTest",
     "mutation-level": "Standard",
     "mutate": [
+      "**/Stores/BlockChecks.cs",
       "**/Stores/FileDayLookup.cs",
       "**/Stores/MappedDayLookup.cs",
       "**/Stores/MappedView.cs",

@@ -11,7 +11,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <remarks>
 /// <see cref="Field"/> is one of <c>"magic"</c>, <c>"version"</c>, <c>"headerLength"</c>, <c>"date"</c>,
 /// <c>"transformationCount"</c>, <c>"activeCount"</c>, <c>"exemptCount"</c>, <c>"maskCount"</c>, <c>"maskLength"</c>,
-/// <c>"offsets"</c>, <c>"fileLength"</c>, <c>"reserved"</c> (the header's unused bytes aren't zero), <c>"activeIndex"</c>,
+/// <c>"offsets"</c>, <c>"fileLength"</c>, <c>"blockSize"</c>, <c>"blockCount"</c> (the block table's, #506), <c>"reserved"</c> (the
+/// header's unused bytes aren't zero), <c>"padding"</c> (the bytes between the masks and the block table aren't zero), <c>"activeIndex"</c>,
 /// <c>"exemptIndex"</c> and <c>"masks"</c>; a later version may add values. <see cref="OpenUrzednikError.Metadata"/> holds it under
 /// <see cref="FieldMetadataKey"/>.
 /// </remarks>

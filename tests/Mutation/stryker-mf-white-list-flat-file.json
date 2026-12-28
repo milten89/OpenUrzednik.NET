@@ -25,6 +25,7 @@
       "!**/Stores/DayDirectory.cs",
       "!**/Stores/DayLease.cs",
       "!**/Stores/DayLookup.cs",
+      "!**/Stores/BlockChecks.cs",
       "!**/Stores/FileDayLookup.cs",
       "!**/Stores/InterpolationSearch.cs",
       "!**/Stores/MappedDayLookup.cs",

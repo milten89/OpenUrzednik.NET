@@ -59,6 +59,8 @@ public sealed partial class BinaryDayHeaderTest
     [InlineData(BinaryDayFormat.MaskCountOffset, 10_001, "maskCount")]
     [InlineData(BinaryDayFormat.MaskLengthOffset, 25, "maskLength")]
     [InlineData(BinaryDayFormat.MaskLengthOffset, 27, "maskLength")]
+    [InlineData(BinaryDayFormat.BlockSizeOffset, 4095, "blockSize")]
+    [InlineData(BinaryDayFormat.BlockSizeOffset, 8192, "blockSize")]
     public void TryRead_Int32FieldOutOfRange_NamesTheField(int offset, int value, string field)
     {
         // Arrange
@@ -90,6 +92,7 @@ public sealed partial class BinaryDayHeaderTest
     [InlineData(BinaryDayFormat.ActiveIndexOffsetOffset)]
     [InlineData(BinaryDayFormat.ExemptIndexOffsetOffset)]
     [InlineData(BinaryDayFormat.MasksOffsetOffset)]
+    [InlineData(BinaryDayFormat.TableOffsetOffset)]
     public void TryRead_OffsetMoved_IsInvalidOffsets(int offset)
     {
         // Arrange
@@ -112,6 +115,19 @@ public sealed partial class BinaryDayHeaderTest
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void TryRead_OtherBlockCount_IsInvalidBlockCount(long change)
+    {
+        // Arrange
+        var header = Written();
+        DayCorruptions.SetInt64(header, BinaryDayFormat.BlockCountOffset, new BinaryDayLayout(3, 2, 1).BlockCount + change);
+
+        // Act & Assert
+        Read(header).ShouldBe("blockCount");
+    }
+
+    [Theory]
     [InlineData(BinaryDayFormat.ReservedOffset)]
     [InlineData(BinaryDayFormat.HeaderLength - 1)]
     public void TryRead_ReservedByteSet_IsInvalidReserved(int index)
@@ -127,7 +143,7 @@ public sealed partial class BinaryDayHeaderTest
     [Fact]
     public void TryRead_ChecksumBytes_AreNotChecked()
     {
-        // Arrange: the checksum lies between the file length and the reserved bytes, and the validator checks it.
+        // Arrange: the checksum lies between the block size and the reserved bytes, and the validator and the store check it.
         var header = Written();
         header.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength).Fill(0xAB);
 

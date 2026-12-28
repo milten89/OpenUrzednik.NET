@@ -110,6 +110,10 @@ public sealed class DayLeaseTest
         [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP010:Call base.Dispose(disposing)", Justification = "DayLookup.Dispose() is abstract: there is no base implementation to call.")]
         public override void Dispose() => Disposals++;
 
-        protected override int Contains(WhiteListFlatFileList list, in WhiteListFlatFileHash hash) => Missing;
+        protected override int Contains(WhiteListFlatFileList list, in WhiteListFlatFileHash hash, out long damagedOffset)
+        {
+            damagedOffset = 0;
+            return Missing;
+        }
     }
 }

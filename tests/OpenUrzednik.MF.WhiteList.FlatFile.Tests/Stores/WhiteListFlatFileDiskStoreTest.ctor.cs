@@ -69,23 +69,35 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Theory]
-    [InlineData(null, typeof(UnmanagedMemoryStream))]
-    [InlineData(WhiteListFlatFileReadMethod.MemoryMapped, typeof(UnmanagedMemoryStream))]
-    [InlineData(WhiteListFlatFileReadMethod.RandomAccess, typeof(FileStream))]
-    public async Task Ctor_ReadMethod_OpensTheDaysWithIt(WhiteListFlatFileReadMethod? readMethod, Type checkedThrough)
+    [InlineData(null, typeof(MappedDayLookup))]
+    [InlineData(WhiteListFlatFileReadMethod.MemoryMapped, typeof(MappedDayLookup))]
+    [InlineData(WhiteListFlatFileReadMethod.RandomAccess, typeof(RandomAccessDayLookup))]
+    public async Task Ctor_ReadMethod_OpensTheDaysWithIt(WhiteListFlatFileReadMethod? readMethod, Type opened)
     {
-        // Arrange: the store checks a day through the stream its read method gives (a view of the mapping, or a file stream), and none
-        // set maps (ADR-0027).
+        // Arrange: none set maps (ADR-0027).
         using var directory = new TempDirectory();
         using var store = CreateDiskStore(directory, readMethod: readMethod);
         (await store.ImportAsync(await MinistryAsync(), Token)).IsSuccess.ShouldBeTrue();
-        var streamType = RecordCheckedStreams(store);
 
         // Act
         var result = await store.GetDayAsync(MinistryDay, Token);
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
-        streamType.Value.ShouldBe(checkedThrough);
+        store.Days.OpenLookupType(DateOnly.FromDateTime(MinistryDay)).ShouldBe(opened);
+    }
+
+    [Fact]
+    public void Ctor_NoDayOpened_HasNoLookupType()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
+
+        // Act
+        var lookupType = store.Days.OpenLookupType(DateOnly.FromDateTime(MinistryDay));
+
+        // Assert
+        lookupType.ShouldBeNull();
     }
 }

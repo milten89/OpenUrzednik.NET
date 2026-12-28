@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
 using OpenUrzednik.Core.Telemetry;
-using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 
 using Shouldly;
 
@@ -79,24 +78,43 @@ public sealed class WhiteListFlatFileDiskStoreRandomAccessTest : WhiteListFlatFi
     [InlineData(WhiteListFlatFileDamagedDay.Keep)]
     [InlineData(WhiteListFlatFileDamagedDay.Remove)]
     [InlineData(WhiteListFlatFileDamagedDay.Quarantine)]
-    public async Task FindAsync_DamagedFile_ReturnsTheChecksumMismatchAndHandlesTheFileAsTheOptionSays(WhiteListFlatFileDamagedDay damagedDay)
+    public async Task FindAsync_IndexBlockDamaged_FailsTheLookupsWhoseSlotLiesInItAndHandlesTheFileAsTheOptionSays(WhiteListFlatFileDamagedDay damagedDay)
     {
-        // Arrange: a byte of the active list changed before the first lookup.
-        var (store, directory) = await DiskStoreWithMinistryAsync(damagedDay);
-        var path = directory.File("20191121.bin");
-        var bytes = await File.ReadAllBytesAsync(path, Token);
-        bytes[BinaryDayFormat.HeaderLength] ^= 0xFF;
-        await File.WriteAllBytesAsync(path, bytes, Token);
+        // Arrange: the day of BlockDays in the store's directory, with a byte of the active index's entry 700 changed. The store reads
+        // both indexes when it opens the day and checks their blocks then; a lookup whose slot lies in the damaged block reports it.
+        var directory = new TempDirectory();
+        Disposables.Add(directory);
+        var (source, active, _) = await BlockDays.CreateAsync(directory);
+        var path = directory.File("20261212.bin");
+        File.Move(source, path);
+        var damagedByte = BlockDays.Layout(path).ActiveIndexOffset + (700 * sizeof(uint));
+        var good = await File.ReadAllBytesAsync(path, Token);
+        BlockDays.Overwrite(path, damagedByte, [(byte)(good[damagedByte] ^ 0x01)]);
+        using var store = CreateDiskStore(directory, damagedDay);
+        var day = new DateTime(2026, 12, 12, 0, 0, 0, DateTimeKind.Utc);
+        var inDamagedBlock = new byte[WhiteListFlatFileHash.Size];
+        inDamagedBlock[0] = 0x02;
+        inDamagedBlock[1] = 0xBC;
 
         // Act
-        var result = await store.FindAsync(MinistryDay, [WhiteListFlatFileHash.FromBytes(new byte[WhiteListFlatFileHash.Size])], Token);
+        var otherBlock = await store.FindAsync(day, [active[10]], Token);
+        var damaged = await store.FindAsync(day, [StoreDays.Hash(inDamagedBlock)], Token);
+        var after = await store.FindAsync(day, [active[10]], Token);
 
-        // Assert: the check's error, the file kept, removed or renamed as the option says, and none of the day's files left open.
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
+        // Assert
+        otherBlock.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        damaged.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(DayCorruptions.BlockOf(damagedByte));
+        if (damagedDay == WhiteListFlatFileDamagedDay.Keep)
+            after.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        else
+            after.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileDayNotFoundError>();
         var names = directory.Files().Select(Path.GetFileName).ToArray();
-        names.Contains("20191121.bin").ShouldBe(damagedDay == WhiteListFlatFileDamagedDay.Keep);
+        names.Contains("20261212.bin").ShouldBe(damagedDay == WhiteListFlatFileDamagedDay.Keep);
         names.Count(name => name!.StartsWith(".damaged-", StringComparison.Ordinal)).ShouldBe(damagedDay == WhiteListFlatFileDamagedDay.Quarantine ? 1 : 0);
-        foreach (var file in directory.Files())
-            MappedFiles.ShouldBeReleased(file);
+        if (damagedDay != WhiteListFlatFileDamagedDay.Keep)
+        {
+            foreach (var file in directory.Files())
+                MappedFiles.ShouldBeReleased(file);
+        }
     }
 }

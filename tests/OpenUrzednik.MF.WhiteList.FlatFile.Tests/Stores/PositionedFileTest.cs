@@ -24,7 +24,7 @@ public sealed class PositionedFileTest : IDisposable
         file.ReadExactly(0, buffer, 5);
 
         // Assert
-        (file.Length, file.FilePath).ShouldBe((5L, path));
+        file.Length.ShouldBe(5);
         file.LastWriteTimeUtc.ShouldBe(System.IO.File.GetLastWriteTimeUtc(path));
         buffer.ShouldBe([1, 2, 3, 4, 5]);
     }
@@ -148,6 +148,52 @@ public sealed class PositionedFileTest : IDisposable
     }
 
     [Fact]
+    public void ReadExactly_RangeIntoTheMiddleOfTheBuffer_ReadsItAtTheStart()
+    {
+        // Arrange
+        using var file = PositionedFile.Open(File([1, 2, 3, 4, 5]), 1)!;
+        var buffer = new byte[] { 9, 9, 9, 9, 9, 9 };
+
+        // Act
+        file.ReadExactly(1, buffer, 2, 3);
+
+        // Assert
+        buffer.ShouldBe([9, 9, 2, 3, 4, 9]);
+    }
+
+    [Fact]
+    public void ReadExactly_RangeEndingWhereTheBufferEnds_ReadsIt()
+    {
+        // Arrange
+        using var file = PositionedFile.Open(File([1, 2, 3, 4, 5]), 1)!;
+        var buffer = new byte[4];
+
+        // Act
+        file.ReadExactly(2, buffer, 1, 3);
+
+        // Assert
+        buffer.ShouldBe([0, 3, 4, 5]);
+    }
+
+    [Theory]
+    [InlineData(0, -1, 1, 6, "start")]
+    [InlineData(0, 0, -1, 6, "start")]
+    [InlineData(0, 4, 3, 6, "start")]
+    [InlineData(0, 7, 0, 6, "start")]
+    [InlineData(-1, 0, 1, 6, "offset")]
+    [InlineData(5, 0, 1, 6, "offset")]
+    public void ReadExactly_RangeOutsideTheBufferOrTheFile_ThrowsArgumentOutOfRangeExceptionNamingTheArgument(long offset, int start, int count,
+        int bufferLength, string argument)
+    {
+        // Arrange
+        using var file = PositionedFile.Open(File([1, 2, 3, 4, 5]), 1)!;
+        var buffer = new byte[bufferLength];
+
+        // Act & Assert
+        Should.Throw<ArgumentOutOfRangeException>(() => file.ReadExactly(offset, buffer, start, count)).ParamName.ShouldBe(argument);
+    }
+
+    [Fact]
     public void ReadExactly_FileShorterThanItWasOpened_ThrowsEndOfStreamException()
     {
         // Arrange: Windows doesn't let another handle write to a file this one holds open, so the file can't shrink there.
@@ -187,23 +233,6 @@ public sealed class PositionedFileTest : IDisposable
 
         // Assert
         wrong.ShouldBe(0);
-    }
-
-    [Fact]
-    public async Task OpenSequential_File_ReadsTheWholeFileFromItsStart()
-    {
-        // Arrange
-        var path = File([1, 2, 3, 4, 5]);
-        using var file = PositionedFile.Open(path, 1)!;
-
-        // Act
-        using var stream = file.OpenSequential();
-        using var copy = new MemoryStream();
-        await stream.CopyToAsync(copy, 81920, TestContext.Current.CancellationToken);
-
-        // Assert
-        (stream.CanRead, stream.CanWrite, stream.Length).ShouldBe((true, false, 5L));
-        copy.ToArray().ShouldBe([1, 2, 3, 4, 5]);
     }
 
     [Fact]
