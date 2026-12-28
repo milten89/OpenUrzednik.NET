@@ -23,4 +23,22 @@ internal static class ProfileDefaults
 
         return options.Profile == WhiteListFlatFileProfile.Speed ? processorCount : 1;
     }
+
+    /// <summary>
+    /// How the disk store reads a day file: <see cref="WhiteListFlatFileDiskStoreOptions.ReadMethod"/> when the app set it, else
+    /// <see cref="WhiteListFlatFileReadMethod.RandomAccess"/> with <see cref="WhiteListFlatFileProfile.Memory"/> and
+    /// <see cref="WhiteListFlatFileReadMethod.MemoryMapped"/> with the other profiles. Whoever builds the store from the flat-file
+    /// options passes the result as the store's read method: the store itself takes no <see cref="WhiteListFlatFileOptions"/>.
+    /// </summary>
+    /// <param name="options">Validated options.</param>
+    /// <param name="diskOptions">The store's validated options.</param>
+    internal static WhiteListFlatFileReadMethod ReadMethod(WhiteListFlatFileOptions options, WhiteListFlatFileDiskStoreOptions diskOptions)
+    {
+        // HasValue and GetValueOrDefault, not `??`: Stryker's mutant that drops the right side wouldn't compile (ADR-0028).
+        var configured = diskOptions.ReadMethod;
+        if (configured.HasValue)
+            return configured.GetValueOrDefault();
+
+        return options.Profile == WhiteListFlatFileProfile.Memory ? WhiteListFlatFileReadMethod.RandomAccess : WhiteListFlatFileReadMethod.MemoryMapped;
+    }
 }
