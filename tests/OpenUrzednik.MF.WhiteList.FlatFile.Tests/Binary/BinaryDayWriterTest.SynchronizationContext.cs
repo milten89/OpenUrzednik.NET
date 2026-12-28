@@ -23,12 +23,17 @@ public partial class BinaryDayWriterTest
     // The first block holds the file after the header: 36 KiB, or 576 hashes.
     private const int HashesInFirstBlock = (SmallBlockLength - BinaryDayFormat.HeaderLength) / WhiteListFlatFileHash.Size;
 
-    // Three masks (78 bytes), so that the list of one hash less leaves the masks across the end of the block.
+    // The masks follow the list and the two indexes: with this many hashes in the active list, they start one hash before a block's end,
+    // so that three masks (78 bytes) cross it.
+    private const int HashesBeforeMasksAcrossBlockEnd =
+        (SmallBlockLength - ((BinaryDayFormat.HeaderLength + (2 * BinaryDayFormat.IndexLength)) % SmallBlockLength) - WhiteListFlatFileHash.Size)
+        / WhiteListFlatFileHash.Size;
+
     private static readonly string[] Masks = [Mask, Mask, Mask];
 
     [Theory]
     [InlineData(HashesInFirstBlock, 0, false)] // the active list's write fills a block
-    [InlineData(HashesInFirstBlock - 1, 0, false)] // the masks cross the block's end
+    [InlineData(HashesBeforeMasksAcrossBlockEnd, 0, false)] // the masks cross the block's end
     [InlineData(0, 0, false)] // the zeros before the table end on the block's end
     [InlineData(0, HashesInFirstBlock, true)] // the side file's copy fills a block
     public async Task WriteAsync_InASynchronizationContext_NeverResumesOnIt(int activeCount, int exemptCount, bool exemptFirst)
