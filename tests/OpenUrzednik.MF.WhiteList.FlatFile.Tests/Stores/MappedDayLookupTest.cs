@@ -55,4 +55,65 @@ public sealed partial class MappedDayLookupTest : IDisposable
         // Act & Assert
         MappedDayLookup.BucketHighKey(lowKey).ShouldBe(expected);
     }
+
+    // A bucket of the prefix 0x1234: three hashes with the key (the first eight bytes) K + 5, which only their last byte tells apart
+    // (1, 3, 5), then one with the key K + 9.
+    private static byte[] Bucket(out ulong lowKey, out ulong highKey)
+    {
+        lowKey = MappedDayLookup.BucketLowKey(0x1234);
+        highKey = MappedDayLookup.BucketHighKey(lowKey);
+        var bucket = new byte[4 * WhiteListFlatFileHash.Size];
+        Hash(bucket, 0, lowKey + 5, 1);
+        Hash(bucket, 1, lowKey + 5, 3);
+        Hash(bucket, 2, lowKey + 5, 5);
+        Hash(bucket, 3, lowKey + 9, 2);
+        return bucket;
+    }
+
+    private static void Hash(byte[] bucket, int index, ulong key, byte last)
+    {
+        var hash = bucket.AsSpan(index * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt64BigEndian(hash, key);
+        hash[WhiteListFlatFileHash.Size - 1] = last;
+    }
+
+    private static byte[] HashOf(ulong key, byte last)
+    {
+        var bucket = new byte[WhiteListFlatFileHash.Size];
+        Hash(bucket, 0, key, last);
+        return bucket;
+    }
+
+    [Theory]
+    [InlineData(5UL, 1)]
+    [InlineData(5UL, 3)]
+    [InlineData(5UL, 5)]
+    [InlineData(9UL, 2)]
+    public void Search_HashOfTheBucket_IsTrue(ulong keyOffset, byte last)
+    {
+        // Arrange
+        var bucket = Bucket(out var lowKey, out var highKey);
+
+        // Act & Assert
+        MappedDayLookup.Search(bucket, HashOf(lowKey + keyOffset, last), lowKey, highKey).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(5UL, 0)]
+    [InlineData(5UL, 2)]
+    [InlineData(5UL, 4)]
+    [InlineData(5UL, 6)]
+    [InlineData(9UL, 1)]
+    [InlineData(9UL, 3)]
+    [InlineData(0UL, 1)]
+    [InlineData(7UL, 1)]
+    [InlineData(20UL, 1)]
+    public void Search_HashNotInTheBucket_IsFalse(ulong keyOffset, byte last)
+    {
+        // Arrange
+        var bucket = Bucket(out var lowKey, out var highKey);
+
+        // Act & Assert
+        MappedDayLookup.Search(bucket, HashOf(lowKey + keyOffset, last), lowKey, highKey).ShouldBeFalse();
+    }
 }
