@@ -402,8 +402,8 @@ public sealed class WhiteListFlatFileArchiveContent : IDisposable
 
 ### CRC-32C for the block table
 
-* Good, because it is the usual checksum of storage blocks (iSCSI, ext4 metadata, Btrfs), with hardware support on x86 and Arm, and its 4 bytes per block would make the table half as large (about 0.25 MB).
-* Bad, because it is slower than XXH3-64 here: `System.IO.Hashing`'s `Crc32.HashToUInt32(Crc32ParameterSet.Crc32C, …)` takes 338 ns per 4 KiB block against 215 ns for `XxHash3.HashToUInt64` on .NET 10 (`BlockHashAlternatives`, `--job short`, [docs/benchmarks](../benchmarks/2026-12-28-block-hashes.md)), and a 32-bit check lets more random damage through than a 64-bit one; the package already uses `System.IO.Hashing`, so XXH3-64 costs no dependency.
+* Good, because it is a common checksum of storage blocks, with hardware support on x86 and Arm, and its 4 bytes per block would make the table half as large (about 0.23 MB instead of 0.45 MB).
+* Bad, because it is slower than XXH3-64 here: `System.IO.Hashing`'s `Crc32.HashToUInt32(Crc32ParameterSet.Crc32C, …)` takes 256 ns per 4 KiB block against 141 ns for `XxHash3.HashToUInt64` on .NET 10 (`BlockHashAlternatives`, `--job short`, the [2026-12-28 run](../benchmarks/2026-12-28-block-hashes/README.md); 338 ns against 215 ns in a first run on a busy machine), and a 32-bit check lets more random damage through than a 64-bit one; the package already uses `System.IO.Hashing`, so XXH3-64 costs no dependency.
 
 ### One implementation for every app
 
