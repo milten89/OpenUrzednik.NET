@@ -26,7 +26,7 @@ The note's author is a **general-purpose agent with `model: opus`** and this fix
 
 ## What the implementer checks
 
-It runs `check.py --quiet`, the net472 tests, `codeql_local.py` for `.cs` changes and the affected edge-test sections for script changes, and a done-gate hook (`SubagentStop`) re-runs `check.py --fast` and the local CodeQL as it finishes. Its report follows the template in its agent file: status, commits, changes, checks, open questions. Read the open questions and the SKIPs first.
+It runs `check.py --quiet`, the net472 tests, `codeql_local.py` for `.cs` changes and the affected edge-test sections for script changes, and a done-gate hook (on `SubagentHandback`, the tool an auto-mode agent reports through, and on `SubagentStop`) re-runs `check.py --fast` and the local CodeQL as it finishes. Its report follows the template in its agent file: status, commits, changes, checks, open questions. Read the open questions and the SKIPs first.
 
 ## Review and PR
 
