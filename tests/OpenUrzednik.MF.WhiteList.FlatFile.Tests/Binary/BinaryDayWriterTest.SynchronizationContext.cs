@@ -13,13 +13,14 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
 
 // Library code awaits with ConfigureAwait(false): a day written on a UI or ASP.NET (.NET Framework) context never resumes on it.
 // Each run makes one read or write of the files late, so every await on the way to it starts on the caller's context. The writer awaits a
-// block only when one is full, so the days below fill a block (64 KiB here, 1 MiB in production) at the await each case names. A block
-// of 64 KiB holds each index (256 KiB) in four blocks: the awaits are the same as with smaller blocks, with fewer runs for each case.
+// block only when one is full, so the days below fill a block (40 KiB here, 1 MiB in production) at the await each case names. A block
+// of 40 KiB takes each index (256 KiB) in about seven blocks, with fewer runs for each case than 8 KiB blocks (68 calls); and it divides the
+// 520 KiB of a day with empty lists up to its table, so that the zeros end on a block's end.
 public partial class BinaryDayWriterTest
 {
-    private const int SmallBlockLength = 16 * BinaryDayFormat.HeaderLength;
+    private const int SmallBlockLength = 10 * BinaryDayFormat.HeaderLength;
 
-    // The first block holds the file after the header: 60 KiB, or 960 hashes.
+    // The first block holds the file after the header: 36 KiB, or 576 hashes.
     private const int HashesInFirstBlock = (SmallBlockLength - BinaryDayFormat.HeaderLength) / WhiteListFlatFileHash.Size;
 
     // Three masks (78 bytes), so that the list of one hash less leaves the masks across the end of the block.
