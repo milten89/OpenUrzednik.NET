@@ -59,7 +59,8 @@ public sealed record BatchSearchEntry(string Identifier, IReadOnlyList<Subject> 
 
         foreach (var entry in metadata)
         {
-            if (!otherMetadata.TryGetValue(entry.Key, out var value) || !Equals(entry.Value, value))
+            var found = otherMetadata.TryGetValue(entry.Key, out var value);
+            if (!found || !Equals(entry.Value, value))
                 return false;
         }
 

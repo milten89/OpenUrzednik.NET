@@ -23,6 +23,7 @@ Tiers:
   --fast   build OpenUrzednik.slnx for net10.0 with TreatWarningsAsErrors (every analyzer: CA, IDE, IDISP, Sonar, Meziantou,
            StyleCop), run its tests (the unit and architecture tests; explicit tests against real APIs don't run), then
            dotnet format whitespace and dotnet format style with --verify-no-changes.
+           It also runs stale_names.py: no README, doc or XML doc names a public type or member the branch removed from a PublicAPI.*.txt.
   default  everything in --fast, plus package_guard.py, analyzer_globalconfig.py --check (the root .globalconfig lists exactly
            the rules of the pinned opt-in analyzers), the agent-config checker (agent_config_check.py), the pack of
            OpenUrzednik.Packages.slnf (package validation, which builds every target, netstandard2.0 included).
@@ -145,6 +146,9 @@ def build_steps(base: str) -> list[Step]:
         # Whitespace and code style only: the build above ran every analyzer with TreatWarningsAsErrors (ADR-0030).
         Step("format", "fast", [["dotnet", "format", "whitespace", "OpenUrzednik.slnx", "--verify-no-changes"],
                                 ["dotnet", "format", "style", "OpenUrzednik.slnx", "--verify-no-changes"]], needs="build net10.0"),
+        # Seconds: git diff of the PublicAPI files against the merge base, then a text search (stale_names.py).
+        Step("stale names", "fast", [[py, "-I", ".github/scripts/stale_names.py", "--base", base]], skip_code=3,
+             skip_reason=f"no merge base with {base}: fetch it, or pass --base"),
         Step("package_guard", "default", [[py, "-I", ".github/scripts/package_guard.py"]]),
         # The opt-in analyzers' rule list against the pinned versions (ADR-0030); it reads the restored packages, so SKIP
         # (exit 3) when they aren't there.

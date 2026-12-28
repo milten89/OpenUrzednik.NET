@@ -152,7 +152,7 @@ public class ProjectListsTest
             .Where(file => !Regex.IsMatch(file, "/(bin|obj)/"));
 
     // A glob as tests/Mutation/run.py reads it: `**` crosses folders, `*` and `?` don't.
-    private static Regex GlobRegex(string glob)
+    internal static Regex GlobRegex(string glob)
     {
         var pattern = Regex.Escape(glob)
             .Replace(@"\*\*/", "(?:.*/)?", StringComparison.Ordinal)

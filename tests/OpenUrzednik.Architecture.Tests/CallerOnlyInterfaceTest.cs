@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.MF.WhiteList;
 using OpenUrzednik.MF.WhiteList.FlatFile;
@@ -63,6 +65,68 @@ public class CallerOnlyInterfaceTest
 
         // Assert
         stale.ShouldBeEmpty("a listed interface was removed, moved or made internal: update the list");
+    }
+
+    // ADR-0029 names the caller-only interfaces that aren't client interfaces in the bullet that defines the term; the list drifts
+    // when an interface gains the mark (#556: the flat file's refresher) and the ADR isn't corrected.
+    [Fact]
+    public void AdrList_Always_MatchesTheMarkedInterfaces()
+    {
+        // Arrange
+        var interfaces = PublicSurface.Types().Where(type => type.IsInterface).ToList();
+        var marked = interfaces.Where(IsMarked).Select(type => type.Name).ToList();
+        var named = AdrNames(RepositoryFiles.Read("docs/adr/0029-compatibility-policy-with-marked-caller-only-interfaces.md"));
+
+        // Act
+        var violations = AdrMismatches(marked, named, interfaces.Select(type => type.Name).ToList());
+
+        // Assert
+        named.ShouldNotBeEmpty("no interface name found in ADR-0029's caller-only bullet: the detection broke");
+        violations.ShouldBeEmpty("ADR-0029's bullet \"A caller-only interface is one that ...\" names the caller-only interfaces that aren't `I...Client`: "
+            + "correct the ADR (a dated line under `Corrections before release`) or fix the [CallerOnlyInterface] mark");
+    }
+
+    [Fact]
+    public void AdrMismatches_Always_FlagAMarkedInterfaceTheAdrOmitsAndANamedOneWithoutTheMark()
+    {
+        // Act
+        var violations = AdrMismatches(
+            ["IFooClient", "IVerifier", "IRefresher"],
+            ["IFooClient", "IVerifier", "IStore", "IGone"],
+            ["IFooClient", "IVerifier", "IRefresher", "IStore"]);
+
+        // Assert
+        violations.ShouldBe(
+        [
+            "IRefresher: marked [CallerOnlyInterface], but ADR-0029 doesn't name it",
+            "IStore: named in ADR-0029 as caller-only, but not marked [CallerOnlyInterface]",
+            "IGone: named in ADR-0029 as caller-only, but not a public interface of the packages",
+        ]);
+    }
+
+    private static List<string> AdrNames(string adr)
+    {
+        var bullet = adr.Split('\n').First(line => line.StartsWith("* A caller-only interface is one that", StringComparison.Ordinal));
+        var definition = bullet.Substring(0, bullet.IndexOf(" It carries", StringComparison.Ordinal));
+        return Regex.Matches(definition, @"`(?<name>I[A-Za-z0-9]+)`", RegexOptions.CultureInvariant, RegexTimeouts.Default)
+            .Cast<Match>()
+            .Select(match => match.Groups["name"].Value)
+            .ToList();
+    }
+
+    private static List<string> AdrMismatches(IReadOnlyCollection<string> marked, IReadOnlyCollection<string> named, IReadOnlyCollection<string> existing)
+    {
+        var violations = marked
+            .Where(name => !name.EndsWith("Client", StringComparison.Ordinal) && !named.Contains(name))
+            .Select(name => name + ": marked [CallerOnlyInterface], but ADR-0029 doesn't name it")
+            .ToList();
+        violations.AddRange(named
+            .Where(name => existing.Contains(name) && !marked.Contains(name))
+            .Select(name => name + ": named in ADR-0029 as caller-only, but not marked [CallerOnlyInterface]"));
+        violations.AddRange(named
+            .Where(name => !existing.Contains(name))
+            .Select(name => name + ": named in ADR-0029 as caller-only, but not a public interface of the packages"));
+        return violations;
     }
 
     [Fact]
