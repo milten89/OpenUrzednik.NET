@@ -97,6 +97,9 @@ public class PublicModelsTest
 
     internal record OpenRecordModel(int Value);
 
+    // Derived only so that CA1852 doesn't ask for OpenRecordModel to be sealed: it is the unsealed record the test needs.
+    internal sealed record DerivedRecord(int Value) : OpenRecordModel(Value);
+
     internal sealed class ClassWithAMethod(int value)
     {
         public int Value { get; } = value;

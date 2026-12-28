@@ -75,7 +75,7 @@ public class WeeklyPropertiesTest
     private static List<string> Listed(string workflow)
     {
         var job = workflow.Substring(workflow.IndexOf("--filter-method", StringComparison.Ordinal));
-        return Filter.Matches(job).Select(match => match.Groups["name"].Value).ToList();
+        return Filter.Matches(job).Cast<Match>().Select(match => match.Groups["name"].Value).ToList();
     }
 
     private static List<string> Missing(IEnumerable<string> properties, IReadOnlyCollection<string> listed)

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -7,6 +6,8 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using Shouldly;
+
+using static System.FormattableString;
 
 namespace OpenUrzednik.Architecture.Tests;
 
@@ -110,7 +111,7 @@ public class StrictFilesTest
         => trees
             .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<SingleVariableDesignationSyntax>()
                 .Where(IsInCondition)
-                .Select(designation => string.Create(CultureInfo.InvariantCulture, $"{path}:{designation.GetLocation().GetLineSpan().StartLinePosition.Line + 1} ")
+                .Select(designation => Invariant($"{path}:{designation.GetLocation().GetLineSpan().StartLinePosition.Line + 1} ")
                     + "declares a variable inside `&&`, `||` or a ternary's condition"))
             .Distinct()
             .ToList();

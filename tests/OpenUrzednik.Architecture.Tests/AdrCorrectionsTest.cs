@@ -3,6 +3,8 @@ using System.Text.RegularExpressions;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.Architecture.Tests;
 
 // ADR-0022: an accepted ADR is corrected in place until a release ships it, with a dated line under `Corrections before release`.
@@ -77,7 +79,7 @@ public class AdrCorrectionsTest
             var date = DateTime.ParseExact(entry.Groups["date"].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture);
             if (date < previous)
             {
-                violations.Add(string.Create(CultureInfo.InvariantCulture,
+                violations.Add(Invariant(
                     $"{path}:{i + 1} is dated {entry.Groups["date"].Value}, before the line above it ({previous:yyyy-MM-dd})"));
             }
             else

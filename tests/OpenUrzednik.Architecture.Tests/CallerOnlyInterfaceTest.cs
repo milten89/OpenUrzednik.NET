@@ -109,6 +109,7 @@ public class CallerOnlyInterfaceTest
         var bullet = adr.Split('\n').First(line => line.StartsWith("* A caller-only interface is one that", StringComparison.Ordinal));
         var definition = bullet.Substring(0, bullet.IndexOf(" It carries", StringComparison.Ordinal));
         return Regex.Matches(definition, @"`(?<name>I[A-Za-z0-9]+)`", RegexOptions.CultureInvariant, RegexTimeouts.Default)
+            .Cast<Match>()
             .Select(match => match.Groups["name"].Value)
             .ToList();
     }

@@ -67,14 +67,15 @@ public sealed class WhiteListFlatFileRetentionContextTest
         first.GetHashCode().ShouldBe(second.GetHashCode());
     }
 
-    [Fact]
-    public void Equals_Null_IsFalse()
+    [Theory]
+    [InlineData(null)]
+    public void Equals_Null_IsFalse(WhiteListFlatFileRetentionContext? other)
     {
         // Arrange
         var context = new WhiteListFlatFileRetentionContext([], null, WhiteListFlatFileRetentionReason.Refresh);
 
         // Act & Assert
-        context.Equals((WhiteListFlatFileRetentionContext?)null).ShouldBeFalse();
+        context.Equals(other).ShouldBeFalse();
     }
 
     [Fact]
