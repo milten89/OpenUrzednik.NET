@@ -74,7 +74,8 @@ internal sealed class YieldingStream : Stream
         base.Dispose(disposing);
     }
 
-    // A short delay first, so the task is never complete when the caller awaits it; or at once, when the schedule says so.
+    // A short delay first (or the schedule's release, when it is held), so the task is never complete when the caller awaits it; or at once, when
+    // the schedule says so.
     private Task<T> Later<T>(Func<T> operation, CancellationToken cancellationToken)
     {
         if (_schedule?.Next() == false)
@@ -82,7 +83,10 @@ internal sealed class YieldingStream : Stream
 
         return Task.Run(async () =>
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(1), TimeProvider.System, cancellationToken).ConfigureAwait(false);
+            if (_schedule is { Held: true })
+                await _schedule.Released.ConfigureAwait(false);
+            else
+                await Task.Delay(TimeSpan.FromMilliseconds(1), TimeProvider.System, cancellationToken).ConfigureAwait(false);
             return operation();
         }, cancellationToken);
     }

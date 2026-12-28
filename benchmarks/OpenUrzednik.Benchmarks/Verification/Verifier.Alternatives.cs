@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 
 using OpenUrzednik.Benchmarks.Alternatives;
 using OpenUrzednik.Benchmarks.Alternatives.Archive;
-using OpenUrzednik.Benchmarks.Alternatives.Checksum;
 using OpenUrzednik.Benchmarks.Alternatives.Compare;
 using OpenUrzednik.Benchmarks.Alternatives.HashChain;
 using OpenUrzednik.Benchmarks.Alternatives.JsonDecode;
@@ -11,12 +10,12 @@ using OpenUrzednik.Benchmarks.Alternatives.Lookup;
 using OpenUrzednik.Benchmarks.Alternatives.MaskCandidates;
 using OpenUrzednik.Benchmarks.Alternatives.Profiles;
 using OpenUrzednik.Benchmarks.Alternatives.Writer;
+using OpenUrzednik.Benchmarks.Components;
 using OpenUrzednik.Benchmarks.Data;
 using OpenUrzednik.Benchmarks.Infrastructure;
 using OpenUrzednik.Benchmarks.Prepare;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.MF.WhiteList.FlatFile;
-using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 using OpenUrzednik.MF.WhiteList.FlatFile.Json;
 
 namespace OpenUrzednik.Benchmarks.Verification;
@@ -46,7 +45,8 @@ internal sealed partial class Verifier
         await CheckScannerAlternativesAsync(day, work).ConfigureAwait(false);
         await CheckArchiveAlternativesAsync(work).ConfigureAwait(false);
         await CheckStoreAlternativesAsync(queries).ConfigureAwait(false);
-        await CheckIntegrityAlternativesAsync(queries, work).ConfigureAwait(false);
+        await CheckAsync("#505 block checksums: known answers, and a streamed table against one hashed block by block",
+            () => Task.FromResult<string?>(CheckBlockHashes())).ConfigureAwait(false);
     }
 
     // The hash chains, the mask candidates and the sort checks.
@@ -104,10 +104,7 @@ internal sealed partial class Verifier
             Skip("#464 JSON scanner on the ministry's test JSON", "20191121.json wasn't found (run from the repository)");
         }
 
-        await CheckAsync("#464 day file checksum and validator: every checksum, sequential and parallel", () => CheckDayValidatorsAsync(day, work))
-            .ConfigureAwait(false);
-
-        await CheckAsync("#464 day file writer: every mode writes day.bin's bytes", () => CheckWritersAsync(day, work)).ConfigureAwait(false);
+        await CheckAsync("#464 day file writer: the sequential and the coalescing writer write day.bin's bytes", () => CheckWritersAsync(day, work)).ConfigureAwait(false);
     }
 
     // The 7z paths: the layout, every variant, the refresh profiles, and a wrong .sha512sum.
@@ -447,102 +444,6 @@ internal sealed partial class Verifier
         PathUtil.DeleteQuietly(expectedPath);
     }
 
-    // Each prototype accepts the data set's day.bin with the package's counts and prefix counts and the checksum of the same bytes in
-    // memory; on a copy with one byte changed in the exempt list SHA-256 fails, as the package's validator does, and on a copy with two
-    // active neighbours swapped the active list's check fails at the package scanner's index.
-    private static async Task<string?> CheckDayValidatorsAsync(DayFile day, string work)
-    {
-        var bytes = await File.ReadAllBytesAsync(day.Path).ConfigureAwait(false);
-        var runs = await CheckValidatorsAcceptAsync(day, bytes).ConfigureAwait(false);
-        var damaged = Path.Join(work, "damaged-day.bin");
-        try
-        {
-            await CheckFlippedByteAsync(day, bytes, damaged).ConfigureAwait(false);
-            await CheckSwappedNeighboursAsync(day, bytes, damaged).ConfigureAwait(false);
-        }
-        finally
-        {
-            PathUtil.DeleteQuietly(damaged);
-        }
-
-        return runs.ToString(CultureInfo.InvariantCulture) + " runs, 2 damaged copies";
-    }
-
-    // Every checksum, sequential and parallel, with and without the checks: the prototype accepts day.bin with the package's numbers.
-    private static async Task<int> CheckValidatorsAcceptAsync(DayFile day, byte[] bytes)
-    {
-        var expectedActive = SortChecks.Scanner(day.ReadListBytes(WhiteListFlatFileList.Active));
-        var runs = 0;
-        foreach (DayChecksum checksum in Enum.GetValues<DayChecksum>())
-        {
-            var reference = DayValidators.Reference(bytes, checksum);
-            foreach (var parallel in new[] { false, true })
-            {
-                foreach (var check in checksum == DayChecksum.None ? new[] { true } : new[] { true, false })
-                {
-                    await CheckValidatorRunAsync(day, checksum, parallel, check, reference, expectedActive).ConfigureAwait(false);
-                    runs++;
-                }
-            }
-        }
-
-        return runs;
-    }
-
-    private static async Task CheckValidatorRunAsync(DayFile day, DayChecksum checksum, bool parallel, bool check, byte[] reference, SortedHashScanner expectedActive)
-    {
-        var result = await DayValidators.RunAsync(day.Path, checksum, check, parallel, DayValidators.DefaultBuffer).ConfigureAwait(false);
-        var what = checksum + (parallel ? ", parallel" : ", sequential") + (check ? "" : ", checksum only");
-        Expect(result.IsValid, "the prototype (" + what + ") rejects day.bin");
-        Expect(result.Checksum.AsSpan().SequenceEqual(reference), "the prototype's checksum (" + what + ") differs from the bytes' in memory");
-        if (check)
-            CheckCounts(result, day, expectedActive, what);
-    }
-
-    private static void CheckCounts(DayCheck result, DayFile day, SortedHashScanner expectedActive, string what)
-    {
-        Expect(result.Active.Count == day.ActiveCount && result.Exempt.Count == day.ExemptCount, "the prototype (" + what + ") counts other hashes");
-        Expect(result.Active.PrefixCounts.AsSpan().SequenceEqual(expectedActive.PrefixCounts), "the prototype's prefix counts (" + what + ") differ");
-    }
-
-    // One byte changed in the exempt list: the package's validator and the SHA-256 prototype both reject it.
-    private static async Task CheckFlippedByteAsync(DayFile day, byte[] bytes, string damaged)
-    {
-        var flipped = (byte[])bytes.Clone();
-        flipped[day.ListOffset(WhiteListFlatFileList.Exempt) + (day.ExemptCount / 2 * WhiteListFlatFileHash.Size) + 7] ^= 1;
-        await File.WriteAllBytesAsync(damaged, flipped).ConfigureAwait(false);
-        using (var file = new FileStream(damaged, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous))
-        {
-            var package = await BinaryDayValidator.ValidateAsync(file, day.Header.Date, CancellationToken.None).ConfigureAwait(false);
-            Expect(package.IsFailure, "the package's validator accepts a changed byte");
-        }
-
-        foreach (var parallel in new[] { false, true })
-        {
-            var result = await DayValidators.RunAsync(damaged, DayChecksum.Sha256, check: true, parallel, DayValidators.DefaultBuffer).ConfigureAwait(false);
-            Expect(!result.ChecksumMatches && !result.IsValid, "the SHA-256 prototype accepts a changed byte");
-        }
-    }
-
-    // Two active neighbours swapped: the active list's check fails at the package scanner's index.
-    private static async Task CheckSwappedNeighboursAsync(DayFile day, byte[] bytes, string damaged)
-    {
-        var size = WhiteListFlatFileHash.Size;
-        var swapped = (byte[])bytes.Clone();
-        var at = (int)(day.ActiveCount / 2);
-        var offset = (int)day.ListOffset(WhiteListFlatFileList.Active) + (at * size);
-        Buffer.BlockCopy(bytes, offset, swapped, offset + size, size);
-        Buffer.BlockCopy(bytes, offset + size, swapped, offset, size);
-        await File.WriteAllBytesAsync(damaged, swapped).ConfigureAwait(false);
-        foreach (var parallel in new[] { false, true })
-        {
-            var result = await DayValidators.RunAsync(damaged, DayChecksum.None, check: true, parallel, DayValidators.DefaultBuffer).ConfigureAwait(false);
-            Expect(!result.Active.IsSorted && result.Active.FirstUnsortedIndex == at + 1 && !result.IsValid,
-                "the prototype's checks miss two swapped hashes");
-        }
-    }
-
-    // The archive paths verify runs: each decoder, checksum placement and pipeline the step 8 and 9 classes measure.
     private static IEnumerable<(string Name, RefreshOptions Options)> ArchiveVariants()
     {
         yield return ("archive API, SHA-512 inline", new RefreshOptions(ArchiveSource.SharpCompressArchive, ArchiveChecksum.Inline));
@@ -556,30 +457,25 @@ internal sealed partial class Verifier
             yield return ("7-Zip's decoder, SHA-512 inline", new RefreshOptions(ArchiveSource.NativeSevenZip, ArchiveChecksum.Inline));
     }
 
-    // Each writer mode this runtime has writes the same file as the package's writer did (day.bin).
+    // Both writers (the baseline's and the package's, which coalesces the batches into blocks) write the same file, day.bin.
     private async Task<string?> CheckWritersAsync(DayFile day, string work)
     {
         var active = day.ReadListBytes(WhiteListFlatFileList.Active);
         var exempt = day.ReadListBytes(WhiteListFlatFileList.Exempt);
-        var modes = 0;
-        foreach (WriterMode mode in Enum.GetValues<WriterMode>())
+        var output = Path.Join(work, "writer.bin");
+        foreach (var coalesced in new[] { false, true })
         {
-            if (mode == WriterMode.Preallocated && !RunsOnAttribute.CanRunHere(Runs.Net))
-                continue;
-            foreach (var block in new[] { 1 << 20, 4 << 20 })
-            {
-                var output = Path.Join(work, "writer-" + mode + ".bin");
-                PathUtil.DeleteQuietly(output);
-                var info = await WriterAlternatives.WriteAsync(output, mode, block, active, exempt, day, DataSet.SizeOf(data.JsonPath)).ConfigureAwait(false);
-                Expect(info.ActiveCount == day.ActiveCount && info.ExemptCount == day.ExemptCount, "the " + mode + " writer returned other counts");
-                CheckSameFile(data.BinaryPath, output, "the " + mode + " writer's file");
-                PathUtil.DeleteQuietly(output);
-            }
-
-            modes++;
+            var name = coalesced ? "coalescing" : "sequential";
+            PathUtil.DeleteQuietly(output);
+            var info = coalesced
+                ? await DayWriting.WriteAsync(output, active, exempt, exemptFirst: false, WriterAlternatives.BatchHashes, day).ConfigureAwait(false)
+                : await WriterAlternatives.WriteSequentialAsync(output, active, exempt, day).ConfigureAwait(false);
+            Expect(info.ActiveCount == day.ActiveCount && info.ExemptCount == day.ExemptCount, "the " + name + " writer returned other counts");
+            CheckSameFile(data.BinaryPath, output, "the " + name + " writer's file");
+            PathUtil.DeleteQuietly(output);
         }
 
-        return modes.ToString(CultureInfo.InvariantCulture) + " modes, 1 and 4 MiB blocks";
+        return "sequential and coalescing";
     }
 
     // The layout reader finds the JSON and its .sha512sum with the lengths of the data set's files, and the three decoders give the

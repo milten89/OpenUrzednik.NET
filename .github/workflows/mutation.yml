@@ -37,9 +37,10 @@ jobs:
       fail-fast: false
       # Each job aims at 5 minutes and never takes more than 10 (ADR-0028): Stryker runs single-threaded (concurrency 1,
       # stryker-net #3832), so parallel runners are the speed-up. Small shards share a runner (core also runs transport-http); a
-      # project whose job would exceed 10 minutes is split into shards along its folders (the flat-file package: Archive/, Binary/,
-      # Json/ and its tokenizer, Checks/, four groups of Stores/, the hash and its reader, the cold cache, the refresher, the rest),
-      # each on its own runner; a shard whose mutants only some test folders kill runs only those (its config's test-case-filter).
+      # project whose job would exceed 10 minutes is split into shards along its folders (the flat-file package: Archive/, Binary/
+      # with its validator and its writer apart, Json/ and its tokenizer, Checks/, five groups of Stores/, the hash and its reader,
+      # the cold cache, the refresher, the rest), each on its own runner; a shard whose mutants only some test folders or classes
+      # kill runs only those (its config's test-case-filter).
       # Shared source (src/Identifiers, src/Privacy, src/Dates, src/Http) is mutated in its test-only host's shard, by its own tests,
       # and its netstandard2.0 branches in the -netstandard shard; a provider's shards mutate only the provider's code (!**/Http/**).
       matrix:
@@ -58,6 +59,10 @@ jobs:
             shards: mf-white-list-flat-file-archive
           - name: flat-file-binary
             shards: mf-white-list-flat-file-binary
+          - name: flat-file-binary-validator
+            shards: mf-white-list-flat-file-binary-validator
+          - name: flat-file-binary-writer
+            shards: mf-white-list-flat-file-binary-writer
           - name: flat-file-json
             shards: mf-white-list-flat-file-json
           - name: flat-file-json-tokenizer
@@ -198,8 +203,9 @@ jobs:
         fi
 
   property:
-    # The flat file's FsCheck properties (testing.md: the binary day file's round trip, #500, the managed SHA-512 against the BCL,
-    # #477, and the JSON tokenizer and decoder against Utf8JsonReader, #483) with a random seed and 1,000 cases each; every other run
+    # The flat file's FsCheck properties (testing.md: the binary day file's round trip, #500, the block writer against the sequential
+    # one, #484, the managed SHA-512 against the BCL, #477, and the JSON tokenizer and decoder against Utf8JsonReader, #483) with a
+    # random seed and 1,000 cases each; every other run
     # of them (CI, local) uses a fixed seed and the test's own number of cases. A failure prints the case, shrunk, and a "Replay
     # directly at failing step with (seed,gamma,size)" line: set OPEN_URZEDNIK_PROPERTY_REPLAY to those three numbers to replay that
     # step (tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/PropertyChecks.cs). It isn't a required check: it reports, the next weekly
@@ -227,6 +233,7 @@ jobs:
         dotnet test --project tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests --framework net10.0
         --filter-method "*.Append_RandomBytesInRandomChunks_BuildsTheReferenceTable"
         --filter-method "*.CompleteAsync_RandomListsInEitherOrder_ValidatesAndBothLookupsMatchTheReference"
+        --filter-method "*.WriteAsync_RandomListsChunksAndBlockLengths_WriteTheBytesOfTheSequentialWriter"
         --filter-method "*.Compute_RandomMessages_AgreeWithTheBclAndTheHashChain"
         --filter-method "*.Compute_RandomMessages_AgreeWithTheBclAndTheFusedChain"
         --filter-method "*.ComputeAllParallel_RandomSplits_ComputesWhatOneThreadComputes"

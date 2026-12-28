@@ -118,7 +118,32 @@
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-binary.json",
       "strict": [
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/**"
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/BinaryDayFormat.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/BinaryDayHeader.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/BinaryDayInfo.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/BinaryDayLayout.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/BlockTable.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/BlockTableBuilder.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/DayDate.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/DayMasks.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/FlatFileLimits.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/SortedHashScanner.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-binary-validator": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-binary-validator.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/BinaryDayValidator.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-binary-writer": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-binary-writer.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/BinaryDayWriter.cs"
       ],
       "break": 100
     },
