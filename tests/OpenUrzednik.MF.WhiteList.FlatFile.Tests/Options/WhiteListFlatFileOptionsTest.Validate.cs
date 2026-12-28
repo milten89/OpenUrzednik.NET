@@ -229,4 +229,77 @@ public sealed partial class WhiteListFlatFileOptionsTest
         exception.ActualValue.ShouldBe((WhiteListFlatFileDamagedArchive)value);
         exception.Message.ShouldStartWith("Invalid MF White List flat file damaged-archive handling.");
     }
+
+    [Theory]
+    [InlineData(WhiteListFlatFileProfile.Balanced)]
+    [InlineData(WhiteListFlatFileProfile.Memory)]
+    [InlineData(WhiteListFlatFileProfile.Speed)]
+    public void Validate_ProfileDefined_DoesNotThrow(WhiteListFlatFileProfile profile)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { Profile = profile };
+
+        // Act & Assert
+        Should.NotThrow(sut.Validate);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(3)]
+    public void Validate_ProfileUndefined_ThrowsArgumentOutOfRangeException(int value)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { Profile = (WhiteListFlatFileProfile)value };
+
+        // Act
+        var exception = Should.Throw<ArgumentOutOfRangeException>(sut.Validate);
+
+        // Assert
+        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.Profile));
+        exception.ActualValue.ShouldBe((WhiteListFlatFileProfile)value);
+        exception.Message.ShouldStartWith("Invalid MF White List flat file performance profile.");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(64)]
+    public void Validate_MaxMaskCandidateThreadsAtLeastOne_DoesNotThrow(int parallelism)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { MaxMaskCandidateThreads = parallelism };
+
+        // Act & Assert
+        Should.NotThrow(sut.Validate);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Validate_MaxMaskCandidateThreadsBelowOne_ThrowsArgumentExceptionForMaxMaskCandidateThreads(int parallelism)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { MaxMaskCandidateThreads = parallelism };
+
+        // Act
+        var exception = Should.Throw<ArgumentException>(sut.Validate);
+
+        // Assert
+        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.MaxMaskCandidateThreads));
+        exception.Message.ShouldStartWith(
+            $"Invalid MF White List flat file mask candidate thread limit: {parallelism.ToString(CultureInfo.InvariantCulture)}. It must be at least 1 thread.");
+    }
+
+    [Fact]
+    public void Validate_MaxMaskCandidateThreadsNegativeInACultureWithAnotherMinusSign_FormatsTheNumberInvariantly()
+    {
+        // Arrange
+        using var _ = new CultureScope("sv-SE");
+        var sut = new WhiteListFlatFileOptions { MaxMaskCandidateThreads = -1 };
+
+        // Act
+        var exception = Should.Throw<ArgumentException>(sut.Validate);
+
+        // Assert
+        exception.Message.ShouldStartWith("Invalid MF White List flat file mask candidate thread limit: -1. It must be at least 1 thread.");
+    }
 }
