@@ -6,7 +6,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <see cref="IWhiteListFlatFileRetentionPolicy"/>. Minor versions may add members, as <c>init</c> properties, never as constructor
 /// parameters (ADR-0029).
 /// </summary>
-public sealed class WhiteListFlatFileRetentionContext
+public sealed record WhiteListFlatFileRetentionContext
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="WhiteListFlatFileRetentionContext"/> class, as the refresher does after an import.
@@ -36,4 +36,16 @@ public sealed class WhiteListFlatFileRetentionContext
 
     /// <summary>Gets why the refresher asks: after a refresh or after a restore.</summary>
     public WhiteListFlatFileRetentionReason Reason { get; }
+
+    /// <summary>Determines whether another context has the same days in the same order, day and reason.</summary>
+    /// <param name="other">The context to compare with.</param>
+    /// <returns><see langword="true"/> when every value is equal.</returns>
+    public bool Equals(WhiteListFlatFileRetentionContext? other)
+        => other is not null
+           && AddedDay == other.AddedDay
+           && Reason == other.Reason
+           && StoredDays.SequenceEqual(other.StoredDays);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => (AddedDay, Reason, StoredDays.Count).GetHashCode();
 }

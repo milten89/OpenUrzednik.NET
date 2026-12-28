@@ -57,7 +57,8 @@ internal sealed class DisplayPathHttpClientLogger : IHttpClientLogger
         if (!_logger.IsEnabled(LogLevel.Information))
             return null;
 
-        var uri = DisplayUriRequestOption.TryGet(request, out var displayUri) ? RedactQuery(displayUri) : RedactUri(request.RequestUri);
+        _ = DisplayUriRequestOption.TryGet(request, out var displayUri);
+        var uri = displayUri is not null ? RedactQuery(displayUri) : RedactUri(request.RequestUri);
         (_pipeline ? PipelineStart : ClientStart)(_logger, request.Method, uri, null);
         return null;
     }

@@ -52,4 +52,44 @@ public sealed class WhiteListFlatFileRetentionContextTest
         exception.ParamName.ShouldBe("reason");
         exception.ActualValue.ShouldBe((WhiteListFlatFileRetentionReason)reason);
     }
+
+    // ADR-0029: a public model is a sealed record, and its equality compares the days by value, in order.
+    [Fact]
+    public void Equals_SameValuesInDifferentLists_IsTrueWithTheSameHashCode()
+    {
+        // Arrange
+        var first = new WhiteListFlatFileRetentionContext([new(2026, 12, 10), new(2026, 12, 11)], new DateTime(2026, 12, 11), WhiteListFlatFileRetentionReason.Refresh);
+        var second = new WhiteListFlatFileRetentionContext([new(2026, 12, 10), new(2026, 12, 11)], new DateTime(2026, 12, 11), WhiteListFlatFileRetentionReason.Refresh);
+
+        // Act & Assert
+        first.Equals(second).ShouldBeTrue();
+        (first == second).ShouldBeTrue();
+        first.GetHashCode().ShouldBe(second.GetHashCode());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    public void Equals_Null_IsFalse(WhiteListFlatFileRetentionContext? other)
+    {
+        // Arrange
+        var context = new WhiteListFlatFileRetentionContext([], null, WhiteListFlatFileRetentionReason.Refresh);
+
+        // Act & Assert
+        context.Equals(other).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Equals_AnyValueDiffers_IsFalse()
+    {
+        // Arrange
+        DateTime[] days = [new(2026, 12, 10), new(2026, 12, 11)];
+        var context = new WhiteListFlatFileRetentionContext(days, new DateTime(2026, 12, 11), WhiteListFlatFileRetentionReason.Refresh);
+
+        // Act & Assert
+        context.Equals(new WhiteListFlatFileRetentionContext([days[1], days[0]], new DateTime(2026, 12, 11), WhiteListFlatFileRetentionReason.Refresh)).ShouldBeFalse();
+        context.Equals(new WhiteListFlatFileRetentionContext([days[0]], new DateTime(2026, 12, 11), WhiteListFlatFileRetentionReason.Refresh)).ShouldBeFalse();
+        context.Equals(new WhiteListFlatFileRetentionContext(days, new DateTime(2026, 12, 10), WhiteListFlatFileRetentionReason.Refresh)).ShouldBeFalse();
+        context.Equals(new WhiteListFlatFileRetentionContext(days, null, WhiteListFlatFileRetentionReason.Refresh)).ShouldBeFalse();
+        context.Equals(new WhiteListFlatFileRetentionContext(days, new DateTime(2026, 12, 11), WhiteListFlatFileRetentionReason.Restore)).ShouldBeFalse();
+    }
 }

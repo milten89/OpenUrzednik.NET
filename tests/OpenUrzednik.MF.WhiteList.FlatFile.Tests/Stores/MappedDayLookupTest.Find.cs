@@ -92,6 +92,32 @@ public sealed partial class MappedDayLookupTest
         file.Write(bytes, 0, bytes.Length);
     }
 
+#if NET
+    // The disk store's lookup (the store maps the day file and asks MappedDayLookup) allocates nothing per call: a binary search over the
+    // mapped file's index, whatever the answer (performance.md).
+    [Fact]
+    public async Task Find_ActiveExemptAndMissingHashes_AllocatesNothing()
+    {
+        // Arrange
+        AllocationChecks.SkipUnderStryker();
+        var (path, active, exempt) = await MinistryCopyAsync();
+        using var lookup = MappedDayLookup.Open(path, ArchiveFixtures.Day).Value;
+        WhiteListFlatFileHash[] activeHashes = [active[0]];
+        WhiteListFlatFileHash[] exemptHashes = [exempt[0]];
+        WhiteListFlatFileHash[] missingHashes = [default];
+
+        // Act
+        var allocated = AllocationChecks.Measure(() =>
+        {
+            lookup.Find(activeHashes);
+            lookup.Find(exemptHashes);
+            lookup.Find(missingHashes);
+        });
+
+        // Assert
+        allocated.ShouldBe(0, "a lookup allocates nothing per call: no result object, no enumerator, no span copy (performance.md)");
+    }
+#endif
     // Writes the file's block table and header checksum anew (DayCorruptions.RewriteChecksum), as a deliberate rewrite would.
     private static void RewriteChecksums(string path)
     {
