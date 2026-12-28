@@ -1,29 +1,33 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
-using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Json;
 
 /// <summary>
-/// Decodes the ministry's JSON into a binary day file in one pass (ADR-0027), reading it with <see cref="Utf8JsonReader"/> over a
+/// Decodes the ministry's JSON into a binary day file in one pass (ADR-0027), reading it with a <see cref="JsonTokenizer"/> over a
 /// bounded buffer: <c>naglowek</c> (<c>dataGenerowaniaDanych</c> <c>"yyyymmdd"</c>, <c>liczbaTransformacji</c> as a string or a
 /// number), <c>skrotyPodatnikowCzynnych</c>, <c>skrotyPodatnikowZwolnionych</c> (128 hex digits each, strictly ascending) and
 /// <c>maski</c>, in any order; other properties are skipped.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each read of the stream is followed by one pass of the reader over the buffer and one write of the hashes it decoded, so the loop
-/// ends with the stream. Values are checked on their raw text (<see cref="Utf8JsonReader.ValueSpan"/>): the ministry never escapes a
-/// digit or a letter, and an escaped value's raw text holds a backslash, which no check accepts, so it is rejected without unescaping.
+/// Each read of the stream is followed by one pass of the tokenizer over the buffer and one write of the hashes it decoded, so the loop
+/// ends with the stream. The lists' hashes, almost all of the file, come through the tokenizer's fast path
+/// (<see cref="JsonTokenizer.TryReadHash"/>, #483), decoded straight from the buffer; any other value in a list is an error. Values are
+/// checked on their raw text: the ministry never escapes a digit or a letter, and an escaped value's raw text holds a backslash, which
+/// no check accepts, so it is rejected without unescaping.
 /// </para>
 /// <para>
-/// JSON that can't be read or breaks the format or a limit is a <see cref="SerializationError"/>; a list out of order is a
-/// <see cref="WhiteListFlatFileNotSortedError"/> and another day a <see cref="WhiteListFlatFileDateMismatchError"/>. On a failure the
-/// output file is deleted. I/O failures of the work directory propagate (ADR-0027).
+/// JSON that can't be read or breaks the format or a limit is a <see cref="SerializationError"/> (with a <see cref="JsonException"/>
+/// when the JSON itself is invalid); a list out of order is a <see cref="WhiteListFlatFileNotSortedError"/> and another day a
+/// <see cref="WhiteListFlatFileDateMismatchError"/>. On a failure the output file is deleted. I/O failures of the work directory
+/// propagate (ADR-0027).
 /// </para>
 /// </remarks>
 internal sealed class JsonDayDecoder
@@ -34,13 +38,14 @@ internal sealed class JsonDayDecoder
     private readonly long _maxListCount;
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "Borrowed: DecodeAsync creates the writer in a using that outlives the decoder.")]
     private readonly BinaryDayWriter _writer;
+    private readonly byte[] _buffer;
     // The hashes of one pass: as long as the read buffer, since each 64-byte hash takes at least 130 bytes of JSON.
     private readonly byte[] _stage;
+    private readonly JsonTokenizer _tokenizer = new();
 
     // The lists that started in the current buffer, each with the position in the stage of its first hash.
     private readonly List<(Property List, int Start)> _starts = [];
     private readonly List<string> _masks = [];
-    private JsonReaderState _readerState;
     private Context _context = Context.Start;
     private Context _skipReturn;
     private int _skipDepth;
@@ -57,6 +62,8 @@ internal sealed class JsonDayDecoder
     private bool _seenTransformationCount;
     private DateOnly _date;
     private int _transformationCount;
+    // Where the buffer's first byte is in the stream, for the position in an error.
+    private long _offset;
     private OpenUrzednikError? _error;
 
     private JsonDayDecoder(DateOnly expectedDate, long maxListCount, BinaryDayWriter writer, int bufferLength)
@@ -64,6 +71,7 @@ internal sealed class JsonDayDecoder
         _expectedDate = expectedDate;
         _maxListCount = maxListCount;
         _writer = writer;
+        _buffer = new byte[bufferLength];
         _stage = new byte[bufferLength];
     }
 
@@ -113,14 +121,14 @@ internal sealed class JsonDayDecoder
     {
         using var writer = new BinaryDayWriter(outputPath, settings.WrapFile);
         var decoder = new JsonDayDecoder(expectedDate, settings.MaxListCount, writer, settings.BufferLength);
-        return await decoder.RunAsync(json, settings.BufferLength, settings.MaxLength, cancellationToken).ConfigureAwait(false);
+        return await decoder.RunAsync(json, settings.MaxLength, cancellationToken).ConfigureAwait(false);
     }
 
     private static OpenUrzednikResult<BinaryDayInfo> Fail(OpenUrzednikError error) => new(error);
 
-    private async Task<OpenUrzednikResult<BinaryDayInfo>> RunAsync(Stream json, int bufferLength, long maxLength, CancellationToken cancellationToken)
+    private async Task<OpenUrzednikResult<BinaryDayInfo>> RunAsync(Stream json, long maxLength, CancellationToken cancellationToken)
     {
-        var buffer = new byte[bufferLength];
+        var buffer = _buffer;
         var start = 0;
         var end = 0;
         long total = 0;
@@ -130,28 +138,19 @@ internal sealed class JsonDayDecoder
             // What the last pass couldn't read yet (an incomplete token) moves to the start, and the stream fills the rest.
             buffer.AsSpan(start, end - start).CopyTo(buffer);
             end -= start;
-            if (end == bufferLength)
+            if (end == buffer.Length)
                 return Fail(new SerializationError("The flat file's JSON has a value longer than the decoder's buffer."));
 
-            var read = await json.ReadAsync(buffer.AsMemory(end, bufferLength - end), cancellationToken).ConfigureAwait(false);
+            var read = await json.ReadAsync(buffer.AsMemory(end, buffer.Length - end), cancellationToken).ConfigureAwait(false);
             final = read == 0;
             end += read;
             total += read;
             if (total > maxLength)
                 return Fail(new SerializationError("The flat file's JSON is longer than the limit."));
 
-            bool processed;
-            try
-            {
-                processed = Process(buffer.AsSpan(0, end), final, out start);
-            }
-            catch (JsonException exception)
-            {
-                return Fail(new SerializationError("The flat file's JSON can't be read.", exception));
-            }
-
             // A failed pass leaves its error in _error, as does a list out of order.
-            if (!processed || !await FlushAsync(cancellationToken).ConfigureAwait(false))
+            _offset = total - end;
+            if (!Process(end, final, out start) || !await FlushAsync(cancellationToken).ConfigureAwait(false))
                 return Fail(_error!);
         }
 
@@ -210,91 +209,112 @@ internal sealed class JsonDayDecoder
         return false;
     }
 
-    // Reads every token that is whole in the data; false when one fails, with its error in _error.
-    private bool Process(ReadOnlySpan<byte> data, bool final, out int consumed)
+    // Reads every token that is whole in the buffer's first `length` bytes; false when one fails, with its error in _error.
+    private bool Process(int length, bool final, out int consumed)
     {
-        var reader = new Utf8JsonReader(data, final, _readerState);
+        var data = new ReadOnlySpan<byte>(_buffer, 0, length);
+        consumed = 0;
         var processed = true;
-        while (processed && reader.Read())
-            processed = Handle(ref reader);
+        while (processed)
+        {
+            if (_context == Context.List)
+                StageHashes(data, ref consumed);
 
-        _readerState = reader.CurrentState;
-        consumed = (int)reader.BytesConsumed;
+            var read = _tokenizer.Read(data, ref consumed, final);
+            if (read == JsonRead.None)
+                break;
+
+            processed = read == JsonRead.Token ? Handle(data) : Unreadable(consumed);
+        }
+
         return processed;
     }
 
-    private bool Handle(ref Utf8JsonReader reader)
+    // Decodes the list's hashes that are whole in the data straight into the stage; stops at anything else (the list's end, another
+    // value, the data's end, the limit), which the tokenizer then reads as a token.
+    private void StageHashes(ReadOnlySpan<byte> data, ref int position)
+    {
+        while (_listCount != _maxListCount
+            && _tokenizer.TryReadHash(data, ref position, _stage.AsSpan(_staged * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size)))
+        {
+            _staged++;
+            _listCount++;
+        }
+    }
+
+    private bool Handle(ReadOnlySpan<byte> data)
     {
         switch (_context)
         {
             case Context.Start:
-                if (reader.TokenType != JsonTokenType.StartObject)
+                if (_tokenizer.TokenType != JsonTokenType.StartObject)
                     return Invalid("The flat file's JSON isn't an object.");
                 _context = Context.Root;
                 return true;
             case Context.Root:
-                // The root object's end needs nothing; the reader rejects anything after it.
-                if (reader.TokenType == JsonTokenType.EndObject)
+                // The root object's end needs nothing; the tokenizer rejects anything after it.
+                if (_tokenizer.TokenType == JsonTokenType.EndObject)
                     return true;
 
-                _property = RootProperty(ref reader);
+                _property = RootProperty(data);
                 _context = Context.RootValue;
                 return true;
             case Context.RootValue:
-                return StartRootValue(ref reader);
+                return StartRootValue();
             case Context.Header:
-                return HandleHeader(ref reader);
+                return HandleHeader(data);
             case Context.HeaderValue:
-                return HandleHeaderValue(ref reader);
+                return HandleHeaderValue(data);
             case Context.List:
-                return HandleHash(ref reader);
+                return HandleListValue();
             case Context.Masks:
-                return HandleMask(ref reader);
+                return HandleMask(data);
             default:
                 // Context.Skip: the value of a property the decoder doesn't use ends at the depth it started at.
-                if (reader.CurrentDepth == _skipDepth && reader.TokenType is JsonTokenType.EndObject or JsonTokenType.EndArray)
+                if (_tokenizer.TokenDepth == _skipDepth && _tokenizer.TokenType is JsonTokenType.EndObject or JsonTokenType.EndArray)
                     _context = _skipReturn;
                 return true;
         }
     }
 
-    private static Property RootProperty(ref Utf8JsonReader reader)
+    private Property RootProperty(ReadOnlySpan<byte> data)
     {
-        if (reader.ValueTextEquals("naglowek"u8))
+        if (_tokenizer.NameEquals(data, "naglowek"u8))
             return Property.Header;
-        if (reader.ValueTextEquals("skrotyPodatnikowCzynnych"u8))
+        if (_tokenizer.NameEquals(data, "skrotyPodatnikowCzynnych"u8))
             return Property.Active;
-        if (reader.ValueTextEquals("skrotyPodatnikowZwolnionych"u8))
+        if (_tokenizer.NameEquals(data, "skrotyPodatnikowZwolnionych"u8))
             return Property.Exempt;
-        if (reader.ValueTextEquals("maski"u8))
+        if (_tokenizer.NameEquals(data, "maski"u8))
             return Property.Masks;
         return Property.Other;
     }
 
-    private bool StartRootValue(ref Utf8JsonReader reader)
+    private bool StartRootValue()
     {
+        var type = _tokenizer.TokenType;
         switch (_property)
         {
             case Property.Header:
-                if (!First(ref _seenHeader) || reader.TokenType != JsonTokenType.StartObject)
+                if (!First(ref _seenHeader) || type != JsonTokenType.StartObject)
                     return Invalid("The flat file's JSON has no single header object.");
                 _context = Context.Header;
                 return true;
             case Property.Active:
-                if (!First(ref _seenActive) || reader.TokenType != JsonTokenType.StartArray)
+                if (!First(ref _seenActive) || type != JsonTokenType.StartArray)
                     return Invalid("The flat file's JSON has no single array of active taxpayers.");
                 return StartList(Property.Active);
             case Property.Exempt:
-                if (!First(ref _seenExempt) || reader.TokenType != JsonTokenType.StartArray)
+                if (!First(ref _seenExempt) || type != JsonTokenType.StartArray)
                     return Invalid("The flat file's JSON has no single array of exempt taxpayers.");
                 return StartList(Property.Exempt);
             case Property.Masks:
-                if (!First(ref _seenMasks) || reader.TokenType != JsonTokenType.StartArray)
+                if (!First(ref _seenMasks) || type != JsonTokenType.StartArray)
                     return Invalid("The flat file's JSON has no single array of masks.");
                 _context = Context.Masks;
                 return true;
             default:
-                return Skip(ref reader, Context.Root);
+                return Skip(Context.Root);
         }
     }
 
@@ -306,9 +326,9 @@ internal sealed class JsonDayDecoder
         return true;
     }
 
-    private bool HandleHeader(ref Utf8JsonReader reader)
+    private bool HandleHeader(ReadOnlySpan<byte> data)
     {
-        if (reader.TokenType == JsonTokenType.EndObject)
+        if (_tokenizer.TokenType == JsonTokenType.EndObject)
         {
             if (!_seenDate || !_seenTransformationCount)
                 return Invalid("The flat file's JSON header lacks the date or the number of rounds.");
@@ -316,21 +336,21 @@ internal sealed class JsonDayDecoder
             return true;
         }
 
-        _property = reader.ValueTextEquals("dataGenerowaniaDanych"u8) ? Property.Date
-            : reader.ValueTextEquals("liczbaTransformacji"u8) ? Property.TransformationCount
+        _property = _tokenizer.NameEquals(data, "dataGenerowaniaDanych"u8) ? Property.Date
+            : _tokenizer.NameEquals(data, "liczbaTransformacji"u8) ? Property.TransformationCount
             : Property.Other;
         _context = Context.HeaderValue;
         return true;
     }
 
-    private bool HandleHeaderValue(ref Utf8JsonReader reader)
+    private bool HandleHeaderValue(ReadOnlySpan<byte> data)
     {
         switch (_property)
         {
             case Property.Date:
-                return ReadDate(ref reader);
+                return ReadDate(data);
             case Property.TransformationCount:
-                if (!First(ref _seenTransformationCount) || !TryGetCount(ref reader, out _transformationCount)
+                if (!First(ref _seenTransformationCount) || !TryGetCount(data, out _transformationCount)
                     || _transformationCount < FlatFileLimits.MinTransformationCount || _transformationCount > FlatFileLimits.MaxTransformationCount)
                 {
                     return Invalid("The flat file's JSON header has no single valid number of rounds.");
@@ -339,15 +359,15 @@ internal sealed class JsonDayDecoder
                 _context = Context.Header;
                 return true;
             default:
-                return Skip(ref reader, Context.Header);
+                return Skip(Context.Header);
         }
     }
 
-    private bool ReadDate(ref Utf8JsonReader reader)
+    private bool ReadDate(ReadOnlySpan<byte> data)
     {
         // The number is declared before the condition, so mutation testing can change the condition (ADR-0028, /stryker section 5).
         var number = 0;
-        var digits = First(ref _seenDate) && TryGetDigits(ref reader, out number);
+        var digits = First(ref _seenDate) && TryGetDigits(data, out number);
         if (!digits || !DayDate.TryFromNumber(number, out _date))
             return Invalid("The flat file's JSON header has no single valid date.");
         if (_date.DayNumber != _expectedDate.DayNumber)
@@ -361,9 +381,11 @@ internal sealed class JsonDayDecoder
         return true;
     }
 
-    private bool HandleHash(ref Utf8JsonReader reader)
+    // A value in a list that the fast path (StageHashes) didn't take: it takes every hash of 128 hex digits below the limit, so anything
+    // but the list's end is an error.
+    private bool HandleListValue()
     {
-        if (reader.TokenType == JsonTokenType.EndArray)
+        if (_tokenizer.TokenType == JsonTokenType.EndArray)
         {
             _context = Context.Root;
             return true;
@@ -371,20 +393,12 @@ internal sealed class JsonDayDecoder
 
         if (_listCount == _maxListCount)
             return Invalid("A list of the flat file's JSON is longer than the limit.");
-        if (reader.TokenType != JsonTokenType.String || reader.ValueSpan.Length != WhiteListFlatFileHash.HexLength
-            || !HexDigits.TryDecode(reader.ValueSpan, _stage.AsSpan(_staged * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size)))
-        {
-            return Invalid("A list of the flat file's JSON holds a value that isn't a hash of 128 hex digits.");
-        }
-
-        _staged++;
-        _listCount++;
-        return true;
+        return Invalid("A list of the flat file's JSON holds a value that isn't a hash of 128 hex digits.");
     }
 
-    private bool HandleMask(ref Utf8JsonReader reader)
+    private bool HandleMask(ReadOnlySpan<byte> data)
     {
-        if (reader.TokenType == JsonTokenType.EndArray)
+        if (_tokenizer.TokenType == JsonTokenType.EndArray)
         {
             _context = Context.Root;
             return true;
@@ -392,18 +406,19 @@ internal sealed class JsonDayDecoder
 
         if (_masks.Count == FlatFileLimits.MaxMaskCount)
             return Invalid("The flat file's JSON has more masks than the limit.");
-        if (reader.TokenType != JsonTokenType.String || !DayMasks.IsValid(reader.ValueSpan))
+        if (_tokenizer.TokenType != JsonTokenType.String || !DayMasks.IsValid(Value(data)))
             return Invalid("The flat file's JSON holds a mask that isn't 26 digits, X or Y.");
 
-        _masks.Add(reader.GetString()!);
+        // The mask is ASCII: IsValid accepts only digits, X and Y.
+        _masks.Add(Encoding.ASCII.GetString(_buffer, _tokenizer.ValueStart, _tokenizer.ValueLength));
         return true;
     }
 
-    private bool Skip(ref Utf8JsonReader reader, Context returnTo)
+    private bool Skip(Context returnTo)
     {
-        if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
+        if (_tokenizer.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
         {
-            _skipDepth = reader.CurrentDepth;
+            _skipDepth = _tokenizer.TokenDepth;
             _skipReturn = returnTo;
             _context = Context.Skip;
             return true;
@@ -413,21 +428,22 @@ internal sealed class JsonDayDecoder
         return true;
     }
 
+    // The raw text of the last string or number.
+    private ReadOnlySpan<byte> Value(ReadOnlySpan<byte> data) => data.Slice(_tokenizer.ValueStart, _tokenizer.ValueLength);
+
     // A date written as "yyyymmdd".
-    private static bool TryGetDigits(ref Utf8JsonReader reader, out int value)
+    private bool TryGetDigits(ReadOnlySpan<byte> data, out int value)
     {
         value = 0;
-        return reader.TokenType == JsonTokenType.String && reader.ValueSpan.Length == 8 && DayDate.TryParseDigits(reader.ValueSpan, out value);
+        return _tokenizer.TokenType == JsonTokenType.String && _tokenizer.ValueLength == DayDate.Length && DayDate.TryParseDigits(Value(data), out value);
     }
 
-    // The number of rounds: "5000" in the files so far, or a plain number.
-    private static bool TryGetCount(ref Utf8JsonReader reader, out int value)
+    // The number of rounds: "5000" in the files so far, or a plain number. A number that isn't 1 to 9 digits (a sign, a fraction, an
+    // exponent, 10 digits or more) is out of the range anyway, as Utf8JsonReader.TryGetInt32 and the range check made it before #483.
+    private bool TryGetCount(ReadOnlySpan<byte> data, out int value)
     {
-        if (reader.TokenType == JsonTokenType.Number)
-            return reader.TryGetInt32(out value);
-
         value = 0;
-        return reader.TokenType == JsonTokenType.String && DayDate.TryParseDigits(reader.ValueSpan, out value);
+        return _tokenizer.TokenType is JsonTokenType.Number or JsonTokenType.String && DayDate.TryParseDigits(Value(data), out value);
     }
 
     // True the first time a property is seen; false for a duplicate.
@@ -441,6 +457,14 @@ internal sealed class JsonDayDecoder
     private bool Invalid(string message)
     {
         _error = new SerializationError(message);
+        return false;
+    }
+
+    // The tokenizer found invalid JSON in the token starting at `position`: the exception says what and where.
+    private bool Unreadable(int position)
+    {
+        var detail = _tokenizer.Problem + " at byte " + (_offset + position).ToString(CultureInfo.InvariantCulture) + ".";
+        _error = new SerializationError("The flat file's JSON can't be read.", new JsonException(detail));
         return false;
     }
 }
