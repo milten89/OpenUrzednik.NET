@@ -68,6 +68,15 @@ public sealed partial class WhiteListFlatFileVerifierTest : IDisposable
         IOpenUrzednikTraceSource? traceSource = null, IOpenUrzednikMetrics? metrics = null)
         => new(store, options: null, timeProvider: null, new OpenUrzednikTelemetry { Logger = logger, TraceSource = traceSource, Metrics = metrics });
 
+    // 23 masks of LeakAccount's bank (10901014), as many as the busiest bank has in the real files: mask i shows the account digits
+    // where the bits of i + 1 are set, so each gives another candidate.
+    private static string[] BankMasks()
+        => Enumerable.Range(1, 23).Select(bits => "XX10901014" + new string(Enumerable.Range(0, 16).Select(i => (bits & (1 << i)) != 0 ? 'Y' : 'X').ToArray())).ToArray();
+
+    // The candidate of LeakAccount that `mask` shows: each Y takes the account's digit, each X stays.
+    private static string Candidate(string mask)
+        => new(mask.Select((c, i) => c == 'Y' ? LeakAccount[i] : c).ToArray());
+
     // The lists the store was asked for, in order of the calls.
     private static List<IReadOnlyList<WhiteListFlatFileHash>> Lookups(IWhiteListFlatFileStore store)
         => store.ReceivedCalls().Where(call => call.GetMethodInfo().Name == nameof(IWhiteListFlatFileStore.FindAsync))
