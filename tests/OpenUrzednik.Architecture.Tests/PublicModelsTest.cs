@@ -77,6 +77,9 @@ public class PublicModelsTest
     private static bool IsDelegate(Type type) => typeof(Delegate).IsAssignableFrom(type);
 
     private static bool IsInitOnly(PropertyInfo property)
+        // The compiler recognises System.Runtime.CompilerServices.IsExternalInit by its full name in any assembly, and on net472 each
+        // assembly carries its own copy.
+        // codeql[cs/class-name-comparison] No single Type to compare with exists, so the full name is the contract.
         => property.SetMethod!.ReturnParameter.GetRequiredCustomModifiers().Any(modifier => modifier.FullName == "System.Runtime.CompilerServices.IsExternalInit");
 
     // A public method that isn't a property accessor, a constructor, or what a record or an equality override generates (private helpers
