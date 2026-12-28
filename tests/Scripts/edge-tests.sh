@@ -876,9 +876,9 @@ echo 'raise SystemExit(1)' > "$d/.github/scripts/analyzer_globalconfig.py"
 expect "N17e check: a .globalconfig that differs (exit 1) fails the step" 1 "FAIL  analyzer globalconfig .*exit code 1" nfull "$d"
 expect "N17f check: ... and it is the only failure" 1 "passed, 1 failed," nfull "$d"
 expect "N10 check: no dotnet on PATH fails the steps that need it, without a traceback" 1 "FAIL  build net10.0 .*dotnet not found on PATH" env PATH=/nonexistent "$(command -v python3)" -I -B "$chk" --fast
-expect "N18 check: each step prints a start line with its number and log, and a result line" 0 "^\[1/3\] PASS build net10\.0" bash -c "PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast | grep -E '^\[1/3\] build net10\.0 · started .* · log ' >/dev/null && PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast"
-expect "N18b check: --status prints the last run's steps" 0 "^  \[3/3\] PASS format" python3 -I -B "$chk" --status
-expect "N18c check: a run with recorded durations has an ETA" 0 "^check\.py fast tier: 3 steps · started [0-9:]+ · ETA [0-9]{2}:[0-9]{2} " bash -c "PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast"
+expect "N18 check: each step prints a start line with its number and log, and a result line" 0 "^\[1/4\] PASS build net10\.0" bash -c "PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast | grep -E '^\[1/4\] build net10\.0 · started .* · log ' >/dev/null && PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast"
+expect "N18b check: --status prints the last run's steps" 0 "^  \[3/4\] PASS format" python3 -I -B "$chk" --status
+expect "N18c check: a run with recorded durations has an ETA" 0 "^check\.py fast tier: 4 steps · started [0-9:]+ · ETA [0-9]{2}:[0-9]{2} " bash -c "PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast"
 expect "N18d check: a failed step prints the end of its log" 1 '^      \| \$ dotnet build OpenUrzednik\.slnx' bash -c "PATH='$work/nbin':\$PATH NFAIL=build NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast"
 expect "N18e check: --verbose streams the output as before" 0 "^=== build net10\.0: dotnet build" bash -c "PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 python3 -I -B '$chk' --fast --verbose"
 expect "N18f check: --status without a recorded run says so" 1 "No check\.py run recorded" env CHECK_PY_OUTPUT="$work/no-check-output" python3 -I -B "$chk" --status
