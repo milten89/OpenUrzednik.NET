@@ -46,6 +46,32 @@ public partial class BinaryDayWriterTest
     }
 
     [Fact]
+    public async Task CompleteAsync_BytesEndOnABlockBoundary_WritesNoEmptyBlock()
+    {
+        // Arrange: 64 hashes and no mask make the bytes before the table 4,096 + 4,096 + 2 * 262,144 = 65 blocks of 8,192 exactly.
+        const int blockLength = 2 * BinaryDayFormat.HeaderLength;
+        var faker = new Faker().WithConstantSeed();
+        var set = new DaySet(SortedHashes(faker, 64), [], [], ExemptFirst: false);
+        using var directory = new TempDirectory();
+        var writes = new List<(long Position, int Length)>();
+        using (var writer = new BinaryDayWriter(directory.File("day.bin"), stream => new RecordingStream(stream, writes), blockLength))
+        {
+            await WriteChunkedAsync(set, [64], (bytes, offset, length) => writer.WriteAsync(bytes, offset, length, TestContext.Current.CancellationToken),
+                writer.BeginActive, writer.BeginExempt);
+
+            // Act
+            await writer.CompleteAsync(SampleDay, Rounds, set.Masks, TestContext.Current.CancellationToken);
+        }
+
+        // Assert: no write of no bytes, and the file is the sequential writer's.
+        writes.ShouldNotContain(write => write.Length == 0);
+        await WriteSequentialAsync(directory.File("sequential.bin"), set, [64]);
+        var actual = await File.ReadAllBytesAsync(directory.File("day.bin"), TestContext.Current.CancellationToken);
+        var expected = await File.ReadAllBytesAsync(directory.File("sequential.bin"), TestContext.Current.CancellationToken);
+        actual.AsSpan().SequenceEqual(expected).ShouldBeTrue("the file differs from the sequential writer's");
+    }
+
+    [Fact]
     public async Task WriteAsync_Cancelled_ThrowsEvenWhenTheHashesOnlyFillTheBlock()
     {
         // Arrange: 2 hashes stay in the block, so no write to the file would notice the token.
