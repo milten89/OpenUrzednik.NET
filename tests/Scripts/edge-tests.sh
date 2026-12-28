@@ -17,7 +17,8 @@
 # K .github/scripts/package_guard.py on generated repositories, L mutation.yml's summary and aggregate check,
 # M the /prepare-release script that moves the unshipped public API to the shipped list, N .github/scripts/check.py, O .github/scripts/agent_config_check.py,
 # P the Claude Code hooks (.claude/hooks/checks.py), Q .github/scripts/install-hooks.py, R .github/scripts/codeql_local.py,
-# S .github/scripts/analyzer_globalconfig.py and build.yml's analyzer rule list step, T .github/scripts/pr_status.py.
+# S .github/scripts/analyzer_globalconfig.py and build.yml's analyzer rule list step, T .github/scripts/pr_status.py,
+# U .github/scripts/stale_names.py.
 # EDGE_TESTS_ONLY=<section letters> (e.g. EDGE_TESTS_ONLY=NT) runs only those sections' cases; the setup of the others still runs.
 # When a script or a workflow step with logic is added or changed, add its cases here: the normal case, then the edge cases
 # (empty or missing input, unusual names and characters, re-runs, failures of the tools it calls). Single-command steps
@@ -775,8 +776,8 @@ chk="$repo/.github/scripts/check.py"
 # Its logs, status file and durations go here, not into the repository a real check.py run (--full) may be writing.
 export CHECK_PY_OUTPUT="$work/check-output"
 nlist() { CHECK_PY_PLATFORM="$1" python3 -I -B "$chk" --list "${@:2}"; }
-expect "N1 check: --fast runs build, test and format on net10.0 only" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list --fast) &&
-  [ \"\$(grep -c '^RUN ' <<< \"\$out\")\" = 3 ] && grep -q '^RUN   format' <<< \"\$out\" && ! grep -qE 'pack|package_guard' <<< \"\$out\""
+expect "N1 check: --fast runs build, test, format and the stale-names check, on net10.0 only" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list --fast) &&
+  [ \"\$(grep -c '^RUN ' <<< \"\$out\")\" = 4 ] && grep -q '^RUN   format' <<< \"\$out\" && grep -q '^RUN   stale names' <<< \"\$out\" && ! grep -qE 'pack|package_guard' <<< \"\$out\""
 expect "N2 check: the default tier adds package_guard, the analyzer rule list, the agent-config checker and the pack, nothing of --full" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=linux python3 -I -B '$chk' --list) &&
   grep -q '^RUN   package_guard' <<< \"\$out\" && grep -q '^RUN   analyzer globalconfig$' <<< \"\$out\" && grep -q 'analyzer_globalconfig.py --check$' <<< \"\$out\" && grep -q '^RUN   agent config' <<< \"\$out\" && grep -q '^RUN   pack' <<< \"\$out\" && ! grep -qE 'net8.0|net472|aot|edge|zizmor|mutation' <<< \"\$out\""
 expect "N3 check: --full on Linux skips net472" 0 "^SKIP  test net472  \(.NET Framework runs on Windows only" nlist linux --full
@@ -806,11 +807,11 @@ expect "N6b check: an unknown option is a usage error" 2 "unrecognized arguments
 # A stub dotnet logs its calls, fails the command named in NFAIL (build, test, format) and lists the runtimes in NRUNTIMES.
 mkdir -p "$work/nbin"
 printf '#!/usr/bin/env bash\nif [ "$1" = build ] && [ -n "${NTOUCH:-}" ]; then echo moved >> "$NTOUCH"; fi\nif [ "$1" = --list-runtimes ]; then for r in ${NRUNTIMES-10.0.0}; do echo "Microsoft.NETCore.App $r [/x]"; done; exit 0; fi\necho "$*" >> "%s/n-calls"\n[ "$1" = "${NFAIL:-}" ] && exit 3\nexit 0\n' "$work" > "$work/nbin/dotnet"; chmod +x "$work/nbin/dotnet"
-nrun() { rm -f "$work/n-calls"; PATH="$work/nbin:$PATH" NFAIL="${1:-}" NRUNTIMES="${2-10.0.0}" python3 -I -B "$chk" --fast; }   # nrun [fail] [runtimes]
-expect "N7 check: every step passes" 0 "3 passed, 0 failed, 0 skipped" nrun
-expect "N7b check: a re-run gives the same result" 0 "3 passed, 0 failed, 0 skipped" nrun
+nrun() { rm -f "$work/n-calls"; PATH="$work/nbin:$PATH" NFAIL="${1:-}" NRUNTIMES="${2-10.0.0}" python3 -I -B "$chk" --fast --base HEAD; }   # nrun [fail] [runtimes]
+expect "N7 check: every step passes" 0 "4 passed, 0 failed, 0 skipped" nrun
+expect "N7b check: a re-run gives the same result" 0 "4 passed, 0 failed, 0 skipped" nrun
 expect "N8 check: a failed build skips the tests and the format check that need it" 1 "SKIP  test net10.0 +needs a passing 'build net10.0'" nrun build
-expect "N8b check: ... and the summary counts it" 1 "0 passed, 1 failed, 2 skipped" nrun build
+expect "N8b check: ... and the summary counts it" 1 "1 passed, 1 failed, 2 skipped" nrun build
 expect "N9 check: a failed test run still runs the format check" 1 "PASS  format" nrun test
 expect "N9b check: ... and names the failed command" 1 "FAIL  test net10.0 .*exit code 3: dotnet test" nrun test
 expect "N11 check: tests of a target whose runtime isn't installed are skipped, not failed" 0 "SKIP  test net10.0 +the .NET 10 runtime isn't installed" nrun "" "8.0.0 11.0.1"
@@ -819,7 +820,7 @@ expect "N11b check: ... and nothing runs the tests" 0 "" bash -c "! grep -q '^te
 n12() {
   local d="$work/n12 $1"; rm -rf "$d"; mkdir -p "$d/.github/scripts" "$d/tests/Mutation" "$d/tests/Scripts" "$d/artifacts/aot"
   cp "$chk" "$d/.github/scripts/"
-  for f in .github/scripts/package_guard.py .github/scripts/analyzer_globalconfig.py .github/scripts/agent_config_check.py .github/scripts/codeql_local.py tests/Mutation/run.py; do echo 'print("stub")' > "$d/$f"; done
+  for f in .github/scripts/package_guard.py .github/scripts/stale_names.py .github/scripts/analyzer_globalconfig.py .github/scripts/agent_config_check.py .github/scripts/codeql_local.py tests/Mutation/run.py; do echo 'print("stub")' > "$d/$f"; done
   printf 'echo stub\n' > "$d/tests/Scripts/edge-tests.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$d/artifacts/aot/OpenUrzednik.AotSmoke"; chmod +x "$d/artifacts/aot/OpenUrzednik.AotSmoke"
   mkdir -p "$d/.github/workflows"; printf 'jobs:\n  scripts:\n    env:\n      ZIZMOR_VERSION: "9.9.9"\n' > "$d/.github/workflows/scripts.yml"
@@ -846,20 +847,20 @@ nfast() { PATH="$work/nbin:$PATH" NFAIL="${NFAIL:-}" NRUNTIMES="10.0.0" python3 
 d=$(n12 skip)
 expect "N13 check: a passing run records the tree, so --skip-if-passed runs nothing" 0 "fast tier already passed for this working tree" bash -c "$(declare -f nfast); work='$work'; nfast '$d' >/dev/null && nfast '$d' --skip-if-passed"
 echo "edit" > "$d/changed.txt"
-expect "N13b check: a changed tree runs again" 0 "3 passed, 0 failed" nfast "$d" --skip-if-passed
+expect "N13b check: a changed tree runs again" 0 "4 passed, 0 failed" nfast "$d" --skip-if-passed
 d=$(n12 failed)
-expect "N13c check: a failed run records nothing, so --skip-if-passed runs again" 1 "0 passed, 1 failed, 2 skipped" bash -c "$(declare -f nfast); work='$work'; NFAIL=build nfast '$d' >/dev/null; NFAIL=build nfast '$d' --skip-if-passed"
+expect "N13c check: a failed run records nothing, so --skip-if-passed runs again" 1 "1 passed, 1 failed, 2 skipped" bash -c "$(declare -f nfast); work='$work'; NFAIL=build nfast '$d' >/dev/null; NFAIL=build nfast '$d' --skip-if-passed"
 d=$(n12 higher)
 expect "N13d check: a passed higher tier covers --fast" 0 "full tier already passed" bash -c "$(declare -f nfull nfast); work='$work'; nfull '$d' >/dev/null; nfast '$d' --skip-if-passed"
-expect "N13e check: --skip-if-passed outside git runs the checks" 0 "3 passed, 0 failed" bash -c "mkdir -p '$work/n13 nogit/.github/scripts' && cp '$chk' '$work/n13 nogit/.github/scripts/' && PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 GIT_CEILING_DIRECTORIES='$work' python3 -I -B '$work/n13 nogit/.github/scripts/check.py' --fast --skip-if-passed"
+expect "N13e check: --skip-if-passed outside git runs the checks" 0 "3 passed, 0 failed" bash -c "mkdir -p '$work/n13 nogit/.github/scripts' && cp '$chk' '$repo/.github/scripts/stale_names.py' '$work/n13 nogit/.github/scripts/' && PATH='$work/nbin':\$PATH NRUNTIMES=10.0.0 GIT_CEILING_DIRECTORIES='$work' python3 -I -B '$work/n13 nogit/.github/scripts/check.py' --fast --skip-if-passed"
 d=$(n12 locked); mkdir -p "$d/.git/openurzednik-check"; echo "$$" > "$d/.git/openurzednik-check/lock"
 expect "N14 check: a live run's lock makes --skip-if-passed skip instead of building alongside" 0 "SKIP  another check.py run \(pid $$\)" nfast "$d" --skip-if-passed
 expect "N14b check: ... and a run without --skip-if-passed fail" 1 "FAIL  another check.py run" nfast "$d"
 echo 999999 > "$d/.git/openurzednik-check/lock"
-expect "N14c check: a dead run's lock is taken over" 0 "3 passed, 0 failed" nfast "$d"
+expect "N14c check: a dead run's lock is taken over" 0 "4 passed, 0 failed" nfast "$d"
 expect "N14d check: ... and released after the run" 0 "" test ! -e "$d/.git/openurzednik-check/lock"
 d=$(n12 moving)
-expect "N15 check: a tree that changes during the run isn't recorded" 0 "3 passed, 0 failed" bash -c "$(declare -f nfast); work='$work'; NTOUCH='$d/new.txt' nfast '$d' >/dev/null && nfast '$d' --skip-if-passed"
+expect "N15 check: a tree that changes during the run isn't recorded" 0 "4 passed, 0 failed" bash -c "$(declare -f nfast); work='$work'; NTOUCH='$d/new.txt' nfast '$d' >/dev/null && nfast '$d' --skip-if-passed"
 d=$(n12 ignored)
 expect "N16 check: a new file in an ignored folder keeps the pass" 0 "fast tier already passed" bash -c "$(declare -f nfast); work='$work'; nfast '$d' >/dev/null && mkdir -p '$d/artifacts/out' && echo x > '$d/artifacts/out/build.dll' && nfast '$d' --skip-if-passed"
 d=$(n12 codeql)
@@ -1223,6 +1224,47 @@ d=$(tcase nocodeql); echo '[{"name":"Analyze (csharp)","bucket":"pass","link":"l
 expect "T8 pr_status: passed Analyze jobs without the CodeQL check aren't final yet (exit 2)" 2 "CodeQL hasn't finished" trun "$d"
 expect "T6 pr_status: a number that isn't digits is a usage error (exit 3: 2 means pending)" 3 "must be digits" python3 -I -B "$prs" abc
 expect "T7 pr_status: no gh on PATH exits 3 without a traceback" 3 "^gh: " env PATH=/nonexistent "$(command -v python3)" -I -B "$prs" 7
+
+# ---------- U: .github/scripts/stale_names.py, on generated repositories ----------
+sn="$repo/.github/scripts/stale_names.py"
+# ucase <name> -> a git repo with a package (one shipped type with a member, one unshipped type), a README and an XML doc that name
+# them, the base branch `base` at that commit, and the work on `main` after it.
+ucase() {
+  local d="$work/u-$1"; rm -rf "$d"; mkdir -p "$d/src/P" "$d/docs/adr" "$d/docs/release-notes"
+  printf 'P.Old\nP.Old.Name.get -> string!\nP.Old.Old() -> void\nP.Keep\n' > "$d/src/P/PublicAPI.Shipped.txt"
+  printf 'P.Fresh\nP.Fresh.Value.get -> int\n' > "$d/src/P/PublicAPI.Unshipped.txt"
+  printf '# P\n\nUse `Keep` and Fresh.\n' > "$d/README.md"
+  printf '/// <summary>A <see cref="Keep"/>.</summary>\npublic class Keep { }\n' > "$d/src/P/Keep.cs"
+  git -C "$d" init -q -b base && git -C "$d" -c user.name=t -c user.email=t@t add -A && git -C "$d" -c user.name=t -c user.email=t@t commit -qm base
+  git -C "$d" checkout -q -b work
+  echo "$d"
+}
+ucommit() { git -C "$1" -c user.name=t -c user.email=t@t add -A && git -C "$1" -c user.name=t -c user.email=t@t commit -qm work; }
+d=$(ucase clean)
+expect "U1 stale_names: a branch that removes nothing passes" 0 "no removed public API name" python3 -I -B "$sn" --root "$d" --base base
+d=$(ucase removed)
+printf 'P.Keep\n' > "$d/src/P/PublicAPI.Shipped.txt"; printf 'P.Fresh\nP.Fresh.Value.get -> int\n*REMOVED*P.Old\n' > "$d/src/P/PublicAPI.Unshipped.txt"
+printf '# P\n\nUse `Old` instead of `Keep`.\n' > "$d/README.md"
+printf '/// <summary>Like <see cref="Old"/>.</summary>\npublic class Keep { }\n' > "$d/src/P/Keep.cs"
+printf 'The Old type was removed in 2.0.\n' > "$d/docs/release-notes/2.0.md"; printf 'Old was chosen.\n' > "$d/docs/adr/0001-x.md"
+ucommit "$d"
+expect "U2 stale_names: a removed type named in the README fails, with the file, the line, the name and the fix" 1 "README.md:3: .Old. was removed from the public API of src/P: name what replaces it" python3 -I -B "$sn" --root "$d" --base base
+expect "U2b stale_names: ... and in an XML doc line" 1 "src/P/Keep.cs:1: .Old. was removed" python3 -I -B "$sn" --root "$d" --base base
+expect "U2c stale_names: ... but not in the ADRs and the release notes, which are history" 0 "" bash -c "! python3 -I -B '$sn' --root '$d' --base base | grep -E 'docs/(adr|release-notes)'"
+d=$(ucase member)
+printf 'P.Old\nP.Old.Old() -> void\nP.Keep\n' > "$d/src/P/PublicAPI.Shipped.txt"
+printf '# P\n\nRead Old.Name, and Fresh.Value, and a Name of your own.\n' > "$d/README.md"
+ucommit "$d"
+expect "U3 stale_names: a removed member is looked for as Type.Member only" 1 "README.md:3: .Old.Name. was removed" python3 -I -B "$sn" --root "$d" --base base
+expect "U3b stale_names: ... and a still declared member isn't stale" 0 "" bash -c "! python3 -I -B '$sn' --root '$d' --base base | grep -q 'Fresh.Value'"
+d=$(ucase moved)
+printf 'P.Old\nP.Old.Name.get -> string!\nP.Old.Old() -> void\nP.Keep\nP.Fresh\nP.Fresh.Value.get -> int\n' > "$d/src/P/PublicAPI.Shipped.txt"; printf '' > "$d/src/P/PublicAPI.Unshipped.txt"
+printf 'Old and Fresh.Value.\n' > "$d/README.md"
+ucommit "$d"
+expect "U4 stale_names: names moved from the unshipped to the shipped list are not removed" 0 "no removed public API name" python3 -I -B "$sn" --root "$d" --base base
+d=$(ucase noversion)
+expect "U5 stale_names: a missing base is exit 3, not a pass" 3 "no merge base of HEAD and nothere" python3 -I -B "$sn" --root "$d" --base nothere
+expect "U5b stale_names: an unknown option is a usage error" 2 "unrecognized arguments" python3 -I -B "$sn" --quick
 
 printf '%s\n' "${results[@]}"
 echo "== $pass passed, $fail failed, $known known failures, $skipped skipped"

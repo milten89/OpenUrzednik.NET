@@ -145,6 +145,9 @@ def build_steps(base: str) -> list[Step]:
         # Whitespace and code style only: the build above ran every analyzer with TreatWarningsAsErrors (ADR-0030).
         Step("format", "fast", [["dotnet", "format", "whitespace", "OpenUrzednik.slnx", "--verify-no-changes"],
                                 ["dotnet", "format", "style", "OpenUrzednik.slnx", "--verify-no-changes"]], needs="build net10.0"),
+        # Seconds: git diff of the PublicAPI files against the merge base, then a text search (stale_names.py).
+        Step("stale names", "fast", [[py, "-I", ".github/scripts/stale_names.py", "--base", base]], skip_code=3,
+             skip_reason=f"no merge base with {base}: fetch it, or pass --base"),
         Step("package_guard", "default", [[py, "-I", ".github/scripts/package_guard.py"]]),
         # The opt-in analyzers' rule list against the pinned versions (ADR-0030); it reads the restored packages, so SKIP
         # (exit 3) when they aren't there.
