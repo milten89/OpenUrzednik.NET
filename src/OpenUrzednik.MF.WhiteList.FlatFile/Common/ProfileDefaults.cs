@@ -41,4 +41,27 @@ internal static class ProfileDefaults
 
         return options.Profile == WhiteListFlatFileProfile.Memory ? WhiteListFlatFileReadMethod.RandomAccess : WhiteListFlatFileReadMethod.MemoryMapped;
     }
+
+    /// <summary>The fewest logical processors a profile-chosen pipelined decode needs: the producer, the decoder and the system's own work.</summary>
+    internal const int PipelinedProcessorCount = 3;
+
+    /// <summary>
+    /// How a refresh decodes the archive: <see cref="WhiteListFlatFileOptions.DecodeMethod"/> when the app set it, else
+    /// <see cref="WhiteListFlatFileDecodeMethod.Pipelined"/> with <see cref="WhiteListFlatFileProfile.Speed"/> on a machine with at least
+    /// <see cref="PipelinedProcessorCount"/> logical processors, and <see cref="WhiteListFlatFileDecodeMethod.SingleStream"/> otherwise
+    /// (the other profiles, or a Speed machine with fewer cores, where a second thread has no core of its own to run on). An explicit
+    /// option wins on any machine.
+    /// </summary>
+    /// <param name="options">Validated options.</param>
+    /// <param name="processorCount">The logical processors of the process (<see cref="Environment.ProcessorCount"/>).</param>
+    internal static WhiteListFlatFileDecodeMethod DecodeMethod(WhiteListFlatFileOptions options, int processorCount)
+    {
+        // HasValue and GetValueOrDefault, not `??`: Stryker's mutant that drops the right side wouldn't compile (ADR-0028).
+        var configured = options.DecodeMethod;
+        if (configured.HasValue)
+            return configured.GetValueOrDefault();
+
+        var pipelined = options.Profile == WhiteListFlatFileProfile.Speed && processorCount >= PipelinedProcessorCount;
+        return pipelined ? WhiteListFlatFileDecodeMethod.Pipelined : WhiteListFlatFileDecodeMethod.SingleStream;
+    }
 }

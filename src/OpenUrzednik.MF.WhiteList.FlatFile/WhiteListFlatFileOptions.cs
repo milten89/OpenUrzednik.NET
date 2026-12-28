@@ -79,9 +79,9 @@ public sealed class WhiteListFlatFileOptions
     /// <summary>
     /// The performance profile (ADR-0027): <see cref="WhiteListFlatFileProfile.Balanced"/> (the default),
     /// <see cref="WhiteListFlatFileProfile.Memory"/> or <see cref="WhiteListFlatFileProfile.Speed"/>. It sets the defaults of the
-    /// options where speed costs memory or threads, today <see cref="MaxMaskCandidateThreads"/> and the disk store's
-    /// <see cref="WhiteListFlatFileDiskStoreOptions.ReadMethod"/> (which the store takes from whoever builds it, not from these options);
-    /// an option set on its own wins over the profile.
+    /// options where speed costs memory or threads, today <see cref="MaxMaskCandidateThreads"/>, <see cref="DecodeMethod"/> and the disk
+    /// store's <see cref="WhiteListFlatFileDiskStoreOptions.ReadMethod"/> (which the store takes from whoever builds it, not from these
+    /// options); an option set on its own wins over the profile.
     /// </summary>
     public WhiteListFlatFileProfile Profile { get; set; }
 
@@ -95,6 +95,16 @@ public sealed class WhiteListFlatFileOptions
     public int? MaxMaskCandidateThreads { get; set; }
 
     /// <summary>
+    /// How a refresh decodes the ministry's <c>.7z</c> archive: <see cref="WhiteListFlatFileDecodeMethod.SingleStream"/> on the calling
+    /// flow, or <see cref="WhiteListFlatFileDecodeMethod.Pipelined"/> with a thread of its own for the decompression and 8 MiB of
+    /// buffers. When <see langword="null"/>, <see cref="Profile"/> decides: <see cref="WhiteListFlatFileDecodeMethod.Pipelined"/> with
+    /// <see cref="WhiteListFlatFileProfile.Speed"/> on a machine with at least three logical processors
+    /// (<see cref="Environment.ProcessorCount"/>), else <see cref="WhiteListFlatFileDecodeMethod.SingleStream"/>; a value set here is
+    /// used on any machine.
+    /// </summary>
+    public WhiteListFlatFileDecodeMethod? DecodeMethod { get; set; }
+
+    /// <summary>
     /// Checks the values the package would reject, e.g. to fail at startup instead of on the first refresh.
     /// </summary>
     /// <exception cref="ArgumentException"><see cref="DownloadUrl"/> isn't an absolute <c>https</c> URL without a query or fragment,
@@ -102,7 +112,8 @@ public sealed class WhiteListFlatFileOptions
     /// <see cref="int.MaxValue"/> milliseconds) or <see cref="System.Threading.Timeout.InfiniteTimeSpan"/>,
     /// <see cref="MaxStoreDays"/> or <see cref="MaxMinistryArchiveDays"/> is less than 1, or <see cref="MaxArchiveDays"/> is
     /// negative, or <see cref="MaxMaskCandidateThreads"/> is set and less than 1.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><see cref="DamagedArchive"/> or <see cref="Profile"/> isn't a defined value.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="DamagedArchive"/> or <see cref="Profile"/> isn't a defined value, or
+    /// <see cref="DecodeMethod"/> is set and isn't.</exception>
     public void Validate()
     {
         // Locals and `is not null`, not pattern variables, so that mutation testing checks the calls: see RestOptions (ADR-0028).
@@ -136,6 +147,10 @@ public sealed class WhiteListFlatFileOptions
 
         if (!Enum.IsDefined(Profile))
             throw new ArgumentOutOfRangeException(nameof(Profile), Profile, $"Invalid {WhiteListFlatFileConnection.DisplayName} performance profile.");
+
+        var decodeMethod = DecodeMethod;
+        if (decodeMethod.HasValue && !Enum.IsDefined(decodeMethod.GetValueOrDefault()))
+            throw new ArgumentOutOfRangeException(nameof(DecodeMethod), decodeMethod.GetValueOrDefault(), $"Invalid {WhiteListFlatFileConnection.DisplayName} decode method.");
 
         var maxThreads = MaxMaskCandidateThreads;
         if (maxThreads.HasValue && maxThreads.GetValueOrDefault() < 1)

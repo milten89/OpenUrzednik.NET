@@ -83,6 +83,7 @@
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileArchive*.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDateOnlyExtensions.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDay.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDecodeMethod.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDownloadClient.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileList.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileLogEvents.cs",

@@ -302,4 +302,43 @@ public sealed partial class WhiteListFlatFileOptionsTest
         // Assert
         exception.Message.ShouldStartWith("Invalid MF White List flat file mask candidate thread limit: -1. It must be at least 1 thread.");
     }
+
+    [Fact]
+    public void Validate_DecodeMethodNotSet_DoesNotThrow()
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { DecodeMethod = null };
+
+        // Act & Assert
+        Should.NotThrow(sut.Validate);
+    }
+
+    [Theory]
+    [InlineData(WhiteListFlatFileDecodeMethod.SingleStream)]
+    [InlineData(WhiteListFlatFileDecodeMethod.Pipelined)]
+    public void Validate_DecodeMethodDefined_DoesNotThrow(WhiteListFlatFileDecodeMethod method)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { DecodeMethod = method };
+
+        // Act & Assert
+        Should.NotThrow(sut.Validate);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2)]
+    public void Validate_DecodeMethodUndefined_ThrowsArgumentOutOfRangeException(int value)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { DecodeMethod = (WhiteListFlatFileDecodeMethod)value };
+
+        // Act
+        var exception = Should.Throw<ArgumentOutOfRangeException>(sut.Validate);
+
+        // Assert
+        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.DecodeMethod));
+        exception.ActualValue.ShouldBe((WhiteListFlatFileDecodeMethod)value);
+        exception.Message.ShouldStartWith("Invalid MF White List flat file decode method.");
+    }
 }
