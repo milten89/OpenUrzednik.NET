@@ -309,6 +309,32 @@ public sealed partial class RandomAccessDayLookupTest
     }
 
     [Fact]
+    public async Task Find_LastSlotOfAnIndexBeforeADamagedBlock_AnswersFromTheLastSlotOnly()
+    {
+        // Arrange: 64 hashes, so the active index ends on a block boundary where the exempt index starts; that block is damaged. The
+        // last slot of the active index is its last entry alone (there is no entry after it to read), so the damage doesn't touch it.
+        var faker = new Faker().WithConstantSeed();
+        using var day = await StoreDays.SyntheticAsync(_directory, FlatFileSamples.SortedHashes(faker, 40), FlatFileSamples.SortedHashes(faker, 24));
+        var layout = BlockDays.Layout(day.CurrentPath);
+        (layout.ExemptIndexOffset % BinaryDayFormat.BlockSize).ShouldBe(0);
+        var good = await File.ReadAllBytesAsync(day.CurrentPath, TestContext.Current.CancellationToken);
+        BlockDays.Overwrite(day.CurrentPath, layout.ExemptIndexOffset + 10, [(byte)(good[layout.ExemptIndexOffset + 10] ^ 0x01)]);
+        using var lookup = RandomAccessDayLookup.Open(day.CurrentPath, FlatFileSamples.SampleDay).Value;
+        var damaged = new List<long>();
+        lookup.OnBlockDamaged = damaged.Add;
+
+        // Act
+        var lastPrefix = lookup.Find([StoreDays.Hash(HashWithPrefix(0xFFFF))]);
+        var firstPrefix = lookup.Find([StoreDays.Hash(HashWithPrefix(0))]);
+
+        // Assert: the last prefix is looked up in the active list's last slot, then in the exempt list's, whose block is intact; the
+        // first prefix's exempt slot lies in the damaged block.
+        lastPrefix.Value.ShouldBe(WhiteListFlatFileMatch.None);
+        firstPrefix.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(layout.ExemptIndexOffset);
+        damaged.ShouldBe([layout.ExemptIndexOffset]);
+    }
+
+    [Fact]
     public async Task Find_BucketAcrossABlockBoundary_ChecksBothBlocks()
     {
         // Arrange: active hashes 63 and 64 share their prefix, so their bucket ends in block 1; a byte of hash 100 (block 1) changes.
