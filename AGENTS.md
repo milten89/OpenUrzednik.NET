@@ -20,6 +20,6 @@ The rest of each area's rules are in [`.claude/rules/`](.claude/rules/). Claude 
 | [`telemetry.md`](.claude/rules/telemetry.md) | `src/**/*.cs`, `tests/**/*.cs` |
 | [`testing.md`](.claude/rules/testing.md) | `tests/**`, `src/**/*.cs` |
 
-- Procedures (starting an issue, adding or changing a client method, checking the live API, writing an ADR, prose style): `.claude/skills/*/SKILL.md`.
+- Procedures (starting an issue, delegating one to the implementer, adding or changing a client method, checking the live API, writing an ADR, prose style): `.claude/skills/*/SKILL.md`.
 - Code review: [`.claude/agents/reviewer.md`](.claude/agents/reviewer.md). Delegated implementation: [`.claude/agents/implementer.md`](.claude/agents/implementer.md). Benchmark runs: [`.claude/agents/benchmarker.md`](.claude/agents/benchmarker.md).
 - Binding architecture decisions: [`docs/adr/`](docs/adr/README.md).
