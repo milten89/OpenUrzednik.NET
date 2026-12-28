@@ -66,7 +66,8 @@ public sealed class WhiteListFlatFileDownloadClient
     /// </summary>
     /// <param name="httpClient">HTTP client used for the downloads. It isn't changed, so it can be shared with other code; its
     /// <see cref="HttpClient.Timeout"/> still limits the wait for the response headers.</param>
-    /// <param name="options">Download directory, deadline and work directory; <see langword="null"/> uses the defaults (see
+    /// <param name="options">Download directory, deadline, work directory and how an archive is decoded (<see cref="WhiteListFlatFileOptions.DecodeMethod"/>,
+    /// which the profile sets by default); <see langword="null"/> uses the defaults (see
     /// <see cref="WhiteListFlatFileOptions"/>). The options are validated here (<see cref="WhiteListFlatFileOptions.Validate"/>) and read
     /// once: later changes have no effect.</param>
     /// <param name="timeProvider">Clock used for "today" (Europe/Warsaw date) in the date check and the 404 mapping, the download deadline, the <c>RetryAfter</c>
@@ -90,6 +91,7 @@ public sealed class WhiteListFlatFileDownloadClient
         _connection = WhiteListFlatFileConnection.Create(httpClient, options, _telemetry, _timeProvider);
         WorkDirectory = options?.WorkDirectory ?? DefaultWorkDirectory(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify));
+        Pipeline = PipelineFor(options, Environment.ProcessorCount);
     }
 
     /// <summary>The directory the work files go to: the options' or the default one.</summary>
@@ -109,6 +111,12 @@ public sealed class WhiteListFlatFileDownloadClient
 
     /// <summary>Runs after an archive was decoded into the working file (its path), before the file is checked; tests damage it there.</summary>
     internal Action<string>? AfterDecoding { get; init; }
+
+    /// <summary>
+    /// How the archive decoder runs the pipeline, or <see langword="null"/> for the single stream: from <see cref="WhiteListFlatFileOptions.DecodeMethod"/>
+    /// and the profile (<see cref="ProfileDefaults.DecodeMethod"/>); tests set their own.
+    /// </summary>
+    internal ArchivePipelineSettings? Pipeline { get; init; }
 
     /// <summary>The archive decoder's buffer, limits and file wrapper (the defaults in production; tests make its writes asynchronous).</summary>
     internal DecoderSettings DecoderSettings { get; init; } = new();
@@ -196,6 +204,19 @@ public sealed class WhiteListFlatFileDownloadClient
         ThrowIfNotReadable(file, nameof(file));
 
         return OpenBinaryCoreAsync(date, file, cancellationToken);
+    }
+
+    /// <summary>
+    /// The pipeline settings the options and the profile ask for, on a machine with <paramref name="processorCount"/> logical processors:
+    /// the defaults for <see cref="WhiteListFlatFileDecodeMethod.Pipelined"/>, <see langword="null"/> for the single stream.
+    /// </summary>
+    internal static ArchivePipelineSettings? PipelineFor(WhiteListFlatFileOptions? options, int processorCount)
+    {
+        // No options: the Balanced profile's single stream.
+        if (options is null)
+            return null;
+
+        return ProfileDefaults.DecodeMethod(options, processorCount) == WhiteListFlatFileDecodeMethod.Pipelined ? new ArchivePipelineSettings() : null;
     }
 
     /// <summary>
@@ -355,7 +376,7 @@ public sealed class WhiteListFlatFileDownloadClient
         IOpenUrzednikSpan traceSpan, CancellationToken cancellationToken)
     {
         var path = WorkFilePath(day, DayFileExtension);
-        var decoded = await ArchiveDecoder.DecodeAsync(archive, path, day, DecoderSettings, cancellationToken).ConfigureAwait(false);
+        var decoded = await ArchiveDecoder.DecodeAsync(archive, path, day, DecoderSettings, Pipeline, cancellationToken).ConfigureAwait(false);
         if (decoded.IsSuccess)
         {
             AfterDecoding?.Invoke(path);

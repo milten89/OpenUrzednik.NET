@@ -126,4 +126,47 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<DateTime>>();
         handler.Request.ShouldBeNull();
     }
+
+    [Theory]
+    [InlineData(WhiteListFlatFileProfile.Speed)]
+    [InlineData(WhiteListFlatFileProfile.Balanced)]
+    [InlineData(WhiteListFlatFileProfile.Memory)]
+    public void Ctor_Profile_SetsThePipelineByTheProfileAndTheCores(WhiteListFlatFileProfile profile)
+    {
+        // Arrange
+        using var httpClient = new HttpClient();
+
+        // Act
+        var sut = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _directory.FullPath, Profile = profile });
+
+        // Assert: Speed pipelines on a machine with at least three logical processors, the others never.
+        (sut.Pipeline is not null).ShouldBe(profile == WhiteListFlatFileProfile.Speed && Environment.ProcessorCount >= 3);
+    }
+
+    [Fact]
+    public void Ctor_DecodeMethodPipelined_SetsThePipelineOnAnyProfile()
+    {
+        // Arrange
+        using var httpClient = new HttpClient();
+
+        // Act
+        var sut = new WhiteListFlatFileDownloadClient(httpClient,
+            new WhiteListFlatFileOptions { WorkDirectory = _directory.FullPath, DecodeMethod = WhiteListFlatFileDecodeMethod.Pipelined });
+
+        // Assert
+        sut.Pipeline.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void Ctor_NoOptions_DecodesOnASingleStream()
+    {
+        // Arrange
+        using var httpClient = new HttpClient();
+
+        // Act
+        var sut = new WhiteListFlatFileDownloadClient(httpClient);
+
+        // Assert
+        sut.Pipeline.ShouldBeNull();
+    }
 }

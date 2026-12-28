@@ -17,7 +17,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 /// checked first (<see cref="SevenZipStartHeader"/>), then the entries, exactly <c>yyyymmdd.json</c> and
 /// <c>yyyymmdd.json.sha512sum</c> of the requested day, in either order, within the limits; then SharpCompress decompresses the solid
 /// block once, front to back, while the JSON is decoded (<see cref="JsonDayDecoder"/>) and hashed with SHA-512, and the checksum is
-/// compared at the end.
+/// compared at the end. With <see cref="ArchivePipelineSettings"/> the decompression runs on a thread of its own (the pipelined pass,
+/// <c>ArchiveDecoder.Pipelined.cs</c>); the checks, the entries' order and the results are the same.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -34,7 +35,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 /// (ADR-0027), as does the caller's cancellation.
 /// </para>
 /// </remarks>
-internal static class ArchiveDecoder
+internal static partial class ArchiveDecoder
 {
     // SharpCompress's read buffer; its default is smaller. With the 1 MiB archive file buffer of the download client it halves the
     // decode of the real day (12.3 s against 20.7 s on .NET 10, #462).
@@ -45,6 +46,8 @@ internal static class ArchiveDecoder
 
     // "yyyymmdd.json"
     private const int JsonNameLength = DayDate.Length + 5;
+
+    private const string NoChecksumMessage = "The flat file's .sha512sum entry holds no SHA-512 checksum.";
 
     private const string EntriesMessage = "The flat file's archive doesn't hold exactly the day's JSON and its .sha512sum.";
 
@@ -67,8 +70,24 @@ internal static class ArchiveDecoder
     /// <param name="settings">The JSON decoder's buffer and limits (tests use small ones); <see cref="DecoderSettings.MaxLength"/> also
     /// bounds the JSON entry's size.</param>
     /// <param name="cancellationToken">The caller's token.</param>
-    internal static async Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(Stream archive, string outputPath, DateOnly expectedDate,
+    internal static Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(Stream archive, string outputPath, DateOnly expectedDate,
         DecoderSettings settings, CancellationToken cancellationToken)
+        => DecodeAsync(archive, outputPath, expectedDate, settings, pipeline: null, cancellationToken);
+
+    /// <summary>
+    /// Decodes the archive into a new binary day file at <paramref name="outputPath"/>, with the given settings of the JSON decoder and
+    /// of the pipeline (#487).
+    /// </summary>
+    /// <param name="archive">The whole archive: readable and seekable, at any position; it stays open.</param>
+    /// <param name="outputPath">A file that doesn't exist yet, in the work directory.</param>
+    /// <param name="expectedDate">The day the caller asked for.</param>
+    /// <param name="settings">The JSON decoder's buffer and limits (tests use small ones); <see cref="DecoderSettings.MaxLength"/> also
+    /// bounds the JSON entry's size.</param>
+    /// <param name="pipeline">How the pipelined decode runs, or <see langword="null"/> for the single stream: one flow decompresses,
+    /// decodes, hashes and writes.</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    internal static async Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(Stream archive, string outputPath, DateOnly expectedDate,
+        DecoderSettings settings, ArchivePipelineSettings? pipeline, CancellationToken cancellationToken)
     {
         var length = archive.Length;
         if (length > FlatFileLimits.MaxArchiveLength)
@@ -95,7 +114,7 @@ internal static class ArchiveDecoder
         {
             using var sevenZip = SharpCompressCalls.Call(archive,
                 static stream => SevenZipArchive.OpenArchive(stream, new ReaderOptions { LeaveStreamOpen = true, BufferSize = ReaderBufferSize }));
-            return await ReadEntriesAsync(sevenZip, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
+            return await ReadEntriesAsync(sevenZip, outputPath, expectedDate, settings, pipeline, cancellationToken).ConfigureAwait(false);
         }
         catch (ArchiveReadException exception)
         {
@@ -104,7 +123,7 @@ internal static class ArchiveDecoder
     }
 
     private static async Task<OpenUrzednikResult<BinaryDayInfo>> ReadEntriesAsync(IArchive sevenZip, string outputPath, DateOnly expectedDate,
-        DecoderSettings settings, CancellationToken cancellationToken)
+        DecoderSettings settings, ArchivePipelineSettings? pipeline, CancellationToken cancellationToken)
     {
         IArchiveEntry? json = null;
         IArchiveEntry? checksum = null;
@@ -135,7 +154,11 @@ internal static class ArchiveDecoder
         if (checksum.Size > FlatFileLimits.MaxChecksumLength)
             return new(new WhiteListFlatFileChecksumInvalidError("The flat file's .sha512sum entry is longer than the limit."));
 
-        return await DecodeEntriesAsync(sevenZip, checksum.Key!, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
+        // The listing, the header and the checks above are the same for both; only the pass over the solid block differs.
+        if (pipeline is null)
+            return await DecodeEntriesAsync(sevenZip, checksum.Key!, outputPath, expectedDate, settings, cancellationToken).ConfigureAwait(false);
+
+        return await DecodeEntriesPipelinedAsync(sevenZip, checksum.Key!, outputPath, expectedDate, settings, pipeline, cancellationToken).ConfigureAwait(false);
     }
 
     // One pass over the solid block: the JSON through the decoder and SHA-512, the .sha512sum into its checksum, in archive order.
@@ -191,7 +214,7 @@ internal static class ArchiveDecoder
                 // Read to its end, so the reader may stop here; a .sha512sum before the JSON then spares decoding it.
                 pass.Expected = ReadChecksum(entry);
                 if (pass.Expected is null)
-                    return new(new WhiteListFlatFileChecksumInvalidError("The flat file's .sha512sum entry holds no SHA-512 checksum."));
+                    return new(new WhiteListFlatFileChecksumInvalidError(NoChecksumMessage));
             }
             else
             {

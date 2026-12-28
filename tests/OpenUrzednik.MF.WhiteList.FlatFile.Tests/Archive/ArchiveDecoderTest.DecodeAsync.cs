@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 
 using Bogus;
 
+using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
@@ -390,8 +391,8 @@ public sealed partial class ArchiveDecoderTest
         {
             using var directory = new TempDirectory();
 
-            // Act
-            var result = await DecodeAsync(archive.AsSpan(0, length).ToArray(), directory);
+            // Act: the start header's check, before any pipeline starts, so the single stream is enough.
+            var result = await DecodeAsync(archive.AsSpan(0, length).ToArray(), directory, pipelines: []);
 
             // Assert
             ShouldFailToRead(result, directory, NoStartHeaderMessage);
@@ -406,11 +407,35 @@ public sealed partial class ArchiveDecoderTest
         archive[568] ^= 0x01;
         using var directory = new TempDirectory();
 
-        // Act
-        var result = await DecodeAsync(archive, directory);
+        // Act: with the production block size the producer's first read covers the whole test JSON, as the decoder's own read does.
+        var result = await DecodeAsync(archive, directory, pipelines: DefaultPipelines);
 
         // Assert
         ShouldFailToRead(result, directory, UnreadableMessage).Exception.ShouldBeAssignableTo<SharpCompressException>();
+    }
+
+    [Fact]
+    public async Task DecodeAsync_DamagedDataInSmallBlocks_ReturnsASerializationErrorOnEveryPath()
+    {
+        // Arrange: the same damage. A producer that reads 64 bytes at a time hands the decoder the bytes before the damage, so the
+        // error may be the JSON's (the LZMA data is garbage from the flipped bit on) instead of SharpCompress's: a damaged archive is
+        // a SerializationError and leaves no file either way.
+        var archive = ArchiveFixtures.Bytes("valid.7z");
+        archive[568] ^= 0x01;
+
+        foreach (var pipeline in SmallPipelines)
+        {
+            using var directory = new TempDirectory();
+            using var stream = new MemoryStream(archive);
+
+            // Act
+            var result = await DecodeOneAsync(stream, directory, pipeline);
+
+            // Assert
+            result.IsFailure.ShouldBeTrue();
+            directory.Files().ShouldBeEmpty();
+            result.Errors.ShouldHaveSingleItem().ShouldBeOfType<SerializationError>();
+        }
     }
 
     [Theory]
@@ -469,32 +494,44 @@ public sealed partial class ArchiveDecoderTest
                 ArchiveFixtures.FixCrcs(archive);
             }
 
-            using var directory = new TempDirectory();
-
-            // Act
-            var decode = Task.Run(() => DecodeAsync(archive, directory), TestContext.Current.CancellationToken);
-            (await Task.WhenAny(decode, Task.Delay(TimeSpan.FromSeconds(30), TimeProvider.System, TestContext.Current.CancellationToken))).ShouldBe(decode, Invariant($"run {run}"));
-            var result = await decode;
-
-            // Assert
-            if (result.IsSuccess)
+            // The single stream and the pipelined paths decode each damaged archive: the first error may differ (a pipelined decoder sees
+            // the bytes before the damage), but each run ends as a result of the kinds above, in time.
+            foreach (var pipeline in AllPaths)
             {
-                result.Value.ActiveCount.ShouldBe(ArchiveFixtures.ActiveCount);
-                continue;
-            }
+                using var directory = new TempDirectory();
+                var stream = new MemoryStream(archive);
+                using var scope = stream;
 
-            directory.Files().ShouldBeEmpty();
-            var error = result.Errors.ShouldHaveSingleItem();
-            if (error is SerializationError { Exception: { } exception } && exception is not SharpCompressException
-                && exception is not System.Text.Json.JsonException)
-            {
-                PinnedExceptions.ShouldContain(exception.GetType(), Invariant($"run {run}"));
+                // Act
+                var decode = Task.Run(() => DecodeOneAsync(stream, directory, pipeline), TestContext.Current.CancellationToken);
+                (await Task.WhenAny(decode, Task.Delay(TimeSpan.FromSeconds(30), TimeProvider.System, TestContext.Current.CancellationToken))).ShouldBe(decode, Invariant($"run {run}"));
+                var result = await decode;
+
+                // Assert
+                ShouldBeTheDayOrAKnownError(result, directory, Invariant($"run {run}, pipeline {pipeline?.Sha512.ToString() ?? "none"}"));
             }
-            else
-            {
-                error.ShouldBeAssignableTo<OpenUrzednik.Core.Errors.OpenUrzednikError>();
-                (error is SerializationError or IntegrityCheckFailedError).ShouldBeTrue(Invariant($"run {run}: {error.GetType()}"));
-            }
+        }
+    }
+
+    private static void ShouldBeTheDayOrAKnownError(OpenUrzednikResult<BinaryDayInfo> result, TempDirectory directory, string context)
+    {
+        if (result.IsSuccess)
+        {
+            result.Value.ActiveCount.ShouldBe(ArchiveFixtures.ActiveCount);
+            return;
+        }
+
+        directory.Files().ShouldBeEmpty(context);
+        var error = result.Errors.ShouldHaveSingleItem();
+        if (error is SerializationError { Exception: { } exception } && exception is not SharpCompressException
+            && exception is not System.Text.Json.JsonException)
+        {
+            PinnedExceptions.ShouldContain(exception.GetType(), context);
+        }
+        else
+        {
+            error.ShouldBeAssignableTo<OpenUrzednik.Core.Errors.OpenUrzednikError>();
+            (error is SerializationError or IntegrityCheckFailedError).ShouldBeTrue(Invariant($"{context}: {error.GetType()}"));
         }
     }
 

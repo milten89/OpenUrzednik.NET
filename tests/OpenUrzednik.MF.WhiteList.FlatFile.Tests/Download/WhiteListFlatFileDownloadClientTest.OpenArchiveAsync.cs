@@ -1,6 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
 
+using Microsoft.Extensions.Time.Testing;
+
 using OpenUrzednik.Core.Errors;
+using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 
 using Shouldly;
 
@@ -241,5 +244,41 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         // Assert
         exception.ParamName.ShouldBe("archive");
         exception.Message.ShouldStartWith("The stream must be readable.");
+    }
+
+    [Fact]
+    public async Task OpenArchiveAsync_PipelineSet_ReturnsTheSameDay()
+    {
+        // Arrange
+        using var httpClient = new HttpClient();
+        var sut = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _directory.FullPath }, new FakeTimeProvider(Now))
+        {
+            Pipeline = new ArchivePipelineSettings { BlockLength = 64, Depth = 2 },
+        };
+        using var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
+
+        // Act
+        var result = await sut.OpenArchiveAsync(Day, archive, TestContext.Current.CancellationToken);
+
+        // Assert
+        ShouldBeTheTestDay(result);
+    }
+
+    [Fact]
+    public async Task OpenArchiveAsync_PipelineSetAndAWrongChecksum_ReturnsChecksumMismatchAndLeavesNoFile()
+    {
+        // Arrange
+        using var httpClient = new HttpClient();
+        var sut = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _directory.FullPath }, new FakeTimeProvider(Now))
+        {
+            Pipeline = new ArchivePipelineSettings { BlockLength = 64, Depth = 2 },
+        };
+        using var archive = new MemoryStream(ArchiveFixtures.Bytes("checksum-wrong.7z"));
+
+        // Act
+        var result = await sut.OpenArchiveAsync(Day, archive, TestContext.Current.CancellationToken);
+
+        // Assert
+        ShouldFailWith<WhiteListFlatFileChecksumMismatchError>(result);
     }
 }
