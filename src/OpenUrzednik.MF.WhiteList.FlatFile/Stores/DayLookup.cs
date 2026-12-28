@@ -4,7 +4,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
 /// <summary>
 /// The read path of one day in a built-in hot store (ADR-0027): the day's info and the lookup of a list of candidates. Each store keeps
-/// its days in its own form (a mapped day file, managed arrays); another read method (#480's file reads) is one more subclass.
+/// its days in its own form (a day file, mapped or read with file reads: <see cref="FileDayLookup"/>; managed arrays).
 /// </summary>
 internal abstract class DayLookup(WhiteListFlatFileDayInfo info) : IDisposable
 {

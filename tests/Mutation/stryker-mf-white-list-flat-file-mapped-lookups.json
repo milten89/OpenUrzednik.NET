@@ -11,8 +11,11 @@
     "coverage-analysis": "perTest",
     "mutation-level": "Standard",
     "mutate": [
+      "**/Stores/FileDayLookup.cs",
       "**/Stores/MappedDayLookup.cs",
       "**/Stores/MappedView.cs",
+      "**/Stores/PositionedFile.cs",
+      "**/Stores/RandomAccessDayLookup.cs",
       "!**/Polyfills/**",
       "!**/Dto/**"
     ],

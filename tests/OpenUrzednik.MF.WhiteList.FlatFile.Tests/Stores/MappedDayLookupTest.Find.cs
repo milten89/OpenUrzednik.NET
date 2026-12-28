@@ -59,18 +59,7 @@ public sealed partial class MappedDayLookupTest
         exemptMatch.Value.ShouldBe(WhiteListFlatFileMatch.Exempt(0));
     }
 
-    // A copy of the ministry's day file of its own, with both of its lists.
-    private async Task<(string Path, List<WhiteListFlatFileHash> Active, List<WhiteListFlatFileHash> Exempt)> MinistryCopyAsync()
-    {
-        using var day = await StoreDays.MinistryAsync(_directory, "day-" + Guid.NewGuid().ToString("N") + ".bin");
-        using var activeReader = day.OpenActive();
-        using var exemptReader = day.OpenExempt();
-        var active = (await FlatFileSamples.ReadAllAsync(activeReader, 8)).Select(StoreDays.Hash).ToList();
-        var exempt = (await FlatFileSamples.ReadAllAsync(exemptReader, 8)).Select(StoreDays.Hash).ToList();
-        var path = _directory.File("copy-" + Guid.NewGuid().ToString("N") + ".bin");
-        File.Copy(day.CurrentPath, path);
-        return (path, active, exempt);
-    }
+    private Task<(string Path, List<WhiteListFlatFileHash> Active, List<WhiteListFlatFileHash> Exempt)> MinistryCopyAsync() => StoreDays.MinistryCopyAsync(_directory);
 
     private static BinaryDayLayout Layout(string path)
     {

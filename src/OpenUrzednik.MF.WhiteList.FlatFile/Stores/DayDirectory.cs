@@ -19,12 +19,15 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// <remarks>
 /// The first lookup of a day in the process maps its file and checks it in full (<see cref="BinaryDayValidator"/>, through the mapping) on
 /// the thread pool, outside the lock of the mappings: concurrent lookups of the day wait for that one check, lookups of other days don't
-/// wait at all. A damaged file is handled as <see cref="WhiteListFlatFileDamagedDay"/> says.
+/// wait at all. A damaged file is handled as <see cref="WhiteListFlatFileDamagedDay"/> says. "Mapping" a day here is opening it with the
+/// store's read method (<see cref="WhiteListFlatFileReadMethod"/>), which maps the file or reads it with file reads.
 /// </remarks>
 /// <param name="directory">The directory of the days.</param>
 /// <param name="damagedDay">What to do with a stored file that fails its check.</param>
 /// <param name="logger">The logger of the damaged files.</param>
-internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay damagedDay, IOpenUrzednikLogger logger) : IDisposable
+/// <param name="readMethod">How the lookups read a day file (a defined value).</param>
+internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay damagedDay, IOpenUrzednikLogger logger,
+    WhiteListFlatFileReadMethod readMethod = WhiteListFlatFileReadMethod.MemoryMapped) : IDisposable
 {
     private const string DayExtension = BinaryDayFormat.FileExtension;
     private const string ImportPrefix = ".import-";
@@ -407,7 +410,7 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
                 return OpenUrzednikResult.Failure<DayLease>(opened.Errors);
             }
 
-            using var guard = new DisposeGuard<MappedDayLookup>(opened.Value);
+            using var guard = new DisposeGuard<FileDayLookup>(opened.Value);
             lock (_opening)
             {
                 // Under the lock of the mappings: Dispose either retires this lease or this sees its flag (and the guard unmaps the day).
@@ -430,17 +433,17 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
     }
 
     // Maps the day's file and checks it in full, through the mapping; a damaged file's errors and identity go to the opening.
-    private async Task<OpenUrzednikResult<MappedDayLookup>> MapAsync(DateOnly day, DayOpening opening)
+    private async Task<OpenUrzednikResult<FileDayLookup>> MapAsync(DateOnly day, DayOpening opening)
     {
         var path = DayPath(day);
         FileIdentity identity;
-        OpenUrzednikResult<MappedDayLookup> opened;
+        OpenUrzednikResult<FileDayLookup> opened;
         try
         {
             // The file's identity first: if another process replaces the file in between, the identity is older than the file, so a
             // damaged replacement is checked again rather than a good one taken for damaged.
             identity = FileIdentity.Of(new FileInfo(path));
-            opened = MappedDayLookup.Open(path, day);
+            opened = FileDayLookup.Open(readMethod, path, day);
         }
         catch (IOException exception) when (IsNotFound(exception))
         {
@@ -451,7 +454,7 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
         if (opened.IsSuccess)
         {
             OpenUrzednikResult<BinaryDayInfo> validated;
-            using (var guard = new DisposeGuard<MappedDayLookup>(opened.Value))
+            using (var guard = new DisposeGuard<FileDayLookup>(opened.Value))
             {
                 AfterMapping?.Invoke();
                 using (var stream = guard.Value.OpenRead())
@@ -474,7 +477,7 @@ internal sealed class DayDirectory(string directory, WhiteListFlatFileDamagedDay
         }
 
         opening.Damaged = new DamagedFile(identity, errors);
-        return OpenUrzednikResult.Failure<MappedDayLookup>(errors);
+        return OpenUrzednikResult.Failure<FileDayLookup>(errors);
     }
 
     // A stored file that failed its check (unmapped by now): logged in the execution context of the lookup that started the first

@@ -25,6 +25,22 @@ internal static class StoreDays
         return new WhiteListFlatFileDay(path, result.Value);
     }
 
+    /// <summary>
+    /// A copy of the ministry's test day file of its own in <paramref name="directory"/> (the lookups' tests damage it), with both of its
+    /// lists.
+    /// </summary>
+    internal static async Task<(string Path, List<WhiteListFlatFileHash> Active, List<WhiteListFlatFileHash> Exempt)> MinistryCopyAsync(TempDirectory directory)
+    {
+        using var day = await MinistryAsync(directory, "day-" + Guid.NewGuid().ToString("N") + ".bin");
+        using var activeReader = day.OpenActive();
+        using var exemptReader = day.OpenExempt();
+        var active = (await ReadAllAsync(activeReader, 8)).Select(Hash).ToList();
+        var exempt = (await ReadAllAsync(exemptReader, 8)).Select(Hash).ToList();
+        var path = directory.File("copy-" + Guid.NewGuid().ToString("N") + ".bin");
+        File.Copy(day.CurrentPath, path);
+        return (path, active, exempt);
+    }
+
     /// <summary>A day of <see cref="FlatFileSamples.SampleDay"/> with the given hashes (sorted here) and masks.</summary>
     internal static async Task<WhiteListFlatFileDay> SyntheticAsync(TempDirectory directory, byte[][] active, byte[][] exempt, string name = "synthetic.bin",
         int rounds = 5000, params string[] masks)

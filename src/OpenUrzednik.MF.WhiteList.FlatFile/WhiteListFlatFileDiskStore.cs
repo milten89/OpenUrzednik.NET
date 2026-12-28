@@ -5,10 +5,12 @@ using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
-/// The default hot store (ADR-0027): each day is its binary day file, <c>yyyyMMdd.bin</c> in a directory on the local disk, mapped into
-/// memory for lookups. A lookup reads one slot of a prefix index and searches a bucket of about 50 hashes by interpolation on their first
-/// eight bytes; the operating system's page cache keeps the pages in use, so the process holds little memory of its own and processes on
-/// one machine share the pages.
+/// The default hot store (ADR-0027): each day is its binary day file, <c>yyyyMMdd.bin</c> in a directory on the local disk, which the
+/// store reads with the method <see cref="WhiteListFlatFileDiskStoreOptions.ReadMethod"/> says. Mapped into memory (the default), a
+/// lookup reads one slot of a prefix index and searches a bucket of about 50 hashes by interpolation on their first eight bytes; the
+/// operating system's page cache keeps the pages in use, so the process holds little memory of its own and processes on one machine
+/// share the pages. With file reads (<see cref="WhiteListFlatFileReadMethod.RandomAccess"/>) the store keeps the two prefix indexes in
+/// memory and reads one bucket of each list it searches, and maps nothing.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -42,7 +44,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// after clean-up: no partial file stays, and a failed import leaves the stored days as they were.
 /// The day's own working file is never deleted: one that can't be moved back stays under its hidden import name, still the day's, and
 /// disposing the day deletes it.
-/// Writes in one process are serialized; the store is thread-safe. Dispose it to unmap its days.
+/// Writes in one process are serialized; the store is thread-safe. Dispose it to unmap or close its days.
 /// </para>
 /// <para>
 /// The directory belongs to the app and to the processes that share it through a store: while the app runs, nothing else may write to,
@@ -55,7 +57,10 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// deletes or renames while it is mapped is harmless: the mapping stays valid until the store unmaps it. A file rewritten in place
 /// doesn't crash the app, but the lookups read whatever the file holds then. To restore a day from a backup, import it; don't copy over
 /// its file. The store never changes a stored file in place: it moves or copies the day into a hidden file that is already flushed, then
-/// renames it into place, and it deletes or renames a day's file, never edits it.
+/// renames it into place, and it deletes or renames a day's file, never edits it. With <see cref="WhiteListFlatFileReadMethod.RandomAccess"/>
+/// the store holds the file open instead of mapped, with the same sharing: another process that truncates it makes the next lookup that
+/// reads past the new end throw an <see cref="EndOfStreamException"/> (an <see cref="IOException"/>) instead of crashing the app, and a
+/// file rewritten in place is read as it is then, the prefix indexes as they were when the day was opened.
 /// </para>
 /// </remarks>
 public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDisposable
@@ -89,7 +94,8 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDispo
             options?.Directory ?? DayDirectory.DefaultDirectory(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify)),
             options?.DamagedDay ?? WhiteListFlatFileDamagedDay.Keep,
-            telemetry?.Logger ?? NullOpenUrzednikLogger.Instance);
+            telemetry?.Logger ?? NullOpenUrzednikLogger.Instance,
+            options?.ReadMethod ?? WhiteListFlatFileReadMethod.MemoryMapped);
     }
 
     /// <summary>The days' directory and files; tests reach its paths and its delete through it.</summary>

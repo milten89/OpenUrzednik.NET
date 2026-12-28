@@ -503,6 +503,19 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     [Fact]
     public async Task FindAsync_CorruptedDayFile_ReturnsATypedErrorOrTheReferenceAnswer()
     {
+        // Act & Assert
+        await SweepCorruptedDayFilesAsync(null);
+    }
+
+    [Fact]
+    public async Task FindAsync_CorruptedDayFileReadWithFileReads_ReturnsATypedErrorOrTheReferenceAnswer()
+    {
+        // Act & Assert
+        await SweepCorruptedDayFilesAsync(WhiteListFlatFileReadMethod.RandomAccess);
+    }
+
+    private static async Task SweepCorruptedDayFilesAsync(WhiteListFlatFileReadMethod? readMethod)
+    {
         // Arrange: the corruption sweep's cases for the store (DayCorruptions): the header bits that get past the header check, the
         // lengths the store tells apart, the header changes that pass that check and the changes behind the header. Each case is a day
         // file in a directory and a store of its own.
@@ -526,7 +539,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
             var caseDirectory = directory.File((cases++).ToString(CultureInfo.InvariantCulture));
             Directory.CreateDirectory(caseDirectory);
             await File.WriteAllBytesAsync(Path.Join(caseDirectory, "20261212.bin"), corruption.Damage(day.File), Token);
-            using var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = caseDirectory });
+            using var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = caseDirectory, ReadMethod = readMethod });
             var probeCount = !everyProbe && corruption.ForStore.Contains(DayCorruptions.Valid) ? probes.Count : 2;
             everyProbe |= probeCount == probes.Count;
             foreach (var (candidates, expected) in probes.Take(probeCount))

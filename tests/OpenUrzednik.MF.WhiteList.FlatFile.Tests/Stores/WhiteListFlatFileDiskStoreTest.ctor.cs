@@ -67,4 +67,25 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
                 new WhiteListFlatFileDiskStoreOptions { Directory = directory.FullPath, ReadMethod = WhiteListFlatFileReadMethod.MemoryMapped });
         });
     }
+
+    [Theory]
+    [InlineData(null, typeof(UnmanagedMemoryStream))]
+    [InlineData(WhiteListFlatFileReadMethod.MemoryMapped, typeof(UnmanagedMemoryStream))]
+    [InlineData(WhiteListFlatFileReadMethod.RandomAccess, typeof(FileStream))]
+    public async Task Ctor_ReadMethod_OpensTheDaysWithIt(WhiteListFlatFileReadMethod? readMethod, Type checkedThrough)
+    {
+        // Arrange: the store checks a day through the stream its read method gives (a view of the mapping, or a file stream), and none
+        // set maps (ADR-0027).
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory, readMethod: readMethod);
+        (await store.ImportAsync(await MinistryAsync(), Token)).IsSuccess.ShouldBeTrue();
+        var streamType = RecordCheckedStreams(store);
+
+        // Act
+        var result = await store.GetDayAsync(MinistryDay, Token);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        streamType.Value.ShouldBe(checkedThrough);
+    }
 }

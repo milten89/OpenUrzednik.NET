@@ -24,9 +24,9 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
 
     // A store in the caller's directory, which the caller may dispose; the fixture disposes it too (a second Dispose does nothing).
     private WhiteListFlatFileDiskStore CreateDiskStore(TempDirectory directory, WhiteListFlatFileDamagedDay damagedDay = WhiteListFlatFileDamagedDay.Keep,
-        IOpenUrzednikLogger? logger = null)
+        IOpenUrzednikLogger? logger = null, WhiteListFlatFileReadMethod? readMethod = null)
     {
-        var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = directory.FullPath, DamagedDay = damagedDay },
+        var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = directory.FullPath, DamagedDay = damagedDay, ReadMethod = readMethod },
             new OpenUrzednikTelemetry { Logger = logger });
         Disposables.Add(store);
         return store;
@@ -56,6 +56,19 @@ public sealed partial class WhiteListFlatFileDiskStoreTest : WhiteListFlatFileSt
     // The store's error for the damaged ministry day: the check's checksum mismatch.
     private static void ShouldBeDamaged<T>(OpenUrzednikResult<T> result)
         => result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
+
+    // The type of the stream the store's full check of a day reads.
+    private static StrongBox<Type?> RecordCheckedStreams(WhiteListFlatFileDiskStore store)
+    {
+        var streamType = new StrongBox<Type?>();
+        var validate = store.Days.Validate;
+        store.Days.Validate = (stream, day, token) =>
+        {
+            streamType.Value = stream.GetType();
+            return validate(stream, day, token);
+        };
+        return streamType;
+    }
 
     // Counts the store's full checks of a mapped file.
     private static StrongBox<int> CountChecks(WhiteListFlatFileDiskStore store)

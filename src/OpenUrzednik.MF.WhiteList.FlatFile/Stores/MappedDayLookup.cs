@@ -22,7 +22,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// <see cref="MappedView.Read"/>, which keeps it inside the file, and a bucket that an index entry puts outside its list is reported as
 /// a damaged index.
 /// </remarks>
-internal sealed class MappedDayLookup : DayLookup
+internal sealed class MappedDayLookup : FileDayLookup
 {
     // The bits of a key after the 16-bit prefix, the one the index is made of.
     private const int KeyBitsAfterPrefix = 48;
@@ -67,13 +67,13 @@ internal sealed class MappedDayLookup : DayLookup
     }
 
     /// <summary>A read-only stream over the whole mapped file (<see cref="MappedView.OpenRead"/>), for the store's check of the file.</summary>
-    internal Stream OpenRead() => _view.OpenRead();
+    internal override Stream OpenRead() => _view.OpenRead();
 
     /// <summary>The mapped file's length in bytes.</summary>
-    internal long FileLength => _view.Length;
+    internal override long FileLength => _view.Length;
 
     /// <summary>The mapped file's last write time (UTC), read when it was mapped (<see cref="MappedView.LastWriteTimeUtc"/>).</summary>
-    internal DateTime LastWriteTimeUtc => _view.LastWriteTimeUtc;
+    internal override DateTime LastWriteTimeUtc => _view.LastWriteTimeUtc;
 
     /// <inheritdoc />
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The lookup owns the view: Open hands it over on success.")]
@@ -164,7 +164,7 @@ internal sealed class MappedDayLookup : DayLookup
 
     // The bucket's hashes, 64 bytes each, are sorted by their bytes. Interpolation on the first eight bytes finds the first hash whose
     // key isn't below the hash's; the hashes with that key, which their other bytes tell apart, follow it.
-    private static bool Search(ReadOnlySpan<byte> bucket, ReadOnlySpan<byte> hash, ulong lowKey, ulong highKey)
+    internal static bool Search(ReadOnlySpan<byte> bucket, ReadOnlySpan<byte> hash, ulong lowKey, ulong highKey)
     {
         var count = bucket.Length / WhiteListFlatFileHash.Size;
         var key = BinaryPrimitives.ReadUInt64BigEndian(hash);
