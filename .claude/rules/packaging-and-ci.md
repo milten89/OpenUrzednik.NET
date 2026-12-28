@@ -25,3 +25,29 @@ paths:
 - zizmor audits `.github/` (workflows and `dependabot.yml`) in the `scripts` job (Code Scanning category `zizmor`, and the job fails on a finding; locally `check.py --full`). Its config is `.github/zizmor.yml`: an ignore is for a finding that can't be fixed or whose fix the maintainer declined, and names its `file:line` and the reason. The version is pinned once, `ZIZMOR_VERSION` in `scripts.yml` (`check.py` reads it); bump it by hand.
 - `.github/scripts/agent_config_check.py` is vendored (its first line names the source commit): update it only by replacing the whole file with a newer copy. Its findings are fixed, or accepted in `.github/agent-config-allowlist.toml` with a reason (CONTRIBUTING, "Working with AI agents").
 - A release or hotfix PR into `main`, or a backport PR into a support branch `release/N.x`, must add `docs/release-notes/v<version>.md` (`/release-notes`): the `build (net10.0)` job checks it on the PR, and `nuget-release.yml` checks it again before publishing.
+
+## Script commands
+
+Moved from CLAUDE.md (#565); the build, test, format, pack, CodeQL and `check.py` commands stay there.
+
+```bash
+dotnet test tests/OpenUrzednik.IntegrationTests --explicit on   # also hits the real NBP API
+dotnet tool restore                                             # once: Stryker.NET (local tool)
+uv run tests/Mutation/run.py nbp                                # mutation tests of one shard (--all, --list); reports in artifacts/mutation
+uv run tests/Mutation/run.py --changed-since origin/develop --all   # only the shards the branch's committed changes affect, as on a PR into develop
+uv run .github/scripts/package_guard.py                         # suppressions, package-validation properties, signing, baseline (CI runs it)
+uv run .github/scripts/analyzer_globalconfig.py                 # regenerate .globalconfig after an analyzer update (--check: CI, check.py)
+uv run .github/scripts/agent_config_check.py --root . --profile project --strict   # CLAUDE.md, rules, skills, agents, settings (CI runs it)
+bash tests/Scripts/edge-tests.sh                                # edge cases of the scripts and workflow steps (Linux or WSL 2; CI runs it)
+EDGE_TESTS_ONLY=NT bash tests/Scripts/edge-tests.sh            # only the sections of the scripts you changed (letters in the file's header)
+uv run .github/scripts/check.py --status                        # the state of the current or last run: step, shard, ETA (logs in artifacts/check/logs)
+uv run .github/scripts/pr_status.py <n> [--wait]                # a PR's checks, why the failed ones failed, and its open CodeQL/zizmor alerts
+dotnet run -c Release --project benchmarks/OpenUrzednik.Benchmarks -f net10.0 -- verify   # benchmarks: prepare, verify, run, scenario; run needs the .NET 11 SDK (benchmarks/README.md)
+```
+
+## Local checks and hooks
+
+- **`check.py` output** (`.github/scripts/check.py`): a start line with the ETA, a result line per step and a line every two minutes while a step runs; each step's full output is in `artifacts/check/logs/<step>.log`, `--status` prints the state of the current or last run, `--verbose` streams everything, and `--quiet` prints only the failed steps (with the end of their logs) and the summary, for a run an agent reads. A change to that output comes with its edge cases (`tests/Scripts/edge-tests.sh`, section N).
+- **Claude Code hooks** (`.claude/hooks/checks.py`, wired in `.claude/settings.json`; the cases are section P of the edge tests): ending a turn with changed build inputs runs `check.py --fast`, opening a PR runs the default tier, `dotnet format` without `--verify-no-changes` is denied, and an edit of the agent configuration, a workflow, a csproj or `version.json` runs the matching checks. A tree that already passed isn't checked again (`check.py` records each pass). Other agents and people: `uv run .github/scripts/install-hooks.py` adds a pre-push hook that runs `--fast`.
+- **The implementer's done-gate** (`SubagentStop` with the matcher `implementer`, and `PreToolUse` on `SubagentHandback`, the tool an auto-mode subagent delivers its report through before SubagentStop fires; a deny sends it back, up to three times): when build inputs differ from the merge base with `origin/develop`, it runs `check.py --fast --quiet` and, for `.cs` changes, `codeql_local.py` (once per tree) in the worktree the agent edited (SubagentStop finds it from `agent_transcript_path`; the handback gate, whose input has only `agent_id`, from the worktrees `post-edit` recorded for that id; no edit found means no check, never the cwd), and sends the agent back with the failure. It ends after three blocks per agent, or when the same failing tree comes back, and Claude Code applies its own cap. It never touches another agent type or the main session's `Stop` hook.
+- **The reviewer's Bash guard** (`reviewer-bash`, in the agent's frontmatter only): the reviewer is read-only, so Bash passes only read-only git commands (also after `git -C <path>`, so it can read a worktree's branch; quotes and other shell syntax are denied, and so is any long option that writes a file or runs a program, even abbreviated), `gh issue view <n> --comments` and a `curl -s` GET of a `dotnet/` file at a commit or of a `code.claude.com/docs` or `learn.microsoft.com` page. It fails closed when it runs: input it can't read is denied, its command exits 2 (a block) when `uv` or the script can't run, and it has `onFailure: block`. It doesn't run everywhere: "Until you trust the folder, the subagent still runs, but Claude Code skips its frontmatter hooks" and "a `-p` session doesn't count as trusted" ([sub-agents](https://code.claude.com/docs/en/sub-agents)), so in an untrusted folder or a `-p` session the reviewer's Bash is unrestricted. We run interactive sessions in a trusted folder, and a settings.json layer would add 0.2 to 0.36 s to every Bash call of every session.
