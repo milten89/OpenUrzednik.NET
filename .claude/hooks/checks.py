@@ -23,10 +23,14 @@
               denies (handback) with the summary. It ends after at most MAX_GATE_BLOCKS blocks per agent across both gates, or at
               once when the same failing tree comes back, and then lets the agent report. Other agent types are never touched,
               and the main session's `stop` is unchanged.
-  reviewer-bash   PreToolUse on Bash, in the reviewer agent's frontmatter: only read-only git commands, `gh issue view <n>` and a curl GET of a
-              dotnet/ file at a commit or of a code.claude.com/docs or learn.microsoft.com page pass; any other command is denied, so the reviewer stays read-only with Bash. Unlike the
-              others it fails closed: unreadable input is denied here, and the frontmatter command turns a failing launcher into
-              exit 2 (a PreToolUse block) instead of settings.json's exit 1.
+  reviewer-bash, reviewer-bash-settings   PreToolUse on Bash: only read-only git commands, `gh issue view <n>` and a curl GET of a
+              dotnet/ file at a commit or of a code.claude.com/docs or learn.microsoft.com page pass; any other command is denied,
+              so the reviewer stays read-only with Bash. Two layers, because Claude Code skips an agent's frontmatter hooks until
+              the folder is trusted, and in `-p` sessions (sub-agents doc): `reviewer-bash` is the reviewer's frontmatter hook and
+              fails closed (unreadable input is denied, and its command turns a failing launcher into exit 2, a block, and has
+              onFailure block); `reviewer-bash-settings` is the same guard in settings.json, where the hooks always run, acting
+              only when agent_type is `reviewer` (any other agent, and the main session, pass untouched, and an unreadable input or
+              a failing launcher never blocks them: exit 1 as for every settings hook).
 
 Wired in .claude/settings.json. The checks run in the repository the event is about: the command's working directory (stop;
 pre-bash, after any `cd <path>` before `gh pr create`) or the edited file's (post-edit), so a worktree is checked in its own tree. CLAUDE_PROJECT_DIR is the fallback
@@ -69,6 +73,7 @@ REPO_PATH = re.compile(r"^.*?[\\/](?=(?:src|tests|samples|benchmarks)[\\/])")
 MAX_DIAGNOSTICS = 15
 DIAGNOSTIC_TEXT = 140
 GATE_AGENT = "implementer"
+LOCK_HELD = re.compile(r"^SKIP  another check\.py run", re.MULTILINE)  # check.py --skip-if-passed, when a live run holds the lock
 MAX_GATE_BLOCKS = 3  # blocks of one agent before the gate lets it report whatever fails
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 # The reviewer's Bash: one read-only git command with no shell syntax and no option that writes (--output), or a GET of a dotnet/
@@ -80,7 +85,7 @@ READ_ONLY_GIT = re.compile(r"^(?:git (?:-C (?!-)\S+ )?(?:diff|log|show|status|me
 # Options that write a file or run a configured program. Git accepts any unambiguous prefix of a long option, so a word that is a
 # prefix of one of these (--out, --ext) counts too.
 WRITING_OPTIONS = ("output", "ext-diff", "textconv")
-ISSUE_VIEW = re.compile(r"^gh issue view \d+(?: --comments)?(?: -R [\w.-]+/[\w.-]+)?$")  # the spec the reviewer reads itself
+ISSUE_VIEW = re.compile(r"^gh issue view \d+(?: --comments(?: -R [\w.-]+/[\w.-]+)?| -R [\w.-]+/[\w.-]+(?: --comments)?)?$")  # the spec the reviewer reads itself
 CURL = r"curl (?:-s|-sL|-Ls|-s -L|-L -s) "  # no other option: nothing that writes a file or sends data
 RUNTIME_FILE = re.compile(r"^" + CURL + r"https://raw\.githubusercontent\.com/dotnet/[\w.-]+/[0-9a-f]{40}/[\w./-]+$")
 DOC_PAGE = re.compile(r"^" + CURL + r"https://(?:code\.claude\.com/docs|learn\.microsoft\.com)/[\w./%-]+$")  # the docs CLAUDE.md sends reviewers to
@@ -368,23 +373,29 @@ def done_gate(event: dict, handback: bool) -> int:
     if not has_checks(root):
         return no_checks(root, "the implementer's done-gate (check.py --fast)")
     problems = []
+    waiting = False
     result = run(root, check_py(root, "--fast", "--skip-if-passed", "--quiet"))
     tree = run(root, check_py(root, "--tree-hash")).stdout.strip()
     if result.returncode != 0:
         problems.append("`check.py --fast` fails on your changes (CLAUDE.md, Done checklist):\n" + tail(result.stdout))
+    elif LOCK_HELD.search(result.stdout):
+        # --skip-if-passed exits 0 without checking when another run holds the work tree's lock: that isn't a pass.
+        waiting = True
+        problems.append("Another `check.py` run is still going in your work tree, so nothing was checked yet. Wait for it to finish "
+                        "(`check.py --status`), fix what it reports, then finish.")
     elif changed_since(root, base, "*.cs") and (codeql := local_codeql(root, tree)):
         problems.append(codeql)
     if not problems:
         return 0
     path, state = gate_state(root, str(event.get("agent_id") or ""))
     blocks, seen = int(state.get("blocks") or 0), state.get("trees") or []
-    if blocks >= MAX_GATE_BLOCKS or (tree and tree in seen):
+    if blocks >= MAX_GATE_BLOCKS or (tree and tree in seen and not waiting):
         # Sent back enough times, or nothing changed since the last failure: end the loop and let the report say what failed.
         print(json.dumps({"systemMessage": "The implementer's done-gate still fails; the agent ends unfixed:\n" + "\n".join(problems)}))
         return 0
     if path:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"blocks": blocks + 1, "trees": [*seen, tree] if tree else seen}), encoding="utf-8")
+        path.write_text(json.dumps({"blocks": blocks + 1, "trees": [*seen, tree] if tree and not waiting else seen}), encoding="utf-8")
     reason = "\n".join(problems) + f"\nFix it, then finish ({blocks + 1} of {MAX_GATE_BLOCKS} attempts)."
     return deny(reason) if handback else block(reason)
 
@@ -407,8 +418,13 @@ def writes_or_runs(command: str) -> bool:
     return any(option.startswith(name) for name in names for option in WRITING_OPTIONS)
 
 
+def reviewer_bash_settings(event: dict) -> int:
+    """The same guard from settings.json (where hooks always run): only for the reviewer, whatever the frontmatter hook did."""
+    return reviewer_bash(event) if event.get("agent_type") == "reviewer" else 0
+
+
 def reviewer_bash(event: dict) -> int:
-    """The reviewer is read-only: pass one read-only git command or a GET of a dotnet/ file at a commit; deny everything else."""
+    """The reviewer is read-only: pass one read-only git command, `gh issue view`, or a GET of a dotnet/ file or a docs page; deny the rest."""
     command = str((event.get("tool_input") or {}).get("command") or "").strip()
     git_ok = bool(READ_ONLY_GIT.match(command)) and not SHELL_SYNTAX.search(command) and not writes_or_runs(command)
     if git_ok or RUNTIME_FILE.match(command) or DOC_PAGE.match(command) or ISSUE_VIEW.match(command):
@@ -463,7 +479,8 @@ def post_edit(event: dict) -> int:
 
 def main(argv: list[str]) -> int:
     handlers = {"stop": stop, "pre-bash": pre_bash, "post-edit": post_edit, "subagent-stop": subagent_stop,
-                "subagent-handback": subagent_handback, "reviewer-bash": reviewer_bash}
+                "subagent-handback": subagent_handback, "reviewer-bash": reviewer_bash,
+                "reviewer-bash-settings": reviewer_bash_settings}
     if len(argv) != 1 or argv[0] not in handlers:
         print(f"usage: checks.py {{{'|'.join(handlers)}}} < hook-input.json", file=sys.stderr)
         return 1  # a wiring mistake never blocks the agent

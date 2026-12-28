@@ -98,6 +98,11 @@
             "if": "Bash(dotnet format *)",
             "command": "uv run --quiet \"$CLAUDE_PROJECT_DIR/.claude/hooks/checks.py\" pre-bash || exit 1",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "uv run --quiet \"$CLAUDE_PROJECT_DIR/.claude/hooks/checks.py\" reviewer-bash-settings || exit 1",
+            "timeout": 15
           }
         ]
       },
