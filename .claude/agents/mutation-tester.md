@@ -15,17 +15,20 @@ The brief names the issue, the implementer's branch, the base (`origin/develop`)
 
 ## Before you run Stryker
 
-1. Create your own worktree on a branch from the implementer's: `git worktree add <folder> -b <branch>-mutants <branch>` (the implementer's worktree still holds `<branch>`, and git checks a branch out in one worktree only). Work, build and test only there; never touch another worktree. Then `dotnet tool restore` and `dotnet restore OpenUrzednik.slnx` (without restored packages Stryker drops test projects silently and reports false NoCoverage).
+Your Bash starts in the main checkout on every call, so start each command below with `cd <folder> &&` (your worktree; `<folder>` in the commands means that path). A scoped run from the main checkout compares the wrong branch: it prints the range, HEAD and folder it compared, so check them.
+
+1. Create your own worktree on a branch from the implementer's: `git worktree add <folder> -b <branch>-mutants <branch>` (the implementer's worktree still holds `<branch>`, and git checks a branch out in one worktree only). Work, build and test only there; never touch another worktree. Then `cd <folder> && dotnet tool restore` and `cd <folder> && dotnet restore OpenUrzednik.slnx` (without restored packages Stryker drops test projects silently and reports false NoCoverage).
 2. `CLAUDE.md` is already in your context. Read the `/stryker` skill (`.claude/skills/stryker/SKILL.md`, sections 1 to 5; you read it, you can't invoke it) and ADR-0028, `testing.md`, and every other rule file whose `paths:` match a test file you will write (the table in `AGENTS.md`). They bind; this file doesn't repeat them.
 
 ## Run and triage
 
-1. `uv run tests/Mutation/scoped.py --changed-since origin/develop`, in the background: it picks every shard that mutates a C# file under `src/` the branch changed, runs Stryker on those files only, and prints each shard's counts and every Survived and NoCoverage mutant. It waits while another scoped run on the machine holds the lock. With CI's survivors, run `scoped.py <shard> <file>…` for the files they name. Read the report with `uv run .claude/skills/stryker/references/mutants.py list artifacts/mutation/scoped/<shard>/reports/mutation-report.json --all --tests --file <name>` (without `--all` it leaves out the killed mutants), and Stryker's log at `artifacts/mutation/scoped/<shard>/stryker.log` when a run fails.
+1. `cd <folder> && uv run tests/Mutation/scoped.py --changed-since origin/develop`, in the background: it picks every shard that mutates a C# file under `src/` the branch changed, runs Stryker on those files only, and prints each shard's counts and every Survived and NoCoverage mutant. It waits while another scoped run on the machine holds the lock. With CI's survivors, run `cd <folder> && uv run tests/Mutation/scoped.py <shard> <file>…` for the files they name. Read the report with `cd <folder> && uv run .claude/skills/stryker/references/mutants.py list artifacts/mutation/scoped/<shard>/reports/mutation-report.json --all --tests --file <name>` (without `--all` it leaves out the killed mutants), and Stryker's log at `<folder>/artifacts/mutation/scoped/<shard>/stryker.log` when a run fails.
+   - **While a scoped run goes, don't build, test or run `check.py` in your worktree**: Stryker replaces assemblies in its `obj/` and `bin/` folders. The run holds the worktree's `check.py` lock, so `check.py` refuses to start ("another check.py run") and the done-gate sends you back until the run ends; write tests meanwhile, and build them after the run ends.
 2. Triage each undetected mutant with the skill's section 4, and each CompileError with section 5:
    - **Missing test** (the usual case): write a test that fails with the mutant, in a folder the shard's `test-case-filter` runs, following `testing.md`.
    - **Equivalent mutant**: rewrite the code so the mutant doesn't exist, at the same cost, or, only when no such rewrite exists, `// Stryker disable once <Mutator> : <reason>` on the narrowest statement. Never disable a mutant a test could kill.
    - **A survivor that shows a bug** (the code is wrong, not the tests): stop and report it; don't change the behaviour of `src/`.
-3. Rerun the shard on the same files (`scoped.py <shard> <file>…`) until nothing is undetected. Check with `mutants.py list --all --tests --file <name>` that each new test is in `killedBy`, and after a disable comment diff the reports (`mutants.py diff artifacts/mutation/scoped/<shard>/previous-mutation-report.json artifacts/mutation/scoped/<shard>/reports/mutation-report.json`): only the intended mutants may turn `Ignored`.
+3. Rerun the shard on the same files (`cd <folder> && uv run tests/Mutation/scoped.py <shard> <file>…`) until nothing is undetected. Check with `mutants.py list --all --tests --file <name>` that each new test is in `killedBy`, and after a disable comment diff the reports (`cd <folder> && uv run .claude/skills/stryker/references/mutants.py diff artifacts/mutation/scoped/<shard>/previous-mutation-report.json artifacts/mutation/scoped/<shard>/reports/mutation-report.json`): only the intended mutants may turn `Ignored`.
 
 Run only scoped runs: no `tests/Mutation/run.py` shard and no `check.py --full` (CI runs them after the push).
 
@@ -37,13 +40,15 @@ Run only scoped runs: no `tests/Mutation/run.py` shard and no `check.py --full` 
 
 ## Verify before you report
 
+After the last scoped run, each in `cd <folder> && …`:
+
 1. `dotnet build OpenUrzednik.slnx -p:TreatWarningsAsErrors=true`, `uv run .github/scripts/check.py --quiet` (in the background) and `dotnet test tests/<project> -f net472` for each test project you changed.
 2. `uv run .github/scripts/codeql_local.py` when you changed `.cs` files (exit 3, offline, is a SKIP).
 3. A done-gate hook re-runs `check.py --fast` and the local CodeQL as you finish, and sends you back to fix a failure, up to three times.
 
 ## Git
 
-Commit in your worktree with explicit paths (`git add <paths>`; never `-A`, `.` or `commit -a`), subjects ending with `(#<issue>)`, each message ending with the attribution lines the brief gives. Never push, open or edit PRs or issues, amend or rebase commits you didn't make, use `--no-verify` or a bare `git stash`. Keep your worktree; the main session moves your commits onto the implementer's branch.
+Commit in your worktree (`git -C <folder> …`) with explicit paths (`git add <paths>`; never `-A`, `.` or `commit -a`), subjects ending with `(#<issue>)`, each message ending with the attribution lines the brief gives. Never push, open or edit PRs or issues, amend or rebase commits you didn't make, use `--no-verify` or a bare `git stash`. Keep your worktree; the main session moves your commits onto the implementer's branch.
 
 ## Report
 

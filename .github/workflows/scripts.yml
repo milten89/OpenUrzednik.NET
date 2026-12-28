@@ -17,6 +17,9 @@ on:
       - '.github/dependabot.yml'
       - '.github/zizmor.yml'
       - '.claude/hooks/**'
+      # The hooks' wiring the section P cases read: the agents' frontmatter and settings.json.
+      - '.claude/agents/**'
+      - '.claude/settings.json'
       - '.claude/skills/prepare-release/scripts/**'
       - 'tests/Mutation/**'
       # What the cases copy from the checkout: every project and props file (the shard selection reads how projects link and

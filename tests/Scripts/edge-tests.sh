@@ -863,6 +863,25 @@ expect "N14d check: ... and released after the run" 0 "" test ! -e "$d/.git/open
 expect "N14e check: an empty lock (a run that created it and hasn't written its pid yet) is read again, not taken over at once" 1 "FAIL  another check.py run \(pid $$\)" bash -c "$(declare -f nfast); work='$work'; (sleep 0.3; echo $$ > '$d/.git/openurzednik-check/lock') & nfast '$d'"
 : > "$d/.git/openurzednik-check/lock"
 expect "N14f check: ... and one that stays empty counts as a dead run's and is taken over" 0 "4 passed, 0 failed" nfast "$d"
+# take_over: two runs that both found a lock dead must not each remove it (the second would remove the first one's new lock).
+expect "N14g check: take_over removes a dead lock only while it still holds what was judged dead, and a fresh guard holds it off" 0 "^ok$" python3 -I -B -c '
+import importlib.util, os, sys, tempfile, time
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); check = importlib.util.module_from_spec(spec); sys.modules["check"] = check; spec.loader.exec_module(check)
+lock = Path(tempfile.mkdtemp()) / "lock"; guard = lock.with_name("lock.takeover")
+lock.write_text("123\n"); check.take_over(lock, "999"); assert lock.read_text().strip() == "123", "a lock retaken meanwhile was removed"
+guard.touch(); check.take_over(lock, "123"); assert lock.exists(), "removed while another run held the guard"
+old = time.time() - 60; os.utime(guard, (old, old)); check.take_over(lock, "123"); assert not guard.exists(), "a dead run'"'"'s guard stayed"
+check.take_over(lock, "123"); assert not lock.exists() and not guard.exists(), "the dead lock stayed"
+print("ok")' "$chk"
+d=$(n12 readonly-lock); mkdir -p "$d/.git/openurzednik-check"; echo 999999 > "$d/.git/openurzednik-check/lock"
+if [ "$(id -u)" = 0 ]; then
+  skipped=$((skipped+1)); results+=("SKIP  N14h check: a dead lock it can't remove (root can write any folder)")
+else
+  chmod a-w "$d/.git/openurzednik-check"
+  expect "N14h check: a dead run's lock in a folder it can't write (the unlink fails) never raises: the run goes on" 0 "4 passed, 0 failed" bash -c "$(declare -f nfast); work='$work'; out=\$(nfast '$d' 2>&1); code=\$?; echo \"\$out\"; ! grep -q Traceback <<< \"\$out\" && exit \$code"
+  chmod u+w "$d/.git/openurzednik-check"
+fi
 d=$(n12 moving)
 expect "N15 check: a tree that changes during the run isn't recorded" 0 "4 passed, 0 failed" bash -c "$(declare -f nfast); work='$work'; NTOUCH='$d/new.txt' nfast '$d' >/dev/null && nfast '$d' --skip-if-passed"
 d=$(n12 ignored)
@@ -1417,7 +1436,7 @@ expect "V5d scoped: a file with no mutant to test passes and says so" 0 "no muta
 git -C "$d" checkout -q -b work
 echo "class A2 {}" >> "$d/src/Demo/A.cs"; echo "class P2 {}" >> "$d/src/Demo/Polyfills/P.cs"; echo "class B2 {}" >> "$d/src/Other/B.cs"; mkdir -p "$d/docs"; echo x > "$d/docs/a.md"
 git -C "$d" -c user.name=t -c user.email=t@t add -A && git -C "$d" -c user.name=t -c user.email=t@t commit -qm change
-expect "V6 scoped --changed-since: runs the shard on its changed file only (not the excluded one, another project's or a doc)" 0 "" bash -c "$(declare -f vrun); rm -f '$d/vcalls'; V_REPORT='$(vreport Killed)' vrun '$d' --changed-since develop >/dev/null && [ \$(wc -l < '$d/vcalls') = 1 ] && grep -q -- '-m \*\*/Demo/A.cs -m !\*\*/Polyfills/\*\*\$' '$d/vcalls' && ! grep -q 'P.cs\|B.cs' '$d/vcalls'"
+expect "V6 scoped --changed-since: runs the shard on its changed file only (not the excluded one, another project's or a doc), and names the range it compared" 0 "" bash -c "$(declare -f vrun); rm -f '$d/vcalls'; out=\$(V_REPORT='$(vreport Killed)' vrun '$d' --changed-since develop) && grep -q \"Compared [0-9a-f]*...HEAD ([0-9a-f]*) in .*: 3 changed C# file(s) under src/\" <<< \"\$out\" && [ \$(wc -l < '$d/vcalls') = 1 ] && grep -q -- '-m \*\*/Demo/A.cs -m !\*\*/Polyfills/\*\*\$' '$d/vcalls' && ! grep -q 'P.cs\|B.cs' '$d/vcalls'"
 git -C "$d" checkout -q -b docs-only develop; echo y > "$d/README.md"; git -C "$d" -c user.name=t -c user.email=t@t add -A && git -C "$d" -c user.name=t -c user.email=t@t commit -qm docs
 expect "V6b scoped --changed-since: a branch with no mutated src/ change runs nothing and passes" 0 "nothing to run" bash -c "$(declare -f vrun); rm -f '$d/vcalls'; vrun '$d' --changed-since develop; code=\$?; [ ! -e '$d/vcalls' ] && exit \$code"
 # One run at a time on the machine: the lock in the git common directory, shared by every worktree.
@@ -1425,7 +1444,11 @@ d=$(v lock)
 expect "V7 scoped: a second run waits while the first holds the lock, then runs" 0 "" bash -c "$(declare -f vrun); V_SLEEP=3 V_REPORT='$(vreport Killed)' vrun '$d' demo src/Demo/A.cs > '$work/v-first.out' & first=\$!; for n in \$(seq 50); do [ -e '$d/.git/openurzednik-stryker/lock' ] && break; sleep 0.1; done; out=\$(V_REPORT='$(vreport Killed)' vrun '$d' demo src/Demo/A.cs); code=\$?; wait \$first && [ \$code = 0 ] && grep -q 'waiting for the scoped Stryker run of pid' <<< \"\$out\" && [ \$(wc -l < '$d/vcalls') = 2 ] && [ ! -e '$d/.git/openurzednik-stryker/lock' ]"
 expect "V7b scoped: a dead run's lock is taken over without waiting" 0 "" bash -c "$(declare -f vrun); mkdir -p '$d/.git/openurzednik-stryker'; echo 2147483646 > '$d/.git/openurzednik-stryker/lock'; out=\$(V_REPORT='$(vreport Killed)' vrun '$d' demo src/Demo/A.cs) && ! grep -q waiting <<< \"\$out\" && [ ! -e '$d/.git/openurzednik-stryker/lock' ]"
 dn=$(v nolock); : > "$dn/.git/openurzednik-stryker"
-expect "V7d scoped: a lock it can't take (a file where its folder goes) stops the run before Stryker starts, never unlocked" 2 "can't take the scoped-run lock" bash -c "$(declare -f vrun); V_REPORT='$(vreport Killed)' vrun '$dn' demo src/Demo/A.cs; code=\$?; [ ! -e '$dn/vcalls' ] && exit \$code"
+expect "V7d scoped: a lock it can't take (a file where its folder goes) stops the run before Stryker starts, never unlocked" 2 "can't take the lock .*openurzednik-stryker/lock" bash -c "$(declare -f vrun); V_REPORT='$(vreport Killed)' vrun '$dn' demo src/Demo/A.cs; code=\$?; [ ! -e '$dn/vcalls' ] && exit \$code"
+# The worktree's own check.py lock: a scoped run and a check.py run (or the done-gate) in one worktree wait for each other.
+d8=$(v worktree-lock)
+expect "V8 scoped: while a scoped run goes, check.py in the same worktree doesn't start (its lock is held)" 0 "SKIP  another check.py run" bash -c "$(declare -f vrun); V_SLEEP=3 V_REPORT='$(vreport Killed)' vrun '$d8' demo src/Demo/A.cs > /dev/null & first=\$!; for n in \$(seq 50); do [ -e '$d8/.git/openurzednik-stryker/lock' ] && break; sleep 0.1; done; (cd '$d8' && python3 -I -B .github/scripts/check.py --fast --skip-if-passed); wait \$first && [ ! -e '$d8/.git/openurzednik-check/lock' ]"
+expect "V8b scoped: ... and a scoped run waits for a check.py run going in its worktree" 0 "waiting for the check.py run in this worktree" bash -c "$(declare -f vrun); sleep 3 & holder=\$!; mkdir -p '$d8/.git/openurzednik-check'; echo \$holder > '$d8/.git/openurzednik-check/lock'; V_REPORT='$(vreport Killed)' vrun '$d8' demo src/Demo/A.cs"
 git -C "$d" worktree add -q "$work/v lock-wt" -b other 2>/dev/null
 expect "V7c scoped: a run in another worktree waits for a live holder of the common directory's lock" 0 "waiting for the scoped Stryker run of pid" bash -c "$(declare -f vrun); sleep 3 & holder=\$!; mkdir -p '$d/.git/openurzednik-stryker'; echo \$holder > '$d/.git/openurzednik-stryker/lock'; mkdir -p '$work/v lock-wt/vbin'; cp '$d/vbin/dotnet' '$work/v lock-wt/vbin/'; V_REPORT='$(vreport Killed)' vrun '$work/v lock-wt' demo src/Demo/A.cs"
 

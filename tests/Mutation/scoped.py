@@ -20,8 +20,12 @@ artifacts/mutation/scoped/<shard>; the report before it is kept as previous-muta
 
 One scoped run at a time on the machine: a run takes the lock `openurzednik-stryker/lock` in the git common directory, which every
 worktree of the checkout shares (check.py's lock, `acquire_lock`), and waits while another live run holds it; a dead run's lock
-is taken over. A lock it can't take (no git, or the file can't be created or removed after LOCK_TRIES pauses) stops the run before
-Stryker starts: it never runs unlocked. Two Stryker runs side by side slow each other down and change neither result.
+is taken over. It also holds this worktree's own check.py lock for the whole run, so check.py doesn't start in the same worktree
+(it fails, or skips with --skip-if-passed, and the done-gate sends the agent back to wait) instead of building into the folders
+Stryker replaces assemblies in; a scoped run waits for a check.py run going there. A lock it can't take (no git, or the file
+can't be created or removed after LOCK_TRIES pauses) stops the run before Stryker starts: it never runs unlocked. Two Stryker
+runs side by side compete for the same cores.
+--changed-since prints the range and HEAD it compared and the worktree, so a run from the wrong folder shows.
 Output: per shard its counts and each undetected (Survived, NoCoverage) mutant as `file:line status mutator: replacement`.
 Exit codes: 0 no undetected mutant (also when no shard takes a changed file), 1 an undetected mutant, 2 a run failed (Stryker
 exited non-zero, no report, a RuntimeError), a file no named shard takes, a lock it can't take, or bad arguments.
@@ -86,21 +90,21 @@ def lock_folder() -> Path | None:
     return ROOT / result.stdout.strip() / "openurzednik-stryker" if result.returncode == 0 and result.stdout.strip() else None
 
 
-def take_lock() -> Path | None:
-    """Waits until no other scoped run holds the lock, then takes it; None when it can't be taken (the run must not start)."""
-    folder = lock_folder()
+def take_lock(folder: Path | None, holder: str) -> Path | None:
+    """Waits until no live run holds the lock in `folder`, then takes it; None when it can't be taken (the run must not start).
+    `holder` names the other run in the waiting line."""
     if folder is None:
-        print("can't take the scoped-run lock: no git common directory", file=sys.stderr)
+        print("can't take the lock: no git directory", file=sys.stderr)
         return None
     waiting_for, failures = None, 0
     while not isinstance(lock := tools.acquire_lock(folder), Path):
         if lock is None:  # an OSError (a full disk, no permission, a file another process keeps open)
             failures += 1
             if failures >= LOCK_TRIES:
-                print(f"can't take the scoped-run lock {tools.shown(folder / 'lock')} after {LOCK_TRIES} tries", file=sys.stderr)
+                print(f"can't take the lock {tools.shown(folder / 'lock')} after {LOCK_TRIES} tries", file=sys.stderr)
                 return None
         elif lock != waiting_for:
-            print(f"waiting for the scoped Stryker run of pid {lock} (one at a time on this machine)", flush=True)
+            print(f"waiting for {holder} of pid {lock}", flush=True)
             waiting_for = lock
         time.sleep(LOCK_POLL_SECONDS)
     return lock
@@ -155,6 +159,10 @@ def plan(shards: dict, argv: list[str]) -> dict[str, list[str]] | int:
         except ValueError as error:
             print(error, file=sys.stderr)
             return 2
+        base = run.merge_base(argv[1])
+        head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip()
+        # Shown, so that "nothing to run" from the wrong folder or branch is visible.
+        print(f"Compared {base[:12] if base else argv[1]}...HEAD ({head or '?'}) in {ROOT.as_posix()}: {len(changed)} changed C# file(s) under src/")
         existing = [path for path in changed if (ROOT / path).is_file()]  # a deleted file has nothing to mutate
         files = run.code_changes(argv[1], existing) if existing else []
         chosen = {name: [f for f in files if takes(shard, f)] for name, shard in shards.items()}
@@ -181,13 +189,21 @@ def main(argv: list[str]) -> int:
     if not chosen:
         print("No shard mutates a C# file under src/ that changed: nothing to run.")
         return 0
-    lock = take_lock()
-    if lock is None:
+    # This worktree's check.py lock first: a check.py run (or the done-gate) here would build into the obj/ and bin/ folders Stryker
+    # replaces assemblies in, so it waits for this run, and this run for it. Then the machine's lock: one scoped run at a time.
+    worktree = take_lock(tools.passes_dir(), "the check.py run in this worktree")
+    if worktree is None:
         return 2
     try:
-        results = [run_shard(shards[name], files) for name, files in chosen.items()]
+        machine = take_lock(lock_folder(), "the scoped Stryker run")  # one at a time on this machine
+        if machine is None:
+            return 2
+        try:
+            results = [run_shard(shards[name], files) for name, files in chosen.items()]
+        finally:
+            tools.release_lock(machine)
     finally:
-        lock.unlink(missing_ok=True)
+        tools.release_lock(worktree)
     code = 0
     for result, took in results:
         counts = ", ".join(f"{status} {result.counts.get(status, 0)}"
