@@ -79,7 +79,7 @@ public sealed class WhiteListFlatFileOptions
     /// <summary>
     /// The performance profile (ADR-0027): <see cref="WhiteListFlatFileProfile.Balanced"/> (the default),
     /// <see cref="WhiteListFlatFileProfile.Memory"/> or <see cref="WhiteListFlatFileProfile.Speed"/>. It sets the defaults of the
-    /// options where speed costs memory or threads, today <see cref="MaxMaskCandidateThreads"/> and the disk store's
+    /// options where speed costs memory or threads, today <see cref="MaxMaskCandidateThreads"/>, <see cref="ValidatorSecondThread"/> and the disk store's
     /// <see cref="WhiteListFlatFileDiskStoreOptions.ReadMethod"/> (which the store takes from whoever builds it, not from these options);
     /// an option set on its own wins over the profile.
     /// </summary>
@@ -93,6 +93,15 @@ public sealed class WhiteListFlatFileOptions
     /// every core is busy.
     /// </summary>
     public int? MaxMaskCandidateThreads { get; set; }
+
+    /// <summary>
+    /// Whether the check of a binary day file (every day the download client opens, decodes or refreshes) runs its structural checks,
+    /// the order of the lists, their indexes and the masks, on a second thread while the block checksums run on the calling thread.
+    /// It cuts the check's time and costs a thread-pool thread and a second 256 KiB read buffer while a day is checked; the checks
+    /// find the same errors either way. When <see langword="null"/>, <see cref="Profile"/> decides:
+    /// <see langword="false"/> with <see cref="WhiteListFlatFileProfile.Memory"/>, else <see langword="true"/>.
+    /// </summary>
+    public bool? ValidatorSecondThread { get; set; }
 
     /// <summary>
     /// Checks the values the package would reject, e.g. to fail at startup instead of on the first refresh.

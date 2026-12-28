@@ -37,7 +37,7 @@ public class ChecksumAlternatives : DataBenchmark
     public async Task<long> Baseline()
     {
         using var file = new FileStream(Data.BinaryPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous);
-        var result = await BinaryDayValidator.ValidateAsync(file, Data.Day, CancellationToken.None).ConfigureAwait(false);
+        var result = await BinaryDayValidator.ValidateAsync(file, Data.Day, false, CancellationToken.None).ConfigureAwait(false);
         Verifier.Expect(result.IsSuccess, "the validator rejected the data set's day file");
         return result.Value.ActiveCount;
     }

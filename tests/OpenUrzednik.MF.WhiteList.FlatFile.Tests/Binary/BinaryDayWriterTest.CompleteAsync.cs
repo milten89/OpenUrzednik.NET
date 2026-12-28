@@ -59,7 +59,7 @@ public partial class BinaryDayWriterTest
         file.AsSpan(4096, 192).ToArray().ShouldBe(active.SelectMany(h => h).ToArray());
         file.AsSpan(4096 + 192, 128).ToArray().ShouldBe(exempt.SelectMany(h => h).ToArray());
         using var stream = new MemoryStream(file);
-        var validated = await BinaryDayValidator.ValidateAsync(stream, SampleDay, TestContext.Current.CancellationToken);
+        var validated = await BinaryDayValidator.ValidateAsync(stream, SampleDay, false, TestContext.Current.CancellationToken);
         validated.IsSuccess.ShouldBeTrue();
         validated.Value.TransformationCount.ShouldBe(7);
     }
@@ -170,7 +170,7 @@ public partial class BinaryDayWriterTest
         BinaryDayInfo info;
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read))
         {
-            var validated = await BinaryDayValidator.ValidateAsync(stream, SampleDay, cancellationToken);
+            var validated = await BinaryDayValidator.ValidateAsync(stream, SampleDay, false, cancellationToken);
             validated.IsSuccess.ShouldBeTrue(validated.IsSuccess ? "" : validated.Errors[0].Message);
             info = validated.Value;
         }

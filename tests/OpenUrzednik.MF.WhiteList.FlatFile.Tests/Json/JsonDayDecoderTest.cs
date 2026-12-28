@@ -44,7 +44,7 @@ public sealed partial class JsonDayDecoderTest
         BinaryDayInfo info;
         using (var file = File.OpenRead(directory.File("day.bin")))
         {
-            var validated = await BinaryDayValidator.ValidateAsync(file, SampleDay, TestContext.Current.CancellationToken);
+            var validated = await BinaryDayValidator.ValidateAsync(file, SampleDay, false, TestContext.Current.CancellationToken);
             validated.IsSuccess.ShouldBeTrue(validated.IsSuccess ? "" : validated.Errors[0].Message);
             info = validated.Value;
         }

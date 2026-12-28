@@ -25,10 +25,43 @@ public sealed partial class BinaryDayValidatorTest
     private static async Task<byte[]> FileAsync(Faker faker, int active = 5, int exempt = 3)
         => await FileAsync(SortedHashes(faker, active), SortedHashes(faker, exempt), Mask, "XX10202525YYYYYYYYYYYYYYYY");
 
+    // Both paths (one thread, and the structural checks on a second thread) check the file, and they must report the same: every test
+    // that goes through here asserts it too. Returns the second thread's result.
     private static async Task<OpenUrzednikResult<BinaryDayInfo>> ValidateAsync(byte[] file, DateOnly? expected = null)
     {
+        var oneThread = await ValidateAsync(file, secondThread: false, expected);
+        var twoThreads = await ValidateAsync(file, secondThread: true, expected);
+        ShouldBeTheSame(twoThreads, oneThread);
+        return twoThreads;
+    }
+
+    private static async Task<OpenUrzednikResult<BinaryDayInfo>> ValidateAsync(byte[] file, bool secondThread, DateOnly? expected = null)
+    {
         using var stream = new MemoryStream(file);
-        return await BinaryDayValidator.ValidateAsync(stream, expected ?? SampleDay, TestContext.Current.CancellationToken);
+        return await BinaryDayValidator.ValidateAsync(stream, expected ?? SampleDay, secondThread, TestContext.Current.CancellationToken);
+    }
+
+    private static void ShouldBeTheSame(OpenUrzednikResult<BinaryDayInfo> actual, OpenUrzednikResult<BinaryDayInfo> expected)
+    {
+        actual.IsSuccess.ShouldBe(expected.IsSuccess);
+        if (expected.IsSuccess)
+        {
+            actual.Value.Date.ShouldBe(expected.Value.Date);
+            actual.Value.TransformationCount.ShouldBe(expected.Value.TransformationCount);
+            actual.Value.ActiveCount.ShouldBe(expected.Value.ActiveCount);
+            actual.Value.ExemptCount.ShouldBe(expected.Value.ExemptCount);
+            actual.Value.Masks.ShouldBe(expected.Value.Masks);
+            return;
+        }
+
+        actual.Errors.Count.ShouldBe(expected.Errors.Count);
+        for (var i = 0; i < expected.Errors.Count; i++)
+        {
+            actual.Errors[i].GetType().ShouldBe(expected.Errors[i].GetType());
+            actual.Errors[i].Message.ShouldBe(expected.Errors[i].Message);
+            actual.Errors[i].Metadata.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}")
+                .ShouldBe(expected.Errors[i].Metadata.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}"));
+        }
     }
 
     private static long ReadInt64(byte[] file, int offset) => BinaryPrimitives.ReadInt64LittleEndian(file.AsSpan(offset));

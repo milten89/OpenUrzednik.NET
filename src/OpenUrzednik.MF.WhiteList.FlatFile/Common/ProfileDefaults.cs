@@ -25,6 +25,22 @@ internal static class ProfileDefaults
     }
 
     /// <summary>
+    /// Whether the binary day file's check runs its structural checks (order, indexes, masks) on a second thread while the checksums
+    /// run: <see cref="WhiteListFlatFileOptions.ValidatorSecondThread"/> when set, else <see langword="false"/> with
+    /// <see cref="WhiteListFlatFileProfile.Memory"/> and <see langword="true"/> with the other profiles.
+    /// </summary>
+    /// <param name="options">Validated options.</param>
+    internal static bool ValidatorSecondThread(WhiteListFlatFileOptions options)
+    {
+        // HasValue and GetValueOrDefault, not `??`: Stryker's mutant that drops the right side wouldn't compile (ADR-0028).
+        var configured = options.ValidatorSecondThread;
+        if (configured.HasValue)
+            return configured.GetValueOrDefault();
+
+        return options.Profile != WhiteListFlatFileProfile.Memory;
+    }
+
+    /// <summary>
     /// How the disk store reads a day file: <see cref="WhiteListFlatFileDiskStoreOptions.ReadMethod"/> when the app set it, else
     /// <see cref="WhiteListFlatFileReadMethod.RandomAccess"/> with <see cref="WhiteListFlatFileProfile.Memory"/> and
     /// <see cref="WhiteListFlatFileReadMethod.MemoryMapped"/> with the other profiles. Whoever builds the store from the flat-file

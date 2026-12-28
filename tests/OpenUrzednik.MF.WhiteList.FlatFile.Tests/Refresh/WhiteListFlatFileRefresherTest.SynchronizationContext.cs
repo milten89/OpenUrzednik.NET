@@ -60,7 +60,10 @@ public sealed partial class WhiteListFlatFileRefresherTest
         using var served = new YieldingStream(new MemoryStream(MinistryArchive()), clientSchedule);
         var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(served) }));
         _httpClients.Add(httpClient);
-        var client = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _work.FullPath }, new FakeTimeProvider(Now))
+        // The validator checks on one thread here: with a second thread, a read after the first wait for a check starts on the thread pool,
+        // not on the caller's context, which this test asserts for the late call (BinaryDayValidatorTest covers the second thread).
+        var options = new WhiteListFlatFileOptions { WorkDirectory = _work.FullPath, ValidatorSecondThread = false };
+        var client = new WhiteListFlatFileDownloadClient(httpClient, options, new FakeTimeProvider(Now))
         {
             WrapWorkFile = file => new YieldingStream(file, clientSchedule),
             DecoderSettings = new DecoderSettings { WrapFile = file => new YieldingStream(file, clientSchedule) },

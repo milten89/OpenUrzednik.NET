@@ -116,15 +116,15 @@ var verifier = new WhiteListFlatFileVerifier(store, new WhiteListFlatFileOptions
 
 ### The three profiles
 
-| Profile | For | A check's mask candidates | Disk store |
-|---|---|---|---|
-| `Balanced` (the default) | A server that runs many checks at once | On the calling thread | Maps the day file |
-| `Memory` | A small container or a low memory limit | On the calling thread | Meant to read the day file with file reads (`RandomAccess`, the prefix indexes in memory); set `ReadMethod` yourself for now, as [below](#options-a-profile-sets) says |
-| `Speed` | An app that waits on one check at a time | Spread over the cores | Maps the day file |
+| Profile | For | A check's mask candidates | Disk store | Check of a day file |
+|---|---|---|---|---|
+| `Balanced` (the default) | A server that runs many checks at once | On the calling thread | Maps the day file | Structural checks on a second thread |
+| `Memory` | A small container or a low memory limit | On the calling thread | Meant to read the day file with file reads (`RandomAccess`, the prefix indexes in memory); set `ReadMethod` yourself for now, as [below](#options-a-profile-sets) says | One thread |
+| `Speed` | An app that waits on one check at a time | Spread over the cores | Maps the day file | Structural checks on a second thread |
 
 Resource use, the same in every profile except for the threads:
 
-- **Threads:** `Balanced` and `Memory` start none. `Speed` runs a check's mask candidates on up to one thread-pool thread per logical processor, the calling thread among them, and at most one thread per four candidates (per candidate where the CPU has no AVX2, and on the `netstandard2.0` build: .NET Framework, .NET 8 and .NET 9).
+- **Threads:** the check of a day file the download client opens, decodes or refreshes (every refresh) runs its structural checks (the order of both lists, both prefix indexes, the masks) on a thread-pool thread while the calling thread computes the blocks' checksums, with `Balanced` and `Speed`; `Memory` checks on the calling thread. That second thread runs for the length of the check only, and it costs a second 256 KiB read buffer (+1.7 MB in the prototype of [#485](https://github.com/milten89/OpenUrzednik.NET/issues/485), whose buffers were larger). Besides that, `Balanced` and `Memory` start no thread of their own for a lookup or a check. `Speed` runs a check's mask candidates on up to one thread-pool thread per logical processor, the calling thread among them, and at most one thread per four candidates (per candidate where the CPU has no AVX2, and on the `netstandard2.0` build: .NET Framework, .NET 8 and .NET 9).
 - **Private memory:** about 50 MB with the disk store.
 - **Working set:** about 300 MB with `Balanced` and `Speed`, mostly the mapped day file's pages, which processes on one machine share and the operating system takes back under memory pressure; about 73 MB with `Memory`, which maps nothing (.NET 10, Windows; measured in #464 on a prototype of the same design, not on the library's store; the prefix indexes add 512 KiB).
 - **Disk:** about 237 MB per stored day, and about 0.5 GB more while a day is prepared ([Work directory and disk space](#work-directory-and-disk-space)).
@@ -148,6 +148,7 @@ var options = new WhiteListFlatFileOptions
 {
     Profile = WhiteListFlatFileProfile.Speed,
     MaxMaskCandidateThreads = 4, // at most four threads per check instead of every logical processor
+    ValidatorSecondThread = false, // check a day file on one thread, whatever the profile says
 };
 var storeOptions = new WhiteListFlatFileDiskStoreOptions
 {
@@ -160,6 +161,7 @@ The disk store takes no `WhiteListFlatFileOptions`, so it doesn't see the profil
 | Option | `Balanced` | `Memory` | `Speed` | What it changes |
 |---|---|---|---|---|
 | `WhiteListFlatFileDiskStoreOptions.ReadMethod` | `MemoryMapped` | `RandomAccess` | `MemoryMapped` | How a lookup reads the day file. `MemoryMapped` maps it: a lookup reads the pages through the mapping and takes 0.3 to 0.4 µs for a hit or a miss and about 9 µs for the 24 candidates of a virtual account (.NET 10, Windows; .NET Framework: 0.35 to 0.7 µs and 16 µs), and the pages are the working set. `RandomAccess` reads the two prefix indexes into memory (512 KiB) when it opens a day, then one bucket of each list a lookup searches (about 3 KB in today's active list) with one positioned read, and maps nothing: a hit in the active list takes 3 to 5 µs, a hit in the exempt list or a miss 6 to 10 µs (it reads both lists), and the 24 candidates 0.2 ms (.NET Framework: 4.5, 8 to 9 µs and 0.19 ms). A lookup allocates the same either way (a pooled buffer holds the bucket, and the check of a block adds nothing); `RandomAccess` holds one open file per stored day, and the process's working set falls from about 300 MB to about 73 MB (measured in #464 on a prototype of this design). A whole check takes about 10.2 to 10.4 ms with either, since the lookups are 1 to 4 % of it. |
+| `ValidatorSecondThread` | `true` | `false` | `true` | Where the structural checks of a binary day file run, whenever the download client checks one (`DownloadAsync`, `OpenArchiveAsync` and `OpenBinaryAsync`, so every refresh). `true` runs them on a thread-pool thread while the calling thread computes the block checksums and the next part of the file is read, so the two halves of the check overlap: on the real day of 14.12.2026 the full check took 99 ms against 142 ms on .NET 10 and 103 ms against 171 ms on .NET Framework (a prototype of this design in #485, whose checksum was SHA-256 of the whole file; the package checks the blocks' XXH3-64 instead, so the package's own figures differ, and the PR of #485 has its benchmark). It costs a thread-pool thread for the check and a second read buffer (256 KiB; +1.7 MB in the prototype); the checks find the same errors on both paths. The second thread needs a free core to pay off. The sort check itself, in every profile, compares each hash as eight `ulong`s: 5.3 ms against 9.0 ms with the hash struct's `CompareTo` over the day's 3.3 million active hashes (.NET 10; about 20 ms saved on .NET Framework, #485's prototype). |
 | `MaxMaskCandidateThreads` | 1 | 1 | `Environment.ProcessorCount` | The most threads one check's mask candidates run on. More threads cut one check's latency: the 24 chains take 3.60 ms over 24 cores against 10.26 ms on one thread (.NET 10; 7.65 ms against 52.45 ms on .NET Framework). But each check splits and joins its work, and runs four vector lanes per thread instead of eight (on a CPU with AVX-512), so with every core busy a server does about 20 to 25 % fewer checks per second. Memory: a few kilobytes per check either way. |
 
 ### Containers

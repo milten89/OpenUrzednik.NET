@@ -513,7 +513,7 @@ internal sealed partial class Verifier
         await File.WriteAllBytesAsync(damaged, flipped).ConfigureAwait(false);
         using (var file = new FileStream(damaged, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous))
         {
-            var package = await BinaryDayValidator.ValidateAsync(file, day.Header.Date, CancellationToken.None).ConfigureAwait(false);
+            var package = await BinaryDayValidator.ValidateAsync(file, day.Header.Date, false, CancellationToken.None).ConfigureAwait(false);
             Expect(package.IsFailure, "the package's validator accepts a changed byte");
         }
 
