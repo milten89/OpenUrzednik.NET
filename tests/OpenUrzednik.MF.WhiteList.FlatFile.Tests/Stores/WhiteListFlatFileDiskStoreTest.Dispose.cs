@@ -35,10 +35,11 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var (active, _) = await MinistryHashesAsync();
         var (store, directory) = await DiskStoreWithAsync(await MinistryAsync());
         Task? dispose = null;
-        store.Days.AfterMapping = () =>
+        store.Days.AfterMapping = (_, _) =>
         {
             dispose = Task.Run(store.Dispose, Token);
             PollUntil(() => store.Days.IsDisposed || dispose.IsCompleted);
+            return Task.CompletedTask;
         };
 
         // Act
@@ -58,7 +59,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var (store, directory) = await DiskStoreWithAsync(await MinistryAsync());
         var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        HoldChecks(store, MinistryDay, gate.Task, started);
+        HoldOpenings(store, MinistryDay, gate.Task, started);
         var find = store.FindAsync(MinistryDay, [active[0]], Token);
         var getDay = store.GetDayAsync(MinistryDay, Token);
         await SignalledAsync(started.Task, find, getDay);
@@ -84,7 +85,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var (store, directory, path) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Remove, logger);
         var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        HoldChecks(store, MinistryDay, gate.Task, started);
+        HoldOpenings(store, MinistryDay, gate.Task, started);
         var find = store.FindAsync(MinistryDay, [active[0]], Token);
         await SignalledAsync(started.Task, find);
 

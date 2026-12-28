@@ -40,6 +40,9 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveContent.Stream.get ->
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind.Binary = 2 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind.MinistryArchive = 1 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveKind
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileBlockDamagedError
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileBlockDamagedError.Offset.get -> long
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileBlockDamagedError.WhiteListFlatFileBlockDamagedError(string! message, long offset) -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileChecksumInvalidError
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileChecksumInvalidError.WhiteListFlatFileChecksumInvalidError(string! message) -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileChecksumMismatchError
@@ -87,6 +90,7 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNotSortedError
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNotSortedError.Index.get -> long
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNotSortedError.List.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileList
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileNotSortedError.WhiteListFlatFileNotSortedError(string! message, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileList list, long index) -> void
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileBlockDamagedError.OffsetMetadataKey = "offset" -> string!
 const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCountMismatchError.ActiveCountMetadataKey = "activeCount" -> string!
 const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCountMismatchError.ActualLengthMetadataKey = "actualLength" -> string!
 const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileCountMismatchError.ExemptCountMetadataKey = "exemptCount" -> string!

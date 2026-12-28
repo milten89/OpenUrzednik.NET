@@ -31,8 +31,12 @@ public sealed partial class BinaryDayHeaderTest
         Int64(64).ShouldBe(4096 + (5 * 64));
         Int64(72).ShouldBe(4096 + (5 * 64) + 262_144);
         Int64(80).ShouldBe(4096 + (5 * 64) + (2 * 262_144));
-        Int64(88).ShouldBe(4096 + (5 * 64) + (2 * 262_144) + 26);
-        header.Skip(96).ShouldAllBe(b => b == 0);
+        // The masks end at 528,730; the table starts at the next multiple of 4096 and holds one 8-byte entry per block before it.
+        Int64(88).ShouldBe(532_480 + (129 * 8));
+        Int64(96).ShouldBe(532_480);
+        Int64(104).ShouldBe(129);
+        Int32(112).ShouldBe(4096);
+        header.Skip(116).ShouldAllBe(b => b == 0);
     }
 
     [Fact]
@@ -42,7 +46,12 @@ public sealed partial class BinaryDayHeaderTest
         var header = Written(active: FlatFileLimits.MaxListCount, exempt: FlatFileLimits.MaxListCount, masks: FlatFileLimits.MaxMaskCount);
 
         // Assert
-        BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(88)).ShouldBe(4096 + (2L * (1L << 26) * 64) + (2 * 262_144) + (10_000 * 26));
+        var masksEnd = 4096 + (2L * (1L << 26) * 64) + (2 * 262_144) + (10_000 * 26);
+        var tableOffset = (masksEnd + 4095) / 4096 * 4096;
+        var blocks = (tableOffset - 4096) / 4096;
+        BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(88)).ShouldBe(tableOffset + (blocks * 8));
+        BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(96)).ShouldBe(tableOffset);
+        BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(104)).ShouldBe(blocks);
         Read(header).ShouldBeNull();
     }
 }

@@ -18,7 +18,8 @@ namespace OpenUrzednik.Benchmarks.Alternatives.Integrity;
 /// <summary>
 /// #505: one block's checksum by block size, from memory: 16 blocks per operation, cycling through 16 MiB of the active list (more
 /// than the CPU caches hold, as a lookup's blocks are). <c>MB/s</c> is the block size over the mean. XXH128 is the header checksum's
-/// algorithm (#486), for scale; CRC-32C runs on .NET only.
+/// algorithm (#486), for scale; CRC-32C through <c>BitOperations</c> runs on .NET only, and <c>Crc32CLibrary</c> is
+/// <c>System.IO.Hashing</c> 11.0's CRC-32C (<c>Crc32ParameterSet.Crc32C</c>, #506) on every runtime.
 /// </summary>
 [MemoryDiagnoser]
 [Config(typeof(FlatFileConfig))]
@@ -55,6 +56,21 @@ public class BlockHashAlternatives : DataBenchmark
     [Benchmark(OperationsPerInvoke = Blocks)]
     [RunsOn(Runs.Net)]
     public ulong Crc32C() => Run(BlockHash.Crc32C);
+
+    [Benchmark(OperationsPerInvoke = Blocks)]
+    public ulong Crc32CLibrary()
+    {
+        var sum = 0UL;
+        var next = _next;
+        for (var i = 0; i < Blocks; i++)
+        {
+            sum += System.IO.Hashing.Crc32.HashToUInt32(System.IO.Hashing.Crc32ParameterSet.Crc32C, _bytes.AsSpan(next, BlockSize));
+            next = Advance(next);
+        }
+
+        _next = next;
+        return sum;
+    }
 
     [Benchmark(OperationsPerInvoke = Blocks)]
     public ulong XxHash128()

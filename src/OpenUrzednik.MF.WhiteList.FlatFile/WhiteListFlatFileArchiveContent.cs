@@ -8,7 +8,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// </summary>
 /// <remarks>
 /// A content only carries the bytes; the download client checks them when it opens the day (the ministry's checksum for
-/// <see cref="WhiteListFlatFileArchiveKind.MinistryArchive"/>; the header, the SHA-256, the counts, the sort order, the indexes and
+/// <see cref="WhiteListFlatFileArchiveKind.MinistryArchive"/>; the header, the checksums, the counts, the sort order, the indexes and
 /// the masks for <see cref="WhiteListFlatFileArchiveKind.Binary"/>), so an archive format never builds a <see cref="WhiteListFlatFileDay"/> itself.
 /// </remarks>
 public sealed class WhiteListFlatFileArchiveContent : IDisposable

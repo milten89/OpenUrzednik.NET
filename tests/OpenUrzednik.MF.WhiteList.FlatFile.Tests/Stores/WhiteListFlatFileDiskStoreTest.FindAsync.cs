@@ -7,6 +7,8 @@ using NSubstitute;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Telemetry;
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
@@ -16,9 +18,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 public sealed partial class WhiteListFlatFileDiskStoreTest
 {
     [Fact]
-    public async Task FindAsync_ActiveIndexChangedOnDisk_ReturnsChecksumMismatch()
+    public async Task FindAsync_ActiveIndexChangedOnDisk_ReturnsBlockDamagedAtTheSlotsBlock()
     {
-        // Arrange: every slot past the list's end, without a new checksum: the store's check finds it before any lookup.
+        // Arrange: every slot past the list's end, without new checksums: the lookup's check of the slot's block finds it.
         var (active, _) = await MinistryHashesAsync();
         var bytes = await StoredMinistryBytesAsync();
         using var directory = new TempDirectory();
@@ -26,13 +28,15 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var path = directory.File("20191121.bin");
         await File.WriteAllBytesAsync(path, bytes, Token);
         Overwrite(path, Layout(path).ActiveIndexOffset, Enumerable.Repeat((byte)0xFF, FlatFile.Binary.BinaryDayFormat.IndexLength).ToArray());
+        var activeBytes = new byte[WhiteListFlatFileHash.Size];
+        active[0].CopyTo(activeBytes);
+        var slot = Layout(path).ActiveIndexOffset + (DayCorruptions.Prefix(activeBytes) * 4);
 
         // Act
         var result = await store.FindAsync(MinistryDay, [active[0]], Token);
 
         // Assert
-        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
-        error.Expected.ShouldNotBe(error.Actual);
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(DayCorruptions.BlockOf(slot));
     }
 
     [Fact]
@@ -128,7 +132,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         // Arrange
         var (active, _) = await MinistryHashesAsync();
         var (store, _) = await DiskStoreWithAsync(await MinistryAsync());
-        var checks = CountChecks(store);
+        var openings = CountOpenings(store);
         (await store.FindAsync(MinistryDay, [active[0]], Token)).IsSuccess.ShouldBeTrue();
 
         // Act
@@ -142,7 +146,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         third.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
         info.Value.ActiveCount.ShouldBe(ArchiveFixtures.ActiveCount);
         infoAgain.Value.ActiveCount.ShouldBe(ArchiveFixtures.ActiveCount);
-        checks.Value.ShouldBe(1);
+        openings.Value.ShouldBe(1);
     }
 
     [Fact]
@@ -186,15 +190,13 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         // Arrange
         var (active, _) = await MinistryHashesAsync();
         var (store, _, _) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Keep);
-        var checks = CountChecks(store);
         var first = await store.FindAsync(MinistryDay, [active[0]], Token);
 
         // Act
         var second = await store.FindAsync(MinistryDay, [active[0]], Token);
         var info = await store.GetDayAsync(MinistryDay, Token);
 
-        // Assert
-        checks.Value.ShouldBe(1);
+        // Assert: the same error, not one of a new check.
         ShouldBeDamaged(second);
         second.Errors[0].ShouldBeSameAs(first.Errors[0]);
         info.Errors.ShouldHaveSingleItem().ShouldBeSameAs(first.Errors[0]);
@@ -208,7 +210,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var (active, _) = await MinistryHashesAsync();
         var good = await StoredMinistryBytesAsync();
         var (store, _, path) = await DamagedStoreAsync(WhiteListFlatFileDamagedDay.Keep);
-        var checks = CountChecks(store);
+        var openings = CountOpenings(store);
         ShouldBeDamaged(await store.FindAsync(MinistryDay, [active[0]], Token));
         var damagedTime = File.GetLastWriteTimeUtc(path);
         await File.WriteAllBytesAsync(path, good, Token);
@@ -219,7 +221,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
 
         // Assert
         result.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
-        checks.Value.ShouldBe(2);
+        openings.Value.ShouldBe(2);
     }
 
     [Fact]
@@ -280,7 +282,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var good = await StoredMinistryBytesAsync();
         var (logger, damageLogged) = SignalDamage();
         var (store, directory, path) = await DamagedStoreAsync(damagedDay, logger);
-        var checks = CountChecks(store);
+        var openings = CountOpenings(store);
         await store.Days.Writes.WaitAsync(Token);
         Task<OpenUrzednikResult<WhiteListFlatFileMatch>> find;
         try
@@ -304,7 +306,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         ShouldBeDamaged(result);
         Names(directory).ShouldBe(["20191121.bin"]);
         (await store.FindAsync(MinistryDay, [active[0]], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
-        checks.Value.ShouldBe(2);
+        openings.Value.ShouldBe(2);
     }
 
     [Theory]
@@ -347,7 +349,6 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var (active, _) = await MinistryHashesAsync();
         var logger = Substitute.For<IOpenUrzednikLogger>();
         var (store, directory, _) = await DamagedStoreAsync(damagedDay, logger);
-        var checks = CountChecks(store);
         var failing = true;
         FailMoves(store, (_, destination) => failing && Path.GetFileName(destination).StartsWith(prefix, StringComparison.Ordinal),
             () => new UnauthorizedAccessException("Denied."));
@@ -359,12 +360,11 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         failing = false;
         var renamed = await store.FindAsync(MinistryDay, [active[0]], Token);
 
-        // Assert: one check and one log entry in all.
+        // Assert: one check and one log entry in all (each check of a damaged file logs it).
         refused.ShouldBe(["20191121.bin"]);
         ShouldBeDamaged(renamed);
         ShouldBeDayNotFound(await store.FindAsync(MinistryDay, [active[0]], Token), MinistryDay);
         Names(directory).Length.ShouldBe(filesLeft);
-        checks.Value.ShouldBe(1);
         logger.ReceivedCalls().Count().ShouldBe(1);
     }
 
@@ -390,10 +390,10 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         // Arrange
         var (active, _) = await MinistryHashesAsync();
         var (store, directory) = await DiskStoreWithAsync(await MinistryAsync());
-        var checks = CountChecks(store);
+        var openings = CountOpenings(store);
         var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        HoldChecks(store, MinistryDay, gate.Task, started);
+        HoldOpenings(store, MinistryDay, gate.Task, started);
         var first = store.FindAsync(MinistryDay, [active[0]], Token);
         await SignalledAsync(started.Task, first);
 
@@ -408,7 +408,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         (await Within(first)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
         (await Within(second)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
         (await Within(info)).Value.ActiveCount.ShouldBe(ArchiveFixtures.ActiveCount);
-        checks.Value.ShouldBe(1);
+        openings.Value.ShouldBe(1);
         store.Dispose();
         MappedFiles.ShouldBeReleased(directory.File("20191121.bin"));
     }
@@ -423,7 +423,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var (store, _) = await DiskStoreWithAsync(await MinistryAsync(), await SyntheticAsync(hashes, []));
         var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        HoldChecks(store, MinistryDay, gate.Task, started);
+        HoldOpenings(store, MinistryDay, gate.Task, started);
         var ministry = store.FindAsync(MinistryDay, [active[0]], Token);
         await SignalledAsync(started.Task, ministry);
         WhiteListFlatFileMatch synthetic;
@@ -448,12 +448,12 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         // Arrange
         var (active, _) = await MinistryHashesAsync();
         var (store, directory) = await DiskStoreWithAsync(await MinistryAsync());
-        var checks = CountChecks(store);
-        var validate = store.Days.Validate;
+        var openings = CountOpenings(store);
+        var afterMapping = store.Days.AfterMapping;
         var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        HoldChecks(store, MinistryDay, gate.Task, started, ended);
+        HoldOpenings(store, MinistryDay, gate.Task, started, ended);
         using var cancellation = new CancellationTokenSource();
         var find = store.FindAsync(MinistryDay, [active[0]], cancellation.Token);
         await SignalledAsync(started.Task, find);
@@ -468,9 +468,9 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         gate.SetResult(true);
         (await Within(ended.Task)).ShouldBeTrue();
         PollUntil(() => IsReleased(directory.File("20191121.bin"))).ShouldBeTrue();
-        store.Days.Validate = validate;
+        store.Days.AfterMapping = afterMapping;
         (await store.FindAsync(MinistryDay, [active[0]], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
-        checks.Value.ShouldBe(1, "the cancelled check stopped before the counted one; the later lookup checks the day itself");
+        openings.Value.ShouldBe(1, "the cancelled opening stopped before the counted one; the later lookup opens the day itself");
     }
 
     [Fact]
@@ -482,7 +482,7 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        HoldChecks(store, MinistryDay, gate.Task, started, ended);
+        HoldOpenings(store, MinistryDay, gate.Task, started, ended);
         using var cancellation = new CancellationTokenSource();
         var cancelled = store.FindAsync(MinistryDay, [active[0]], cancellation.Token);
         var other = store.FindAsync(MinistryDay, [active[1]], Token);
@@ -504,14 +504,14 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     public async Task FindAsync_CorruptedDayFile_ReturnsATypedErrorOrTheReferenceAnswer()
     {
         // Arrange: the corruption sweep's cases for the store (DayCorruptions): the header bits that get past the header check, the
-        // lengths the store tells apart, the header changes that pass that check and the changes behind the header. Each case is a day
-        // file in a directory and a store of its own.
+        // lengths the store tells apart, the header changes that pass that check and damaged blocks. Each case is a day file in a
+        // directory and a store of its own.
         var faker = new Faker().WithConstantSeed();
         var day = await DayCorruptions.CreateAsync(faker);
         var corruptions = DayCorruptions.SampledHeaderFlips().Select(flip => DayCorruptions.Flip(flip.Offset, flip.Bit))
             .Concat(DayCorruptions.StoreTruncations(day))
-            .Concat(DayCorruptions.LayoutChanges(day))
-            .Concat(DayCorruptions.BodyChanges(day))
+            .Concat(DayCorruptions.LayoutChanges())
+            .Concat(DayCorruptions.BlockDamages(day))
             .ToList();
         var probes = day.Probes().ToList();
         using var directory = new TempDirectory();
@@ -557,5 +557,112 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         logger.WhenForAnyArgs(l => l.Log<string, string, WhiteListFlatFileDamagedDay>(default, default, default, default!, default!, default!, default!,
             default!, default!, default)).Do(_ => logged.TrySetResult(true));
         return (logger, logged.Task);
+    }
+
+    [Fact]
+    public async Task FindAsync_DamagedBlockKept_FailsOnlyTheLookupsThatReadItAndLogsItOnce()
+    {
+        // Arrange
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var (store, directory, active) = await DamagedBlockStoreAsync(WhiteListFlatFileDamagedDay.Keep, logger);
+
+        // Act
+        var first = await store.FindAsync(SyntheticDay, [StoreDays.Hash(active[10])], Token);
+        var again = await store.FindAsync(SyntheticDay, [StoreDays.Hash(active[20])], Token);
+        var otherBlock = await store.FindAsync(SyntheticDay, [StoreDays.Hash(active[150])], Token);
+        var info = await store.GetDayAsync(SyntheticDay, Token);
+
+        // Assert
+        var error = first.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>();
+        error.Offset.ShouldBe(BinaryDayFormat.HeaderLength);
+        again.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BinaryDayFormat.HeaderLength);
+        otherBlock.Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        info.Value.ActiveCount.ShouldBe(200);
+        Names(directory).ShouldBe([SyntheticName]);
+        logger.Received(1).Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.StoredDayDamaged, null,
+            "MF White List flat file of {date} in the disk store has a damaged block at offset {offset}; handled by {damagedDay}",
+            "date", "2026-12-12", "offset", (long)BinaryDayFormat.HeaderLength, "damagedDay", WhiteListFlatFileDamagedDay.Keep);
+        logger.ReceivedCalls().Count().ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(WhiteListFlatFileDamagedDay.Remove, "the store removes the day.", 0)]
+    [InlineData(WhiteListFlatFileDamagedDay.Quarantine, "the store quarantines the day.", 1)]
+    public async Task FindAsync_DamagedBlockRemovedOrQuarantined_FailsTheLookupThenTheDayIsGone(WhiteListFlatFileDamagedDay damagedDay, string ending,
+        int filesLeft)
+    {
+        // Arrange
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var (store, directory, active) = await DamagedBlockStoreAsync(damagedDay, logger);
+        (await store.FindAsync(SyntheticDay, [StoreDays.Hash(active[150])], Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+
+        // Act
+        var result = await store.FindAsync(SyntheticDay, [StoreDays.Hash(active[10])], Token);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>();
+        error.Offset.ShouldBe(BinaryDayFormat.HeaderLength);
+        error.Message.ShouldEndWith(ending);
+        ShouldBeDayNotFound(await store.FindAsync(SyntheticDay, [StoreDays.Hash(active[150])], Token), SyntheticDay);
+        (await store.ListDaysAsync(Token)).Value.ShouldBeEmpty();
+        Names(directory).Length.ShouldBe(filesLeft);
+        Names(directory).ShouldNotContain(SyntheticName);
+        logger.ReceivedCalls().Count().ShouldBe(1);
+        ShouldMapNothingIn(directory);
+    }
+
+    [Theory]
+    [InlineData(WhiteListFlatFileDamagedDay.Remove, ".deleted-", 0)]
+    [InlineData(WhiteListFlatFileDamagedDay.Quarantine, ".damaged-", 1)]
+    public async Task FindAsync_DamagedBlockCannotBeRenamed_ThrowsAndLaterTriesOnlyTheRenameAgain(WhiteListFlatFileDamagedDay damagedDay, string prefix,
+        int filesLeft)
+    {
+        // Arrange
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var (store, directory, active) = await DamagedBlockStoreAsync(damagedDay, logger);
+        var openings = CountOpenings(store);
+        var failing = true;
+        FailMoves(store, (_, destination) => failing && Path.GetFileName(destination).StartsWith(prefix, StringComparison.Ordinal),
+            () => new UnauthorizedAccessException("Denied."));
+        await Should.ThrowAsync<UnauthorizedAccessException>(() => store.FindAsync(SyntheticDay, [StoreDays.Hash(active[10])], Token));
+
+        // Act: a lookup of an intact block tries the rename again too, as the day is recorded as damaged.
+        await Should.ThrowAsync<UnauthorizedAccessException>(() => store.FindAsync(SyntheticDay, [StoreDays.Hash(active[150])], Token));
+        var refused = Names(directory);
+        failing = false;
+        var renamed = await store.FindAsync(SyntheticDay, [StoreDays.Hash(active[150])], Token);
+
+        // Assert: one opening and one log entry in all.
+        refused.ShouldBe([SyntheticName]);
+        renamed.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BinaryDayFormat.HeaderLength);
+        ShouldBeDayNotFound(await store.FindAsync(SyntheticDay, [StoreDays.Hash(active[150])], Token), SyntheticDay);
+        Names(directory).Length.ShouldBe(filesLeft);
+        openings.Value.ShouldBe(1);
+        logger.ReceivedCalls().Count().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task FindAsync_TableNotMatchingTheHeader_FailsTheOpeningWithoutAWholeCheck()
+    {
+        // Arrange: the first table entry changed, so the header's checksum no longer covers the table; every other byte is as imported,
+        // so a whole check of the file would pass it, and no lookup reads block 0's entry.
+        var faker = NewFaker();
+        var active = Hashes(faker, 200);
+        var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(active, []));
+        var path = directory.File(SyntheticName);
+        var tableOffset = Layout(path).TableOffset;
+        var good = await File.ReadAllBytesAsync(path, Token);
+        Overwrite(path, tableOffset, [(byte)(good[tableOffset] ^ 0x01)]);
+
+        // Act
+        var result = await store.FindAsync(SyntheticDay, [StoreDays.Hash(active[150])], Token);
+
+        // Assert: the day is damaged like any other (Keep, the default, leaves the file and answers with the same error).
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
+        error.Algorithm.ShouldBe("XXH128");
+        error.Expected.ShouldBe(Convert.ToHexStringLower(good.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength)));
+        error.Actual.ShouldNotBe(error.Expected);
+        (await store.GetDayAsync(SyntheticDay, Token)).Errors.ShouldHaveSingleItem().ShouldBeSameAs(error);
+        Names(directory).ShouldBe([SyntheticName]);
     }
 }

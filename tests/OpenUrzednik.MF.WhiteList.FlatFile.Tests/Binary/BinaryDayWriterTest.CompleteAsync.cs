@@ -165,6 +165,7 @@ public partial class BinaryDayWriterTest
         var written = await WriteDayAsync(path, set, cancellationToken);
         written.ActiveCount.ShouldBe(set.Active.Length);
         written.ExemptCount.ShouldBe(set.Exempt.Length);
+        TableShouldBeTheReference(await File.ReadAllBytesAsync(path, cancellationToken));
 
         BinaryDayInfo info;
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read))
@@ -184,6 +185,18 @@ public partial class BinaryDayWriterTest
 
         // Disposing the day deletes its file, unless the system refuses; the store's clean-up isn't here to catch that.
         File.Delete(path);
+    }
+
+    // The writer's block table and header checksum (#506) are the reference's (DayCorruptions.RewriteChecksum): the table cleared and
+    // written anew gives the same bytes.
+    private static void TableShouldBeTheReference(byte[] file)
+    {
+        var reference = (byte[])file.Clone();
+        var tableOffset = (int)BinaryPrimitives.ReadInt64LittleEndian(reference.AsSpan(BinaryDayFormat.TableOffsetOffset));
+        reference.AsSpan(tableOffset).Clear();
+        reference.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength).Clear();
+        DayCorruptions.RewriteChecksum(reference);
+        reference.AsSpan().SequenceEqual(file).ShouldBeTrue("the block table or the header's checksum differs from the reference");
     }
 
     private static async Task LookUpAsync(string path, WhiteListFlatFileDay day, DaySet set, IEnumerable<byte[]> absent,

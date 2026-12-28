@@ -47,8 +47,12 @@ internal sealed class ArrayDayLookup(WhiteListFlatFileDayInfo info, WhiteListFla
     }
 
     /// <inheritdoc />
-    protected override int Contains(WhiteListFlatFileList list, in WhiteListFlatFileHash hash)
-        => Search(list == WhiteListFlatFileList.Active ? active : exempt, hash) ? Found : Missing;
+    protected override int Contains(WhiteListFlatFileList list, in WhiteListFlatFileHash hash, out long damagedOffset)
+    {
+        // Managed arrays read from a checked day: no block can be damaged.
+        damagedOffset = 0;
+        return Search(list == WhiteListFlatFileList.Active ? active : exempt, hash) ? Found : Missing;
+    }
 
     // The whole list; a day's counts are at most FlatFileLimits.MaxListCount (2^26), so they fit an array.
     private static async Task<WhiteListFlatFileHash[]> ReadAllAsync(WhiteListFlatFileHashReader reader, long count, CancellationToken cancellationToken)

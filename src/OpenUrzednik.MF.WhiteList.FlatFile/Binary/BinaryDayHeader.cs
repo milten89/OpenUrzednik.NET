@@ -38,6 +38,9 @@ internal readonly struct BinaryDayHeader(DateOnly date, int transformationCount,
         BinaryPrimitives.WriteInt64LittleEndian(header.Slice(BinaryDayFormat.ExemptIndexOffsetOffset), layout.ExemptIndexOffset);
         BinaryPrimitives.WriteInt64LittleEndian(header.Slice(BinaryDayFormat.MasksOffsetOffset), layout.MasksOffset);
         BinaryPrimitives.WriteInt64LittleEndian(header.Slice(BinaryDayFormat.FileLengthOffset), layout.FileLength);
+        BinaryPrimitives.WriteInt64LittleEndian(header.Slice(BinaryDayFormat.TableOffsetOffset), layout.TableOffset);
+        BinaryPrimitives.WriteInt64LittleEndian(header.Slice(BinaryDayFormat.BlockCountOffset), layout.BlockCount);
+        BinaryPrimitives.WriteInt32LittleEndian(header.Slice(BinaryDayFormat.BlockSizeOffset), BinaryDayFormat.BlockSize);
     }
 
     /// <summary>
@@ -73,6 +76,8 @@ internal readonly struct BinaryDayHeader(DateOnly date, int transformationCount,
             return "maskCount";
         if (BinaryPrimitives.ReadInt32LittleEndian(header.Slice(BinaryDayFormat.MaskLengthOffset)) != BinaryDayFormat.MaskLength)
             return "maskLength";
+        if (BinaryPrimitives.ReadInt32LittleEndian(header.Slice(BinaryDayFormat.BlockSizeOffset)) != BinaryDayFormat.BlockSize)
+            return "blockSize";
 
         var read = new BinaryDayHeader(date, transformationCount, activeCount, exemptCount, maskCount);
         invalid = CheckLayout(header, read.Layout);
@@ -95,13 +100,15 @@ internal readonly struct BinaryDayHeader(DateOnly date, int transformationCount,
         return null;
     }
 
-    // The fields that follow from the counts (the offsets and the file length), and the reserved bytes.
+    // The fields that follow from the counts (the offsets, the file length and the block count), and the reserved bytes.
     private static string? CheckLayout(ReadOnlySpan<byte> header, BinaryDayLayout layout)
     {
         if (!ListOffsetsMatch(header, layout) || !IndexAndMaskOffsetsMatch(header, layout))
             return "offsets";
         if (BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.FileLengthOffset)) != layout.FileLength)
             return "fileLength";
+        if (BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.BlockCountOffset)) != layout.BlockCount)
+            return "blockCount";
         // The unused bytes after the checksum stay zero, so a later version can give them a meaning.
         foreach (var reserved in header.Slice(BinaryDayFormat.ReservedOffset))
         {
@@ -119,5 +126,6 @@ internal readonly struct BinaryDayHeader(DateOnly date, int transformationCount,
     private static bool IndexAndMaskOffsetsMatch(ReadOnlySpan<byte> header, BinaryDayLayout layout)
         => BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.ActiveIndexOffsetOffset)) == layout.ActiveIndexOffset
             && BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.ExemptIndexOffsetOffset)) == layout.ExemptIndexOffset
-            && BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.MasksOffsetOffset)) == layout.MasksOffset;
+            && BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.MasksOffsetOffset)) == layout.MasksOffset
+            && BinaryPrimitives.ReadInt64LittleEndian(header.Slice(BinaryDayFormat.TableOffsetOffset)) == layout.TableOffset;
 }

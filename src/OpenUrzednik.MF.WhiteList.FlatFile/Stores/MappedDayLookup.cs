@@ -16,11 +16,21 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// them between processes.
 /// </summary>
 /// <remarks>
-/// Opening checks the header, the file's length against the counts and the masks, not the checksum: the store then checks the whole
-/// file (the checksum, the sort order and the indexes) through <see cref="OpenRead"/> once per process, before the first lookup
-/// (<see cref="DayDirectory"/>). The file can still change on disk while it is mapped, so every read goes through
-/// <see cref="MappedView.Read"/>, which keeps it inside the file, and a bucket that an index entry puts outside its list is reported as
-/// a damaged index.
+/// <para>
+/// Opening checks the header, the file's length against the counts, the header's checksum of the header and the block table (#506),
+/// the blocks of the masks and the masks. A lookup then checks each block it reads against the table the first time it reads it, and
+/// a bitmap remembers the blocks that matched, so later lookups read them without a check: a lookup answers only from blocks it
+/// checked, and a damaged block fails only the lookups that read it (<see cref="WhiteListFlatFileBlockDamagedError"/>). Two lookups
+/// that read a block for the first time at once may both check it; the bits are set atomically, so none is lost.
+/// </para>
+/// <para>
+/// A table that doesn't match the header's checksum can't vouch for the blocks, so the opening fails with
+/// <see cref="WhiteListFlatFileChecksumMismatchError"/> (<c>XXH128</c>), and the store handles the day as any damaged day; no whole
+/// check of the file is the fallback. The zeros between the masks and the table must be zeros
+/// (<see cref="WhiteListFlatFileHeaderInvalidError"/>, <c>"padding"</c>). The file can still change on disk while it is mapped, so
+/// every read goes through <see cref="MappedView.Read"/>, which keeps it inside the file, and a bucket that an index entry puts outside
+/// its list is reported as a damaged index.
+/// </para>
 /// </remarks>
 internal sealed class MappedDayLookup : DayLookup
 {
@@ -29,12 +39,14 @@ internal sealed class MappedDayLookup : DayLookup
 
     private readonly MappedView _view;
     private readonly BinaryDayLayout _layout;
+    private readonly BlockChecks _blocks;
 
-    private MappedDayLookup(WhiteListFlatFileDayInfo info, MappedView view, BinaryDayLayout layout)
+    private MappedDayLookup(WhiteListFlatFileDayInfo info, MappedView view, BinaryDayLayout layout, BlockChecks blocks)
         : base(info)
     {
         _view = view;
         _layout = layout;
+        _blocks = blocks;
     }
 
     /// <summary>
@@ -66,21 +78,31 @@ internal sealed class MappedDayLookup : DayLookup
         return opened;
     }
 
-    /// <summary>A read-only stream over the whole mapped file (<see cref="MappedView.OpenRead"/>), for the store's check of the file.</summary>
-    internal Stream OpenRead() => _view.OpenRead();
-
     /// <summary>The mapped file's length in bytes.</summary>
     internal long FileLength => _view.Length;
 
     /// <summary>The mapped file's last write time (UTC), read when it was mapped (<see cref="MappedView.LastWriteTimeUtc"/>).</summary>
     internal DateTime LastWriteTimeUtc => _view.LastWriteTimeUtc;
 
+    /// <summary>
+    /// Called once per damaged block, with its offset, by the first lookup that finds it; the store logs it. Set before the lookup is
+    /// shared.
+    /// </summary>
+    internal Action<long>? OnBlockDamaged
+    {
+        get => _blocks.Damaged;
+        set => _blocks.Damaged = value;
+    }
+
+    /// <summary>Whether a lookup checked block <paramref name="block"/> against the table and found it intact.</summary>
+    internal bool IsVerified(long block) => _blocks.IsVerified(block);
+
     /// <inheritdoc />
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The lookup owns the view: Open hands it over on success.")]
     public override void Dispose() => _view.Dispose();
 
     /// <inheritdoc />
-    protected override int Contains(WhiteListFlatFileList list, in WhiteListFlatFileHash hash)
+    protected override int Contains(WhiteListFlatFileList list, in WhiteListFlatFileHash hash, out long damagedOffset)
     {
         Span<byte> bytes = stackalloc byte[WhiteListFlatFileHash.Size];
         hash.CopyTo(bytes);
@@ -101,15 +123,32 @@ internal sealed class MappedDayLookup : DayLookup
             indexOffset = _layout.ExemptIndexOffset;
         }
 
-        // The bucket of the prefix: from its slot to the next slot, or to the list's end for the last slot.
+        // The bucket of the prefix: from its slot to the next slot, or to the list's end for the last slot. Each read checks its blocks
+        // first.
         var last = prefix == BinaryDayFormat.IndexEntries - 1;
-        var slot = _view.Read(indexOffset + ((long)prefix * sizeof(uint)), (last ? 1 : 2) * sizeof(uint));
+        var slotOffset = indexOffset + ((long)prefix * sizeof(uint));
+        var slotLength = (last ? 1 : 2) * sizeof(uint);
+        damagedOffset = _blocks.Ensure(_view, slotOffset, slotLength);
+        if (damagedOffset != BlockChecks.NoneDamaged)
+            return BlockDamaged;
+
+        var slot = _view.Read(slotOffset, slotLength);
         long start = BinaryPrimitives.ReadUInt32LittleEndian(slot);
         long end = last ? count : BinaryPrimitives.ReadUInt32LittleEndian(slot.Slice(sizeof(uint)));
         if (!IsBucket(start, end, count))
             return Damaged;
 
-        var bucket = _view.Read(listOffset + (start * WhiteListFlatFileHash.Size), (int)(end - start) * WhiteListFlatFileHash.Size);
+        // An empty bucket reads nothing, so it checks no block: the block where it would start may hold another bucket.
+        if (start == end)
+            return Missing;
+
+        var bucketOffset = listOffset + (start * WhiteListFlatFileHash.Size);
+        var bucketLength = (int)(end - start) * WhiteListFlatFileHash.Size;
+        damagedOffset = _blocks.Ensure(_view, bucketOffset, bucketLength);
+        if (damagedOffset != BlockChecks.NoneDamaged)
+            return BlockDamaged;
+
+        var bucket = _view.Read(bucketOffset, bucketLength);
         var lowKey = BucketLowKey(prefix);
         return Search(bucket, bytes, lowKey, BucketHighKey(lowKey)) ? Found : Missing;
     }
@@ -125,7 +164,8 @@ internal sealed class MappedDayLookup : DayLookup
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP004:Don't ignore created IDisposable", Justification = "The new lookup goes to the caller inside the result.")]
     private static OpenUrzednikResult<MappedDayLookup> Read(MappedView view, DateOnly day)
     {
-        var invalidField = BinaryDayHeader.TryRead(view.Read(0, BinaryDayFormat.HeaderLength), out var header);
+        var headerBytes = view.Read(0, BinaryDayFormat.HeaderLength);
+        var invalidField = BinaryDayHeader.TryRead(headerBytes, out var header);
         if (invalidField is not null)
             return Fail(new WhiteListFlatFileHeaderInvalidError("The hot store's day file has an invalid header.", invalidField));
         if (header.Date.DayNumber != day.DayNumber)
@@ -141,8 +181,28 @@ internal sealed class MappedDayLookup : DayLookup
                 header.ActiveCount, header.ExemptCount, header.MaskCount, layout.FileLength, view.Length));
         }
 
+        // The table vouches for the blocks only when the header's checksum covers it; the opening then checks the blocks of the masks,
+        // which it reads with the zeros after them.
+        var mismatch = BinaryDayValidator.CheckHeaderChecksum(headerBytes, view.Read(layout.TableOffset, (int)layout.TableLength),
+            "The hot store's day file's header and block table don't match their XXH128.");
+        if (mismatch is not null)
+            return Fail(mismatch);
+
+        var blocks = new BlockChecks(layout);
+        var damagedOffset = blocks.Ensure(view, layout.MasksOffset, (int)(layout.TableOffset - layout.MasksOffset));
+        if (damagedOffset != BlockChecks.NoneDamaged)
+        {
+            return Fail(new WhiteListFlatFileBlockDamagedError("A block of the hot store's day file that holds its masks doesn't match its checksum.",
+                damagedOffset));
+        }
+
+        if (!BlockTable.IsPadding(view.Read(layout.MasksEnd, (int)(layout.TableOffset - layout.MasksEnd))))
+            return Fail(new WhiteListFlatFileHeaderInvalidError("The hot store's day file holds other bytes than zeros before its block table.", "padding"));
+
+        var masksLength = header.MaskCount * BinaryDayFormat.MaskLength;
+
         // Copied once per opening: the masks become strings of the day's info.
-        var maskBytes = view.Read(layout.MasksOffset, header.MaskCount * BinaryDayFormat.MaskLength).ToArray();
+        var maskBytes = view.Read(layout.MasksOffset, masksLength).ToArray();
         var masks = new string[header.MaskCount];
         for (var i = 0; i < masks.Length; i++)
         {
@@ -153,7 +213,7 @@ internal sealed class MappedDayLookup : DayLookup
         }
 
         var info = new WhiteListFlatFileDayInfo(header.Date.ToPublicDate(), header.TransformationCount, masks, header.ActiveCount, header.ExemptCount);
-        return new OpenUrzednikResult<MappedDayLookup>(new MappedDayLookup(info, view, layout));
+        return new OpenUrzednikResult<MappedDayLookup>(new MappedDayLookup(info, view, layout, blocks));
     }
 
     /// <summary>The lowest key (a hash's first eight bytes, big-endian) of the bucket of <paramref name="prefix"/>: the prefix, then zeros.</summary>
@@ -186,4 +246,74 @@ internal sealed class MappedDayLookup : DayLookup
     }
 
     private static OpenUrzednikResult<MappedDayLookup> Fail(OpenUrzednikError error) => new(error);
+
+    /// <summary>The 64-bit words of a bitmap with one bit for each of <paramref name="blockCount"/> blocks.</summary>
+    internal static int BitmapWords(long blockCount) => (int)((blockCount + 63) / 64);
+
+    // The blocks a day's lookups checked (#506): one bit per block that matched its table entry, and one per block that didn't, so the
+    // store hears of each damaged block once. Bits are only ever set, each with a compare-and-swap on its 64-bit word, and read with a
+    // volatile load: a lookup that misses a bit set meanwhile checks the block once more, never less.
+    private sealed class BlockChecks(BinaryDayLayout layout)
+    {
+        // What Ensure returns when every block matched: no block starts at offset 0, where the header is.
+        internal const long NoneDamaged = 0;
+
+        private readonly long[] _verified = new long[BitmapWords(layout.BlockCount)];
+        private readonly long[] _damaged = new long[BitmapWords(layout.BlockCount)];
+
+        internal Action<long>? Damaged { get; set; }
+
+        internal bool IsVerified(long block) => (Volatile.Read(ref _verified[Word(block)]) & Bit(block)) != 0;
+
+        // Checks the blocks of the bytes [offset, offset + length) (length at least 1) that no lookup checked yet; returns the offset of
+        // the first one that doesn't match the table, or NoneDamaged.
+        internal long Ensure(MappedView view, long offset, int length)
+        {
+            var last = BlockTable.Of(offset + length - 1);
+            for (var block = BlockTable.Of(offset); block <= last; block++)
+            {
+                if (!IsVerified(block) && !Check(view, block))
+                    return BlockTable.Offset(block);
+            }
+
+            return NoneDamaged;
+        }
+
+        // A block's check against its table entry; the first lookup to find it damaged tells the store.
+        private bool Check(MappedView view, long block)
+        {
+            var blockOffset = BlockTable.Offset(block);
+            var actual = BlockTable.Hash(view.Read(blockOffset, BinaryDayFormat.BlockSize));
+            if (actual == BlockTable.Entry(view.Read(layout.TableOffset, (int)layout.TableLength), block))
+            {
+                Set(_verified, block);
+                return true;
+            }
+
+            if (Set(_damaged, block))
+                Damaged?.Invoke(blockOffset);
+            return false;
+        }
+
+        // The word of a block's bit (blocks are never negative, so the division is the shift a 64-bit word needs).
+        private static long Word(long block) => block / 64;
+
+        // The bit of a block in its word: a long's shift count is taken modulo 64.
+        private static long Bit(long block) => 1L << (int)block;
+
+        // Sets a block's bit; true when this call set it, false when it was set already.
+        private static bool Set(long[] words, long block)
+        {
+            ref var word = ref words[Word(block)];
+            var bit = Bit(block);
+            while (true)
+            {
+                var current = Volatile.Read(ref word);
+                if ((current & bit) != 0)
+                    return false;
+                if (Interlocked.CompareExchange(ref word, current | bit, current) == current)
+                    return true;
+            }
+        }
+    }
 }
