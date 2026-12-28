@@ -5,14 +5,16 @@ using OpenUrzednik.Benchmarks.Data;
 using OpenUrzednik.Benchmarks.Infrastructure;
 using OpenUrzednik.Benchmarks.Verification;
 using OpenUrzednik.MF.WhiteList.FlatFile;
+using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 
 namespace OpenUrzednik.Benchmarks.Scenarios;
 
 /// <summary>
-/// <c>scenario end-to-end [--source archive|binary|all] [--runs N]</c>: a kept file to a checked day file through the package's public
+/// <c>scenario end-to-end [--source archive|binary|all] [--runs N] [--decode single|inline|thread]</c>: a kept file to a checked day file through the package's public
 /// API (<c>OpenArchiveAsync</c> for the <c>.7z</c>, <c>OpenBinaryAsync</c> for the binary day file), each run in a fresh process:
 /// wall clock, peak working set, managed heap, and the peak disk use of the work folder (sampled every 10 ms, and as the drop of the
-/// volume's free space, which also sees files the sampler can't size).
+/// volume's free space, which also sees files the sampler can't size). <c>--decode</c> (#487) picks the archive's decode path: <c>single</c>
+/// (the single stream, the default), <c>inline</c> or <c>thread</c> (the pipelined decode with the SHA-512 inline or on its own thread).
 /// </summary>
 internal static class EndToEndScenario
 {
@@ -20,6 +22,7 @@ internal static class EndToEndScenario
     {
         var source = options.Get("--source", "all");
         var runs = options.GetInt("--runs", 3);
+        var decode = DecodeOf(options);
         var sources = source == "all" ? new[] { "archive", "binary" } : [source];
         foreach (var name in sources)
         {
@@ -42,7 +45,7 @@ internal static class EndToEndScenario
 
             for (var run = 1; run <= runs; run++)
             {
-                if (!await RunOnceAsync(name, run).ConfigureAwait(false))
+                if (!await RunOnceAsync(name, run, decode).ConfigureAwait(false))
                     failed = 1;
             }
         }
@@ -55,9 +58,9 @@ internal static class EndToEndScenario
     }
 
     // One fresh child process and its table row; false when the child failed.
-    private static async Task<bool> RunOnceAsync(string name, int run)
+    private static async Task<bool> RunOnceAsync(string name, int run, string decode)
     {
-        using var child = SelfProcess.Start(["scenario", ScenarioCommand.ChildCommand, "--source", name]);
+        using var child = SelfProcess.Start(["scenario", ScenarioCommand.ChildCommand, "--source", name, "--decode", decode]);
         child.StandardInput.Close();
         string? result = null;
         string? line;
@@ -72,13 +75,13 @@ internal static class EndToEndScenario
         await child.WaitForExitAsync().ConfigureAwait(false);
         if (child.ExitCode != 0 || result is null)
         {
-            Console.WriteLine(FormattableString.Invariant($"| {Label(name)} | {run} | FAILED (exit code {child.ExitCode}) | | | | | | |"));
+            Console.WriteLine(FormattableString.Invariant($"| {Label(name, decode)} | {run} | FAILED (exit code {child.ExitCode}) | | | | | | |"));
             return false;
         }
 
         var values = SelfProcess.Values(result);
         Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "| {0} | {1} | {2:N0} | {3} | {4} | {5} | {6} | {7} | {8} |",
-            Label(name), run, SelfProcess.Number(values, "wallMs"), Mb(values, "peakWs"), Mb(values, "managedPeak"),
+            Label(name, decode), run, SelfProcess.Number(values, "wallMs"), Mb(values, "peakWs"), Mb(values, "managedPeak"),
             Mb(values, "allocated"), Mb(values, "dirPeak"), Mb(values, "freeDrop"), Mb(values, "dayFile")));
         return true;
     }
@@ -90,7 +93,15 @@ internal static class EndToEndScenario
         var work = data.PrepareWorkDirectory("end-to-end");
         var root = Path.GetPathRoot(Path.GetFullPath(work))!;
         using var http = new HttpClient();
-        var client = new WhiteListFlatFileDownloadClient(http, new WhiteListFlatFileOptions { WorkDirectory = work });
+        var client = new WhiteListFlatFileDownloadClient(http, new WhiteListFlatFileOptions { WorkDirectory = work })
+        {
+            Pipeline = DecodeOf(options) switch
+            {
+                "inline" => new ArchivePipelineSettings { Sha512 = Sha512Placement.Inline },
+                "thread" => new ArchivePipelineSettings { Sha512 = Sha512Placement.Thread },
+                _ => null,
+            },
+        };
 
 #pragma warning disable S1215 // The scenario measures the child's managed heap and allocations: a full collection first gives every run the same clean baseline.
         GC.Collect();
@@ -122,7 +133,14 @@ internal static class EndToEndScenario
         return 0;
     }
 
-    private static string Label(string source) => source == "archive" ? ".7z (OpenArchiveAsync)" : "binary (OpenBinaryAsync)";
+    private static string Label(string source, string decode)
+        => source == "archive" ? ".7z (OpenArchiveAsync" + (decode == "single" ? ")" : ", pipelined, SHA-512 " + decode + ")") : "binary (OpenBinaryAsync)";
+
+    private static string DecodeOf(CommandOptions options)
+    {
+        var decode = options.Get("--decode", "single");
+        return decode is "single" or "inline" or "thread" ? decode : throw new UsageException("--decode is single, inline or thread.");
+    }
 
     private static string Mb(IReadOnlyDictionary<string, string> values, string key)
     {
