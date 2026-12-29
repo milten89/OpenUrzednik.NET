@@ -25,11 +25,7 @@ gh project item-list 2 --owner milten89 --format json --limit 200 \
   --jq '[.items[] | select(.content.type == "Issue" and (.status == "Triage" or .status == null) and ((.labels // []) | index("maintainer-only") | not))] | .[] | "#\(.content.number) \(.id) \(.title)"'
 ```
 
-If `totalCount` reaches the limit, raise `--limit`. An issue without a Status was missed by the auto-add workflow; triage it too. If the list is empty, say so and stop. For an issue given as an argument, find its project item id (step 5 needs it); if it prints nothing, the issue isn't in the project, and step 5 adds it with `gh project item-add 2 --owner milten89 --url <issue url>` (a write, so only after approval):
-
-```bash
-gh project item-list 2 --owner milten89 --format json --limit 200 --jq '.items[] | select(.content.number == <n>) | "\(.id) \(.status)"'
-```
+If `totalCount` reaches the limit, raise `--limit`. An issue without a Status was missed by the auto-add workflow; triage it too. If the list is empty, say so and stop. For an issue given as an argument, `uv run .github/scripts/project.py show <n>` prints its current fields; `(not in the project)` after its Status means step 5's `triage` adds it first.
 
 For each issue, read it in full, including the comments and the issues it links:
 
@@ -102,39 +98,20 @@ Ask the maintainer once to approve or change the table. Write nothing before a c
 
 ## 5. Apply and report
 
-Status and Seq are project fields; Priority, Effort and Target date are issue fields, with their ids in [`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#fields). Set each approved value:
+Status and Seq are project fields; Priority, Effort and Target date are issue fields ([`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#fields)). `.github/scripts/project.py triage` sets the approved values in one call per issue: it looks every id up by name, adds an issue that isn't in the project, skips a value the issue already has, refuses a `maintainer-only` issue, then reads the issue back and prints it (a value that didn't hold fails it, exit 1). Run it with `--dry-run` first when a row is unusual: that prints the mutations and writes nothing.
 
 ```bash
-gh project field-list 2 --owner milten89 --format json \
-  --jq '.fields[] | "\(.name) \(.id) \([.options[]? | "\(.name)=\(.id)"] | join(" "))"'
-gh project item-edit --project-id PVT_kwHOAJh3Rs4BnebI --id <item id> --field-id <field id> --single-select-option-id <option id>  # Status
-gh project item-edit --project-id PVT_kwHOAJh3Rs4BnebI --id <item id> --field-id <field id> --number <seq>                       # Seq
-# Priority or Effort: an option id; Target date: { fieldId: $f, dateValue: "YYYY-MM-DD" } (ids in docs/GITHUB-SETUP.md, "Fields")
-gh api graphql -f query='mutation($i: ID!, $f: ID!, $o: ID!) { setIssueFieldValue(input: { issueId: $i, issueFields: [{ fieldId: $f, singleSelectOptionId: $o }] }) { clientMutationId } }' \
-  -f i="$(gh issue view <n> -R milten89/OpenUrzednik.NET --json id --jq .id)" -f f=<field id> -f o=<option id>
-gh issue edit <n> -R milten89/OpenUrzednik.NET --type <type>           # Bug, Feature, Task, Spike or Epic
-gh issue edit <n> -R milten89/OpenUrzednik.NET --add-label <label>      # --remove-label for a wrong form label or a release label
+uv run .github/scripts/project.py triage <n> --type Task --priority Low --effort XS --seq 437 --label area:core \
+  --remove-label enhancement --parent 385 --status Backlog     # give only the approved values; --milestone <title> only when the table gives one
+uv run .github/scripts/project.py triage <n> --target-date YYYY-MM-DD   # only for a calendar deadline
 gh label create provider:<name> -R milten89/OpenUrzednik.NET --color FBCA04 --description "Affects <package>"   # a new provider label only
 gh pr edit <n> -R milten89/OpenUrzednik.NET --add-label provider:<name>  # a provider's PRs
-gh issue edit <n> -R milten89/OpenUrzednik.NET --milestone <title>      # only when the table gives a milestone
-# only when the table gives a parent issue:
-gh api graphql -f query='mutation($p:ID!,$c:ID!){addSubIssue(input:{issueId:$p,subIssueId:$c}){issue{number}}}' \
-  -f p="$(gh issue view <epic> -R milten89/OpenUrzednik.NET --json id --jq .id)" \
-  -f c="$(gh issue view <n> -R milten89/OpenUrzednik.NET --json id --jq .id)"
 ```
 
-Status becomes `Backlog` (or `Ready` where the maintainer said so). Approved comments or closings come last. Then show the result from the project, not from memory:
-
-```bash
-gh project item-list 2 --owner milten89 --format json --limit 200 \
-  --jq '.items[] | select(.content.number == <n>) | {status, seq, labels, milestone: .milestone.title}'
-gh api graphql -F n=<n> -f query='query($n: Int!) { repository(owner: "milten89", name: "OpenUrzednik.NET") { issue(number: $n) { issueType { name } issueFieldValues(first: 10) { nodes {
-  ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } } ... on IssueFieldDateValue { value field { ... on IssueFieldDate { name } } } } } } } }' \
-  --jq '.data.repository.issue | {type: .issueType.name, fields: [.issueFieldValues.nodes[] | "\(.field.name)=\(.name // .value)"]}'
-```
+`--label` and `--remove-label` repeat, and a label must exist (a provider label is created first). `--parent` replaces a parent the issue already has. The script refuses Status `Done` (a merged PR's `Closes` line closes the issue; the maintainer sets `Done` by hand). Status becomes `Backlog` (or `Ready` where the maintainer said so). Approved comments or closings come last. The script's output is the result read from GitHub; `uv run .github/scripts/project.py show <n>` prints it again.
 
 Report every failed write.
 
 ## Issues an agent opens for the maintainer
 
-When the maintainer asks an agent for work that needs a new issue (one issue per PR; a trivial fix the maintainer asks for may skip it, `/start-issue`), the agent opens it and triages it right away with the rules of step 3, without the table and approval: the request is the approval. Status is `Ready`, or stays `In progress` if a linked PR already moved it there. The one exception is the milestone: a milestone gates the release, so set one only when the maintainer's request names the release; otherwise leave it out and say so in the report. A provider label the issue needs (step 3, **Provider labels**) is created and applied the same way, without approval: the request is the approval. Issues an agent opens on its own initiative (problems found in passing) stay in `Triage` for this skill.
+When the maintainer asks an agent for work that needs a new issue (one issue per PR; a trivial fix the maintainer asks for may skip it, `/start-issue`), the agent opens it and triages it right away with the rules of step 3, without the table and approval: the request is the approval. `uv run .github/scripts/project.py new --title <title> --body-file <file> [the triage options]` creates the issue, triages it and prints its URL in one call. Status is `Ready`, or stays `In progress` if a linked PR already moved it there. The one exception is the milestone: a milestone gates the release, so set one only when the maintainer's request names the release; otherwise leave it out and say so in the report. A provider label the issue needs (step 3, **Provider labels**) is created and applied the same way, without approval: the request is the approval. Issues an agent opens on its own initiative (problems found in passing) stay in `Triage` for this skill.

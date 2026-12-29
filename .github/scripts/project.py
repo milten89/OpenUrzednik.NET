@@ -1,0 +1,761 @@
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Read and set an issue's project and issue fields in one command each, instead of inline `gh api graphql` (#581).
+
+Usage (from anywhere in the repository; needs gh, signed in with the `project` scope: `gh auth refresh -s project`):
+    uv run .github/scripts/project.py show <n>              # type, Priority, Effort, Seq, Status, labels, milestone, parent, blockers
+    uv run .github/scripts/project.py ready                 # Ready issues without maintainer-only, by Priority, then Seq; open blockers
+    uv run .github/scripts/project.py start <n>             # Status In progress; refused unless Ready and unblocked
+    uv run .github/scripts/project.py status <n> <Status>   # any Status, e.g. Backlog
+    uv run .github/scripts/project.py triage <n> [--type T] [--priority P] [--effort E] [--target-date YYYY-MM-DD] [--seq 631.3]
+                                             [--label L]... [--remove-label L]... [--parent <n>] [--milestone <title>] [--status S]
+    uv run .github/scripts/project.py new --title <t> --body-file <f> [the triage options]   # creates the issue, triages it, prints its URL
+    uv run .github/scripts/project.py note <n> --file <f>   # posts the file as a comment (a design note)
+Options, after the command: --repo <owner/name> (default: the repository gh sees from here), --project <owner>/<number>
+(default: milten89/2); for the commands that write: --dry-run (print each mutation and its variables, write nothing), --settle <seconds> (5).
+
+Every id is looked up by name: the project and its Status and Seq fields, the repository's issue types, issue fields (Priority,
+Effort, Target date), labels and open milestones, so a name is matched case-insensitively against what GitHub has, and an unknown
+one is a usage error that lists the names there are. Only the values given are set, and a value the issue already has is left alone
+(a re-run of triage, start or status writes nothing). An issue that isn't in the project is added first. After the writes the script
+reads the issue back and checks each value; the project's "Item added to project" workflow may set Status Triage after an issue was
+added, so a value that didn't hold is set again after --settle seconds (at most VERIFY_ROUNDS times), and a newly added or created
+issue is read once more after --settle seconds even when everything held. `new` checks every name and the parent before it creates
+the issue.
+Refused, before anything is written: an issue labelled maintainer-only (every command that writes), a closed issue (triage, start,
+status), Status Done (a merged PR's Closes line closes the issue; the maintainer sets Done by hand), and `start` of an issue whose
+Status isn't Ready or that an open issue blocks (when the maintainer decides it starts anyway, `status <n> "In progress"` is their
+override).
+Exit codes: 0 done, 1 refused or a value didn't hold, 2 a usage error (also an unknown name or an unreadable file), 3 gh failed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import importlib.util
+import json
+import math
+import re
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+DEFAULT_PROJECT = "milten89/2"
+MAINTAINER_ONLY = "maintainer-only"
+STATUS_FIELD = "Status"
+SEQ_FIELD = "Seq"
+PRIORITY_FIELD = "Priority"
+EFFORT_FIELD = "Effort"
+IN_PROGRESS = "In progress"
+READY = "Ready"
+DONE = "Done"
+TARGET_DATE_FIELD = "Target date"
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+VERIFY_ROUNDS = 3
+SEQ_TOLERANCE = 1e-9
+NEW_ISSUE_ID = "<id of the new issue>"
+NEW_ITEM_ID = "<id of the new project item>"
+
+
+def load(name: str, path: Path) -> ModuleType:
+    """A repository script as a module (registered first: dataclasses look their module up in sys.modules)."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+pr_status = load("pr_status", HERE / "pr_status.py")
+GhError = pr_status.GhError
+
+
+class Refused(Exception):
+    pass
+
+
+class UsageError(Exception):
+    pass
+
+
+# ---------- GraphQL ----------
+
+OPERATION = re.compile(r"^\s*(?:query|mutation)\s+(\w+)")
+
+ISSUE_QUERY = """query Issue($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
+  issue(number: $number) { id number title url state issueType { name } labels(first: 100) { nodes { name } } milestone { title }
+    parent { number title state } blockedBy(first: 50) { nodes { number title state } }
+    issueFieldValues(first: 20) { nodes {
+      ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } }
+      ... on IssueFieldDateValue { value field { ... on IssueFieldDate { name } } } } }
+    projectItems(first: 20) { nodes { id project { number owner { ... on User { login } ... on Organization { login } } }
+      fieldValues(first: 30) { nodes {
+        ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2FieldCommon { name } } }
+        ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { name } } } } } } } } } }"""
+
+ISSUE_ID_QUERY = """query IssueId($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
+  issue(number: $number) { id number } } }"""
+
+REPO_QUERY = """query Repo($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { id
+  issueTypes(first: 50) { nodes { id name } }
+  issueFields(first: 50) { nodes { __typename ... on IssueFieldSingleSelect { id name options { id name } } ... on IssueFieldDate { id name } } }
+  labels(first: 100) { nodes { id name } }
+  milestones(first: 100, states: OPEN) { nodes { id title } } } }"""
+
+PROJECT_QUERY = """query Project($login: String!, $number: Int!) { repositoryOwner(login: $login) { ... on ProjectV2Owner {
+  projectV2(number: $number) { id fields(first: 50) { nodes {
+    ... on ProjectV2FieldCommon { id name dataType } ... on ProjectV2SingleSelectField { options { id name } } } } } } } }"""
+
+READY_QUERY = """query Ready($login: String!, $number: Int!, $after: String) { repositoryOwner(login: $login) { ... on ProjectV2Owner {
+  projectV2(number: $number) { items(first: 100, after: $after, query: "is:issue is:open status:Ready -label:maintainer-only") {
+    pageInfo { hasNextPage endCursor }
+    nodes { content { ... on Issue { number title state repository { nameWithOwner } labels(first: 100) { nodes { name } }
+        blockedBy(first: 50) { nodes { number state } } } }
+      fieldValues(first: 30) { nodes {
+        ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2FieldCommon { name } } }
+        ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { name } } }
+        ... on ProjectV2ItemIssueFieldValue { issueFieldValue { ... on IssueFieldSingleSelectValue {
+          name field { ... on IssueFieldSingleSelect { name } } } } } } } } } } } } }"""
+
+ADD_ITEM = """mutation AddItem($projectId: ID!, $contentId: ID!) {
+  addProjectV2ItemById(input: { projectId: $projectId, contentId: $contentId }) { item { id } } }"""
+
+SET_PROJECT_FIELD = """mutation SetProjectField($projectId: ID!, $itemId: ID!, $fieldId: ID!, $value: ProjectV2FieldValue!) {
+  updateProjectV2ItemFieldValue(input: { projectId: $projectId, itemId: $itemId, fieldId: $fieldId, value: $value }) {
+    projectV2Item { id } } }"""
+
+SET_ISSUE_FIELD = """mutation SetIssueField($issueId: ID!, $fieldId: ID!, $optionId: ID!) {
+  setIssueFieldValue(input: { issueId: $issueId, issueFields: [{ fieldId: $fieldId, singleSelectOptionId: $optionId }] }) {
+    clientMutationId } }"""
+
+# setIssueFieldValue's dateValue is a String (IssueFieldCreateOrUpdateInput), not the Date scalar of a project field's value.
+SET_ISSUE_DATE = """mutation SetIssueDate($issueId: ID!, $fieldId: ID!, $date: String!) {
+  setIssueFieldValue(input: { issueId: $issueId, issueFields: [{ fieldId: $fieldId, dateValue: $date }] }) { clientMutationId } }"""
+
+SET_TYPE = """mutation SetType($issueId: ID!, $issueTypeId: ID!) {
+  updateIssue(input: { id: $issueId, issueTypeId: $issueTypeId }) { issue { number } } }"""
+
+SET_MILESTONE = """mutation SetMilestone($issueId: ID!, $milestoneId: ID!) {
+  updateIssue(input: { id: $issueId, milestoneId: $milestoneId }) { issue { number } } }"""
+
+ADD_LABELS = """mutation AddLabels($issueId: ID!, $labelIds: [ID!]!) {
+  addLabelsToLabelable(input: { labelableId: $issueId, labelIds: $labelIds }) { clientMutationId } }"""
+
+REMOVE_LABELS = """mutation RemoveLabels($issueId: ID!, $labelIds: [ID!]!) {
+  removeLabelsFromLabelable(input: { labelableId: $issueId, labelIds: $labelIds }) { clientMutationId } }"""
+
+SET_PARENT = """mutation SetParent($parentId: ID!, $issueId: ID!, $replaceParent: Boolean!) {
+  addSubIssue(input: { issueId: $parentId, subIssueId: $issueId, replaceParent: $replaceParent }) { issue { number } } }"""
+
+CREATE_ISSUE = """mutation CreateIssue($repositoryId: ID!, $title: String!, $body: String!) {
+  createIssue(input: { repositoryId: $repositoryId, title: $title, body: $body }) { issue { number url } } }"""
+
+ADD_COMMENT = """mutation AddComment($subjectId: ID!, $body: String!) {
+  addComment(input: { subjectId: $subjectId, body: $body }) { commentEdge { node { url } } } }"""
+
+
+def graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+    """Runs one query or mutation (the request as JSON on gh's stdin, so every variable keeps its type) and returns its data.
+    In a query, a NOT_FOUND error (an issue number that doesn't exist) leaves its field null for the caller; any other error, and
+    any error of a mutation (NOT_FOUND there means an id that no longer resolves, and nothing was written), raises."""
+    match = OPERATION.match(query)
+    name = match[1] if match else "graphql"
+    completed = pr_status.run_gh("api", "graphql", "--input", "-", stdin=json.dumps({"query": query, "variables": variables}))
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        payload = None
+    if not isinstance(payload, dict):
+        raise GhError(f"{name}: gh api graphql failed ({completed.returncode}): {completed.stderr.strip() or completed.stdout[:200]}")
+    mutation = query.lstrip().startswith("mutation")
+    errors = [e for e in payload.get("errors") or [] if mutation or e.get("type") != "NOT_FOUND"]
+    if errors or (completed.returncode != 0 and not payload.get("errors")):
+        messages = "; ".join(str(e.get("message")) for e in errors) or completed.stderr.strip()
+        raise GhError(f"{name}: gh api graphql failed ({completed.returncode}): {messages}")
+    return payload.get("data") or {}
+
+
+def repository(data: dict[str, Any], repo: Repo) -> dict[str, Any]:
+    node = data.get("repository")
+    if not node:
+        raise UsageError(f"no repository {repo.full} (or gh can't see it)")
+    return node
+
+
+# ---------- what GitHub has ----------
+
+@dataclass
+class Choice:
+    """A single-select field (a project field or an issue field) or any other set of named ids."""
+    kind: str
+    id: str
+    options: dict[str, str]  # name -> id, in GitHub's order
+
+    def pick(self, name: str) -> tuple[str, str]:
+        """The option's exact name and id for a name given in any case."""
+        for option, option_id in self.options.items():
+            if option.casefold() == name.casefold():
+                return option, option_id
+        raise UsageError(f"unknown {self.kind} {name!r}: one of {', '.join(self.options) or '(none)'}")
+
+
+@dataclass
+class Repo:
+    owner: str
+    name: str
+    id: str = ""
+    types: Choice | None = None
+    fields: dict[str, Choice] = field(default_factory=dict)
+    dates: dict[str, str] = field(default_factory=dict)  # date issue fields: name -> id
+    labels: Choice | None = None
+    milestones: Choice | None = None
+
+    @property
+    def full(self) -> str:
+        return f"{self.owner}/{self.name}"
+
+    def load(self) -> Repo:
+        data = repository(graphql(REPO_QUERY, {"owner": self.owner, "name": self.name}), self)
+        self.id = data["id"]
+        self.types = Choice("issue type", "", {n["name"]: n["id"] for n in data["issueTypes"]["nodes"]})
+        self.fields = {n["name"]: Choice(n["name"], n["id"], {o["name"]: o["id"] for o in n["options"]})
+                       for n in data["issueFields"]["nodes"] if n and n.get("__typename") == "IssueFieldSingleSelect"}
+        self.dates = {n["name"]: n["id"] for n in data["issueFields"]["nodes"] if n and n.get("__typename") == "IssueFieldDate"}
+        self.labels = Choice("label", "", {n["name"]: n["id"] for n in data["labels"]["nodes"]})
+        self.milestones = Choice("open milestone", "", {n["title"]: n["id"] for n in data["milestones"]["nodes"]})
+        return self
+
+    def issue_field(self, name: str) -> Choice:
+        if name not in self.fields:
+            raise UsageError(f"the repository has no issue field {name!r} (it has {', '.join(self.fields) or 'none'})")
+        return self.fields[name]
+
+    def date_field(self, name: str) -> str:
+        if name not in self.dates:
+            raise UsageError(f"the repository has no date issue field {name!r} (it has {', '.join(self.dates) or 'none'})")
+        return self.dates[name]
+
+
+@dataclass
+class Project:
+    owner: str
+    number: int
+    id: str = ""
+    status: Choice | None = None
+    seq_id: str = ""
+
+    def load(self) -> Project:
+        owner = graphql(PROJECT_QUERY, {"login": self.owner, "number": self.number}).get("repositoryOwner") or {}
+        project = owner.get("projectV2")
+        if not project:
+            raise UsageError(f"no project {self.owner}/{self.number}")
+        self.id = project["id"]
+        for node in project["fields"]["nodes"]:
+            if node.get("name") == STATUS_FIELD and node.get("dataType") == "SINGLE_SELECT":
+                self.status = Choice(STATUS_FIELD, node["id"], {o["name"]: o["id"] for o in node["options"]})
+            elif node.get("name") == SEQ_FIELD and node.get("dataType") == "NUMBER":
+                self.seq_id = node["id"]
+        if self.status is None or not self.seq_id:
+            raise UsageError(f"project {self.owner}/{self.number} has no single-select {STATUS_FIELD} or number {SEQ_FIELD} field")
+        return self
+
+
+@dataclass
+class Issue:
+    number: int
+    id: str
+    title: str = ""
+    url: str = ""
+    state: str = "OPEN"
+    type: str | None = None
+    labels: list[str] = field(default_factory=list)
+    milestone: str | None = None
+    parent: dict[str, Any] | None = None
+    blockers: list[dict[str, Any]] = field(default_factory=list)
+    fields: dict[str, str] = field(default_factory=dict)
+    item_id: str | None = None
+    status: str | None = None
+    seq: float | None = None
+
+    @property
+    def open_blockers(self) -> list[dict[str, Any]]:
+        return [b for b in self.blockers if b.get("state") == "OPEN"]
+
+    def has_label(self, name: str) -> bool:
+        return any(label.casefold() == name.casefold() for label in self.labels)
+
+
+def read_issue(repo: Repo, project: tuple[str, int], number: int) -> Issue:
+    data = graphql(ISSUE_QUERY, {"owner": repo.owner, "name": repo.name, "number": number})
+    node = repository(data, repo).get("issue")
+    if not node:
+        raise UsageError(f"no issue #{number} in {repo.full}")
+    issue = Issue(number=node["number"], id=node["id"], title=node["title"], url=node["url"], state=node["state"],
+                  type=(node.get("issueType") or {}).get("name"), labels=[n["name"] for n in node["labels"]["nodes"]],
+                  milestone=(node.get("milestone") or {}).get("title"), parent=node.get("parent"),
+                  blockers=list(node["blockedBy"]["nodes"]))
+    for value in node["issueFieldValues"]["nodes"]:
+        if value and value.get("field"):
+            issue.fields[value["field"]["name"]] = value.get("name") or value.get("value") or ""
+    for item in node["projectItems"]["nodes"]:
+        owner = ((item.get("project") or {}).get("owner") or {}).get("login") or ""
+        if owner.casefold() == project[0].casefold() and item["project"]["number"] == project[1]:
+            issue.item_id = item["id"]
+            for value in item["fieldValues"]["nodes"]:
+                name = (value.get("field") or {}).get("name")
+                if name == STATUS_FIELD:
+                    issue.status = value.get("name")
+                elif name == SEQ_FIELD:
+                    issue.seq = value.get("number")
+    return issue
+
+
+def issue_id(repo: Repo, number: int) -> str:
+    node = repository(graphql(ISSUE_ID_QUERY, {"owner": repo.owner, "name": repo.name, "number": number}), repo).get("issue")
+    if not node:
+        raise UsageError(f"no issue #{number} in {repo.full}")
+    return node["id"]
+
+
+# ---------- output ----------
+
+def seq_text(seq: float | None) -> str:
+    if seq is None:
+        return "-"
+    return str(int(seq)) if float(seq).is_integer() else repr(float(seq))
+
+
+def issue_ref(item: dict[str, Any] | None) -> str:
+    return f"#{item['number']} ({str(item.get('state', '?')).lower()})" if item else "-"
+
+
+def print_issue(issue: Issue) -> None:
+    print(f"#{issue.number} {issue.title} ({issue.state.lower()})")
+    print(f"  {issue.url}")
+    extra = "".join(f" · {name} {value}" for name, value in issue.fields.items() if name not in (PRIORITY_FIELD, EFFORT_FIELD))
+    print(f"  type {issue.type or '-'} · {PRIORITY_FIELD} {issue.fields.get(PRIORITY_FIELD, '-')} · {EFFORT_FIELD} "
+          f"{issue.fields.get(EFFORT_FIELD, '-')}{extra} · {SEQ_FIELD} {seq_text(issue.seq)} · {STATUS_FIELD} "
+          f"{issue.status or '-'}{'' if issue.item_id else ' (not in the project)'}")
+    blockers = ", ".join(issue_ref(b) for b in issue.blockers) or "-"
+    print(f"  labels {', '.join(issue.labels) or '-'} · milestone {issue.milestone or '-'} · parent {issue_ref(issue.parent)}"
+          f" · blocked by {blockers}")
+
+
+# ---------- changes ----------
+
+@dataclass
+class Change:
+    what: str                      # "Status Ready", for the output
+    query: str
+    variables: dict[str, Any]
+    holds: Callable[[Issue], bool]  # whether the issue read back has the value
+
+
+class Writer:
+    def __init__(self, dry_run: bool) -> None:
+        self.dry_run = dry_run
+
+    def run(self, change: Change, verb: str = "set") -> dict[str, Any]:
+        if self.dry_run:
+            match = OPERATION.match(change.query)
+            print(f"would {verb} {change.what}: mutation {match[1] if match else '?'} {json.dumps(change.variables, ensure_ascii=False)}")
+            return {}
+        data = graphql(change.query, change.variables)
+        print(f"{verb} {change.what}")
+        return data
+
+
+def refuse_maintainer_only(issue: Issue) -> None:
+    if issue.has_label(MAINTAINER_ONLY):
+        raise Refused(f"#{issue.number} is labelled {MAINTAINER_ONLY}: only the maintainer changes it")
+
+
+def refuse_closed(issue: Issue) -> None:
+    if issue.state != "OPEN":
+        raise Refused(f"#{issue.number} is {issue.state.lower()}")
+
+
+def add_item(issue: Issue, project: Project, writer: Writer) -> str:
+    """Adds the issue to the project and returns the new item's id (a placeholder on a dry run)."""
+    change = Change(f"{f'#{issue.number}' if issue.number else 'the new issue'} into project {project.owner}/{project.number}", ADD_ITEM,
+                    {"projectId": project.id, "contentId": issue.id}, lambda i: i.item_id is not None)
+    data = writer.run(change, "add")
+    return ((data.get("addProjectV2ItemById") or {}).get("item") or {}).get("id") or NEW_ITEM_ID
+
+
+def plan(args: argparse.Namespace, issue: Issue, repo: Repo, project: Project) -> tuple[list[Change], list[str]]:
+    """The changes the options ask for that the issue doesn't have yet, and a line for each value it already has."""
+    changes: list[Change] = []
+    kept: list[str] = []
+
+    def add(what: str, already: bool, query: str, variables: dict[str, Any], holds: Callable[[Issue], bool]) -> None:
+        if already:
+            kept.append(f"{what} already")
+        else:
+            changes.append(Change(what, query, variables, holds))
+
+    if args.status:
+        assert project.status is not None
+        name, option = project.status.pick(args.status)
+        if name == DONE:
+            raise Refused(f"agents don't set {STATUS_FIELD} {DONE}: a merged PR's `Closes #<n>` line closes the issue, and the "
+                          f"maintainer sets {DONE} by hand")
+        add(f"{STATUS_FIELD} {name}", issue.status == name, SET_PROJECT_FIELD,
+            {"projectId": project.id, "itemId": issue.item_id or NEW_ITEM_ID, "fieldId": project.status.id,
+             "value": {"singleSelectOptionId": option}},
+            lambda i, name=name: i.status == name)
+    if args.seq is not None:
+        seq = args.seq
+        add(f"{SEQ_FIELD} {seq_text(seq)}", issue.seq is not None and abs(issue.seq - seq) < SEQ_TOLERANCE, SET_PROJECT_FIELD,
+            {"projectId": project.id, "itemId": issue.item_id or NEW_ITEM_ID, "fieldId": project.seq_id, "value": {"number": seq}},
+            lambda i, seq=seq: i.seq is not None and abs(i.seq - seq) < SEQ_TOLERANCE)
+    for field_name, value in ((PRIORITY_FIELD, args.priority), (EFFORT_FIELD, args.effort)):
+        if value:
+            choice = repo.issue_field(field_name)
+            name, option = choice.pick(value)
+            add(f"{field_name} {name}", issue.fields.get(field_name) == name, SET_ISSUE_FIELD,
+                {"issueId": issue.id, "fieldId": choice.id, "optionId": option},
+                lambda i, f=field_name, name=name: i.fields.get(f) == name)
+    if args.target_date:
+        field_id = repo.date_field(TARGET_DATE_FIELD)
+        add(f"{TARGET_DATE_FIELD} {args.target_date}", (issue.fields.get(TARGET_DATE_FIELD) or "")[:10] == args.target_date,
+            SET_ISSUE_DATE, {"issueId": issue.id, "fieldId": field_id, "date": args.target_date},
+            lambda i, d=args.target_date: (i.fields.get(TARGET_DATE_FIELD) or "")[:10] == d)
+    if args.type:
+        assert repo.types is not None
+        name, type_id = repo.types.pick(args.type)
+        add(f"type {name}", issue.type == name, SET_TYPE, {"issueId": issue.id, "issueTypeId": type_id},
+            lambda i, name=name: i.type == name)
+    if args.milestone:
+        assert repo.milestones is not None
+        name, milestone_id = repo.milestones.pick(args.milestone)
+        add(f"milestone {name}", issue.milestone == name, SET_MILESTONE, {"issueId": issue.id, "milestoneId": milestone_id},
+            lambda i, name=name: i.milestone == name)
+    if args.label or args.remove_label:
+        assert repo.labels is not None
+        both = {label.casefold() for label in args.label} & {label.casefold() for label in args.remove_label}
+        if both:
+            raise UsageError(f"a label to add and to remove: {', '.join(sorted(both))}")
+        added = dict(repo.labels.pick(label) for label in args.label)
+        missing = {name: label_id for name, label_id in added.items() if not issue.has_label(name)}
+        kept.extend(f"label {name} already" for name in added if name not in missing)
+        if missing:
+            changes.append(Change(f"label {', '.join(missing)}", ADD_LABELS, {"issueId": issue.id, "labelIds": list(missing.values())},
+                                  lambda i, names=tuple(missing): all(i.has_label(n) for n in names)))
+        removed = dict(repo.labels.pick(label) for label in args.remove_label)
+        present = {name: label_id for name, label_id in removed.items() if issue.has_label(name)}
+        kept.extend(f"label {name} absent already" for name in removed if name not in present)
+        if present:
+            changes.append(Change(f"no label {', '.join(present)}", REMOVE_LABELS,
+                                  {"issueId": issue.id, "labelIds": list(present.values())},
+                                  lambda i, names=tuple(present): not any(i.has_label(n) for n in names)))
+    if args.parent is not None:
+        if args.parent == issue.number:
+            raise UsageError(f"#{issue.number} can't be its own parent")
+        current = (issue.parent or {}).get("number")
+        if current == args.parent:
+            kept.append(f"parent #{args.parent} already")
+        else:
+            changes.append(Change(f"parent #{args.parent}" + (f" (was #{current})" if current else ""), SET_PARENT,
+                                  {"parentId": issue_id(repo, args.parent), "issueId": issue.id, "replaceParent": current is not None},
+                                  lambda i, p=args.parent: (i.parent or {}).get("number") == p))
+    return changes, kept
+
+
+def needs_repo(args: argparse.Namespace) -> bool:
+    return bool(args.type or args.priority or args.effort or args.target_date or args.milestone or args.label or args.remove_label)
+
+
+def apply(args: argparse.Namespace, repo: Repo, project: Project, issue: Issue, writer: Writer, new: bool = False) -> int:
+    """Triage: adds the issue to the project when needed, writes the changes, then reads the issue back until they hold."""
+    if not new:
+        refuse_maintainer_only(issue)
+        refuse_closed(issue)
+    # Planned before the first write, so an unknown name or parent stops the run with nothing written.
+    changes, kept = plan(args, issue, repo, project)
+    added = issue.item_id is None
+    if added:
+        item_id = add_item(issue, project, writer)
+        for change in changes:
+            if change.variables.get("itemId") == NEW_ITEM_ID:
+                change.variables["itemId"] = item_id
+    for line in kept:
+        print(line)
+    for change in changes:
+        writer.run(change)
+    if writer.dry_run:
+        return 0
+    if not changes and not added:
+        print("nothing to change")
+        print_issue(issue)
+        return 0
+
+    def read() -> Issue:
+        return read_issue(repo, (project.owner, project.number), issue.number)
+
+    state = read()
+    # A new issue may have been added by the auto-add workflow first (added is then False), and that workflow's Status may come late.
+    recheck = added or new
+    retries = 0
+    for round_ in range(VERIFY_ROUNDS + 1):
+        failing = [c for c in changes if not c.holds(state)]
+        if (not failing and not recheck) or round_ == VERIFY_ROUNDS:
+            break
+        time.sleep(args.settle)
+        for change in failing:
+            print(f"{change.what} didn't hold: setting it again")
+            writer.run(change)
+        retries += bool(failing)
+        recheck = False
+        state = read()
+    print_issue(state)
+    failing = [c for c in changes if not c.holds(state)]
+    for change in failing:
+        print(f"FAILED: {change.what} didn't hold, set again {retries} time(s)", file=sys.stderr)
+    return 1 if failing else 0
+
+
+# ---------- commands ----------
+
+@dataclass
+class Context:
+    repo: Repo
+    project: Project
+    writer: Writer
+
+
+def cmd_show(args: argparse.Namespace, ctx: Context) -> int:
+    print_issue(read_issue(ctx.repo, (ctx.project.owner, ctx.project.number), args.number))
+    return 0
+
+
+def cmd_ready(args: argparse.Namespace, ctx: Context) -> int:
+    ctx.repo.load()
+    priorities = list(ctx.repo.issue_field(PRIORITY_FIELD).options)
+    rows: list[tuple[int, float, int, str]] = []
+    after: str | None = None
+    while True:
+        data = graphql(READY_QUERY, {"login": ctx.project.owner, "number": ctx.project.number, "after": after})
+        project = (data.get("repositoryOwner") or {}).get("projectV2")
+        if not project:
+            raise UsageError(f"no project {ctx.project.owner}/{ctx.project.number}")
+        for node in project["items"]["nodes"]:
+            content = node.get("content") or {}
+            if (content.get("repository") or {}).get("nameWithOwner", "").casefold() != ctx.repo.full.casefold():
+                continue
+            values = [v for v in node["fieldValues"]["nodes"] if v]
+            # The item query filters on these too; checked again here, so a change of the query (or of GitHub's search) can't
+            # list a closed, maintainer-only or not-Ready issue as one to start.
+            status = next((v.get("name") for v in values if (v.get("field") or {}).get("name") == STATUS_FIELD), None)
+            labels = [label["name"].casefold() for label in content["labels"]["nodes"]]
+            if content.get("state") != "OPEN" or status != READY or MAINTAINER_ONLY.casefold() in labels:
+                continue
+            seq = next((v["number"] for v in values if (v.get("field") or {}).get("name") == SEQ_FIELD), None)
+            priority = next((v["issueFieldValue"]["name"] for v in values if v.get("issueFieldValue")
+                             and (v["issueFieldValue"].get("field") or {}).get("name") == PRIORITY_FIELD), None)
+            blocked = [b["number"] for b in content["blockedBy"]["nodes"] if b.get("state") == "OPEN"]
+            rank = priorities.index(priority) if priority in priorities else len(priorities)
+            line = f"#{content['number']:<5} {priority or '-':<7} {seq_text(seq):<9} {content['title']}"
+            if blocked:
+                line += "  · blocked by " + ", ".join(f"#{n}" for n in blocked)
+            rows.append((rank, math.inf if seq is None else seq, content["number"], line))
+        page = project["items"]["pageInfo"]
+        if not page.get("hasNextPage"):
+            break
+        after = page["endCursor"]
+    if not rows:
+        print(f"no Ready issue without {MAINTAINER_ONLY}")
+    for row in sorted(rows):
+        print(row[3])
+    return 0
+
+
+def cmd_status(args: argparse.Namespace, ctx: Context, status: str | None = None) -> int:
+    ctx.project.load()
+    issue = read_issue(ctx.repo, (ctx.project.owner, ctx.project.number), args.number)
+    if status == IN_PROGRESS:
+        refuse_maintainer_only(issue)
+        refuse_closed(issue)
+        if issue.status not in (READY, IN_PROGRESS):
+            raise Refused(f"#{issue.number} has {STATUS_FIELD} {issue.status or '(none)'}, not {READY}: only the maintainer decides "
+                          f"that it starts")
+        if issue.open_blockers:
+            raise Refused(f"#{issue.number} is blocked by " + ", ".join(issue_ref(b) for b in issue.open_blockers)
+                          + ": start it only when they are closed, or when the maintainer decides it starts anyway")
+    triage = argparse.Namespace(**{**vars(blank_triage()), "status": status or args.status, "settle": args.settle})
+    return apply(triage, ctx.repo, ctx.project, issue, ctx.writer)
+
+
+def cmd_start(args: argparse.Namespace, ctx: Context) -> int:
+    return cmd_status(args, ctx, IN_PROGRESS)
+
+
+def cmd_triage(args: argparse.Namespace, ctx: Context) -> int:
+    ctx.project.load()
+    if needs_repo(args):
+        ctx.repo.load()
+    issue = read_issue(ctx.repo, (ctx.project.owner, ctx.project.number), args.number)
+    return apply(args, ctx.repo, ctx.project, issue, ctx.writer)
+
+
+def read_text(path: str, what: str) -> str:
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError as error:
+        raise UsageError(f"can't read the {what} {path}: {error.strerror or error}") from error
+    if not text.strip():
+        raise UsageError(f"the {what} {path} is empty")
+    return text
+
+
+def cmd_new(args: argparse.Namespace, ctx: Context) -> int:
+    body = read_text(args.body_file, "body file")
+    if not args.title.strip():
+        raise UsageError("the title is empty")
+    ctx.project.load()
+    ctx.repo.load()
+    # Every name, the parent and the Status checked before the issue exists: a usage error after CreateIssue would leave an
+    # issue behind, and a re-run would open a duplicate.
+    plan(args, Issue(number=0, id=NEW_ISSUE_ID), ctx.repo, ctx.project)
+    change = Change(f"issue {args.title!r} in {ctx.repo.full}", CREATE_ISSUE,
+                    {"repositoryId": ctx.repo.id, "title": args.title, "body": body}, lambda i: True)
+    data = ctx.writer.run(change, "create")
+    if ctx.writer.dry_run:
+        issue = Issue(number=0, id=NEW_ISSUE_ID)
+        return apply(args, ctx.repo, ctx.project, issue, ctx.writer, new=True)
+    created = data["createIssue"]["issue"]
+    print(created["url"])
+    issue = read_issue(ctx.repo, (ctx.project.owner, ctx.project.number), created["number"])
+    return apply(args, ctx.repo, ctx.project, issue, ctx.writer, new=True)
+
+
+def cmd_note(args: argparse.Namespace, ctx: Context) -> int:
+    body = read_text(args.file, "file")
+    issue = read_issue(ctx.repo, (ctx.project.owner, ctx.project.number), args.number)
+    refuse_maintainer_only(issue)
+    data = ctx.writer.run(Change(f"a comment on #{issue.number}", ADD_COMMENT, {"subjectId": issue.id, "body": body},
+                                 lambda i: True), "post")
+    if data:
+        print(data["addComment"]["commentEdge"]["node"]["url"])
+    return 0
+
+
+# ---------- arguments ----------
+
+def issue_number(text: str) -> int:
+    if not text.lstrip("#").isdigit():
+        raise argparse.ArgumentTypeError(f"an issue number is digits: {text!r}")
+    return int(text.lstrip("#"))
+
+
+def seq_number(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"a Seq is a number: {text!r}") from None
+    if not math.isfinite(value):
+        raise argparse.ArgumentTypeError(f"a Seq is a finite number: {text!r}")
+    return value
+
+
+def iso_date(text: str) -> str:
+    try:
+        if DATE.match(text):
+            return datetime.date.fromisoformat(text).isoformat()
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError(f"a date is YYYY-MM-DD: {text!r}")
+
+
+def add_triage_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--type", help="the issue type, one of the repository's (e.g. Task)")
+    parser.add_argument("--priority", help="the Priority issue field (e.g. High)")
+    parser.add_argument("--effort", help="the Effort issue field (e.g. M)")
+    parser.add_argument("--target-date", type=iso_date, help="the Target date issue field, YYYY-MM-DD")
+    parser.add_argument("--seq", type=seq_number, help="the project's Seq")
+    parser.add_argument("--label", action="append", default=[], help="a label to add (repeatable; it must exist)")
+    parser.add_argument("--remove-label", action="append", default=[], help="a label to remove (repeatable)")
+    parser.add_argument("--parent", type=issue_number, help="the parent issue (an epic); replaces another parent")
+    parser.add_argument("--milestone", help="an open milestone's title")
+    parser.add_argument("--status", help="the project's Status (e.g. Backlog)")
+
+
+def blank_triage() -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    add_triage_options(parser)
+    return parser.parse_args([])
+
+
+def parse(argv: list[str]) -> argparse.Namespace:
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--repo", help="owner/name (default: the repository gh sees from here)")
+    common.add_argument("--project", default=DEFAULT_PROJECT, help=f"owner/number of the project (default: {DEFAULT_PROJECT})")
+    writes = argparse.ArgumentParser(add_help=False)
+    writes.add_argument("--dry-run", action="store_true", help="print each mutation with its variables and write nothing")
+    writes.add_argument("--settle", type=float, default=5.0, help="seconds before a value that didn't hold is set again (5)")
+    # The options go after the command: a subparser's defaults would overwrite the same option given before it.
+    parser = argparse.ArgumentParser(prog="project.py", description="Read and set an issue's project and issue fields.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    show = commands.add_parser("show", parents=[common], help="print the issue's fields")
+    show.add_argument("number", type=issue_number)
+    show.set_defaults(run=cmd_show)
+    ready = commands.add_parser("ready", parents=[common], help="the Ready issues without maintainer-only, by Priority, then Seq")
+    ready.set_defaults(run=cmd_ready)
+    start = commands.add_parser("start", parents=[common, writes], help="Status In progress (refused unless Ready and unblocked)")
+    start.add_argument("number", type=issue_number)
+    start.set_defaults(run=cmd_start)
+    status = commands.add_parser("status", parents=[common, writes], help="set the Status")
+    status.add_argument("number", type=issue_number)
+    status.add_argument("status")
+    status.set_defaults(run=cmd_status)
+    triage = commands.add_parser("triage", parents=[common, writes], help="set the given fields")
+    triage.add_argument("number", type=issue_number)
+    add_triage_options(triage)
+    triage.set_defaults(run=cmd_triage)
+    new = commands.add_parser("new", parents=[common, writes], help="create an issue and triage it")
+    new.add_argument("--title", required=True)
+    new.add_argument("--body-file", required=True)
+    add_triage_options(new)
+    new.set_defaults(run=cmd_new)
+    note = commands.add_parser("note", parents=[common, writes], help="post a file as a comment")
+    note.add_argument("number", type=issue_number)
+    note.add_argument("--file", required=True)
+    note.set_defaults(run=cmd_note)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str]) -> int:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    args = parse(argv)
+    owner, _, number = args.project.partition("/")
+    if not owner or not number.isdigit():
+        print(f"project.py: error: --project is <owner>/<number>, not {args.project!r}", file=sys.stderr)
+        return 2
+    try:
+        full = pr_status.repository(args.repo)
+        repo_owner, _, repo_name = full.partition("/")
+        if not repo_owner or not repo_name:
+            raise UsageError(f"--repo is <owner>/<name>, not {full!r}")
+        ctx = Context(Repo(repo_owner, repo_name), Project(owner, int(number)), Writer(getattr(args, "dry_run", False)))
+        return args.run(args, ctx)
+    except Refused as error:
+        print(f"REFUSED: {error}", file=sys.stderr)
+        return 1
+    except UsageError as error:
+        print(f"project.py: error: {error}", file=sys.stderr)
+        return 2
+    except GhError as error:
+        print(error, file=sys.stderr)
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
