@@ -14,8 +14,10 @@ merge ref (`refs/pull/<n>/merge`) with rule, severity, file:line, message and to
 Actions job, the lines of its log that say why (errors, failed tests, a mutation shard's undetected mutants), so nobody has to
 open or grep the log. The `Analyze (…)` jobs pass even when they find
 something, so the alerts are the result to read.
+A PR that conflicts with its base (mergeable CONFLICTING or merge state DIRTY) gets no checks at all, so the script says so at once
+(also on each poll of --wait) and exits 4 instead of waiting for them (#581).
 Exit codes: 0 every check passed or was skipped and no alert is open, 1 a check failed or an alert is open, 2 a check is still
-pending, 3 gh failed or a usage error.
+pending, 3 gh failed or a usage error, 4 the PR conflicts with its base.
 """
 
 from __future__ import annotations
@@ -44,11 +46,17 @@ class GhError(Exception):
     pass
 
 
-def gh(*args: str, ok_codes: tuple[int, ...] = (0,)) -> str:
+def run_gh(*args: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    """Runs gh with the arguments (and `stdin` as its input, e.g. for `gh api graphql --input -`), whatever its exit code."""
     try:
-        completed = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+        return subprocess.run(["gh", *args], input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              check=False)
     except OSError as error:
         raise GhError(f"gh: {error}") from error
+
+
+def gh(*args: str, ok_codes: tuple[int, ...] = (0,)) -> str:
+    completed = run_gh(*args)
     if completed.returncode not in ok_codes:
         raise GhError(f"gh {' '.join(args[:3])} failed ({completed.returncode}): {completed.stderr.strip()}")
     return completed.stdout
@@ -159,15 +167,34 @@ def job_failure(link: str, repo: str) -> list[str]:
     return failure_lines(log) or ["(no error line found in the log: open the link)"]
 
 
-def report(number: str, repo: str, checks: Checks) -> int:
-    pr = json.loads(gh("pr", "view", number, "--repo", repo, "--json",
-                       "number,title,state,isDraft,mergeable,mergeStateStatus,reviewDecision,labels,body,url"))
+def read_pr(number: str, repo: str) -> dict[str, Any]:
+    return json.loads(gh("pr", "view", number, "--repo", repo, "--json",
+                         "number,title,state,isDraft,mergeable,mergeStateStatus,reviewDecision,labels,body,url,baseRefName"))
+
+
+def conflicts(pr: dict[str, Any]) -> bool:
+    """GitHub runs no `pull_request` workflow for a PR that conflicts with its base (there is no merge ref to check out)."""
+    return pr.get("mergeable") == "CONFLICTING" or pr.get("mergeStateStatus") == "DIRTY"
+
+
+def print_pr(pr: dict[str, Any]) -> None:
     labels = ", ".join(label["name"] for label in pr.get("labels") or []) or "none"
     closes = (pr.get("body") or "").lstrip().startswith("Closes #")
     print(f"PR #{pr['number']} {pr['title']}")
     print(f"  {pr['url']}")
     print(f"  state {pr['state']}{' (draft)' if pr.get('isDraft') else ''} · mergeable {pr.get('mergeable')} ({pr.get('mergeStateStatus')})"
           f" · review {pr.get('reviewDecision') or 'none'} · labels {labels} · body starts with 'Closes #': {'yes' if closes else 'NO'}")
+
+
+def conflict_report(pr: dict[str, Any]) -> int:
+    print_pr(pr)
+    print(f"CONFLICT: the PR conflicts with {pr.get('baseRefName') or 'its base'}, so GitHub runs no checks until it doesn't: merge "
+          f"the base into the branch, solve the conflicts and push")
+    return 4
+
+
+def report(number: str, repo: str, checks: Checks) -> int:
+    print_pr(read_pr(number, repo))
     print(f"Checks: {checks.line()}")
     for bucket, label in (("fail", "FAIL"), ("cancel", "CANCELLED"), ("pending", "PENDING")):
         for check in checks.by_bucket.get(bucket, []):
@@ -189,10 +216,13 @@ def report(number: str, repo: str, checks: Checks) -> int:
     return 2 if checks.pending or not checks.codeql_finished else 0
 
 
-def wait(number: str, repo: str, interval: float) -> Checks:
-    """Polls until no check is pending, printing a line whenever the counts change."""
+def wait(number: str, repo: str, interval: float) -> Checks | None:
+    """Polls until no check is pending, printing a line whenever the counts change; None when the PR conflicts with its base
+    (then no check would ever come)."""
     last = ""
     while True:
+        if conflicts(read_pr(number, repo)):
+            return None
         checks = read_checks(number, repo)
         line = f"{checks.line()}{'' if checks.codeql_finished else ' · CodeQL not finished'}"
         if line != last:
@@ -223,7 +253,11 @@ def main(argv: list[str]) -> int:
         parser.error("the pull request's number must be digits")
     try:
         repo = repository(args.repo)
+        if not args.wait and conflicts(pr := read_pr(args.number, repo)):
+            return conflict_report(pr)
         checks = wait(args.number, repo, args.interval) if args.wait else read_checks(args.number, repo)
+        if checks is None:
+            return conflict_report(read_pr(args.number, repo))
         return report(args.number, repo, checks)
     except GhError as error:
         print(error, file=sys.stderr)

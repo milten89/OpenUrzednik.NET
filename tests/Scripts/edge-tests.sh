@@ -1300,13 +1300,14 @@ expect "S13c build.yml step: fails (exit 3) when the packages aren't restored" 3
 # ---------- T: .github/scripts/pr_status.py, with a stub gh ----------
 prs="$repo/.github/scripts/pr_status.py"
 mkdir -p "$work/tbin"
-# The stub answers each gh call from files: $TDIR/checks.json (and $TDIR/checks.exit), $TDIR/alerts.jsonl, $TDIR/log.txt.
+# The stub answers each gh call from files: $TDIR/checks.json (and $TDIR/checks.exit), $TDIR/alerts.jsonl, $TDIR/log.txt, $TDIR/pr.json.
 cat > "$work/tbin/gh" <<'STUB'
 #!/usr/bin/env bash
 case "$1 $2" in
   "repo view") echo "o/r" ;;
   "pr checks") cat "$TDIR/checks.json"; exit "$(cat "$TDIR/checks.exit" 2>/dev/null || echo 0)" ;;
-  "pr view") echo '{"number":7,"title":"T","state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"","labels":[{"name":"ci"}],"body":"Closes #6","url":"u"}' ;;
+  "pr view") cat "$TDIR/pr.json" 2>/dev/null ||
+    echo '{"number":7,"title":"T","state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"","labels":[{"name":"ci"}],"body":"Closes #6","url":"u","baseRefName":"develop"}' ;;
   "api --paginate") cat "$TDIR/alerts.jsonl" 2>/dev/null || true ;;   # no file: no open alert
   api\ repos/o/r/actions/jobs/*) cat "$TDIR/log.txt" ;;
   *) echo "unexpected gh $*" >&2; exit 9 ;;
@@ -1334,6 +1335,12 @@ d=$(tcase nocodeql); echo '[{"name":"Analyze (csharp)","bucket":"pass","link":"l
 expect "T8 pr_status: passed Analyze jobs without the CodeQL check aren't final yet (exit 2)" 2 "CodeQL hasn't finished" trun "$d"
 expect "T6 pr_status: a number that isn't digits is a usage error (exit 3: 2 means pending)" 3 "must be digits" python3 -I -B "$prs" abc
 expect "T7 pr_status: no gh on PATH exits 3 without a traceback" 3 "^gh: " env PATH=/nonexistent "$(command -v python3)" -I -B "$prs" 7
+d=$(tcase conflict); echo '[{"name":"CodeQL","bucket":"pending","link":"l"}]' > "$d/checks.json"; echo 8 > "$d/checks.exit"
+echo '{"number":7,"title":"T","state":"OPEN","isDraft":false,"mergeable":"CONFLICTING","mergeStateStatus":"DIRTY","reviewDecision":"","labels":[],"body":"Closes #6","url":"u","baseRefName":"develop"}' > "$d/pr.json"
+expect "T9 pr_status: a conflicting PR exits 4 at once, naming the base, instead of reporting pending checks" 4 "^CONFLICT: the PR conflicts with develop" trun "$d"
+expect "T9b pr_status: ... and --wait doesn't wait for checks that won't come" 4 "^CONFLICT: " timeout 20 bash -c "TDIR='$d' PATH='$work/tbin':\$PATH python3 -I -B '$prs' 7 --wait --interval 30"
+echo '{"number":7,"title":"T","state":"OPEN","isDraft":false,"mergeable":"UNKNOWN","mergeStateStatus":"DIRTY","reviewDecision":"","labels":[],"body":"","url":"u"}' > "$d/pr.json"
+expect "T9c pr_status: merge state DIRTY alone (mergeable not computed yet) is a conflict too, without a base name" 4 "conflicts with its base" trun "$d"
 
 # ---------- U: .github/scripts/stale_names.py, on generated repositories ----------
 sn="$repo/.github/scripts/stale_names.py"
