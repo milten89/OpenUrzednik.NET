@@ -25,7 +25,9 @@ public enum WhiteListFlatFileProfile
     /// <summary>
     /// For an app that waits on one check at a time: a check's mask candidates are spread over the cores
     /// (<see cref="WhiteListFlatFileOptions.MaxMaskCandidateThreads"/>), which cuts one check's latency but lowers the checks per
-    /// second when every core is busy.
+    /// second when every core is busy. On a machine with at least three logical processors the download client, given these options,
+    /// also decodes each archive of a refresh through a pipeline (<see cref="WhiteListFlatFileOptions.DecodeMethod"/>): one thread of
+    /// its own and 8 MiB of buffers for the length of the decode.
     /// </summary>
     Speed = 2,
 }

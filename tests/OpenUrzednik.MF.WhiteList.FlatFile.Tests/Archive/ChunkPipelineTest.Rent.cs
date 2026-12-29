@@ -44,19 +44,23 @@ public sealed partial class ChunkPipelineTest
     [Fact]
     public async Task Rent_ConsumerStalled_CapsThePublishedBlocksAtTheDepth()
     {
-        // Arrange: nothing takes a block, and a producer publishes until it is stopped.
+        // Arrange: nothing takes a block, and a producer publishes until it is stopped; it signals before its fourth block.
         using var pipeline = new ChunkPipeline(BlockLength, depth: 3, TestContext.Current.CancellationToken);
         var published = 0;
+        var fourth = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var producer = Task.Run(() =>
         {
-            while (true)
+            for (var block = 1; ; block++)
             {
+                if (block == 4)
+                    fourth.SetResult(true);
                 Publish(pipeline, 1);
                 Interlocked.Increment(ref published);
             }
         }, TestContext.Current.CancellationToken);
 
-        // Act
+        // Act: once it reaches the fourth block, it must stay blocked there.
+        await fourth.Task;
         var stalled = await StaysIncompleteAsync(producer);
         pipeline.Stop();
 
