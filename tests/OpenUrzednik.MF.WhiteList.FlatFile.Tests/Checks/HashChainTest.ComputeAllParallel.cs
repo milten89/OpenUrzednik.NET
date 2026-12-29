@@ -2,6 +2,9 @@ using FsCheck;
 using FsCheck.Fluent;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Checks;
+#if NET
+using OpenUrzednik.TestCommon;
+#endif
 
 using Shouldly;
 
@@ -131,12 +134,12 @@ public sealed partial class HashChainTest
     public void ComputeAllParallel_OneThread_AllocatesNothing(int count)
     {
         // Arrange
-        AllocationChecks.SkipUnderStryker();
+        Assert.SkipWhen(ThreadAllocations.UnderStryker, ThreadAllocations.SkippedUnderStryker);
         var messages = PairMessages(count);
         var hashes = new WhiteListFlatFileHash[count];
 
         // Act
-        var allocated = AllocationChecks.Measure(() => HashChain.ComputeAllParallel(messages, ChainInput.PairMessageLength, 3, hashes, 1, default));
+        var allocated = ThreadAllocations.Measure(() => HashChain.ComputeAllParallel(messages, ChainInput.PairMessageLength, 3, hashes, 1, default));
 
         // Assert
         allocated.ShouldBe(0, "the serial check allocates nothing per call: no closure, no array, no boxing (performance.md)");
