@@ -95,9 +95,12 @@ public sealed class WhiteListFlatFileOptions
     public int? MaxMaskCandidateThreads { get; set; }
 
     /// <summary>
-    /// How a refresh decodes the ministry's <c>.7z</c> archive: <see cref="WhiteListFlatFileDecodeMethod.SingleStream"/> on the calling
-    /// flow, or <see cref="WhiteListFlatFileDecodeMethod.Pipelined"/> with a thread of its own for the decompression and 8 MiB of
-    /// buffers. When <see langword="null"/>, <see cref="Profile"/> decides: <see cref="WhiteListFlatFileDecodeMethod.Pipelined"/> with
+    /// How <see cref="WhiteListFlatFileDownloadClient"/> decodes the ministry's <c>.7z</c> archive in
+    /// <see cref="WhiteListFlatFileDownloadClient.DownloadAsync(DateTime, CancellationToken)"/> and
+    /// <see cref="WhiteListFlatFileDownloadClient.OpenArchiveAsync(DateTime, Stream, CancellationToken)"/>, so in every refresh. The
+    /// client reads it from the options given to its constructor: give it the same options as the verifier.
+    /// <see cref="WhiteListFlatFileDecodeMethod.SingleStream"/> decodes on the calling flow, <see cref="WhiteListFlatFileDecodeMethod.Pipelined"/>
+    /// with a thread of its own for the decompression and 8 MiB of buffers. When <see langword="null"/>, <see cref="Profile"/> decides: <see cref="WhiteListFlatFileDecodeMethod.Pipelined"/> with
     /// <see cref="WhiteListFlatFileProfile.Speed"/> on a machine with at least three logical processors
     /// (<see cref="Environment.ProcessorCount"/>), else <see cref="WhiteListFlatFileDecodeMethod.SingleStream"/>; a value set here is
     /// used on any machine.
