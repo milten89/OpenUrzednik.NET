@@ -48,7 +48,6 @@ public sealed class WhiteListFlatFileDownloadClient
     private readonly RestRequestExecutor _connection;
     private readonly ClientTelemetry _telemetry;
     private readonly TimeProvider _timeProvider;
-    private readonly int _maxDownloadResumes;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WhiteListFlatFileDownloadClient"/> class with the default settings: the ministry's
@@ -90,13 +89,16 @@ public sealed class WhiteListFlatFileDownloadClient
         _telemetry = new ClientTelemetry(telemetry?.Logger, telemetry?.TraceSource, WhiteListFlatFileTelemetry.SourceName, telemetry?.Metrics);
         _connection = WhiteListFlatFileConnection.Create(httpClient, options, _telemetry, _timeProvider);
         // A conditional, not `?.` with `??`: removing the `??` operand of an int? would leave a mutant that can't compile (ADR-0028).
-        _maxDownloadResumes = options is not null ? options.MaxDownloadResumes : WhiteListFlatFileConnection.DefaultMaxDownloadResumes;
+        MaxDownloadResumes = options is not null ? options.MaxDownloadResumes : WhiteListFlatFileConnection.DefaultMaxDownloadResumes;
         WorkDirectory = options?.WorkDirectory ?? DefaultWorkDirectory(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify));
     }
 
     /// <summary>The directory the work files go to: the options' or the default one.</summary>
     internal string WorkDirectory { get; }
+
+    /// <summary>How many times a download may resume (#457): the options' or the default 3.</summary>
+    internal int MaxDownloadResumes { get; }
 
     /// <summary>The longest archive accepted, downloaded or opened; tests set a smaller one.</summary>
     internal long MaxArchiveLength { get; init; } = FlatFileLimits.MaxArchiveLength;
@@ -273,7 +275,7 @@ public sealed class WhiteListFlatFileDownloadClient
         using var guard = new DisposeGuard<Stream>(CreateWorkFile(WorkFilePath(day, ArchiveExtension), FileOptions.DeleteOnClose));
         var archive = guard.Value;
         var download = await _connection.DownloadAsync(day.ToString(FileDateFormat, CultureInfo.InvariantCulture) + ArchiveExtension, archive,
-            MaxArchiveLength, _maxDownloadResumes, cancellationToken).ConfigureAwait(false);
+            MaxArchiveLength, MaxDownloadResumes, cancellationToken).ConfigureAwait(false);
         if (download.IsFailure)
         {
             traceSpan.RecordErrors(download.Errors);
