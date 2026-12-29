@@ -3,8 +3,11 @@ project.py sends (`gh api graphql --input -`, by operation name) from a state fi
 
 Files in $WDIR: state.json (the repository, the project and the issues; edge-tests.sh writes it), calls (a line per call:
 `<operation> <variables as JSON>`, appended), and the switches: fail (an operation name: that call fails as gh does, exit 1 with
-a message on stderr), workflow (after an AddItem, the next Issue read finds Status Triage once, as the project's "Item added to
-project" workflow sets it), stuck (a Status write is accepted but never changes anything).
+a message on stderr), error (an operation name: that call answers with a GraphQL error that isn't NOT_FOUND, INSUFFICIENT_SCOPES, as
+GitHub does for a token without the `project` scope), workflow (after an add to the project, the Nth Issue read of that issue finds
+Status Triage once, as the project's "Item added to project" workflow sets it; N is the file's content, 1 when it is empty),
+autoadd (CreateIssue also adds the new issue to the project, as the auto-add workflow may before project.py does), stuck (a Status
+write is accepted but never changes anything).
 """
 
 from __future__ import annotations
@@ -56,8 +59,17 @@ def main() -> None:
     if switch("fail") == op:
         print(f"gh: {op} failed on purpose", file=sys.stderr)
         sys.exit(1)
+    if switch("error") == op:
+        print("gh: Your token has not been granted the required scopes", file=sys.stderr)
+        out({"data": {"repository": {"issue": {"number": variables.get("number"), "projectItems": None}}},
+             "errors": [{"type": "INSUFFICIENT_SCOPES", "message": "Your token has not been granted the required scopes"}]}, 1)
     issues = state["issues"]
     project = state["project"]
+
+    def workflow(number: str) -> None:
+        if switch("workflow"):
+            reads = switch("workflow")
+            state["pending_workflow"] = {"number": number, "reads": int(reads) if reads.isdigit() else 1}
 
     def save() -> None:
         STATE.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
@@ -81,9 +93,12 @@ def main() -> None:
         issue = issues[number]
         if op == "IssueId":
             out({"data": {"repository": {"issue": {"id": f"I{number}", "number": int(number)}}}})
-        if state.get("pending_workflow") == number:
-            issue["status"] = "Triage"
-            state.pop("pending_workflow")
+        pending = state.get("pending_workflow")
+        if pending and pending["number"] == number:
+            pending["reads"] -= 1
+            if pending["reads"] == 0:
+                issue["status"] = "Triage"
+                state.pop("pending_workflow")
             save()
         # Every issue is also in another project of the same owner, whose item project.py must not take for its own.
         items = [{"id": "PVTI_other", "project": {"number": project["number"] + 7, "owner": {"login": project["owner"]}},
@@ -101,7 +116,8 @@ def main() -> None:
             "milestone": {"title": issue["milestone"]} if issue.get("milestone") else None,
             "parent": ref(issue["parent"]) if issue.get("parent") else None,
             "blockedBy": {"nodes": [ref(n) for n in issue.get("blockedBy", [])]},
-            "issueFieldValues": {"nodes": [{"name": value, "field": {"name": name}} for name, value in issue.get("fields", {}).items()]},
+            "issueFieldValues": {"nodes": [{"value" if name in state["dates"] else "name": value, "field": {"name": name}}
+                                           for name, value in issue.get("fields", {}).items()]},
             "projectItems": {"nodes": items},
         }
         out({"data": {"repository": {"issue": node}}})
@@ -109,8 +125,10 @@ def main() -> None:
         out({"data": {"repository": {
             "id": state["repo_id"],
             "issueTypes": {"nodes": [{"id": i, "name": n} for n, i in state["types"].items()]},
-            "issueFields": {"nodes": [{"id": f["id"], "name": n, "options": [{"id": i, "name": o} for o, i in f["options"].items()]}
-                                      for n, f in state["fields"].items()] + [{}]},
+            "issueFields": {"nodes": [{"__typename": "IssueFieldSingleSelect", "id": f["id"], "name": n,
+                                       "options": [{"id": i, "name": o} for o, i in f["options"].items()]} for n, f in state["fields"].items()]
+                                     + [{"__typename": "IssueFieldDate", "id": i, "name": n} for n, i in state["dates"].items()]
+                                     + [{"__typename": "IssueFieldText"}]},
             "labels": {"nodes": [{"id": i, "name": n} for n, i in state["labels"].items()]},
             "milestones": {"nodes": [{"id": i, "title": n} for n, i in state["milestones"].items()]},
         }}})
@@ -145,8 +163,7 @@ def main() -> None:
     if op == "AddItem":
         number = variables["contentId"].removeprefix("I")
         issues[number]["item"] = f"PVTI{number}"
-        if switch("workflow"):
-            state["pending_workflow"] = number
+        workflow(number)
         save()
         out({"data": {"addProjectV2ItemById": {"item": {"id": f"PVTI{number}"}}}})
     if op == "SetProjectField":
@@ -161,6 +178,11 @@ def main() -> None:
     if op == "SetIssueField":
         name = next(n for n, f in state["fields"].items() if f["id"] == variables["fieldId"])
         issue_by_id(variables["issueId"]).setdefault("fields", {})[name] = by_id(state["fields"][name]["options"], variables["optionId"])
+        save()
+        out({"data": {"setIssueFieldValue": {"clientMutationId": None}}})
+    if op == "SetIssueDate":
+        name = next(n for n, i in state["dates"].items() if i == variables["fieldId"])
+        issue_by_id(variables["issueId"]).setdefault("fields", {})[name] = variables["date"]
         save()
         out({"data": {"setIssueFieldValue": {"clientMutationId": None}}})
     if op == "SetType":
@@ -188,6 +210,9 @@ def main() -> None:
     if op == "CreateIssue":
         number = str(max(int(n) for n in issues) + 1)
         issues[number] = {"title": variables["title"], "body": variables["body"]}
+        if switch("autoadd"):
+            issues[number].update(item=f"PVTI{number}", status="Triage")
+            workflow(number)
         save()
         out({"data": {"createIssue": {"issue": {"number": int(number), "url": f"https://github.com/{state['repo']}/issues/{number}"}}}})
     if op == "AddComment":

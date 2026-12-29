@@ -1472,6 +1472,7 @@ cat > "$work/w-state.json" <<'STATE'
  "fields": {"Priority": {"id": "FP", "options": {"Urgent": "P0", "High": "P1", "Medium": "P2", "Low": "P3"}},
             "Effort": {"id": "FE", "options": {"XS": "E0", "S": "E1", "M": "E2", "L": "E3"}}},
  "labels": {"area:repo": "L1", "ci": "L2", "maintainer-only": "L3", "bug": "L4", "Ąę label": "L5"},
+ "dates": {"Target date": "FD"},
  "milestones": {"2.0.0": "M1"},
  "project": {"owner": "me", "number": 2, "id": "PRJ", "seq": "FQ",
              "status": {"id": "FS", "options": {"Triage": "S0", "Backlog": "S1", "Ready": "S2", "In progress": "S3", "Done": "S4"}}},
@@ -1517,6 +1518,10 @@ expect "W3c project triage: ... and prints the issue as read back" 0 "type Bug �
 rm -f "$d/calls"
 expect "W3d project triage: a re-run with the same values writes nothing" 0 "^nothing to change$" wrun "$d" triage 3 --type Bug --priority High --effort M --seq 12.25 --label ci --remove-label bug --parent 1 --milestone 2.0.0 --status Ready
 expect "W3e project triage: ... no mutation at all" 0 "" bash -c "[ \"\$($(declare -f wwrites); wwrites '$d')\" = 0 ]"
+d=$(wcase date)
+expect "W3f project triage: --target-date sets the Target date issue field, found by name" 0 "^set Target date 2027-01-15$" wrun "$d" triage 3 --target-date 2027-01-15
+expect "W3g project triage: ... show prints it, and a re-run writes nothing" 0 "Target date 2027-01-15 · Seq" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' triage 3 --target-date 2027-01-15 | grep -q '^Target date 2027-01-15 already$' && [ \$(grep -c '^SetIssueDate ' '$d/calls') = 1 ] && wrun '$d' show 3"
+expect "W3h project triage: a date that isn't YYYY-MM-DD or doesn't exist is a usage error" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; for v in 2027-02-30 15.01.2027 2027-1-5; do wrun '$d' triage 3 --target-date \$v; [ \$? = 2 ] || exit 1; done"
 d=$(wcase dry)
 expect "W4 project triage --dry-run: prints each mutation with its variables" 0 "^would set Priority Urgent: mutation SetIssueField \{\"issueId\": \"I3\", \"fieldId\": \"FP\", \"optionId\": \"P0\"\}$" wrun "$d" triage 3 --priority urgent --status backlog --label ci --dry-run
 expect "W4b project triage --dry-run: ... and writes nothing" 0 "" bash -c "[ \"\$($(declare -f wwrites); wwrites '$d')\" = 0 ] && cmp -s '$d/state.json' '$work/w-state.json'"
@@ -1525,8 +1530,11 @@ d=$(wcase refuse)
 expect "W5 project: a maintainer-only issue is refused (exit 1): triage" 1 "REFUSED: #5 is labelled maintainer-only" wrun "$d" triage 5 --priority low
 expect "W5b project: ... start, status and note too, also on a dry run, with nothing written" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; echo x > '$d/note.md'; for c in 'start 5' 'status 5 Backlog' 'note 5 --file $d/note.md' 'triage 5 --status Done --dry-run'; do wrun '$d' \$c; [ \$? = 1 ] || exit 1; done; [ \"\$(wwrites '$d')\" = 0 ]"
 expect "W6 project: a closed issue is refused for triage" 1 "REFUSED: #6 is closed" wrun "$d" triage 6 --status Backlog
-expect "W7 project start: refused while an open issue blocks it, naming the blocker and the way round" 1 "REFUSED: #7 is blocked by #8 \(open\): .*status 7 \"In progress\"" wrun "$d" start 7
-expect "W7b project status: sets In progress anyway" 0 "^set Status In progress$" wrun "$d" status 7 "in progress"
+expect "W7 project start: refused while an open issue blocks it, naming the blocker and leaving the exception to the maintainer" 1 "REFUSED: #7 is blocked by #8 \(open\): start it only when they are closed, or when the maintainer decides it starts anyway$" wrun "$d" start 7
+expect "W7b project status: the maintainer's override sets In progress anyway" 0 "^set Status In progress$" wrun "$d" status 7 "in progress"
+d=$(wcase done)
+expect "W7e project: Status Done is refused (exit 1) for status, triage and new, naming who closes the issue, with nothing written" 1 "REFUSED: agents don't set Status Done: a merged PR's .Closes #<n>. line closes the issue, and the maintainer sets Done by hand" wrun "$d" status 3 done
+expect "W7f project: ... triage and new too, before anything is written (no CreateIssue)" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; echo body > '$d/body.md'; wrun '$d' triage 3 --priority High --status Done; [ \$? = 1 ] || exit 1; wrun '$d' new --title T --body-file '$d/body.md' --status DONE; [ \$? = 1 ] || exit 1; [ \"\$(wwrites '$d')\" = 0 ]"
 d=$(wcase start)
 expect "W7c project start: an issue whose only blocker is closed starts" 0 "^set Status In progress$" wrun "$d" start 8
 expect "W7d project start: ... and a second start writes nothing" 0 "^Status In progress already$" wrun "$d" start 8
@@ -1540,12 +1548,21 @@ expect "W9b project triage: ... and has them" 0 "" wis "$d" 4 'i["item"] == "PVT
 d=$(wcase workflow); : > "$d/workflow"
 expect "W9c project triage: Status overwritten by the project's workflow after the add is set again" 0 "^Status Ready didn't hold: setting it again$" wrun "$d" triage 4 --status Ready --settle 0
 expect "W9d project triage: ... and holds" 0 "" wis "$d" 4 'i["status"] == "Ready"'
+d=$(wcase late); echo 2 > "$d/workflow"
+expect "W9g project triage: a newly added issue is read again after --settle, so a workflow Status that comes late is set again too" 0 "^Status Ready didn't hold: setting it again$" wrun "$d" triage 4 --status Ready --settle 0
+expect "W9h project triage: ... and holds" 0 "" wis "$d" 4 'i["status"] == "Ready"'
 d=$(wcase stuck); echo x > "$d/stuck"
 expect "W9e project triage: a value that never holds fails (exit 1) after the retries" 1 "FAILED: Status Ready didn't hold after 3 retries" wrun "$d" triage 3 --status Ready --settle 0
 expect "W9f project triage: ... having set it four times" 0 "" bash -c "[ \$(grep -c '^SetProjectField ' '$d/calls') = 4 ]"
 d=$(wcase new); printf 'The body: ąę\n\nline 3\n' > "$d/body.md"
 expect "W10 project new: creates the issue, prints its URL, then triages it" 0 "^https://github.com/o/r/issues/13$" wrun "$d" new --title "Nowe zadanie ąę" --body-file "$d/body.md" --type Task --priority Low --label area:repo --status Ready --settle 0
 expect "W10b project new: ... with the title, the body as written, and the fields" 0 "" wis "$d" 13 'i["title"] == "Nowe zadanie ąę" and i["body"] == "The body: ąę\n\nline 3\n" and i["type"] == "Task" and i["fields"] == {"Priority": "Low"} and i["labels"] == ["area:repo"] and i["status"] == "Ready" and i["item"] == "PVTI13"'
+d=$(wcase newrace); printf 'Body\n' > "$d/body.md"; : > "$d/autoadd"; echo 3 > "$d/workflow"
+expect "W10f project new: when the auto-add workflow added the issue first, its late Status is still caught by the second read" 0 "^Status Ready didn't hold: setting it again$" wrun "$d" new --title T --body-file "$d/body.md" --status Ready --settle 0
+expect "W10g project new: ... no second AddItem, and the Status holds" 0 "" bash -c "! grep -q '^AddItem ' '$d/calls' && $(declare -f wis); wis '$d' 13 'i[\"status\"] == \"Ready\"'"
+d=$(wcase newbad); printf 'Body\n' > "$d/body.md"
+expect "W10h project new: an unknown label (or another name) is a usage error before the issue is created, so a re-run opens no duplicate" 2 "unknown label 'nope'" wrun "$d" new --title T --body-file "$d/body.md" --label nope
+expect "W10i project new: ... no CreateIssue sent, for a missing parent either" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' new --title T --body-file '$d/body.md' --parent 99; [ \$? = 2 ] && ! grep -qE '^(CreateIssue|AddItem) ' '$d/calls'"
 d=$(wcase newdry); printf 'Body\n' > "$d/body.md"
 expect "W10c project new --dry-run: would create, then would add the new issue and set its fields, writing nothing" 0 "^would add the new issue into project me/2: mutation AddItem \{\"projectId\": \"PRJ\", \"contentId\": \"<id of the new issue>\"\}$" wrun "$d" new --title T --body-file "$d/body.md" --priority High --dry-run
 expect "W10d project new --dry-run: ... nothing written" 0 "" bash -c "[ \"\$($(declare -f wwrites); wwrites '$d')\" = 0 ] && cmp -s '$d/state.json' '$work/w-state.json'"
@@ -1560,6 +1577,8 @@ expect "W12 project triage: another parent is replaced (replaceParent), and the 
 expect "W12b project triage: ... with replaceParent true" 0 "" bash -c "grep -q '^SetParent .*\"replaceParent\": true' '$d/calls' && $(declare -f wis); wis '$d' 8 'i[\"parent\"] == 2'"
 d=$(wcase fail); echo SetIssueField > "$d/fail"
 expect "W13 project: a failing gh call exits 3 and names the operation" 3 "^SetIssueField: gh api graphql failed \(1\): gh: SetIssueField failed on purpose$" wrun "$d" triage 3 --priority High
+d=$(wcase scopes); echo Issue > "$d/error"
+expect "W13c project: a GraphQL error that isn't NOT_FOUND (a token without the project scope) exits 3 with GitHub's message, not as an issue outside the project" 3 "^Issue: gh api graphql failed \(1\): Your token has not been granted the required scopes$" wrun "$d" show 3
 expect "W13b project: no gh on PATH exits 3 without a traceback" 3 "^gh: " env PATH=/nonexistent "$(command -v python3)" -I -B "$pj" show 3 --repo o/r
 
 printf '%s\n' "${results[@]}"

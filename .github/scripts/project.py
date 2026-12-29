@@ -8,28 +8,31 @@ Usage (from anywhere in the repository; needs gh, signed in with the `project` s
     uv run .github/scripts/project.py ready                 # Ready issues without maintainer-only, by Priority, then Seq; open blockers
     uv run .github/scripts/project.py start <n>             # Status In progress; refused while an open issue blocks it
     uv run .github/scripts/project.py status <n> <Status>   # any Status, e.g. Backlog
-    uv run .github/scripts/project.py triage <n> [--type T] [--priority P] [--effort E] [--seq 631.3] [--label L]...
-                                             [--remove-label L]... [--parent <n>] [--milestone <title>] [--status S]
+    uv run .github/scripts/project.py triage <n> [--type T] [--priority P] [--effort E] [--target-date YYYY-MM-DD] [--seq 631.3]
+                                             [--label L]... [--remove-label L]... [--parent <n>] [--milestone <title>] [--status S]
     uv run .github/scripts/project.py new --title <t> --body-file <f> [the triage options]   # creates the issue, triages it, prints its URL
     uv run .github/scripts/project.py note <n> --file <f>   # posts the file as a comment (a design note)
 Options, after the command: --repo <owner/name> (default: the repository gh sees from here), --project <owner>/<number>
 (default: milten89/2); for the commands that write: --dry-run (print each mutation and its variables, write nothing), --settle <seconds> (5).
 
 Every id is looked up by name: the project and its Status and Seq fields, the repository's issue types, issue fields (Priority,
-Effort), labels and open milestones, so a name is matched case-insensitively against what GitHub has, and an unknown one is a usage
-error that lists the names there are. Only the values given are set, and a value the issue already has is left alone (a re-run of
-triage, start or status writes nothing). An issue that isn't in the project is added first. After the writes the script reads the
-issue back and checks each value; the project's "Item added to project" workflow may set Status Triage after an issue was added, so
-a value that didn't hold is set again after --settle seconds (at most VERIFY_ROUNDS times), and a newly added issue is read once
-more after --settle seconds even when everything held.
+Effort, Target date), labels and open milestones, so a name is matched case-insensitively against what GitHub has, and an unknown
+one is a usage error that lists the names there are. Only the values given are set, and a value the issue already has is left alone
+(a re-run of triage, start or status writes nothing). An issue that isn't in the project is added first. After the writes the script
+reads the issue back and checks each value; the project's "Item added to project" workflow may set Status Triage after an issue was
+added, so a value that didn't hold is set again after --settle seconds (at most VERIFY_ROUNDS times), and a newly added or created
+issue is read once more after --settle seconds even when everything held. `new` checks every name and the parent before it creates
+the issue.
 Refused, before anything is written: an issue labelled maintainer-only (every command that writes), a closed issue (triage, start,
-status), and `start` while an open issue blocks it (`status <n> "In progress"` still sets it).
+status), Status Done (a merged PR's Closes line closes the issue; the maintainer sets Done by hand), and `start` while an open issue
+blocks it (when the maintainer decides it starts anyway, they can set it with `status <n> "In progress"`).
 Exit codes: 0 done, 1 refused or a value didn't hold, 2 a usage error (also an unknown name or an unreadable file), 3 gh failed.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 import importlib.util
 import json
 import math
@@ -50,6 +53,9 @@ SEQ_FIELD = "Seq"
 PRIORITY_FIELD = "Priority"
 EFFORT_FIELD = "Effort"
 IN_PROGRESS = "In progress"
+DONE = "Done"
+TARGET_DATE_FIELD = "Target date"
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 VERIFY_ROUNDS = 3
 SEQ_TOLERANCE = 1e-9
 NEW_ISSUE_ID = "<id of the new issue>"
@@ -98,7 +104,7 @@ ISSUE_ID_QUERY = """query IssueId($owner: String!, $name: String!, $number: Int!
 
 REPO_QUERY = """query Repo($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { id
   issueTypes(first: 50) { nodes { id name } }
-  issueFields(first: 50) { nodes { ... on IssueFieldSingleSelect { id name options { id name } } } }
+  issueFields(first: 50) { nodes { __typename ... on IssueFieldSingleSelect { id name options { id name } } ... on IssueFieldDate { id name } } }
   labels(first: 100) { nodes { id name } }
   milestones(first: 100, states: OPEN) { nodes { id title } } } }"""
 
@@ -125,6 +131,10 @@ SET_PROJECT_FIELD = """mutation SetProjectField($projectId: ID!, $itemId: ID!, $
 SET_ISSUE_FIELD = """mutation SetIssueField($issueId: ID!, $fieldId: ID!, $optionId: ID!) {
   setIssueFieldValue(input: { issueId: $issueId, issueFields: [{ fieldId: $fieldId, singleSelectOptionId: $optionId }] }) {
     clientMutationId } }"""
+
+# setIssueFieldValue's dateValue is a String (IssueFieldCreateOrUpdateInput), not the Date scalar of a project field's value.
+SET_ISSUE_DATE = """mutation SetIssueDate($issueId: ID!, $fieldId: ID!, $date: String!) {
+  setIssueFieldValue(input: { issueId: $issueId, issueFields: [{ fieldId: $fieldId, dateValue: $date }] }) { clientMutationId } }"""
 
 SET_TYPE = """mutation SetType($issueId: ID!, $issueTypeId: ID!) {
   updateIssue(input: { id: $issueId, issueTypeId: $issueTypeId }) { issue { number } } }"""
@@ -198,6 +208,7 @@ class Repo:
     id: str = ""
     types: Choice | None = None
     fields: dict[str, Choice] = field(default_factory=dict)
+    dates: dict[str, str] = field(default_factory=dict)  # date issue fields: name -> id
     labels: Choice | None = None
     milestones: Choice | None = None
 
@@ -210,7 +221,8 @@ class Repo:
         self.id = data["id"]
         self.types = Choice("issue type", "", {n["name"]: n["id"] for n in data["issueTypes"]["nodes"]})
         self.fields = {n["name"]: Choice(n["name"], n["id"], {o["name"]: o["id"] for o in n["options"]})
-                       for n in data["issueFields"]["nodes"] if n and "options" in n}
+                       for n in data["issueFields"]["nodes"] if n and n.get("__typename") == "IssueFieldSingleSelect"}
+        self.dates = {n["name"]: n["id"] for n in data["issueFields"]["nodes"] if n and n.get("__typename") == "IssueFieldDate"}
         self.labels = Choice("label", "", {n["name"]: n["id"] for n in data["labels"]["nodes"]})
         self.milestones = Choice("open milestone", "", {n["title"]: n["id"] for n in data["milestones"]["nodes"]})
         return self
@@ -219,6 +231,11 @@ class Repo:
         if name not in self.fields:
             raise UsageError(f"the repository has no issue field {name!r} (it has {', '.join(self.fields) or 'none'})")
         return self.fields[name]
+
+    def date_field(self, name: str) -> str:
+        if name not in self.dates:
+            raise UsageError(f"the repository has no date issue field {name!r} (it has {', '.join(self.dates) or 'none'})")
+        return self.dates[name]
 
 
 @dataclass
@@ -382,6 +399,9 @@ def plan(args: argparse.Namespace, issue: Issue, repo: Repo, project: Project) -
     if args.status:
         assert project.status is not None
         name, option = project.status.pick(args.status)
+        if name == DONE:
+            raise Refused(f"agents don't set {STATUS_FIELD} {DONE}: a merged PR's `Closes #<n>` line closes the issue, and the "
+                          f"maintainer sets {DONE} by hand")
         add(f"{STATUS_FIELD} {name}", issue.status == name, SET_PROJECT_FIELD,
             {"projectId": project.id, "itemId": issue.item_id or NEW_ITEM_ID, "fieldId": project.status.id,
              "value": {"singleSelectOptionId": option}},
@@ -398,6 +418,11 @@ def plan(args: argparse.Namespace, issue: Issue, repo: Repo, project: Project) -
             add(f"{field_name} {name}", issue.fields.get(field_name) == name, SET_ISSUE_FIELD,
                 {"issueId": issue.id, "fieldId": choice.id, "optionId": option},
                 lambda i, f=field_name, name=name: i.fields.get(f) == name)
+    if args.target_date:
+        field_id = repo.date_field(TARGET_DATE_FIELD)
+        add(f"{TARGET_DATE_FIELD} {args.target_date}", (issue.fields.get(TARGET_DATE_FIELD) or "")[:10] == args.target_date,
+            SET_ISSUE_DATE, {"issueId": issue.id, "fieldId": field_id, "date": args.target_date},
+            lambda i, d=args.target_date: (i.fields.get(TARGET_DATE_FIELD) or "")[:10] == d)
     if args.type:
         assert repo.types is not None
         name, type_id = repo.types.pick(args.type)
@@ -440,7 +465,7 @@ def plan(args: argparse.Namespace, issue: Issue, repo: Repo, project: Project) -
 
 
 def needs_repo(args: argparse.Namespace) -> bool:
-    return bool(args.type or args.priority or args.effort or args.milestone or args.label or args.remove_label)
+    return bool(args.type or args.priority or args.effort or args.target_date or args.milestone or args.label or args.remove_label)
 
 
 def apply(args: argparse.Namespace, repo: Repo, project: Project, issue: Issue, writer: Writer, new: bool = False) -> int:
@@ -471,7 +496,8 @@ def apply(args: argparse.Namespace, repo: Repo, project: Project, issue: Issue, 
         return read_issue(repo, (project.owner, project.number), issue.number)
 
     state = read()
-    recheck = added
+    # A new issue may have been added by the auto-add workflow first (added is then False), and that workflow's Status may come late.
+    recheck = added or new
     for round_ in range(VERIFY_ROUNDS + 1):
         failing = [c for c in changes if not c.holds(state)]
         if (not failing and not recheck) or round_ == VERIFY_ROUNDS:
@@ -546,7 +572,7 @@ def cmd_status(args: argparse.Namespace, ctx: Context, status: str | None = None
         refuse_closed(issue)
         if issue.open_blockers:
             raise Refused(f"#{issue.number} is blocked by " + ", ".join(issue_ref(b) for b in issue.open_blockers)
-                          + f": start it only when they are closed (or set the Status with `status {issue.number} \"{IN_PROGRESS}\"`)")
+                          + ": start it only when they are closed, or when the maintainer decides it starts anyway")
     triage = argparse.Namespace(**{**vars(blank_triage()), "status": status or args.status, "settle": args.settle})
     return apply(triage, ctx.repo, ctx.project, issue, ctx.writer)
 
@@ -579,6 +605,9 @@ def cmd_new(args: argparse.Namespace, ctx: Context) -> int:
         raise UsageError("the title is empty")
     ctx.project.load()
     ctx.repo.load()
+    # Every name, the parent and the Status checked before the issue exists: a usage error after CreateIssue would leave an
+    # issue behind, and a re-run would open a duplicate.
+    plan(args, Issue(number=0, id=NEW_ISSUE_ID), ctx.repo, ctx.project)
     change = Change(f"issue {args.title!r} in {ctx.repo.full}", CREATE_ISSUE,
                     {"repositoryId": ctx.repo.id, "title": args.title, "body": body}, lambda i: True)
     data = ctx.writer.run(change, "create")
@@ -620,10 +649,20 @@ def seq_number(text: str) -> float:
     return value
 
 
+def iso_date(text: str) -> str:
+    try:
+        if DATE.match(text):
+            return datetime.date.fromisoformat(text).isoformat()
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError(f"a date is YYYY-MM-DD: {text!r}")
+
+
 def add_triage_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--type", help="the issue type, one of the repository's (e.g. Task)")
     parser.add_argument("--priority", help="the Priority issue field (e.g. High)")
     parser.add_argument("--effort", help="the Effort issue field (e.g. M)")
+    parser.add_argument("--target-date", type=iso_date, help="the Target date issue field, YYYY-MM-DD")
     parser.add_argument("--seq", type=seq_number, help="the project's Seq")
     parser.add_argument("--label", action="append", default=[], help="a label to add (repeatable; it must exist)")
     parser.add_argument("--remove-label", action="append", default=[], help="a label to remove (repeatable)")
