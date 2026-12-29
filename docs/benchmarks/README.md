@@ -8,7 +8,7 @@ Each run has a folder `<yyyy-MM-dd>-<topic>/` with:
 - the scenarios' output (`scenario*.md`, one file per OS and runtime);
 - a `README.md`: the environment (CPU, OS, runtimes, the data set, as a synthetic seed and scale or the real day's date, and the commit), the commands and the key tables.
 
-A decision that relies on a run links its folder (ADR-0027 links the runs of 14.12 for #362, 22.12 for #464, #445 and #480, 27.12 overnight for #445, and both runs of 28.12 for #506 and #485).
+A decision that relies on a run links its folder (ADR-0027 links the runs of 14.12 for #362, 22.12 for #464, #445 and #480, 27.12 overnight for #445, and the three runs of 28.12 for #506, #485 and #487).
 
 | Run | Data set | Runtimes | Used by |
 |---|---|---|---|
