@@ -157,6 +157,28 @@ public partial class RestRequestExecutorTest
             .ParamName.ShouldBe("displayPath");
     }
 
+    // Unlike an invalid argument, a token cancelled before the call cancels the returned task, as the task-based asynchronous
+    // pattern asks (#452).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DownloadAsync_AlreadyCancelledToken_ReturnsACancelledTaskWithoutThrowingFromTheCall(bool displayPath)
+    {
+        // Arrange
+        using var httpClient = CreateHttpClient(new Faker().WithConstantSeed(), new HttpResponseMessage(HttpStatusCode.OK), out var handler);
+        using var destination = new MemoryStream();
+        var sut = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        // Act && Assert
+        await ShouldReturnACancelledTaskFromTheCallAsync(() => displayPath
+            ? sut.DownloadAsync(ArchivePath, DisplayPath, destination, 10, cancellationToken: cts.Token)
+            : sut.DownloadAsync(ArchivePath, destination, 10, cancellationToken: cts.Token));
+        handler.Request.ShouldBeNull();
+        destination.Length.ShouldBe(0);
+    }
+
     [Fact]
     public async Task DownloadAsync_AlreadyCancelledToken_SendsNothingAndStartsNoSpan()
     {

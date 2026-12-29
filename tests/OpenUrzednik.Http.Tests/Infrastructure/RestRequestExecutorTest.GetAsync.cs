@@ -92,6 +92,28 @@ public partial class RestRequestExecutorTest
         await Should.ThrowAsync<OperationCanceledException>(async () => await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync(faker.Internet.UrlRootedPath(), TypeInfo, cts.Token));
     }
 
+    // Unlike an invalid argument, a token cancelled before the call cancels the returned task, as the task-based asynchronous
+    // pattern asks (#452).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetAsync_AlreadyCancelledToken_ReturnsACancelledTaskWithoutThrowingFromTheCall(bool displayPath)
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK), out var handler);
+        var sut = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
+        var relativePath = faker.Internet.UrlRootedPath();
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        // Act && Assert
+        await ShouldReturnACancelledTaskFromTheCallAsync(() => displayPath
+            ? sut.GetAsync(relativePath, DisplayPath, TypeInfo, cts.Token)
+            : sut.GetAsync(relativePath, TypeInfo, cts.Token));
+        handler.Request.ShouldBeNull();
+    }
+
     [Fact]
     public async Task GetAsync_AlreadyCancelledToken_SendsNothingAndStartsNoSpan()
     {

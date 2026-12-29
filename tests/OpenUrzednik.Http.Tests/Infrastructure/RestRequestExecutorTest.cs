@@ -69,6 +69,23 @@ public partial class RestRequestExecutorTest
         }
     }
 
+    // Checks that the call returns a task that is already cancelled, and throws nothing itself: for a token cancelled before the
+    // call (#452). Like ShouldThrowFromTheCallAsync, it waits for a task the call returned before the test disposes anything.
+    private static async Task ShouldReturnACancelledTaskFromTheCallAsync(Func<Task> call)
+    {
+        Task? returned = null;
+        try
+        {
+            Should.NotThrow(() => { returned = call(); });
+            returned.ShouldNotBeNull().IsCanceled.ShouldBeTrue();
+        }
+        finally
+        {
+            if (returned is not null)
+                await Task.WhenAny(returned);
+        }
+    }
+
     // Calls the GetAsync overload with a display path, or the one without: for the checks both overloads make.
     private static Task<OpenUrzednikResult<TDto>> CallGetAsync<TDto>(RestRequestExecutor sut, string relativePath, bool displayPath, JsonTypeInfo<TDto> typeInfo)
         => displayPath
