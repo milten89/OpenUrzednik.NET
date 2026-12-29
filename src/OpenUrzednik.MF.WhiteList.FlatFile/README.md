@@ -263,8 +263,8 @@ var repaired = await refresher.RefreshAsync(damagedDay, cancellationToken); // f
 
 ### With dependency injection or a host
 
-- The dependency injection package, `OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection` ([#360](https://github.com/milten89/OpenUrzednik.NET/issues/360), in progress), registers the verifier, the download client, the refresher and the disk stores in one line, and its [README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection/README.md) covers the resilience handler and replacing a store.
-- The hosting package, `OpenUrzednik.MF.WhiteList.FlatFile.Hosting` ([#361](https://github.com/milten89/OpenUrzednik.NET/issues/361), in progress), runs the refresh every day as a hosted service; see its [README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.md).
+- The dependency injection package, `OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection` ([#360](https://github.com/milten89/OpenUrzednik.NET/issues/360), in progress), will register the verifier, the download client, the refresher and the disk stores in one line; its [README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection/README.md) will cover the resilience handler and replacing a store.
+- The hosting package, `OpenUrzednik.MF.WhiteList.FlatFile.Hosting` ([#361](https://github.com/milten89/OpenUrzednik.NET/issues/361), in progress), will run the refresh every day as a hosted service; see its [README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.md).
 
 Both links work once the packages are released. An app without a host (a cron job, a function) calls `RefreshAsync` itself, as above.
 
