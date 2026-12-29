@@ -2,6 +2,9 @@ using Bogus;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
+#if NET
+using OpenUrzednik.TestCommon;
+#endif
 using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
@@ -88,7 +91,7 @@ public sealed partial class MappedDayLookupTest
     public async Task Find_ActiveExemptAndMissingHashes_AllocatesNothing()
     {
         // Arrange
-        AllocationChecks.SkipUnderStryker();
+        Assert.SkipWhen(ThreadAllocations.UnderStryker, ThreadAllocations.SkippedUnderStryker);
         var (path, active, exempt) = await MinistryCopyAsync();
         using var lookup = MappedDayLookup.Open(path, ArchiveFixtures.Day).Value;
         WhiteListFlatFileHash[] activeHashes = [active[0]];
@@ -96,7 +99,7 @@ public sealed partial class MappedDayLookupTest
         WhiteListFlatFileHash[] missingHashes = [default];
 
         // Act
-        var allocated = AllocationChecks.Measure(() =>
+        var allocated = ThreadAllocations.Measure(() =>
         {
             lookup.Find(activeHashes);
             lookup.Find(exemptHashes);
