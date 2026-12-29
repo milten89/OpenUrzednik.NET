@@ -431,6 +431,24 @@ public partial class RestRequestExecutorTest
     }
 
     [Fact]
+    public async Task DownloadAsync_Resume_206ShorterThanItsContentLengthWithNoResumeLeft_ReturnsConnectionFailedErrorCountingFromItsStart()
+    {
+        // Arrange: the 206 starts at byte 10 of 30, declares the 20 bytes it continues with, and ends after 5 of them
+        var body = new Faker().WithConstantSeed().Random.Bytes(30);
+        using var httpClient = CreateResumeClient(out var handler, BrokenOk(body, 10), Partial(body, 10, delivered: 5));
+        using var destination = new MemoryStream();
+
+        // Act
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 100, maxResumes: 1, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: the message counts the bytes of the 206 alone, not the position it started at
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ConnectionFailedError>();
+        error.Message.ShouldBe("Test API could not be reached for plikplaski/20261120.7z: The response ended after 5 of 20 bytes.");
+        handler.Ranges.ShouldBe([null, "bytes=10-"]);
+        destination.ToArray().ShouldBe(body.Take(15).ToArray());
+    }
+
+    [Fact]
     public async Task DownloadAsync_Resume_ResumeAnsweredWithAnErrorStatus_ReturnsItsError()
     {
         // Arrange
