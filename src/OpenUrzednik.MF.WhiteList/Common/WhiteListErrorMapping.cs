@@ -13,7 +13,7 @@ using OpenUrzednik.Privacy;
 namespace OpenUrzednik.MF.WhiteList.Common;
 
 /// <summary>
-/// Turns the MF White List API's error responses into the provider's error types (ADR-0023's error table): it reads the API's
+/// Turns the MF White List API's error responses into the provider's error types (ADR-0032's error table): it reads the API's
 /// <c>{"message", "code"}</c> body and keeps the code in <see cref="IWhiteListErrorCode.WhiteListCode"/>. Statuses the table doesn't name
 /// fall back to the shared layer's default mapping.
 /// </summary>
@@ -60,7 +60,7 @@ internal static class WhiteListErrorMapping
 
         if (statusCode == HttpStatusCode.TooManyRequests)
         {
-            // The ministry documents no Retry-After; an IP over the limit "may" be blocked until midnight (ADR-0023).
+            // The ministry documents no Retry-After; an IP over the limit "may" be blocked until midnight (ADR-0032).
             var retryAfter = context.RetryAfter ?? WarsawCalendar.UntilNextMidnight(timeProvider);
             return new WhiteListRateLimitExceededError(
                 $"MF White List API rate limit hit on {path}{detail}", retryAfter, statusCode, code);
@@ -293,7 +293,7 @@ internal static class WhiteListErrorMapping
         (new UTF32Encoding(bigEndian: true, byteOrderMark: true).GetPreamble(), new UTF32Encoding(bigEndian: true, byteOrderMark: true)),
     ];
 
-    // The text MapAsync parses from the same body, so the filter and the mapping find the same code (ADR-0023): what the executor's
+    // The text MapAsync parses from the same body, so the filter and the mapping find the same code (ADR-0032): what the executor's
     // ReadMessageAsync reads through a StreamReader, at most RestRequestExecutor.MaxServerMessageLength characters, decoded as UTF-8
     // unless a byte order mark says otherwise, without a half surrogate pair at the cut, trimmed. (One exception: on .NET Framework the
     // StreamReader drops an incomplete sequence at the end of a short body, which GetChars turns into U+FFFD; the API sends none.) The

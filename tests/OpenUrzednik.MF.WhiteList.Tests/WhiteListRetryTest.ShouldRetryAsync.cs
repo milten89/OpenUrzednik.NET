@@ -259,7 +259,7 @@ public sealed partial class WhiteListRetryTest
     public async Task ShouldRetryAsync_CodeBeyondTheClientsWindow_HasNoCode()
     {
         // Arrange: the client's mapping parses only the first 500 characters, so a long message pushes the code out of it; the filter
-        // must decide from the same text (ADR-0023), or it would retry a WL-195 that the client then reports without its code
+        // must decide from the same text (ADR-0032), or it would retry a WL-195 that the client then reports without its code
         var message = new string('a', 600);
         using var response = Response(400, $$"""{"message":"{{message}}","code":"WL-195"}""");
 

@@ -8,7 +8,7 @@ using Shouldly;
 namespace OpenUrzednik.IntegrationTests.MF.WhiteList;
 
 // Explicit tests against the ministry's test host (WhiteListOptions.TestApiUrl) with its official fictitious test data, never production,
-// so they spend no production quota (ADR-0023). Each test makes one request.
+// so they spend no production quota (ADR-0032). Each test makes one request.
 public class WhiteListClientTest : IClassFixture<NbpHttpClientFixture>
 {
     // The test host's test subject "Nazwa Firmy 1" (Czynny).

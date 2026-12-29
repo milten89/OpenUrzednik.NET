@@ -13,7 +13,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Diagnostics.Tests;
 
-// ADR-0023, ADR-0025 confirmation: the spans of a real White List client reach an ActivityListener, with the identifier only masked and
+// ADR-0032, ADR-0025 confirmation: the spans of a real White List client reach an ActivityListener, with the identifier only masked and
 // the request path only as its route template. End-to-end through WhiteListClient, so not split into one file per method.
 public sealed class WhiteListClientTracingTest : IDisposable
 {

@@ -3,7 +3,7 @@ namespace OpenUrzednik.MF.WhiteList;
 /// <summary>
 /// A person or company named on a subject's entry: a representative, a proxy (<c>authorizedClerks</c>) or a partner. The register lists
 /// them only for a subject refused registration or struck off (art. 96b ust. 3–4 of the VAT act). Each part is
-/// <see langword="null"/> when the register doesn't give it; the register's PESEL field isn't exposed (ADR-0023).
+/// <see langword="null"/> when the register doesn't give it; the register's PESEL field isn't exposed (ADR-0032).
 /// </summary>
 /// <remarks>
 /// This is personal data of the people named: the library passes it to the caller and never logs it. The caller is responsible for it

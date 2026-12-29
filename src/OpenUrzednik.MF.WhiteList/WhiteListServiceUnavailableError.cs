@@ -5,7 +5,7 @@ using OpenUrzednik.Transport.Http;
 namespace OpenUrzednik.MF.WhiteList;
 
 /// <summary>
-/// The MF White List API can't answer now (ADR-0023): a 5xx status (e.g. <c>WL-100</c>, an internal error), or a 400 with
+/// The MF White List API can't answer now (ADR-0032): a 5xx status (e.g. <c>WL-100</c>, an internal error), or a 400 with
 /// <c>WL-195</c> ("the database was updated, repeat the query") or <c>WL-196</c> ("update in progress, try later"), which the ministry
 /// returns while it updates the list, mostly between 22:00 and 24:00 on working days. It is an <see cref="HttpServiceUnavailableError"/>,
 /// so <c>is ServiceUnavailableError</c> and the status code work as for any provider, and it carries the API's code.

@@ -97,7 +97,7 @@ public sealed class WhiteListClientMetricsTest : IDisposable
     [Fact]
     public async Task Constructor_MeterMetrics_BatchWithAFailedEntryRecordsNoErrorType()
     {
-        // Arrange: an account no subject on the list has; the batch call itself succeeds (ADR-0023)
+        // Arrange: an account no subject on the list has; the batch call itself succeeds (ADR-0032)
         var meterName = $"OpenUrzednik.Tests.{Guid.NewGuid():N}";
         using var recorder = new MeterRecorder(meterName);
         using var httpClient = new HttpClient(new StubHttpMessageHandler(Json(HttpStatusCode.OK,

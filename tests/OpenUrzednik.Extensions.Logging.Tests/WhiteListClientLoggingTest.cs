@@ -13,7 +13,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Extensions.Logging.Tests;
 
-// ADR-0023, ADR-0025 confirmation: entries a real White List client writes reach the ILogger, and no message or state carries the
+// ADR-0032, ADR-0025 confirmation: entries a real White List client writes reach the ILogger, and no message or state carries the
 // identifier. End-to-end through WhiteListClient, so not split into one file per method.
 public sealed class WhiteListClientLoggingTest
 {

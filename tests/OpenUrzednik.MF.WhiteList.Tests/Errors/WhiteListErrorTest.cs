@@ -10,7 +10,7 @@ using Shouldly;
 namespace OpenUrzednik.MF.WhiteList.Tests.Errors;
 
 // The six error types that carry the API's code share one shape, so one class covers them, like Transport.Http's HttpErrorTest
-// (ADR-0031, ADR-0023). WhiteListNotFoundError, which carries the proof instead, is in WhiteListErrorTest.NotFound.cs.
+// (ADR-0031, ADR-0032). WhiteListNotFoundError, which carries the proof instead, is in WhiteListErrorTest.NotFound.cs.
 public partial class WhiteListErrorTest
 {
     private const string WhiteListCode = "WL-115";

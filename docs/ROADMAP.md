@@ -41,7 +41,7 @@ None of these exists yet. Write each one before the first tier that needs it, wi
 | Provider | Package | State |
 |---|---|---|
 | NBP exchange rates and gold prices | [`OpenUrzednik.Nbp`](../src/OpenUrzednik.Nbp/README.md) | Released in 1.0; the reference provider (ADR-0016) |
-| MF VAT White List | [`OpenUrzednik.MF.WhiteList`](../src/OpenUrzednik.MF.WhiteList/README.md) | Released in 1.1 ([ADR-0023](adr/0023-mf-white-list-provider.md)) |
+| MF VAT White List | [`OpenUrzednik.MF.WhiteList`](../src/OpenUrzednik.MF.WhiteList/README.md) | Released in 1.1 ([ADR-0032](adr/0032-mf-white-list-provider-with-the-2027-cost-rule.md)) |
 | MF VAT White List flat file | `OpenUrzednik.MF.WhiteList.FlatFile` | In progress, epic [#385](https://github.com/milten89/OpenUrzednik.NET/issues/385) ([ADR-0027](adr/0027-white-list-flat-file-storage-and-lookup.md)) |
 
 ## Tier 1: KRS and GUS BIR

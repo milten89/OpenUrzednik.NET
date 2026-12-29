@@ -6,7 +6,7 @@ namespace OpenUrzednik.MF.WhiteList;
 /// <remarks>
 /// <para>
 /// The ministry stores every query; <paramref name="RequestId"/> may confirm before the tax authorities that the check was made on that
-/// day, and the ministry advises keeping it (ADR-0023). The library gives no legal advice.
+/// day, and the ministry advises keeping it (ADR-0032). The library gives no legal advice.
 /// </para>
 /// <para>
 /// A check has no "not on the list" outcome: an entity that isn't on the list, or isn't an active VAT taxpayer on the date, gets

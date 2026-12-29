@@ -3,7 +3,7 @@ using OpenUrzednik.Core.Errors;
 namespace OpenUrzednik.MF.WhiteList;
 
 /// <summary>
-/// The MF White List status service (WL2) answered with <c>X</c>, "service inactive", inside a successful answer (ADR-0023). No HTTP status
+/// The MF White List status service (WL2) answered with <c>X</c>, "service inactive", inside a successful answer (ADR-0032). No HTTP status
 /// caused it, so it derives from <see cref="ServiceUnavailableError"/> directly; <c>is ServiceUnavailableError</c> covers it.
 /// </summary>
 public sealed class WhiteListServiceInactiveError : ServiceUnavailableError, IWhiteListErrorCode

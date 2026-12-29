@@ -17,7 +17,7 @@ using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.Tests;
 
-// Shared helpers and the telemetry tests of the two checks (ADR-0023, ADR-0025): the identifier and the account number only masked, the
+// Shared helpers and the telemetry tests of the two checks (ADR-0032, ADR-0025): the identifier and the account number only masked, the
 // date as an ISO date; a check has no not-on-the-list outcome. The tests of each method are in one file per method.
 public sealed partial class WhiteListClientTest
 {

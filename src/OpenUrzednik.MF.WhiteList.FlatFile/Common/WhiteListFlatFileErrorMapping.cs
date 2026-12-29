@@ -44,7 +44,7 @@ internal static class WhiteListFlatFileErrorMapping
 
         if (statusCode == HttpStatusCode.TooManyRequests)
         {
-            // The ministry documents no Retry-After; downloads over the limit are blocked until about midnight (point 7, ADR-0023).
+            // The ministry documents no Retry-After; downloads over the limit are blocked until about midnight (point 7, ADR-0032).
             var retryAfter = context.RetryAfter;
             return Task.FromResult<OpenUrzednikError?>(new WhiteListFlatFileRateLimitExceededError(
                 $"MF White List flat file download limit hit on {context.RequestPath}.", retryAfter ?? WarsawCalendar.UntilNextMidnight(timeProvider),

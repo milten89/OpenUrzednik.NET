@@ -5,9 +5,9 @@ using Shouldly;
 
 namespace OpenUrzednik.IntegrationTests.MF.WhiteList;
 
-// Explicit test against the ministry's test host (ADR-0023): WhiteListRetry on a real network response, as an app's resilience handler
+// Explicit test against the ministry's test host (ADR-0032): WhiteListRetry on a real network response, as an app's resilience handler
 // runs it. The API sends errors chunked, without Content-Length, and network content can be read only once, so the filter must leave the
-// body readable for the error mapping (ADR-0023, Resilience; review of #263). One request per run.
+// body readable for the error mapping (ADR-0032, Resilience; review of #263). One request per run.
 public class WhiteListRetryTest
 {
     // The test host's test subject "Nazwa Firmy 1".
