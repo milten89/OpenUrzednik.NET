@@ -287,7 +287,7 @@ public sealed class WhiteListFlatFileArchiveContent : IDisposable
 * Good, because the base package's released 1.1 API needs no change.
 * Bad, because the four contracts are frozen in their first release; a missed capability can only come as a new interface.
 * Bad, because preparing a day needs disk space: the archive (about 250 MB) while it is unpacked and the working file (about 250 MB), which the disk store keeps; the defaults use about 0.5 GB hot and 7.5 GB cold (about 15 GB with the ministry's originals kept too).
-* Bad, because a check costs a hash chain for the exact hash, and up to 23 more chains when the account isn't found at a bank with masks; the cost is the ministry's design. Before #464 the 24 chains took about 61 ms on .NET 10 (267 ms on .NET Framework); with the profiles' chains they take 10.3 ms on one thread with AVX-512 (15.2 ms with AVX2 only, 52 ms on .NET Framework) and 3.6 ms spread over the cores.
+* Bad, because a check costs a hash chain for the exact hash, and up to 23 more chains when the account isn't found at a bank with masks; the cost is the ministry's design. Measured in the [run of 27.12.2026](../benchmarks/2026-12-27-overnight/README.md) (`MaskCandidateAlternatives`, .NET 10), the 24 chains took 71.3 ms with the code before #464 (327.9 ms on .NET Framework); the package's chains take 13.44 ms on one thread with AVX-512, the exact hash first and then the candidates in 8 lanes (61.94 ms on .NET Framework, which has no vectors). A CPU with AVX2 only wasn't measured: a 4-lane prototype takes 17.55 ms, and a prototype that spreads the chains over the cores 4.18 ms.
 
 ### Confirmation
 
