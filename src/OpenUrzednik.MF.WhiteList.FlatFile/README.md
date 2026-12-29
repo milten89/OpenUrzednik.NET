@@ -131,16 +131,16 @@ var client = new WhiteListFlatFileDownloadClient(httpClient, options); // the pr
 
 ### The three profiles
 
-| Profile | For | A check's mask candidates | Disk store | Check of a day file |
-|---|---|---|---|---|
-| `Balanced` (the default) | A server that runs many checks at once | On the calling thread | Maps the day file | Structural checks on a second thread |
-| `Memory` | A small container or a low memory limit | On the calling thread | Meant to read the day file with file reads (`RandomAccess`, the prefix indexes in memory); set `ReadMethod` yourself for now, as [below](#options-a-profile-sets) says | One thread |
-| `Speed` | An app that waits on one check at a time | Spread over the cores | Maps the day file | Structural checks on a second thread |
+| Profile | For | A check's mask candidates | Disk store | Check of a day file | Decode of an archive (every refresh) |
+|---|---|---|---|---|---|
+| `Balanced` (the default) | A server that runs many checks at once | On the calling thread | Maps the day file | Structural checks on a second thread | One stream |
+| `Memory` | A small container or a low memory limit | On the calling thread | Meant to read the day file with file reads (`RandomAccess`, the prefix indexes in memory); set `ReadMethod` yourself for now, as [below](#options-a-profile-sets) says | One thread | One stream |
+| `Speed` | An app that waits on one check at a time | Spread over the cores | Maps the day file | Structural checks on a second thread | A pipeline: a thread of its own decompresses while the calling flow decodes the JSON and writes the day file; one stream with fewer than 3 logical processors |
 
-Resource use, the same in every profile except for the threads:
+Resource use, which differs between the profiles in the threads, the private memory of a refresh and the working set; the disk is the same in every profile:
 
 - **Threads:** the check of a day file the download client opens, decodes or refreshes (every refresh) runs its structural checks (the order of both lists, both prefix indexes, the masks) on a thread-pool thread while the calling thread computes the blocks' checksums, with `Balanced` and `Speed` on a machine with at least 3 logical processors; `Memory`, and a machine with fewer processors, check on the calling thread. That second thread runs for the length of the check only, and it costs a second read buffer and a task (+0.4 MB allocated per check on .NET 10 and .NET Framework, measured on the real day of 14.12.2026). Besides that, `Balanced` and `Memory` start no thread of their own for a lookup or a check. `Speed` runs a check's mask candidates on up to one thread-pool thread per logical processor, the calling thread among them, and at most one thread per four candidates (per candidate where the CPU has no AVX2, and on the `netstandard2.0` build: .NET Framework, .NET 8 and .NET 9). On a machine with at least three logical processors `Speed` also decodes each archive of a refresh through a pipeline with one thread of its own for the length of the refresh's decode (`DecodeMethod`, [below](#options-a-profile-sets)); with fewer cores it decodes on one stream, as the other profiles do.
-- **Private memory:** about 50 MB with the disk store, and 8 MiB more (eight 1 MiB buffers) while `Speed`'s pipeline decodes an archive.
+- **Private memory:** about 50 MB with the disk store, and 8 MiB more (eight 1 MiB buffers) while `Speed`'s pipeline decodes an archive, which puts a refresh's peak working set about 8.4 MB higher on .NET 10 and .NET Framework (the figures follow the table of checks below).
 - **Working set:** about 300 MB with `Balanced` and `Speed`, mostly the mapped day file's pages, which processes on one machine share and the operating system takes back under memory pressure; about 73 MB with `Memory`, which maps nothing (.NET 10, Windows; measured in #464 on a prototype of the same design, not on the library's store; the prefix indexes add 512 KiB).
 - **Disk:** about 237 MB per stored day, and about 0.5 GB more while a day is prepared ([Work directory and disk space](#work-directory-and-disk-space)).
 
