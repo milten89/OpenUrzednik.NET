@@ -66,7 +66,7 @@ internal sealed class WhiteListFlatFileSetup
     {
         foreach (var descriptor in services)
         {
-            // Only this package registers the type, always without a key: ImplementationInstance throws for a keyed descriptor.
+            // Only this package registers the type, always without a key; ImplementationInstance is null for a keyed descriptor.
             var setup = descriptor.ServiceType == typeof(WhiteListFlatFileSetup) ? descriptor.ImplementationInstance as WhiteListFlatFileSetup : null;
             if (setup is not null && string.Equals(setup.Name, name, StringComparison.Ordinal))
                 return setup;

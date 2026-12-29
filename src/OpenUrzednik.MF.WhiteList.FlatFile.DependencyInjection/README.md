@@ -26,7 +26,7 @@ dotnet add package OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection
 
 ## Trimming and Native AOT
 
-The .NET build (`net10.0`) is trimming- and Native AOT-compatible: publishing an app with trimming or Native AOT gives no warning from this package. CI checks it on every change, with a store and an archive format set through the `Use…` methods ([ADR-0014](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0014-trimming-and-native-aot.md)). The type parameters of the `Use…` methods keep their public constructors for the trimmer. The `netstandard2.0` build (.NET Framework) isn't covered.
+The .NET build (`net10.0`) is trimming- and Native AOT-compatible: publishing an app with trimming or Native AOT gives no warning from this package. CI checks it on every change, with a store, an archive format, a ministry archive store and a retention policy set through the `Use…` methods ([ADR-0014](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0014-trimming-and-native-aot.md)). The type parameters of the `Use…` methods keep their public constructors for the trimmer. The `netstandard2.0` build (.NET Framework) isn't covered.
 
 ## Usage
 
