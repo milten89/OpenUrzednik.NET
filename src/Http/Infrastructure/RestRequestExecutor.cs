@@ -139,7 +139,7 @@ internal sealed class RestRequestExecutor
     /// <param name="typeInfo">Source-generated metadata for <typeparamref name="TDto"/>.</param>
     /// <param name="cancellationToken">Cancels the request; cancellation throws <see cref="OperationCanceledException"/>.</param>
     /// <returns>The deserialized body, or the errors of a failed request.</returns>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="relativePath"/> is empty.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="relativePath"/> is empty or white space.</exception>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="relativePath"/> or <paramref name="typeInfo"/> is null.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
     public Task<OpenUrzednikResult<TDto>> GetAsync<TDto>(string relativePath, JsonTypeInfo<TDto> typeInfo, CancellationToken cancellationToken = default)
@@ -167,7 +167,7 @@ internal sealed class RestRequestExecutor
     /// <param name="typeInfo">Source-generated metadata for <typeparamref name="TDto"/>.</param>
     /// <param name="cancellationToken">Cancels the request; cancellation throws <see cref="OperationCanceledException"/>.</param>
     /// <returns>The deserialized body, or the errors of a failed request.</returns>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="relativePath"/> or <paramref name="displayPath"/> is empty.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="relativePath"/> or <paramref name="displayPath"/> is empty or white space.</exception>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="relativePath"/>, <paramref name="displayPath"/> or <paramref name="typeInfo"/> is null.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
     public Task<OpenUrzednikResult<TDto>> GetAsync<TDto>(string relativePath, string displayPath, JsonTypeInfo<TDto> typeInfo, CancellationToken cancellationToken = default)
@@ -297,7 +297,7 @@ internal sealed class RestRequestExecutor
     /// <param name="maxResumes">How many times a broken body may resume; 0 for none.</param>
     /// <param name="cancellationToken">Cancels the request; cancellation throws <see cref="OperationCanceledException"/>.</param>
     /// <returns>The number of bytes copied and the last response's validators, or the errors of a failed request.</returns>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="relativePath"/> is empty, or <paramref name="destination"/> isn't writable.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="relativePath"/> is empty or white space, or <paramref name="destination"/> isn't writable.</exception>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="relativePath"/> or <paramref name="destination"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxLength"/> isn't positive, or <paramref name="maxResumes"/> is negative.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
@@ -320,7 +320,7 @@ internal sealed class RestRequestExecutor
     /// <param name="maxResumes">How many times a broken body may resume; 0 for none.</param>
     /// <param name="cancellationToken">Cancels the request; cancellation throws <see cref="OperationCanceledException"/>.</param>
     /// <returns>The number of bytes copied and the last response's validators, or the errors of a failed request.</returns>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="relativePath"/> or <paramref name="displayPath"/> is empty, or <paramref name="destination"/> isn't writable.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="relativePath"/> or <paramref name="displayPath"/> is empty or white space, or <paramref name="destination"/> isn't writable.</exception>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="relativePath"/>, <paramref name="displayPath"/> or <paramref name="destination"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxLength"/> isn't positive, or <paramref name="maxResumes"/> is negative.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
