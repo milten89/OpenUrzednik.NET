@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Checks;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 

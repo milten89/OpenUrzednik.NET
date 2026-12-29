@@ -5,6 +5,7 @@ using FsCheck;
 using FsCheck.Fluent;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Checks;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 

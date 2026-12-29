@@ -6,6 +6,7 @@ using Bogus;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 

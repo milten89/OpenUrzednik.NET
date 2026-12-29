@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
