@@ -309,6 +309,49 @@ using (var provider = whiteListServices.BuildServiceProvider())
     Check("di: mf white list keyed client", keyedSearch.IsSuccess, Describe(keyedSearch));
 }
 
+// The same for the White List flat file: a default setup on the disk stores with the ministry's archive format, set through
+// Use…ArchiveFormat, and a keyed one on the memory store, so ActivatorUtilities builds the format and the store as native code.
+var flatFileDiRoot = Path.Join(Path.GetTempPath(), "oun-aot-flat-file-di-" + Guid.NewGuid().ToString("N"));
+try
+{
+    var flatFileServices = new ServiceCollection();
+    flatFileServices.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Debug));
+    flatFileServices.AddOpenUrzednikMFWhiteListFlatFile(options => options.WorkDirectory = Path.Join(flatFileDiRoot, "work"))
+        .ConfigurePrimaryHttpMessageHandler(() => new FixtureHandler())
+        .UseOpenUrzednikMFWhiteListFlatFileStore<WhiteListFlatFileDiskStore, WhiteListFlatFileDiskStoreOptions>(options => options.Directory = Path.Join(flatFileDiRoot, "hot"))
+        .UseOpenUrzednikMFWhiteListFlatFileArchiveStore<WhiteListFlatFileDiskArchiveStore, WhiteListFlatFileDiskArchiveStoreOptions>(
+            options => options.Directory = Path.Join(flatFileDiRoot, "cold"))
+        .UseOpenUrzednikMFWhiteListFlatFileArchiveFormat<WhiteListFlatFileMinistryArchiveFormat>();
+    flatFileServices.AddKeyedOpenUrzednikMFWhiteListFlatFile("tenant", options => options.WorkDirectory = Path.Join(flatFileDiRoot, "tenant-work"))
+        .ConfigurePrimaryHttpMessageHandler(() => new FixtureHandler())
+        .UseOpenUrzednikMFWhiteListFlatFileStore<WhiteListFlatFileMemoryStore>()
+        .UseOpenUrzednikMFWhiteListFlatFileArchiveStore<WhiteListFlatFileDiskArchiveStore, WhiteListFlatFileDiskArchiveStoreOptions>(
+            options => options.Directory = Path.Join(flatFileDiRoot, "tenant-cold"));
+    using (var provider = flatFileServices.BuildServiceProvider())
+    {
+        foreach (var key in new[] { "", "tenant" })
+        {
+            var refresher = key.Length == 0 ? provider.GetRequiredService<IWhiteListFlatFileRefresher>() : provider.GetRequiredKeyedService<IWhiteListFlatFileRefresher>(key);
+            var verifier = key.Length == 0 ? provider.GetRequiredService<IWhiteListFlatFileVerifier>() : provider.GetRequiredKeyedService<IWhiteListFlatFileVerifier>(key);
+            var refreshed = await refresher.RefreshAsync(new DateTime(2019, 11, 21));
+            var checkedPair = await verifier.CheckNipBankAccountAsync("1120000411", "33144010558221640315760086", new DateTime(2019, 11, 21));
+            Check($"di: mf white list flat file {(key.Length == 0 ? "default" : "keyed")} setup refreshes the test day and finds a test pair exempt",
+                refreshed.IsSuccess && checkedPair.IsSuccess && checkedPair.Value.VatStatus == VatStatus.Exempt, Describe(refreshed) + " " + Describe(checkedPair));
+        }
+    }
+
+    // The ministry's archive format keeps the .7z itself: its signature starts the cold cache's file.
+    var coldArchive = Path.Join(flatFileDiRoot, "cold", "20191121.archive");
+    var signature = File.Exists(coldArchive) ? (await File.ReadAllBytesAsync(coldArchive)).Take(6).ToArray() : [];
+    Check("di: mf white list flat file Use…ArchiveFormat keeps the ministry's archive in the cold cache",
+        signature is [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C], Convert.ToHexString(signature));
+}
+finally
+{
+    if (Directory.Exists(flatFileDiRoot))
+        Directory.Delete(flatFileDiRoot, recursive: true);
+}
+
 // 4. Metrics: MeterMetrics creates an instrument from a measurement and records its value and tags.
 var measurements = new List<(string Instrument, double Value, int Tags)>();
 using (var meterListener = new System.Diagnostics.Metrics.MeterListener())
