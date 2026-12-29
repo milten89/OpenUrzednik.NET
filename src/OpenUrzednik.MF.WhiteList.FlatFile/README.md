@@ -119,6 +119,180 @@ if (result.IsSuccess)
 
 On .NET 10 and later, `WhiteListFlatFileDateOnlyExtensions` adds `DateOnly` overloads of both checks, of the download client's methods and of the refresher's (`IWhiteListFlatFileRefresher`, which `WhiteListFlatFileRefresher` implements so you can mock it).
 
+## What a check proves
+
+This section is the project's reading of the public sources listed under [Sources](#sources). It isn't legal advice: ask your tax adviser how these rules apply to you.
+
+Point 8 of the ministry's [specification](https://www.gov.pl/attachment/768ee5d0-c177-4184-90dc-83b4a27353c6) says what the flat file confirms:
+
+> Plik płaski umożliwia potwierdzenie wystąpienia danej pary: numeru NIP oraz numeru rachunku rozliczeniowego, imiennego rachunku w SKOK lub rachunku wirtualnego na Wykazie podatników VAT, aktualnych na dzień generowania pliku. W przypadku podmiotu nie posiadającego numeru rachunku rozliczeniowego, imiennego rachunku w SKOK lub rachunku wirtualnego plik płaski pozwala na zweryfikowanie występowania identyfikatora podatkowego NIP danego kontrahenta.
+
+In English: the flat file makes it possible to confirm that a pair of a NIP and a settlement account, a named SKOK account or a virtual account is on the VAT taxpayers list as of the day the file was generated; for an entity without such an account, it lets you check that its NIP is on the list.
+
+So a check answers one question: did the file of that day hold the pair (or the NIP), and on which list? The file holds only active and exempt taxpayers (point 12), with no names or addresses. `VatStatus` is `null` for every pair the file doesn't hold, and the result doesn't say why: the NIP isn't on the list, the account isn't assigned to it, or the account is mistyped.
+
+Why the day matters: when a VAT taxpayer pays for a transaction between businesses worth more than 15,000 PLN to an account that isn't on the list on the day it orders the transfer, it becomes jointly liable for the supplier's VAT arrears in the part that falls to that supply (art. 117ba § 1 of the Tax Ordinance, with exceptions; the [White List README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#the-proof-of-a-check-requestid) has the details and the acts). The test is objective: was the account on the list on that day? The list answers for any day from 1 January of the fifth year back up to today (art. 96b ust. 2 of the VAT act), so the tax office can see the list as it was on the day you ordered the transfer for as long as that day is inside this window. A decision on your liability can come later (art. 118 § 1 of the Tax Ordinance), so keep your own copy of that day ([What to keep](#what-to-keep)). The ministry's [explanations of 20.12.2019](https://www.gov.pl/web/finanse/objasnienia-podatkowe-z-dnia-20-grudnia-2019-r-wykaz-podatnikow-vat) add that the payer, not its bank, checks the account and bears that liability; they don't mention the flat file. The CIT and PIT rule on tax costs no longer depends on the list for invoices issued from 01.01.2027: Dz.U. 2026 poz. 1371 rewrites art. 15d ust. 1 CIT and art. 22p ust. 1 PIT so that a cost is excluded only in the part in which a payment for a transaction under art. 19 Prawo przedsiębiorców was made without a payment account, and its art. 3 ust. 2 keeps the earlier wording of both articles for payments of invoices issued before 2027. Art. 117ba stays.
+
+### No proof held by the ministry
+
+The API answers each query with a `requestId`, which the ministry stores and which "may confirm" the check before the tax authorities. The flat file has nothing like it: you download a file, and the check runs on your machine. Neither the specification nor the flat-file page says what to keep as proof of a flat-file check. The ministry's [FAQ](https://www.gov.pl/web/kas/pytania-i-odpowiedzi) does (checked on 29.12.2026):
+
+> Wartość skrótu wyliczana w celu weryfikacji kontrahenta jest zawsze taka sama, zaś plik płaski jest archiwizowany. Tak więc wiedząc kiedy został zlecony przelew, a także mając numer identyfikacji podatkowej oraz numer rachunku bankowego możemy ponownie policzyć wartość skrótu dla danej kombinacji i zweryfikować, czy taki skrót znajduje się w pliku płaskim zarchiwizowanym za dany dzień. Sam fakt sprawdzenia może być natomiast odnotowany w lokalnym systemie, który wykorzystuje do weryfikacji kontrahenta plik płaski.
+
+In English: the hash is always the same and the flat file is archived, so with the day the transfer was ordered, the NIP and the account you can compute the hash again and check that the flat file archived for that day holds it; the check itself can be recorded in the local system that uses the flat file.
+
+### What the result and the caches give you
+
+- The result, `WhiteListFlatFileCheckResult`, carries the file's day (`FileDate`), the list that matched (`VatStatus`) and whether a mask of virtual accounts matched (`VirtualAccount`). It carries no hash: anyone can compute the hash from the date, the NIP and the account, so on its own it proves nothing.
+- The cold cache keeps a copy of each day's file, by default for the last 30 days, as the ministry does, so you can repeat a check later against the same day, as the FAQ describes. A faithful copy serves that as well as the ministry's original: the binary day file holds the same hashes as the `.7z`.
+- The default format, the binary day file, is derived data. The library checks it against its own checksums (XXH128 of the header and the block table, XXH3-64 of each 4 KiB block), and it can't be checked against the ministry's `.sha512sum` again. These checksums are unkeyed: they show corruption (a failing disk, a broken copy), not who wrote the file.
+- The ministry's `.7z` can be checked against its `.sha512sum` at any time. That checksum lies inside the same unsigned archive, so it also shows only that the file is intact, not that it came from the ministry. An app that wants the ministry's checkable original anyway keeps it: in the cold cache itself with `WhiteListFlatFileMinistryArchiveFormat` ([The cold cache](#the-cold-cache-archives-of-past-days)), or next to the binary day files in a second store ([The ministry's originals](#the-ministrys-originals)).
+
+### What to keep
+
+- A faithful copy of the file of the day you ordered each transfer, the day you check against: art. 117ba asks about that day, and the FAQ's procedure checks the hash against the file archived for it. Keep it until a decision on your liability can no longer be issued: 5 years from the end of the calendar year in which the supplier's tax arrears arose (art. 118 § 1 of the Tax Ordinance). The arrears can arise in a later year than the transfer, so the period can end more than 5 years after it. The ministry serves its files for 30 days (point 14), and the cold cache keeps 30 days by default. Raise `WhiteListFlatFileOptions.MaxArchiveDays`, or copy those days to an archive store of your own; [Costs](#costs) gives the disk space.
+- Your own record of each check: when you ran it, the NIP and account you checked, and the result's `FileDate`, `VatStatus` and `VirtualAccount`. The library keeps no such record, and it logs no NIP, account or hash. The record has no checksum of the day file: the library exposes none, since its check of a day file's integrity is internal (the copy in the cold cache is checked again on each restore).
+- The bank's confirmation of the day you ordered the transfer, since art. 117ba asks about that day.
+
+Keep a negative result too. The FAQ says a negative check should also be kept as evidence and, depending on why you checked, followed by a request to the head of the tax office for confirmation of the counterparty's VAT status, or by a notification of a payment to an account that isn't on the list.
+
+### When to use the API instead
+
+Use [OpenUrzednik.MF.WhiteList](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList), the API client, when:
+
+- a payment matters enough that you want a record the ministry holds, the API's `requestId`;
+- you check a few pairs a day: a few queries within the API's [daily limit](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#api-limits-and-quota) cost less than a daily download of about 250 MB, its work space and the caches ([Costs](#costs));
+- you need the subject's data (name, status, its accounts), which the flat file doesn't hold.
+
+The flat file suits bulk checks: once the day is in the hot store, a check takes milliseconds, counts against no limit, and sends nothing about your counterparties to the ministry.
+
+## Keeping days up to date
+
+`WhiteListFlatFileRefresher` brings a day into the hot store and keeps the cold cache, the archive store, within its limits. Each call is one attempt: scheduling it and retrying belong to you, or, once it ships, to the hosting package ([With dependency injection or a host](#with-dependency-injection-or-a-host)).
+
+### Without dependency injection or a host
+
+```csharp
+using OpenUrzednik.MF.WhiteList.FlatFile;
+
+var options = new WhiteListFlatFileOptions();                 // the defaults: 2 days hot, 30 days of archives
+var client = new WhiteListFlatFileDownloadClient(httpClient, options);
+using var store = new WhiteListFlatFileDiskStore();           // the hot store: OpenUrzednik/MF.WhiteList.FlatFile/hot under local application data
+var archiveStore = new WhiteListFlatFileDiskArchiveStore();   // the cold cache: OpenUrzednik/MF.WhiteList.FlatFile/cold
+var refresher = new WhiteListFlatFileRefresher(client, store, archiveStore, options: options);
+var verifier = new WhiteListFlatFileVerifier(store, options);
+
+// Once a day, after midnight (Warsaw time): today's day into the hot store, its archive into the cold cache.
+var refresh = await refresher.RefreshAsync(cancellationToken);
+if (refresh.IsSuccess)
+    Console.WriteLine($"{refresh.Value.Day.Date:yyyy-MM-dd} from {refresh.Value.Source}; {refresh.Value.DeletedDays.Count} hot days deleted");
+else
+    Console.WriteLine(refresh.Errors[0].Message); // try again later: the stores keep what they had
+
+// An audit of a past day: restore it from the cold cache, then check against that date.
+var auditDay = new DateTime(2026, 12, 4);
+var restore = await refresher.RestoreAsync(auditDay, cancellationToken);
+if (restore.IsSuccess)
+{
+    var check = await verifier.CheckNipBankAccountAsync("1234563218", "61 1090 1014 0000 0712 1981 2874", auditDay, cancellationToken);
+    // Record the check: the time, the NIP and account, check.Value.FileDate, VatStatus and VirtualAccount.
+}
+```
+
+- `RefreshAsync()` refreshes today (the Warsaw date), and `RefreshAsync(date)` the day you give it. When the hot store has the day, there is nothing to import. Otherwise the refresher restores the day from the cold cache when it has the day's archive, or downloads it, saves its archive to the cold cache and imports it. Then it applies the retention policy to the hot store, and `MaxArchiveDays` (and `MaxMinistryArchiveDays`) to the archive stores, oldest day first, never the day it just saved.
+- `RestoreAsync(date)` brings a past day back from the cold cache. It downloads nothing, except to replace a damaged archive ([Damaged archives](#damaged-archives)). A day the cold cache doesn't have is a `NotFoundError` (`WhiteListFlatFileArchiveNotFoundError` from the disk archive store). A check never restores a day by itself: restore it, then call the verifier with that date.
+- On .NET 10 and later, `WhiteListFlatFileDateOnlyExtensions` adds `DateOnly` overloads of both methods, on `IWhiteListFlatFileRefresher`.
+- Both return a `WhiteListFlatFileRefreshResult`: `Day`, the day's info in the hot store; `Source`, where the day came from (`HotStore`, `Archive`, `Download` or `PreviousArchive`); `DeletedDays`, the hot days the retention policy deleted, in the order it chose them; and `ReplacedDamagedArchive`, `true` when a checked download replaced a damaged archive (`Source` is then `Download`).
+- A failure returns the first error and keeps what the stores had: a `WhiteListFlatFileNotPublishedError` before the day is published, a `WhiteListFlatFileRateLimitExceededError`, an `IntegrityCheckFailedError` of a damaged file, or a store's error. A delete that fails after a successful import doesn't undo the import. A full disk or a missing permission throws an `IOException` or `UnauthorizedAccessException`, and a retention policy that returns `null` throws an `InvalidOperationException`.
+- The refresher is thread-safe, but two refreshes of one day at once both download it. Run one refresh at a time per machine, or per set of shared directories, so the same archive isn't downloaded twice against the download limit.
+
+### When to refresh
+
+The ministry generates a day's archive the evening before and publishes it after midnight, Warsaw time. The specification says every day after 00:01 (point 2), and the flat-file page still says about 07:00 at first. Refresh after midnight, and try again later after a `WhiteListFlatFileNotPublishedError`.
+
+Downloads "may be limited", and a block is lifted about midnight (point 7). The ministry publishes no thresholds. After a `WhiteListFlatFileRateLimitExceededError`, wait for its `RetryAfter` (the server's `Retry-After`, or else the time until midnight in Warsaw) instead of retrying at once ([Timeouts and resilience](#timeouts-and-resilience)). The cold cache saves downloads: a day the hot store lost (the memory store's days after a restart, a day you deleted) comes back from the cold cache without a request.
+
+### The hot store and retention
+
+- The retention policy decides which hot days go after each refresh and restore. The default, `WhiteListFlatFileNewestDaysRetentionPolicy`, trims only when a new newest day arrives, and then keeps the `WhiteListFlatFileOptions.MaxStoreDays` newest days (default 2, at least 1): today and yesterday. A restored older day, or a refresh with nothing to import, deletes nothing, so restored days stay until the next new day arrives. With a hot store of 11.12 and 10.12, `RestoreAsync` of 07.12 adds 07.12, and the refresh of 12.12 leaves 12.12 and 11.12.
+- A refresh in another process that shares a disk store can drop a restored day before your audit's checks finish. The verifier then returns a `WhiteListFlatFileDayNotFoundError`: restore the day again.
+- For other needs (cap the restored days, keep month ends), implement `IWhiteListFlatFileRetentionPolicy` and pass it as the refresher's `retentionPolicy`. `SelectDaysToDelete` gets the days the hot store lists after the import, the day just imported (`null` when nothing was imported) and the reason (`Refresh` or `Restore`). It runs synchronously, without I/O; the refresher deletes only the returned days that the hot store lists and that aren't the day just imported, rejects `null` with an `InvalidOperationException`, and lets an exception of the policy propagate after the import.
+- `WhiteListFlatFileMemoryStore` can be the hot store instead of the disk store: about 237 MB of the process's managed heap per day, in each process, and its days are gone after a restart. The next refresh then restores today's day from the cold cache: opening the default binary day file took 0.44 s on .NET 10 in the [run of 27.12.2026](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-27-overnight/README.md#446-restore-from-the-cold-cache), and copying the lists into the arrays 157 ms in [#362's run](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-14-flat-file-storage/README.md#import-question-1-question-2).
+
+### The cold cache: archives of past days
+
+- `WhiteListFlatFileDiskArchiveStore` keeps one file per day, `yyyyMMdd.archive`, and after a replace the day's previous archive, `yyyyMMdd.previous`. Its directory is `OpenUrzednik/MF.WhiteList.FlatFile/cold` under the user's local application data, or `WhiteListFlatFileDiskArchiveStoreOptions.Directory`.
+- `WhiteListFlatFileOptions.MaxArchiveDays` (default 30, the ministry's 30 days) limits the number of days; raise it to keep days longer than the ministry does. 0 switches the cold cache off: then the refresher's `archiveStore` may be `null`, a refresh downloads every day it doesn't have hot, and `RestoreAsync` without an archive store throws an `InvalidOperationException`. `WhiteListFlatFileDiskArchiveStoreOptions.MaxTotalBytes` (default none, at least 1 GB) limits the bytes: after each save the store deletes the oldest days until the rest fit, never the day it just saved, and a day's previous archive counts with its day.
+- The refresher's `archiveFormat` decides what the cold cache keeps. The default, `WhiteListFlatFileBinaryArchiveFormat`, keeps the binary day file: 237.3 MB against 249.7 MB for the `.7z` on 14.12.2026 ([#362's run](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-14-flat-file-storage/README.md)), and a restore opens it in 0.44 s instead of 14.2 s on .NET 10, and 0.69 s (the median) instead of 19.8 s on .NET Framework ([run of 27.12.2026](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-27-overnight/README.md#446-restore-from-the-cold-cache)). Those two come from one run, so they compare like for like. The `.7z` path has got faster since: it took 12.25 s on .NET 10 and 16.66 s on .NET Framework with one stream in [#487's run](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-28-pipelined-refresh/README.md) of 28.12.2026, on later code (#569's block writer among it), and that run didn't measure the binary day file.
+- **For the ministry's checkable original, choose `WhiteListFlatFileMinistryArchiveFormat`:** the cold cache then keeps the `.7z` as downloaded, which can be checked against its `.sha512sum` again, at the cost of the slower restore above and about 487 MB of work space per restore instead of 237 MB ([ADR-0027](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0027-white-list-flat-file-storage-and-lookup.md), from #362's run). To keep the fast restores and the originals, add a second store instead ([below](#the-ministrys-originals)). Each built-in format reads the other's archives, so you can switch formats at any time.
+- A format of your own (encryption, another container) implements `IWhiteListFlatFileArchiveFormat`. Its decode returns one of the two built-in contents, so the download client still checks every restored day.
+
+### The ministry's originals
+
+The refresher can keep the ministry's `.7z` of each day it downloads in a second archive store, its `ministryArchiveStore`, unchanged, next to the binary day files of the cold cache:
+
+```csharp
+var archiveStore = new WhiteListFlatFileDiskArchiveStore(new WhiteListFlatFileDiskArchiveStoreOptions { Directory = "/srv/payments/flat-file/cold" });
+var originals = new WhiteListFlatFileDiskArchiveStore(new WhiteListFlatFileDiskArchiveStoreOptions { Directory = "/srv/payments/flat-file/originals" });
+var refresher = new WhiteListFlatFileRefresher(client, store, archiveStore, ministryArchiveStore: originals, options: options);
+```
+
+- Give it a directory of its own: the refresher throws an `ArgumentException` for the cold cache's own store or for two `WhiteListFlatFileDiskArchiveStore`s of one directory, and a store built without options uses the cold cache's default directory.
+- `WhiteListFlatFileOptions.MaxMinistryArchiveDays` (default 30, at least 1) limits its days, oldest first.
+- The refresher saves the original before the cold cache and the hot store change, so a failed save fails the refresh and the next refresh downloads the day again: the originals miss no day the cold cache has. It never restores from this store; restores read the cold cache.
+- The originals take about 250 MB per day more (249.7 MB on 14.12.2026).
+
+### Damaged archives
+
+A stored archive is damaged when its format doesn't recognize it (a `SerializationError`) or the download client's check of it fails (an `IntegrityCheckFailedError`). `WhiteListFlatFileOptions.DamagedArchive` decides what a refresh or a restore does then:
+
+- `Redownload` (the default) downloads the day again and checks it. The download replaces the damaged archive, which the store keeps as the day's previous archive, and the day is imported from the download (`ReplacedDamagedArchive` is `true`). When the download fails (the ministry keeps 30 days, and its server can fail), the stored archive stays, and the day's previous archive is restored if it passes its check; without one, the call returns the damaged archive's error followed by the download's errors. The next refresh tries again.
+- `KeepPrevious` downloads nothing: it restores the day's previous archive if it passes its check, or returns the damaged archive's errors.
+
+Nothing is deleted before a checked replacement is in place. A replaced archive and a restore from the previous archive are logged as `ArchiveDamaged` (2006), and the result's `Source` says where the day came from. Past the ministry's 30 days a download can't replace a damaged archive, so an app that keeps days for years keeps a backup of the cold cache's directory too.
+
+### A damaged hot day
+
+The disk store checks a stored day as lookups read it, and `WhiteListFlatFileDiskStoreOptions.DamagedDay` decides what happens to a damaged file ([Checking a NIP and account](#checking-a-nip-and-account)). With `Remove` or `Quarantine` the store takes the day out, and the next `RefreshAsync(date)` imports it again. With the default, `Keep`, the day doesn't repair itself yet ([#554](https://github.com/milten89/OpenUrzednik.NET/issues/554) will add that): a refresh finds the day in the hot store and imports nothing, or returns the opening's error. Until then, repair it by hand:
+
+```csharp
+var damagedDay = new DateTime(2026, 12, 28);
+var deleted = await store.DeleteDayAsync(damagedDay, cancellationToken);   // a WhiteListFlatFileDayNotFoundError means it's gone already
+var repaired = await refresher.RefreshAsync(damagedDay, cancellationToken); // from the cold cache, or a download within the ministry's 30 days
+```
+
+### With dependency injection or a host
+
+- The dependency injection package, `OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection` ([#360](https://github.com/milten89/OpenUrzednik.NET/issues/360), in progress), will register the verifier, the download client, the refresher and the disk stores in one line; its [README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection/README.md) will cover the resilience handler and replacing a store.
+- The hosting package, `OpenUrzednik.MF.WhiteList.FlatFile.Hosting` ([#361](https://github.com/milten89/OpenUrzednik.NET/issues/361), planned), will run the refresh every day as a hosted service; see its [README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.md).
+
+Both links work once the packages are released. An app without a host (a cron job, a function) calls `RefreshAsync` itself, as above.
+
+## Costs
+
+The measurements are of the real day of 14.12.2026 on one machine (Windows, AMD Ryzen AI 9 HX 370 with AVX-512, 24 logical processors), from the runs each line links, unless a line says otherwise.
+
+**Disk**, with the defaults (the disk stores, 2 days hot, 30 days of archives):
+
+| What | Size | Where |
+|---|---:|---|
+| Work space while a day is prepared | about 0.5 GB: the archive (249.7 MB) and the working file (237.3 MB) | `WorkDirectory` ([Work directory and disk space](#work-directory-and-disk-space)) |
+| Hot store | 237.3 MB per day: about 0.5 GB for today and yesterday, plus each restored day until the next new day | `hot` |
+| Cold cache, binary day file | 237.3 MB per day: about 7.1 GB for 30 days, plus a previous archive after a replace | `cold` |
+| The ministry's originals, if kept | 249.7 MB per day: about 7.5 GB for 30 days | a directory of their own |
+
+The sizes are those of 14.12.2026 ([#362's run](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-14-flat-file-storage/README.md)); the totals multiply them, and ADR-0027 plans 250 MB per day as the lists grow. Each year of binary day files kept for evidence takes about 87 GB (365 days of 237.3 MB, inferred the same way); [What to keep](#what-to-keep) says how many years.
+
+**Memory:** the disk store maps the day file. #464's prototype of it used about 50 MB of private memory and about 300 MB of working set, mostly the day file's pages, which processes on one machine share ([Choosing a profile](#choosing-a-profile)); no run has measured the package's store this way yet. The memory store takes about 237 MB of managed heap per day in each process.
+
+**Time:**
+
+- A check of a NIP alone, or of a pair the list holds: one hash chain, 2.07 ms on .NET 10 and 2.49 ms on .NET Framework ([run of 27.12.2026](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-27-overnight/README.md#477-hash-chain)), and a lookup of about 0.3 µs in the disk store (276 to 321 ns on .NET 10, [the same run](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-27-overnight/README.md#481-interpolation-search-542)).
+- A check that doesn't find the account at the bank with the most masks (23): 24 chains, 13.44 ms on .NET 10 with AVX-512 and 61.94 ms on .NET Framework on one thread, the `Balanced` and `Memory` profiles ([the same run](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-27-overnight/README.md#478-multi-buffer-sha-512-545)); a CPU with AVX2 only wasn't measured. `Speed` spreads them over the cores; the table of whole checks in [Choosing a profile](#choosing-a-profile) comes from #464's run of 22.12.2026, on prototypes that hashed all 24 chains in one batch, while the package hashes the account's own chain first and the 23 candidates after a miss (13.44 ms against 11.84 ms for the all-in-one prototype on one thread, [run of 27.12.2026](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-27-overnight/README.md#478-multi-buffer-sha-512-545)); #464's run (22.12) was on a night when the machine ran 9 to 12 % faster than on 27.12 on unchanged code ([the run of 27.12.2026](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-27-overnight/README.md#reading-the-comparisons)).
+- A refresh that downloads: turning the `.7z` into a checked day file takes 11.96 to 12.25 s on .NET 10 and 15.95 to 16.66 s on .NET Framework, by profile ([#487's run](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-28-pipelined-refresh/README.md), [Choosing a profile](#choosing-a-profile)); the download comes on top. A restore from the cold cache opens the binary day file in 0.44 s on .NET 10 ([above](#the-cold-cache-archives-of-past-days)).
+
+**Download:** one archive per day, 249,242,039 bytes on 29.12.2026 ([Resuming a broken download](#resuming-a-broken-download)); the client accepts at most 1 GiB.
+
 ## Choosing a profile
 
 `WhiteListFlatFileOptions.Profile` picks one of three performance profiles. A profile is a preset of the few options where speed costs memory or threads; every other step runs the same code in every profile. [ADR-0027](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0027-white-list-flat-file-storage-and-lookup.md) records the decision (**Performance profiles**), and [#464's run](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-22-flat-file-alternatives/README.md#proposed-profiles) has every measurement.
@@ -144,15 +318,15 @@ Resource use, which differs between the profiles in the threads, the private mem
 - **Working set:** about 300 MB with `Balanced` and `Speed`, mostly the mapped day file's pages, which processes on one machine share and the operating system takes back under memory pressure; about 73 MB with `Memory`, which maps nothing (.NET 10, Windows; measured in #464 on a prototype of the same design, not on the library's store; the prefix indexes add 512 KiB).
 - **Disk:** about 237 MB per stored day, and about 0.5 GB more while a day is prepared ([Work directory and disk space](#work-directory-and-disk-space)).
 
-Whole checks of an account at the bank with the most masks (the exact hash and 23 candidates, then their lookups), on the real day of 14.12.2026 (Windows, 24 logical processors with AVX-512):
+Whole checks of an account at the bank with the most masks (24 chains, then their lookups), on the real day of 14.12.2026 (Windows, 24 logical processors with AVX-512). These are #464's prototype figures, from its run of 22.12.2026: the prototypes hashed all 24 chains in one batch, while the package hashes the account's own chain first and the 23 candidates only after a miss, which took 13.44 ms against the prototype's 11.84 ms for the chains alone on one thread on .NET 10 ([run of 27.12.2026](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-27-overnight/README.md#478-multi-buffer-sha-512-545)); no run has measured the package's whole checks per profile yet:
 
 | Profile | One check at a time, .NET 10 | Every core busy, .NET 10 | One check at a time, .NET Framework | Every core busy, .NET Framework |
 |---|---:|---:|---:|---:|
 | `Balanced` | 10.4 ms | 853 checks/s | 53.5 ms | 141 checks/s |
-| `Memory` | 10.2 ms (a tie; #464's prototype) | 860 checks/s (a tie; #464's prototype) | as `Balanced` | as `Balanced` |
+| `Memory` | 10.2 ms (a tie) | 860 checks/s (a tie) | as `Balanced` | as `Balanced` |
 | `Speed` | 3.8 ms (2.7 times as fast) | 667 checks/s (22 % fewer) | 8.5 ms (6.3 times as fast) | 142 checks/s (the same) |
 
-Only a check that misses the account's own hash at a bank with masks computes candidates, so a check of a NIP alone, or of a pair the list holds, takes the same time in every profile (about 3.5 ms on .NET 10). A refresh decodes the archive on one stream with `Balanced` and `Memory`: about 12 s, at a peak working set of about 115 MB. `Speed` decodes it through the pipeline: on the real day of 14.12.2026 (Windows, 24 logical processors) a refresh took 11.96 s instead of 12.25 s on .NET 10 (2.4 % less) and 15.95 s instead of 16.66 s on .NET Framework (4.3 % less), at a peak working set about 8.4 MB higher (126.5 MB instead of 118.1 MB on .NET 10, 120.0 MB instead of 111.5 MB on .NET Framework; [#487's run](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-28-pipelined-refresh/README.md), which didn't measure .NET 8). The LZMA decode is most of a refresh's time either way (10.9 of 12.2 s on .NET 10 in #464's run), so the pipeline overlaps the rest with it and can't make a refresh faster than that.
+Only a check that misses the account's own hash at a bank with masks computes candidates, so a check of a NIP alone, or of a pair the list holds, takes the same time in every profile: one hash chain, 2.07 ms on .NET 10 and 2.49 ms on .NET Framework in the [run of 27.12.2026](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-27-overnight/README.md#477-hash-chain), and one lookup. A refresh decodes the archive on one stream with `Balanced` and `Memory`: about 12 s, at a peak working set of about 115 MB. `Speed` decodes it through the pipeline: on the real day of 14.12.2026 (Windows, 24 logical processors) a refresh took 11.96 s instead of 12.25 s on .NET 10 (2.4 % less) and 15.95 s instead of 16.66 s on .NET Framework (4.3 % less), at a peak working set about 8.4 MB higher (126.5 MB instead of 118.1 MB on .NET 10, 120.0 MB instead of 111.5 MB on .NET Framework; [#487's run](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/benchmarks/2026-12-28-pipelined-refresh/README.md), which didn't measure .NET 8). The LZMA decode is most of a refresh's time either way (10.9 of 12.2 s on .NET 10 in #464's run), so the pipeline overlaps the rest with it and can't make a refresh faster than that.
 
 ### Options a profile sets
 
@@ -256,3 +430,15 @@ Every entry has an event id; `WhiteListFlatFileLogEvents` lists them as constant
 ## .NET Framework
 
 SharpCompress's assembly version changes with every release. An app on .NET Framework that resolves a newer SharpCompress than the one this package was built against needs a binding redirect. Automatic binding redirects are on by default for desktop apps on .NET Framework 4.5.1 and later (`<AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>` in the project file; web apps need the redirect added to `web.config`). A test or library project that runs on .NET Framework also needs `<GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>`. See [Redirect assembly versions](https://learn.microsoft.com/dotnet/framework/configure-apps/redirect-assembly-versions) on Microsoft Learn.
+
+## Sources
+
+[What a check proves](#what-a-check-proves) and the publication and download notes rely on these sources and on the project's reading of them, recorded in [ADR-0027](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0027-white-list-flat-file-storage-and-lookup.md) (**Evidence**). The acts and their later amendments were checked on 29.12.2026 through the Sejm's ELI API (`api.sejm.gov.pl`), and the ministry's pages on the same day. The library gives no legal advice.
+
+- The ministry's [flat-file page](https://www.gov.pl/web/kas/plik-plaski) and its [technical specification of 30.09.2026](https://www.gov.pl/attachment/768ee5d0-c177-4184-90dc-83b4a27353c6): publication after 00:01 (point 2), the download limit (point 7), what the file confirms (point 8), the statuses it holds (point 12) and the last 30 days (point 14).
+- The ministry's [questions and answers on the VAT taxpayers list](https://www.gov.pl/web/kas/pytania-i-odpowiedzi): how a flat-file check is shown, and keeping a negative check.
+- The ministry's [explanations of 20.12.2019 on the VAT taxpayers list](https://www.gov.pl/web/finanse/objasnienia-podatkowe-z-dnia-20-grudnia-2019-r-wykaz-podatnikow-vat) (objaśnienia podatkowe): the payer checks the account and bears the liability of art. 117ba. They don't mention the flat file.
+- The Tax Ordinance, [Dz.U. 2026 poz. 622](https://api.sejm.gov.pl/eli/acts/DU/2026/622/text.pdf): art. 117ba (joint liability for a payment to an account that isn't on the list on the day the transfer is ordered) and art. 118 § 1 (5 years from the end of the year the arrears arose, for a decision on a third party's liability). Its later amendments change neither rule: [Dz.U. 2026 poz. 846](https://api.sejm.gov.pl/eli/acts/DU/2026/846/text.pdf), in force since 01.10.2026, only adds art. 117ba § 3a, on who may sign the notification of a payment to an account that isn't on the list.
+- The VAT act, [Dz.U. 2026 poz. 1263](https://api.sejm.gov.pl/eli/acts/DU/2026/1263/text.pdf): art. 96b (the list and the days it answers for). Its two later amendments, Dz.U. 2026 poz. 1446 and 1556, don't change art. 96b.
+- The Entrepreneurs' Law (Prawo przedsiębiorców), [Dz.U. 2025 poz. 1480](https://api.sejm.gov.pl/eli/acts/DU/2025/1480/text.pdf): art. 19 (transactions over 15,000 PLN), which art. 117ba § 3 refers to.
+- [Dz.U. 2026 poz. 1371](https://api.sejm.gov.pl/eli/acts/DU/2026/1371/text.pdf): its art. 1 pkt 2 and art. 2 pkt 4 rewrite art. 22p ust. 1 PIT and art. 15d ust. 1 CIT from 01.01.2027 (art. 6), so the cost rule no longer depends on the list; its art. 3 ust. 2 keeps the earlier wording of both for payments of invoices issued before 2027.

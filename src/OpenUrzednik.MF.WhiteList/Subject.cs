@@ -7,9 +7,10 @@ namespace OpenUrzednik.MF.WhiteList;
 /// <remarks>
 /// <para>
 /// When a VAT taxpayer pays for a transaction between businesses worth more than 15,000 PLN to an account that isn't on the list on the
-/// day the transfer is ordered, the payer may become jointly liable for the supplier's VAT arrears and may not count the payment as a tax
-/// cost (art. 117ba of the Tax Ordinance, art. 15d CIT, art. 22p PIT; exceptions apply). The library returns the data as the register gives
-/// it and gives no legal advice.
+/// day the transfer is ordered, the payer may become jointly liable for the supplier's VAT arrears (art. 117ba of the Tax Ordinance;
+/// exceptions apply) and, for an invoice issued before 01.01.2027, may not count the payment as a tax cost (art. 15d CIT, art. 22p PIT).
+/// For invoices issued from 01.01.2027 the cost rule no longer depends on the list (Dz.U. 2026 poz. 1371, art. 3 ust. 2 of which keeps the
+/// old rule for earlier invoices). The library returns the data as the register gives it and gives no legal advice.
 /// </para>
 /// <para>
 /// A sole trader's entry is personal data (name, addresses, NIP, accounts): the library passes it to the caller and never logs it. The
