@@ -352,6 +352,34 @@ public sealed partial class ArchiveDecoderTest
         producer.ShouldHaveEnded();
     }
 
+    [Theory]
+    [InlineData("valid.7z", 32)]
+    [InlineData("large-unsorted.7z", 32 + 131_072)]
+    public async Task DecodeAsync_Pipelined_ArchiveStreamThrowsOperationCanceledException_ThrowsAsTheSingleStreamDoes(string fixture, long failAt)
+    {
+        // Arrange: a read of the packed data throws a cancellation of the stream's own (the first, or the second of large-unsorted.7z,
+        // inside the JSON); the caller didn't cancel. The single stream lets it through, and so must the pipeline, never as the cut
+        // JSON's error.
+        var bytes = ArchiveFixtures.Bytes(fixture);
+        using var singleDirectory = new TempDirectory();
+        using var singleArchive = new ProbeStream(bytes, failAt, new OperationCanceledException("the stream's own"));
+        var single = await Should.ThrowAsync<OperationCanceledException>(() => DecodeOneAsync(singleArchive, singleDirectory, pipeline: null));
+        var producer = new StartedProducer();
+        using var directory = new TempDirectory();
+        using var archive = new ProbeStream(bytes, failAt, new OperationCanceledException("the stream's own"));
+
+        // Act
+        var exception = await Should.ThrowAsync<OperationCanceledException>(() => DecodeOneAsync(archive, directory,
+            Pipeline(blockLength: MiB, started: producer.Capture)));
+
+        // Assert: the exception the single stream throws (its type and token), and no file on either.
+        exception.GetType().ShouldBe(single.GetType());
+        exception.CancellationToken.ShouldBe(single.CancellationToken);
+        directory.Files().ShouldBeEmpty();
+        singleDirectory.Files().ShouldBeEmpty();
+        producer.ShouldHaveEnded();
+    }
+
     [Fact]
     public async Task DecodeAsync_Pipelined_NoPipelineAndAnotherException_PropagatesIt()
     {

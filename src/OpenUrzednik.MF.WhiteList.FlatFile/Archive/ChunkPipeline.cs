@@ -72,7 +72,10 @@ internal sealed class ChunkPipeline : IDisposable
     /// Ends the blocks: the consumer reads what is left, then sees the end. Does nothing after another end. On a pipeline that is
     /// stopped or cancelled the blocks end cut short.
     /// </summary>
-    internal void Complete() => End(blocksComplete: !_stop.Token.IsCancellationRequested);
+    internal void Complete() => End(blocksComplete: !IsStopped);
+
+    /// <summary>Whether the pipeline was stopped or the caller's token cancelled.</summary>
+    internal bool IsStopped => _stop.Token.IsCancellationRequested;
 
     /// <summary>
     /// Records the producer's exception: the consumer reads what is left, then <see cref="Take"/> throws it, unless <see cref="Complete"/>

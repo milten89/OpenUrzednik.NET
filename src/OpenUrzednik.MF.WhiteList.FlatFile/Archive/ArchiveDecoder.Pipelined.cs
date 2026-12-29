@@ -112,8 +112,9 @@ internal static partial class ArchiveDecoder
     }
 
     // The producer thread: the entries in archive order, the JSON as blocks and the .sha512sum into the state. Everything it throws
-    // from SharpCompress or the archive stream goes to the consumer through the pipeline; the caller's cancellation and the stop of a
-    // pass that is over end it quietly, and the thread ends the pipeline whatever else it throws (its own bug: the task's exception).
+    // from SharpCompress or the archive stream goes to the consumer through the pipeline, an OperationCanceledException of the archive
+    // stream's own included; the caller's cancellation and the stop of a pass that is over end it quietly, and the thread ends the
+    // pipeline whatever else it throws (its own bug: the task's exception).
     private static void Produce(IArchive sevenZip, ChunkPipeline pipeline, PipelineState state)
     {
         try
@@ -128,6 +129,11 @@ internal static partial class ArchiveDecoder
         }
         catch (IOException exception)
         {
+            pipeline.Fail(exception);
+        }
+        catch (OperationCanceledException exception) when (!pipeline.IsStopped)
+        {
+            // Neither the caller nor the end of the pass: the archive stream's own, which the single stream lets through too.
             pipeline.Fail(exception);
         }
         catch (OperationCanceledException)
