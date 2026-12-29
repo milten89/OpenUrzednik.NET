@@ -14,8 +14,9 @@ merge ref (`refs/pull/<n>/merge`) with rule, severity, file:line, message and to
 Actions job, the lines of its log that say why (errors, failed tests, a mutation shard's undetected mutants), so nobody has to
 open or grep the log. The `Analyze (…)` jobs pass even when they find
 something, so the alerts are the result to read.
-A PR that conflicts with its base (mergeable CONFLICTING or merge state DIRTY) gets no checks at all, so the script says so at once
-(also on each poll of --wait) and exits 4 instead of waiting for them (#581).
+A PR that conflicts with its base (mergeable CONFLICTING or merge state DIRTY) gets no checks (GitHub runs no `pull_request` workflow
+then, and none here uses `pull_request_target`), so the script says so at once (also on each poll of --wait) and exits 4 instead of
+waiting for them (#581).
 Exit codes: 0 every check passed or was skipped and no alert is open, 1 a check failed or an alert is open, 2 a check is still
 pending, 3 gh failed or a usage error, 4 the PR conflicts with its base.
 """
@@ -173,7 +174,8 @@ def read_pr(number: str, repo: str) -> dict[str, Any]:
 
 
 def conflicts(pr: dict[str, Any]) -> bool:
-    """GitHub runs no `pull_request` workflow for a PR that conflicts with its base (there is no merge ref to check out)."""
+    """GitHub runs no workflow on `pull_request` activity while the PR has a merge conflict (GitHub's "Events that trigger
+    workflows", `pull_request`)."""
     return pr.get("mergeable") == "CONFLICTING" or pr.get("mergeStateStatus") == "DIRTY"
 
 
