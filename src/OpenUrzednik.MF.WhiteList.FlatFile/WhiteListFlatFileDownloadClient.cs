@@ -136,7 +136,8 @@ public sealed class WhiteListFlatFileDownloadClient
     /// day in between;</description></item>
     /// <item><description>a <see cref="WhiteListFlatFileRateLimitExceededError"/> when the download limit is hit;</description></item>
     /// <item><description>the shared HTTP errors otherwise (<see cref="RequestTimeoutError"/> when the options' timeout ends the download,
-    /// <see cref="ConnectionFailedError"/>, other statuses), and a <see cref="SerializationError"/> for an archive over 1 GiB;</description></item>
+    /// <see cref="ConnectionFailedError"/>, other statuses), and a <see cref="SerializationError"/> for an archive over 1 GiB
+    /// or for a resume answered with a 206 that isn't the rest of the archive;</description></item>
     /// <item><description>the archive's errors: a <see cref="SerializationError"/> for an archive that can't be read, a
     /// <see cref="WhiteListFlatFileDateMismatchError"/> for another day, and the other <see cref="IntegrityCheckFailedError"/> subclasses of
     /// this package for a checksum (the archive's, or the written day file's, which is checked before it is returned), the sort order or a
