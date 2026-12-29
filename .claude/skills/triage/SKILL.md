@@ -20,12 +20,10 @@ With issue numbers as arguments, triage only those issues (whatever their Status
 ## 1. Collect
 
 ```bash
-gh project item-list 2 --owner milten89 --format json --limit 200 --jq '.totalCount'
-gh project item-list 2 --owner milten89 --format json --limit 200 \
-  --jq '[.items[] | select(.content.type == "Issue" and (.status == "Triage" or .status == null) and ((.labels // []) | index("maintainer-only") | not))] | .[] | "#\(.content.number) \(.id) \(.title)"'
+uv run .github/scripts/project.py list --status Triage
 ```
 
-If `totalCount` reaches the limit, raise `--limit`. An issue without a Status was missed by the auto-add workflow; triage it too. If the list is empty, say so and stop. For an issue given as an argument, `uv run .github/scripts/project.py show <n>` prints its current fields; `(not in the project)` after its Status means step 5's `triage` adds it first.
+It pages through every item of the project and every open issue of the repository (no limit to outgrow: `gh project item-list --limit 200` left out #575 and #576 at 323 items, #583), leaves out `maintainer-only` issues, and prints each issue with its Seq, Status, Priority, Effort, labels, milestone and parent. An issue whose Status is `-`, or that is marked `not in the project`, was missed by the auto-add workflow; triage it too. If the list is empty (`no open issue with Status Triage …`), say so and stop. For an issue given as an argument, `uv run .github/scripts/project.py show <n>` prints its current fields; `(not in the project)` after its Status means step 5's `triage` adds it first.
 
 For each issue, read it in full, including the comments and the issues it links:
 
@@ -34,7 +32,7 @@ gh issue view <n> -R milten89/OpenUrzednik.NET --json state,title,body,labels,mi
   --jq '{state, title, author: .author.login, createdAt, labels: [.labels[].name], milestone: .milestone.title, blockedBy: [.blockedBy.nodes[] | "#\(.number) \(.state)"], body, comments: [.comments[] | "\(.author.login): \(.body)"]}'
 ```
 
-Skip closed issues (report them: a closed issue in Triage means a workflow didn't run).
+Skip closed issues and report them: `list` leaves them out and names, in its last line (`closed, but Status isn't Done …`), each closed issue of the Statuses asked for that isn't `Done`, which means the project's "Item closed" workflow didn't run; an issue given as an argument shows its state in `show`.
 
 ## 2. Verify against `develop`
 
@@ -50,25 +48,14 @@ Work from the latest `origin/develop` (`git fetch origin`; read files with `git 
 Read the context the fields depend on:
 
 ```bash
-# Open items in order: Seq, Priority, Status, milestone
-gh api graphql -f query='{ user(login: "milten89") { projectV2(number: 2) { items(first: 100, query: "is:issue is:open has:seq") { nodes {
-  content { ... on Issue { number title milestone { title } } }
-  fieldValues(first: 30) { nodes {
-    ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2FieldCommon { name } } }
-    ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { name } } }
-    ... on ProjectV2ItemIssueFieldValue { issueFieldValue { ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } } } } } } } } } } }' \
-  --jq '[.data.user.projectV2.items.nodes[] | {c: .content, v: .fieldValues.nodes}
-      | {n: .c.number, t: .c.title, m: (.c.milestone.title // "-"),
-         seq: ([.v[] | select(.field.name? == "Seq") | .number][0]),
-         status: ([.v[] | select(.field.name? == "Status") | .name][0]),
-         priority: ([.v[] | .issueFieldValue? | select(.field.name? == "Priority") | .name][0] // "-")}]
-    | sort_by(.seq) | .[] | "\(.seq) \(.priority) \(.status) \(.m) #\(.n) \(.t)"'
-# The query returns at most 100 items: if it prints 100 lines, page with items(first: 100, after: "<endCursor>") and pageInfo { endCursor }
-# Open epics (parent issues) an item may belong to
-gh issue list -R milten89/OpenUrzednik.NET --search "type:Epic" --state open --json number,title,milestone --jq '.[] | "#\(.number) \(.milestone.title // "-") \(.title)"'
-gh label list -R milten89/OpenUrzednik.NET --limit 100 --json name --jq '.[].name'
-gh api repos/milten89/OpenUrzednik.NET/milestones --jq '.[] | "\(.title) open=\(.open_issues)"'
-gh issue list -R milten89/OpenUrzednik.NET --milestone <title> --state open --json number,title --jq '.[] | "#\(.number) \(.title)"'
+# Open issues in Seq order (no Seq last): Status, Priority, Effort, labels, milestone, parent; --all keeps the maintainer-only
+# ones, whose Seq numbers are taken too (read only: they are never triaged). A milestone's open issues are the lines naming it.
+uv run .github/scripts/project.py list --all
+# Open epics (parent issues) an item may belong to, and the labels: gh's default limit is 30, so ask for 1000 (1000 lines: raise it)
+gh issue list -R milten89/OpenUrzednik.NET --search "type:Epic" --state open --limit 1000 --json number,title,milestone --jq '.[] | "#\(.number) \(.milestone.title // "-") \(.title)"'
+gh label list -R milten89/OpenUrzednik.NET --limit 1000 --json name --jq '.[].name'
+# Open milestones, every page
+gh api repos/milten89/OpenUrzednik.NET/milestones --jq '.[] | "\(.title) open=\(.open_issues)"' --paginate
 ```
 
 Rules (definitions in [`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#fields)):
