@@ -35,6 +35,7 @@ public sealed partial class ChunkPipelineTest
         var chunk = pipeline.Rent();
 
         // Act
+        // codeql[cs/dispose-not-called-on-throw] the Rent above takes a block from the full pool of a new pipeline and can't throw
         pipeline.Dispose();
 
         // Assert: a block can't go back to the pool.
