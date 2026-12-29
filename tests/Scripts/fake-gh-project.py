@@ -4,7 +4,8 @@ project.py sends (`gh api graphql --input -`, by operation name) from a state fi
 Files in $WDIR: state.json (the repository, the project and the issues; edge-tests.sh writes it), calls (a line per call:
 `<operation> <variables as JSON>`, appended), and the switches: fail (an operation name: that call fails as gh does, exit 1 with
 a message on stderr), error (an operation name: that call answers with a GraphQL error that isn't NOT_FOUND, INSUFFICIENT_SCOPES, as
-GitHub does for a token without the `project` scope), workflow (after an add to the project, the Nth Issue read of that issue finds
+GitHub does for a token without the `project` scope), notfound (an operation name: that call answers NOT_FOUND, as for an id
+that no longer resolves), workflow (after an add to the project, the Nth Issue read of that issue finds
 Status Triage once, as the project's "Item added to project" workflow sets it; N is the file's content, 1 when it is empty),
 autoadd (CreateIssue also adds the new issue to the project, as the auto-add workflow may before project.py does), stuck (a Status
 write is accepted but never changes anything).
@@ -59,6 +60,9 @@ def main() -> None:
     if switch("fail") == op:
         print(f"gh: {op} failed on purpose", file=sys.stderr)
         sys.exit(1)
+    if switch("notfound") == op:
+        print("gh: Could not resolve to a node with the global id of 'gone'", file=sys.stderr)
+        out({"data": None, "errors": [{"type": "NOT_FOUND", "message": "Could not resolve to a node with the global id of 'gone'"}]}, 1)
     if switch("error") == op:
         print("gh: Your token has not been granted the required scopes", file=sys.stderr)
         out({"data": {"repository": {"issue": {"number": variables.get("number"), "projectItems": None}}},
@@ -142,17 +146,18 @@ def main() -> None:
             {"id": project["seq"], "name": "Seq", "dataType": "NUMBER"},
         ]}}}}})
     if op == "Ready":
-        ready = [(n, i) for n, i in issues.items() if i.get("status") == "Ready" and i.get("state", "OPEN") == "OPEN"
-                 and "maintainer-only" not in i.get("labels", [])]
+        # Every item of the project, whatever the query's filter says: project.py must filter (state, labels, Status) itself.
+        ready = [(n, i) for n, i in issues.items() if i.get("item")]
         start = int(variables.get("after") or 0)
         nodes = []
         for number, issue in ready[start:start + PAGE]:
-            values = [{}]
+            values = [{}, {"name": issue["status"], "field": {"name": "Status"}} if issue.get("status") else {}]
             if issue.get("seq") is not None:
                 values.append({"number": issue["seq"], "field": {"name": "Seq"}})
             if "Priority" in issue.get("fields", {}):
                 values.append({"issueFieldValue": {"name": issue["fields"]["Priority"], "field": {"name": "Priority"}}})
-            nodes.append({"content": {"number": int(number), "title": issue["title"],
+            nodes.append({"content": {"number": int(number), "title": issue["title"], "state": issue.get("state", "OPEN"),
+                                      "labels": {"nodes": [{"name": label} for label in issue.get("labels", [])]},
                                       "repository": {"nameWithOwner": issue.get("repo", state["repo"])},
                                       "blockedBy": {"nodes": [ref(n) for n in issue.get("blockedBy", [])]}},
                           "fieldValues": {"nodes": values}})

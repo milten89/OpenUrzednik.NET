@@ -1464,8 +1464,9 @@ pj="$repo/.github/scripts/project.py"
 mkdir -p "$work/wbin"
 printf '#!/usr/bin/env bash\nexec python3 -I -B %q "$@"\n' "$here/fake-gh-project.py" > "$work/wbin/gh"; chmod +x "$work/wbin/gh"
 # The state every case starts from: project me/2 of repository o/r. Ready (and not maintainer-only, in o/r): #7 High 20 (blocked by
-# the open #8 and the closed #6), #10 High 30, #9 Medium 15.5, #8 Low 10, #12 without a Priority; #5 (maintainer-only) and #11
-# (another repository) are Ready too and stay out.
+# the open #8 and the closed #6), #10 High 30, #9 Medium 15.5, #8 Low 10, #12 without a Priority; #5 (maintainer-only), #6 (closed)
+# and #11 (another repository) are Ready too and stay out. The fake answers the Ready query with every item of the project, so
+# project.py's own filters are what keeps #1 (Backlog), #3 (Triage), #5 and #6 out.
 cat > "$work/w-state.json" <<'STATE'
 {"repo": "o/r", "repo_id": "R1",
  "types": {"Task": "IT1", "Bug": "IT2", "Epic": "IT3"},
@@ -1482,7 +1483,7 @@ cat > "$work/w-state.json" <<'STATE'
   "3": {"title": "Triaged", "type": "Task", "labels": ["area:repo", "bug"], "item": "PVTI3", "status": "Triage", "fields": {"Priority": "Low"}},
   "4": {"title": "Not in the project", "type": "Bug"},
   "5": {"title": "Maintainer", "labels": ["maintainer-only"], "item": "PVTI5", "status": "Ready", "seq": 5, "fields": {"Priority": "Urgent"}},
-  "6": {"title": "Closed", "state": "CLOSED", "item": "PVTI6", "status": "Done"},
+  "6": {"title": "Closed", "state": "CLOSED", "item": "PVTI6", "status": "Ready", "seq": 3, "fields": {"Priority": "Urgent"}},
   "7": {"title": "Blocked", "item": "PVTI7", "status": "Ready", "seq": 20, "fields": {"Priority": "High"}, "blockedBy": [8, 6]},
   "8": {"title": "Blocker", "type": "Task", "item": "PVTI8", "status": "Ready", "seq": 10, "fields": {"Priority": "Low", "Effort": "XS"},
         "parent": 1, "milestone": "2.0.0", "labels": ["ci"], "blockedBy": [6]},
@@ -1508,7 +1509,7 @@ expect "W2b project ready: an open blocker is shown, a closed one isn't" 0 "^#7 
 expect "W2c project ready: a Ready issue whose blockers are all closed shows none" 0 "^#8 +Low +10 +Blocker$" wrun "$d" ready
 expect "W2d project show and ready write nothing" 0 "" bash -c "[ \"\$($(declare -f wwrites); wwrites '$d')\" = 0 ]"
 d=$(wcase pages)
-expect "W2e project ready: reads every page (three of two items here), each after the last one's cursor" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' ready > /dev/null && [ \$(grep -c '^Ready ' '$d/calls') = 3 ] && grep -q '\"after\": \"4\"' '$d/calls'"
+expect "W2e project ready: reads every page (five of two items here), each after the last one's cursor" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' ready > /dev/null && [ \$(grep -c '^Ready ' '$d/calls') = 5 ] && grep -q '\"after\": \"8\"' '$d/calls'"
 d=$(wcase none); python3 -I -B -c 'import json, sys; p = sys.argv[1]; s = json.load(open(p, encoding="utf-8")); [i.update(status="Backlog") for i in s["issues"].values()]; json.dump(s, open(p, "w", encoding="utf-8"))' "$d/state.json"
 expect "W2f project ready: no Ready issue says so" 0 "^no Ready issue without maintainer-only$" wrun "$d" ready
 d=$(wcase triage)
@@ -1536,6 +1537,8 @@ d=$(wcase done)
 expect "W7e project: Status Done is refused (exit 1) for status, triage and new, naming who closes the issue, with nothing written" 1 "REFUSED: agents don't set Status Done: a merged PR's .Closes #<n>. line closes the issue, and the maintainer sets Done by hand" wrun "$d" status 3 done
 expect "W7f project: ... triage and new too, before anything is written (no CreateIssue)" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; echo body > '$d/body.md'; wrun '$d' triage 3 --priority High --status Done; [ \$? = 1 ] || exit 1; wrun '$d' new --title T --body-file '$d/body.md' --status DONE; [ \$? = 1 ] || exit 1; [ \"\$(wwrites '$d')\" = 0 ]"
 d=$(wcase start)
+expect "W7g project start: an issue whose Status isn't Ready (Triage, Backlog, none) is refused, leaving it to the maintainer" 1 "REFUSED: #3 has Status Triage, not Ready: only the maintainer decides that it starts$" wrun "$d" start 3
+expect "W7h project start: ... Backlog and an issue outside the project too, with nothing written" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; rm -f '$d/calls'; wrun '$d' start 1; [ \$? = 1 ] || exit 1; wrun '$d' start 4 | grep -q 'Status (none), not Ready'; wrun '$d' start 4; [ \$? = 1 ] && [ \"\$(wwrites '$d')\" = 0 ]"
 expect "W7c project start: an issue whose only blocker is closed starts" 0 "^set Status In progress$" wrun "$d" start 8
 expect "W7d project start: ... and a second start writes nothing" 0 "^Status In progress already$" wrun "$d" start 8
 d=$(wcase unknown)
@@ -1552,7 +1555,7 @@ d=$(wcase late); echo 2 > "$d/workflow"
 expect "W9g project triage: a newly added issue is read again after --settle, so a workflow Status that comes late is set again too" 0 "^Status Ready didn't hold: setting it again$" wrun "$d" triage 4 --status Ready --settle 0
 expect "W9h project triage: ... and holds" 0 "" wis "$d" 4 'i["status"] == "Ready"'
 d=$(wcase stuck); echo x > "$d/stuck"
-expect "W9e project triage: a value that never holds fails (exit 1) after the retries" 1 "FAILED: Status Ready didn't hold after 3 retries" wrun "$d" triage 3 --status Ready --settle 0
+expect "W9e project triage: a value that never holds fails (exit 1) after the retries, naming how often it was set again" 1 "FAILED: Status Ready didn't hold, set again 3 time\(s\)" wrun "$d" triage 3 --status Ready --settle 0
 expect "W9f project triage: ... having set it four times" 0 "" bash -c "[ \$(grep -c '^SetProjectField ' '$d/calls') = 4 ]"
 d=$(wcase new); printf 'The body: ąę\n\nline 3\n' > "$d/body.md"
 expect "W10 project new: creates the issue, prints its URL, then triages it" 0 "^https://github.com/o/r/issues/13$" wrun "$d" new --title "Nowe zadanie ąę" --body-file "$d/body.md" --type Task --priority Low --label area:repo --status Ready --settle 0
@@ -1577,6 +1580,8 @@ expect "W12 project triage: another parent is replaced (replaceParent), and the 
 expect "W12b project triage: ... with replaceParent true" 0 "" bash -c "grep -q '^SetParent .*\"replaceParent\": true' '$d/calls' && $(declare -f wis); wis '$d' 8 'i[\"parent\"] == 2'"
 d=$(wcase fail); echo SetIssueField > "$d/fail"
 expect "W13 project: a failing gh call exits 3 and names the operation" 3 "^SetIssueField: gh api graphql failed \(1\): gh: SetIssueField failed on purpose$" wrun "$d" triage 3 --priority High
+d=$(wcase gone); echo SetIssueField > "$d/notfound"
+expect "W13d project: a mutation's NOT_FOUND is an error (exit 3), not a field left empty" 3 "^SetIssueField: gh api graphql failed \(1\): Could not resolve to a node with the global id of 'gone'$" wrun "$d" triage 3 --priority High
 d=$(wcase scopes); echo Issue > "$d/error"
 expect "W13c project: a GraphQL error that isn't NOT_FOUND (a token without the project scope) exits 3 with GitHub's message, not as an issue outside the project" 3 "^Issue: gh api graphql failed \(1\): Your token has not been granted the required scopes$" wrun "$d" show 3
 expect "W13b project: no gh on PATH exits 3 without a traceback" 3 "^gh: " env PATH=/nonexistent "$(command -v python3)" -I -B "$pj" show 3 --repo o/r

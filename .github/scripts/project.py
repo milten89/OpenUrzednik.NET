@@ -6,7 +6,7 @@
 Usage (from anywhere in the repository; needs gh, signed in with the `project` scope: `gh auth refresh -s project`):
     uv run .github/scripts/project.py show <n>              # type, Priority, Effort, Seq, Status, labels, milestone, parent, blockers
     uv run .github/scripts/project.py ready                 # Ready issues without maintainer-only, by Priority, then Seq; open blockers
-    uv run .github/scripts/project.py start <n>             # Status In progress; refused while an open issue blocks it
+    uv run .github/scripts/project.py start <n>             # Status In progress; refused unless Ready and unblocked
     uv run .github/scripts/project.py status <n> <Status>   # any Status, e.g. Backlog
     uv run .github/scripts/project.py triage <n> [--type T] [--priority P] [--effort E] [--target-date YYYY-MM-DD] [--seq 631.3]
                                              [--label L]... [--remove-label L]... [--parent <n>] [--milestone <title>] [--status S]
@@ -24,8 +24,9 @@ added, so a value that didn't hold is set again after --settle seconds (at most 
 issue is read once more after --settle seconds even when everything held. `new` checks every name and the parent before it creates
 the issue.
 Refused, before anything is written: an issue labelled maintainer-only (every command that writes), a closed issue (triage, start,
-status), Status Done (a merged PR's Closes line closes the issue; the maintainer sets Done by hand), and `start` while an open issue
-blocks it (when the maintainer decides it starts anyway, they can set it with `status <n> "In progress"`).
+status), Status Done (a merged PR's Closes line closes the issue; the maintainer sets Done by hand), and `start` of an issue whose
+Status isn't Ready or that an open issue blocks (when the maintainer decides it starts anyway, `status <n> "In progress"` is their
+override).
 Exit codes: 0 done, 1 refused or a value didn't hold, 2 a usage error (also an unknown name or an unreadable file), 3 gh failed.
 """
 
@@ -53,6 +54,7 @@ SEQ_FIELD = "Seq"
 PRIORITY_FIELD = "Priority"
 EFFORT_FIELD = "Effort"
 IN_PROGRESS = "In progress"
+READY = "Ready"
 DONE = "Done"
 TARGET_DATE_FIELD = "Target date"
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -115,8 +117,10 @@ PROJECT_QUERY = """query Project($login: String!, $number: Int!) { repositoryOwn
 READY_QUERY = """query Ready($login: String!, $number: Int!, $after: String) { repositoryOwner(login: $login) { ... on ProjectV2Owner {
   projectV2(number: $number) { items(first: 100, after: $after, query: "is:issue is:open status:Ready -label:maintainer-only") {
     pageInfo { hasNextPage endCursor }
-    nodes { content { ... on Issue { number title repository { nameWithOwner } blockedBy(first: 50) { nodes { number state } } } }
+    nodes { content { ... on Issue { number title state repository { nameWithOwner } labels(first: 100) { nodes { name } }
+        blockedBy(first: 50) { nodes { number state } } } }
       fieldValues(first: 30) { nodes {
+        ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2FieldCommon { name } } }
         ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { name } } }
         ... on ProjectV2ItemIssueFieldValue { issueFieldValue { ... on IssueFieldSingleSelectValue {
           name field { ... on IssueFieldSingleSelect { name } } } } } } } } } } } } }"""
@@ -160,7 +164,8 @@ ADD_COMMENT = """mutation AddComment($subjectId: ID!, $body: String!) {
 
 def graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
     """Runs one query or mutation (the request as JSON on gh's stdin, so every variable keeps its type) and returns its data.
-    A NOT_FOUND error (an issue number that doesn't exist) leaves its field null for the caller; any other error raises."""
+    In a query, a NOT_FOUND error (an issue number that doesn't exist) leaves its field null for the caller; any other error, and
+    any error of a mutation (NOT_FOUND there means an id that no longer resolves, and nothing was written), raises."""
     match = OPERATION.match(query)
     name = match[1] if match else "graphql"
     completed = pr_status.run_gh("api", "graphql", "--input", "-", stdin=json.dumps({"query": query, "variables": variables}))
@@ -170,7 +175,8 @@ def graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
         payload = None
     if not isinstance(payload, dict):
         raise GhError(f"{name}: gh api graphql failed ({completed.returncode}): {completed.stderr.strip() or completed.stdout[:200]}")
-    errors = [e for e in payload.get("errors") or [] if e.get("type") != "NOT_FOUND"]
+    mutation = query.lstrip().startswith("mutation")
+    errors = [e for e in payload.get("errors") or [] if mutation or e.get("type") != "NOT_FOUND"]
     if errors or (completed.returncode != 0 and not payload.get("errors")):
         messages = "; ".join(str(e.get("message")) for e in errors) or completed.stderr.strip()
         raise GhError(f"{name}: gh api graphql failed ({completed.returncode}): {messages}")
@@ -498,6 +504,7 @@ def apply(args: argparse.Namespace, repo: Repo, project: Project, issue: Issue, 
     state = read()
     # A new issue may have been added by the auto-add workflow first (added is then False), and that workflow's Status may come late.
     recheck = added or new
+    retries = 0
     for round_ in range(VERIFY_ROUNDS + 1):
         failing = [c for c in changes if not c.holds(state)]
         if (not failing and not recheck) or round_ == VERIFY_ROUNDS:
@@ -506,12 +513,13 @@ def apply(args: argparse.Namespace, repo: Repo, project: Project, issue: Issue, 
         for change in failing:
             print(f"{change.what} didn't hold: setting it again")
             writer.run(change)
+        retries += bool(failing)
         recheck = False
         state = read()
     print_issue(state)
     failing = [c for c in changes if not c.holds(state)]
     for change in failing:
-        print(f"FAILED: {change.what} didn't hold after {VERIFY_ROUNDS} retries", file=sys.stderr)
+        print(f"FAILED: {change.what} didn't hold, set again {retries} time(s)", file=sys.stderr)
     return 1 if failing else 0
 
 
@@ -544,6 +552,12 @@ def cmd_ready(args: argparse.Namespace, ctx: Context) -> int:
             if (content.get("repository") or {}).get("nameWithOwner", "").casefold() != ctx.repo.full.casefold():
                 continue
             values = [v for v in node["fieldValues"]["nodes"] if v]
+            # The item query filters on these too; checked again here, so a change of the query (or of GitHub's search) can't
+            # list a closed, maintainer-only or not-Ready issue as one to start.
+            status = next((v.get("name") for v in values if (v.get("field") or {}).get("name") == STATUS_FIELD), None)
+            labels = [label["name"].casefold() for label in content["labels"]["nodes"]]
+            if content.get("state") != "OPEN" or status != READY or MAINTAINER_ONLY.casefold() in labels:
+                continue
             seq = next((v["number"] for v in values if (v.get("field") or {}).get("name") == SEQ_FIELD), None)
             priority = next((v["issueFieldValue"]["name"] for v in values if v.get("issueFieldValue")
                              and (v["issueFieldValue"].get("field") or {}).get("name") == PRIORITY_FIELD), None)
@@ -570,6 +584,9 @@ def cmd_status(args: argparse.Namespace, ctx: Context, status: str | None = None
     if status == IN_PROGRESS:
         refuse_maintainer_only(issue)
         refuse_closed(issue)
+        if issue.status not in (READY, IN_PROGRESS):
+            raise Refused(f"#{issue.number} has {STATUS_FIELD} {issue.status or '(none)'}, not {READY}: only the maintainer decides "
+                          f"that it starts")
         if issue.open_blockers:
             raise Refused(f"#{issue.number} is blocked by " + ", ".join(issue_ref(b) for b in issue.open_blockers)
                           + ": start it only when they are closed, or when the maintainer decides it starts anyway")
@@ -692,7 +709,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     show.set_defaults(run=cmd_show)
     ready = commands.add_parser("ready", parents=[common], help="the Ready issues without maintainer-only, by Priority, then Seq")
     ready.set_defaults(run=cmd_ready)
-    start = commands.add_parser("start", parents=[common, writes], help="Status In progress (refused while an open issue blocks it)")
+    start = commands.add_parser("start", parents=[common, writes], help="Status In progress (refused unless Ready and unblocked)")
     start.add_argument("number", type=issue_number)
     start.set_defaults(run=cmd_start)
     status = commands.add_parser("status", parents=[common, writes], help="set the Status")
