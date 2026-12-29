@@ -48,6 +48,7 @@ public sealed class WhiteListFlatFileDownloadClient
     private readonly RestRequestExecutor _connection;
     private readonly ClientTelemetry _telemetry;
     private readonly TimeProvider _timeProvider;
+    private readonly bool _validatorSecondThread;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WhiteListFlatFileDownloadClient"/> class with the default settings: the ministry's
@@ -86,6 +87,7 @@ public sealed class WhiteListFlatFileDownloadClient
         options?.Validate();
 
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _validatorSecondThread = ProfileDefaults.ValidatorSecondThread(options ?? new WhiteListFlatFileOptions(), Environment.ProcessorCount);
         _telemetry = new ClientTelemetry(telemetry?.Logger, telemetry?.TraceSource, WhiteListFlatFileTelemetry.SourceName, telemetry?.Metrics);
         _connection = WhiteListFlatFileConnection.Create(httpClient, options, _telemetry, _timeProvider);
         // A conditional, not `?.` with `??`: removing the `??` operand of an int? would leave a mutant that can't compile (ADR-0028).
@@ -342,7 +344,7 @@ public sealed class WhiteListFlatFileDownloadClient
 #pragma warning restore CA1849
             traceSpan.SetTag("mf_white_list_flat_file.file_length", length);
             file.Position = 0;
-            var validated = await BinaryDayValidator.ValidateAsync(file, day, cancellationToken).ConfigureAwait(false);
+            var validated = await BinaryDayValidator.ValidateAsync(file, day, _validatorSecondThread, cancellationToken).ConfigureAwait(false);
             kept = validated.IsSuccess;
             return operation.Complete(ToDay(nameof(OpenBinaryAsync), validated, path, day, traceSpan));
         }
@@ -379,7 +381,7 @@ public sealed class WhiteListFlatFileDownloadClient
             // Closed when the try block ends, before the finally block can delete it; returned from inside the block, as in
             // OpenBinaryCoreAsync, so removing the block stays compilable (/stryker section 5).
             using var file = OpenWorkFile(path);
-            var validated = await BinaryDayValidator.ValidateAsync(file, day, cancellationToken).ConfigureAwait(false);
+            var validated = await BinaryDayValidator.ValidateAsync(file, day, _validatorSecondThread, cancellationToken).ConfigureAwait(false);
             kept = validated.IsSuccess;
             return validated;
         }

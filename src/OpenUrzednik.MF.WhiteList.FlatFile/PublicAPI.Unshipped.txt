@@ -345,6 +345,8 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.Profile.get -> OpenU
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.Profile.set -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MaxMaskCandidateThreads.get -> int?
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MaxMaskCandidateThreads.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.ValidatorSecondThread.get -> bool?
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.ValidatorSecondThread.set -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext.<Clone>$() -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext!
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext.Equals(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext? other) -> bool
 override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext.Equals(object? obj) -> bool

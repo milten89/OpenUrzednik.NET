@@ -196,7 +196,7 @@ internal static class ColdScenario
     private static async Task ValidateAsync(DataSet data)
     {
         using var file = new FileStream(data.BinaryPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81_920, FileOptions.Asynchronous);
-        Verifier.CheckDay(await BinaryDayValidator.ValidateAsync(file, data.Day, CancellationToken.None).ConfigureAwait(false), data, "the validator");
+        Verifier.CheckDay(await BinaryDayValidator.ValidateAsync(file, data.Day, false, CancellationToken.None).ConfigureAwait(false), data, "the validator");
     }
 
     private static async Task RestoreAsync(DataSet data, bool archive)
