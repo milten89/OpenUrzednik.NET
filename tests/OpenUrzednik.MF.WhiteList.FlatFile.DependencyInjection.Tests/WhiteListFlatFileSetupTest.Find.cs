@@ -35,4 +35,18 @@ public sealed partial class WhiteListFlatFileSetupTest
         // Assert
         setup.ShouldBeNull();
     }
+
+    [Fact]
+    public void Find_SetupInstanceUnderAnotherServiceType_ReturnsNull()
+    {
+        // Arrange: only the registration of the setup's own type counts, whatever instance another descriptor holds.
+        var services = new ServiceCollection();
+        services.AddSingleton(typeof(IDisposable), new WhiteListFlatFileSetup("OpenUrzednik.MF.WhiteList.FlatFile", serviceKey: null));
+
+        // Act
+        var setup = WhiteListFlatFileSetup.Find(services, "OpenUrzednik.MF.WhiteList.FlatFile");
+
+        // Assert
+        setup.ShouldBeNull();
+    }
 }
