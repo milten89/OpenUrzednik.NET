@@ -52,7 +52,7 @@ internal static class ScenarioCommand
 
 
         // Every scenario's options, so `all` takes them together and a typo fails before anything runs.
-        foreach (var option in new[] { "--source", "--runs", "--processes", "--store", "--seconds", "--prefault", "--drop-caches", "--lookups", "--cap", "--workers", "--mode", "--warmup", "--out", "--profile" })
+        foreach (var option in new[] { "--source", "--runs", "--processes", "--store", "--seconds", "--prefault", "--drop-caches", "--lookups", "--cap", "--workers", "--mode", "--warmup", "--out", "--profile", "--decode" })
             _ = options.Has(option);
         options.ThrowIfUnknown();
         var data = DataSet.OpenCurrent();

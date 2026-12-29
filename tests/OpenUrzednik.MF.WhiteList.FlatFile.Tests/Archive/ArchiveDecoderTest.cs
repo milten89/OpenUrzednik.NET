@@ -8,20 +8,83 @@ using OpenUrzednik.MF.WhiteList.FlatFile.Json;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Archive;
 
 public sealed partial class ArchiveDecoderTest
 {
-    private static Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(byte[] archive, TempDirectory directory, DecoderSettings? settings = null)
-        => DecodeAsync(new MemoryStream(archive), directory, settings);
+    // The pipelined path the helpers run besides the single stream: small blocks and a shallow pool, so the pipeline hands over many
+    // blocks (#487).
+    internal static readonly ArchivePipelineSettings SmallPipeline = new() { BlockLength = 64, Depth = 2 };
 
+    // The production block size and depth: a block holds the whole test JSON.
+    internal static readonly ArchivePipelineSettings DefaultPipeline = new();
+
+    // The single stream (null) and the pipelined path.
+    private static readonly ArchivePipelineSettings?[] AllPaths = [null, SmallPipeline];
+
+    private static Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(byte[] archive, TempDirectory directory, DecoderSettings? settings = null,
+        ArchivePipelineSettings[]? pipelines = null)
+        => DecodeAsync(new MemoryStream(archive), directory, settings, pipelines);
+
+    // Decodes the archive on the single stream into `directory` and on each of the pipelined paths into a directory of its own, and
+    // checks that they all end the same way: the same day file, byte for byte, or the same errors, and the same files left. Returns the
+    // single stream's result, which the test checks against its expectation.
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The helper owns the archive stream: every caller passes a new one.")]
-    private static async Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(Stream archive, TempDirectory directory, DecoderSettings? settings = null)
+    private static async Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(Stream archive, TempDirectory directory, DecoderSettings? settings = null,
+        ArchivePipelineSettings[]? pipelines = null)
     {
         using (archive)
         {
-            return await ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day, settings ?? new DecoderSettings(),
-                TestContext.Current.CancellationToken);
+            var single = await DecodeOneAsync(archive, directory, pipeline: null, settings);
+            foreach (var pipeline in pipelines ?? [SmallPipeline])
+            {
+                using var other = new TempDirectory();
+                var result = await DecodeOneAsync(archive, other, pipeline, settings);
+                await ShouldMatchAsync(single, directory, result, other, Invariant($"{pipeline.BlockLength}-byte blocks"));
+            }
+
+            return single;
+        }
+    }
+
+    private static Task<OpenUrzednikResult<BinaryDayInfo>> DecodeOneAsync(Stream archive, TempDirectory directory, ArchivePipelineSettings? pipeline,
+        DecoderSettings? settings = null)
+        => ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day, settings ?? new DecoderSettings(), pipeline,
+            TestContext.Current.CancellationToken);
+
+    // The pipelined decode ended as the single stream's did: both succeeded with the same day file, or both failed with the same errors
+    // (type, message, details, the exception SharpCompress threw), and each left the same files.
+    private static async Task ShouldMatchAsync(OpenUrzednikResult<BinaryDayInfo> expected, TempDirectory expectedDirectory,
+        OpenUrzednikResult<BinaryDayInfo> actual, TempDirectory actualDirectory, string path)
+    {
+        actual.IsSuccess.ShouldBe(expected.IsSuccess, path);
+        actualDirectory.Files().Select(Path.GetFileName).ShouldBe(expectedDirectory.Files().Select(Path.GetFileName), path);
+        if (expected.IsSuccess)
+        {
+            actual.Value.Date.ShouldBe(expected.Value.Date, path);
+            actual.Value.TransformationCount.ShouldBe(expected.Value.TransformationCount, path);
+            actual.Value.ActiveCount.ShouldBe(expected.Value.ActiveCount, path);
+            actual.Value.ExemptCount.ShouldBe(expected.Value.ExemptCount, path);
+            actual.Value.Masks.ShouldBe(expected.Value.Masks, path);
+            (await File.ReadAllBytesAsync(actualDirectory.File("day.bin"), TestContext.Current.CancellationToken))
+                .ShouldBe(await File.ReadAllBytesAsync(expectedDirectory.File("day.bin"), TestContext.Current.CancellationToken), path);
+            return;
+        }
+
+        actual.Errors.Count.ShouldBe(expected.Errors.Count, path);
+        for (var index = 0; index < expected.Errors.Count; index++)
+        {
+            var (want, got) = (expected.Errors[index], actual.Errors[index]);
+            got.GetType().ShouldBe(want.GetType(), path);
+            got.Message.ShouldBe(want.Message, path);
+            got.Code.ShouldBe(want.Code, path);
+            got.Metadata.Select(pair => pair.Key + "=" + pair.Value).ShouldBe(want.Metadata.Select(pair => pair.Key + "=" + pair.Value), path);
+            var (wantInner, gotInner) = ((want as SerializationError)?.Exception, (got as SerializationError)?.Exception);
+            gotInner?.GetType().ShouldBe(wantInner?.GetType(), path);
+            gotInner?.Message.ShouldBe(wantInner?.Message, path);
+            (gotInner is null).ShouldBe(wantInner is null, path);
         }
     }
 

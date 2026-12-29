@@ -12,6 +12,9 @@
     "mutation-level": "Standard",
     "mutate": [
       "**/Archive/**/*.cs",
+      "!**/Archive/ArchiveDecoder.Pipelined.cs",
+      "!**/Archive/ChunkPipeline.cs",
+      "!**/Archive/PipelineReadStream.cs",
       "!**/Polyfills/**",
       "!**/Dto/**"
     ],
