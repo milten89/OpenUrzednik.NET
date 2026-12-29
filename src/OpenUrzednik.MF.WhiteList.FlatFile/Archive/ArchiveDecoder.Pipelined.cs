@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 
 using OpenUrzednik.Core;
@@ -63,7 +64,7 @@ internal static partial class ArchiveDecoder
             // Wait for the producer without throwing: an exception in flight stays the one the caller gets (the producer's own
             // exception reaches the caller below, or is the one that was thrown).
             pipeline.Stop();
-            await Task.WhenAny(producer).ConfigureAwait(false);
+            await WaitAsync(Task.WhenAny(producer));
 
             // As in the single stream: a day decoded before its checksum failed, the archive broke or the caller cancelled isn't kept.
             if (state.Info is not null && !state.Kept)
@@ -72,9 +73,13 @@ internal static partial class ArchiveDecoder
 
         // The result is final; this surfaces an exception of the producer thread that nothing else reported (its own bug), as the single
         // stream would have thrown it.
-        await producer.ConfigureAwait(false);
+        await WaitAsync(producer);
         return result;
     }
+
+    // Every wait of the pass for the producer goes through here, so one test (the producer held in a read when the pass ends) shows that
+    // none of them resumes on the caller's context: the producer's end isn't something a test can hold back at the other two waits.
+    private static ConfiguredTaskAwaitable WaitAsync(Task producer) => producer.ConfigureAwait(false);
 
     // The calling flow's part: the JSON through the decoder, then the checks of what the producer found after it.
     private static async Task<OpenUrzednikResult<BinaryDayInfo>> ConsumeAsync(ChunkPipeline pipeline, Task producer, IncrementalHash sha,
@@ -94,7 +99,7 @@ internal static partial class ArchiveDecoder
         }
 
         // The producer goes on to the entry after the JSON, if it comes after it.
-        await producer.ConfigureAwait(false);
+        await WaitAsync(producer);
         cancellationToken.ThrowIfCancellationRequested();
         pipeline.ThrowIfFailed();
         var failure = state.Failure;
@@ -198,8 +203,9 @@ internal static partial class ArchiveDecoder
         pipeline.Complete();
     }
 
-    // Reads until the buffer is full or the entry ends.
-    private static int FillBlock(Stream entry, byte[] buffer)
+    // Reads until the buffer is full or the entry ends. Internal for the tests, which read it from an entry that returns a few bytes at
+    // a time: SharpCompress's own entry always fills what it is asked.
+    internal static int FillBlock(Stream entry, byte[] buffer)
     {
         var length = 0;
         int read;
