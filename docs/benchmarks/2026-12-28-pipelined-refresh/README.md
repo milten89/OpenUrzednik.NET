@@ -51,7 +51,7 @@ The pipeline adds about 44 MB of allocations on .NET 10 and about 8 MB on .NET F
 | `net10.0` | 11.96 ±0.08 s | 11.79 ±0.08 s | −1.4 %; −1.4 % | No |
 | `netstandard2.0` (.NET Framework) | 15.95 ±0.07 s | 15.73 ±0.07 s | −1.4 %; −1.3 % | No |
 
-The thread's gain is real (the two intervals don't overlap) but under 2 % on both builds, so inline stays on both. The `scenario end-to-end` medians of five runs agree on .NET Framework (16.29 against 16.15 s, −0.8 %) and put the thread 1.9 % behind on .NET 10 (12.26 against 12.49 s, five runs, so within their spread).
+The thread's gain is real (the two intervals don't overlap) but under 2 % on both builds, so inline stays on both. After this run the thread placement was removed from the library (commit `26fe0d7`, #487): `Sha512Placement`, the `PipelinedThread` case and `--decode thread` no longer exist, so the thread rows here are the record of that path. The `scenario end-to-end` medians of five runs agree on .NET Framework (16.29 against 16.15 s, −0.8 %) and put the thread 1.9 % behind on .NET 10 (12.26 against 12.49 s, five runs, so within their spread).
 
 ### Peak memory (`scenario end-to-end --source archive`, 5 runs each in a fresh process)
 
