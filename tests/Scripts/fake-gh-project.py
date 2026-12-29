@@ -7,8 +7,10 @@ a message on stderr), error (an operation name: that call answers with a GraphQL
 GitHub does for a token without the `project` scope), notfound (an operation name: that call answers NOT_FOUND, as for an id
 that no longer resolves), workflow (after an add to the project, the Nth Issue read of that issue finds
 Status Triage once, as the project's "Item added to project" workflow sets it; N is the file's content, 1 when it is empty),
-autoadd (CreateIssue also adds the new issue to the project, as the auto-add workflow may before project.py does), stuck (a Status
-write is accepted but never changes anything).
+autoadd (CreateIssue also adds the new issue to the project, as the auto-add workflow may before project.py does), lateadd (the
+auto-add workflow adds the issue, with Status Triage, just before project.py's AddItem, which then fails as GitHub answers it;
+with the content "ghost", AddItem fails so but the issue stays outside the project), stuck (a Status write is accepted but never
+changes anything). Repo answers the first 100 labels and open milestones; Labels and Milestones the pages after them.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from pathlib import Path
 WDIR = Path(os.environ["WDIR"])
 STATE = WDIR / "state.json"
 PAGE = 2  # the Ready query's page size here, so two pages are read
-LIST_PAGE = 100  # the Items and OpenIssues queries' page size, GitHub's largest, as project.py asks for
+LIST_PAGE = 100  # the page size of Items, OpenIssues, Labels, Milestones and Repo's labels and milestones: GitHub's largest
 
 
 def out(payload: dict, code: int = 0) -> None:
@@ -111,7 +113,16 @@ def main() -> None:
         more = start + size < len(nodes)
         return nodes[start:start + size], {"hasNextPage": more, "endCursor": str(start + size) if more else None}
 
-    if op in ("Issue", "IssueId", "Repo", "OpenIssues") and f"{variables['owner']}/{variables['name']}" != state["repo"]:
+    def labels_page() -> dict:
+        chunk, info = page(list(state["labels"].items()), LIST_PAGE)
+        return {"pageInfo": info, "nodes": [{"id": i, "name": n} for n, i in chunk]}
+
+    def milestones_page() -> dict:
+        chunk, info = page(list(state["milestones"].items()), LIST_PAGE)
+        return {"pageInfo": info, "nodes": [{"id": i, "title": n} for n, i in chunk]}
+
+    repo_ops = ("Issue", "IssueId", "Repo", "OpenIssues", "Labels", "Milestones")
+    if op in repo_ops and f"{variables['owner']}/{variables['name']}" != state["repo"]:
         not_found("a Repository", {"repository": None})
     if op in ("Project", "Ready", "Items") and (variables["login"] != project["owner"] or variables["number"] != project["number"]):
         not_found("a ProjectV2", {"repositoryOwner": {"projectV2": None}})
@@ -156,9 +167,13 @@ def main() -> None:
                                        "options": [{"id": i, "name": o} for o, i in f["options"].items()]} for n, f in state["fields"].items()]
                                      + [{"__typename": "IssueFieldDate", "id": i, "name": n} for n, i in state["dates"].items()]
                                      + [{"__typename": "IssueFieldText"}]},
-            "labels": {"nodes": [{"id": i, "name": n} for n, i in state["labels"].items()]},
-            "milestones": {"nodes": [{"id": i, "title": n} for n, i in state["milestones"].items()]},
+            "labels": labels_page(),
+            "milestones": milestones_page(),
         }}})
+    if op == "Labels":
+        out({"data": {"repository": {"labels": labels_page()}}})
+    if op == "Milestones":
+        out({"data": {"repository": {"milestones": milestones_page()}}})
     if op == "Project":
         status = project["status"]
         out({"data": {"repositoryOwner": {"projectV2": {"id": project["id"], "fields": {"nodes": [
@@ -202,6 +217,13 @@ def main() -> None:
 
     if op == "AddItem":
         number = variables["contentId"].removeprefix("I")
+        if switch("lateadd"):
+            if switch("lateadd") != "ghost":
+                issues[number].update(item=f"PVTI{number}", status="Triage")
+                save()
+            print("gh: Content already exists in this project", file=sys.stderr)
+            out({"data": {"addProjectV2ItemById": None},
+                 "errors": [{"type": "UNPROCESSABLE", "message": "Content already exists in this project"}]}, 1)
         issues[number]["item"] = f"PVTI{number}"
         workflow(number)
         save()
