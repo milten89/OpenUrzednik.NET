@@ -22,9 +22,13 @@ namespace OpenUrzednik.Architecture.Tests;
 // A test is a method with [Fact], [Theory], [ManualFact] or [ManualTheory]; a name part is letters and digits, the first starting
 // with an upper-case letter.
 // Also: a Faker<T> subclass is seeded or linked to a seeded faker where it's created, every test marks its Act and Assert sections,
-// and the integration tests outside WireMock/ (the real API) are explicit while those under it run in CI.
+// and the integration tests outside WireMock/ (the real API) are explicit while those under it run in CI, and only TestCommon's
+// ThreadAllocations reads GC.GetAllocatedBytesForCurrentThread (#572: one measured call can read bytes a background GC adds).
 public class TestConventionsTest
 {
+    // The one file that may read the thread's allocation count: ThreadAllocations.Measure, the fewest bytes of several calls.
+    private const string ThreadAllocationsFile = "tests/OpenUrzednik.TestCommon/ThreadAllocations.cs";
+
     // File parts of unit-test classes that name a concern spanning several methods, not a method. Add one only for such a concern.
     private static readonly HashSet<string> CrossMethodConcerns = new(StringComparer.Ordinal)
     {
@@ -206,6 +210,27 @@ public class TestConventionsTest
     }
 
     [Fact]
+    public void AllocationCount_Always_ReadThroughThreadAllocations()
+    {
+        // Arrange
+        var reads = TestSources.All
+            .SelectMany(source => source.Roots.SelectMany(root => root.DescendantNodes()).OfType<InvocationExpressionSyntax>()
+                .Where(IsAllocationCountRead).Select(node => (source, node)))
+            .ToList();
+
+        // Act
+        var violations = reads
+            .Where(read => read.source.Path != ThreadAllocationsFile)
+            .Select(read => Invariant($"{read.source.Path}:{read.node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}"))
+            .Distinct()
+            .ToList();
+
+        // Assert
+        reads.ShouldContain(read => read.source.Path == ThreadAllocationsFile, "ThreadAllocations reads no allocation count: the detection broke");
+        violations.ShouldBeEmpty("measure with ThreadAllocations.Measure (TestCommon): one measured call can read bytes a background GC adds (#572)");
+    }
+
+    [Fact]
     public void RealApiTest_Always_IsExplicit()
     {
         // Arrange
@@ -232,6 +257,14 @@ public class TestConventionsTest
         tests.ShouldNotBeEmpty("no WireMock test found: the detection broke");
         violations.ShouldBeEmpty("a WireMock test runs in CI: [Fact] or [Theory]; a test against the real API goes outside WireMock/");
     }
+
+    // A call of GC.GetAllocatedBytesForCurrentThread, qualified or not (a using static).
+    private static bool IsAllocationCountRead(InvocationExpressionSyntax invocation) => invocation.Expression switch
+    {
+        MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText == "GetAllocatedBytesForCurrentThread",
+        IdentifierNameSyntax name => name.Identifier.ValueText == "GetAllocatedBytesForCurrentThread",
+        _ => false,
+    };
 
     // A body that runs per call: a method, constructor excluded (it would only fill a shared field), a local function or a lambda.
     private static bool IsBody(SyntaxNode node) => node is MethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax;

@@ -1,6 +1,9 @@
 using System.Security.Cryptography;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Checks;
+#if NET
+using OpenUrzednik.TestCommon;
+#endif
 
 using Shouldly;
 
@@ -43,16 +46,16 @@ public sealed partial class HashChainTest
     [Fact]
     public void Compute_AnotherChainOnTheSameThread_AllocatesNothing()
     {
-        // Arrange: the first chain creates the thread's IncrementalHash, every later one reuses it.
+        // Arrange: the first chain creates the thread's IncrementalHash, every later one reuses it. Not skipped under Stryker.NET, unlike
+        // the other zero-allocation tests: it never was, and #572 changed only its measurement (#589 tracks the skip).
         var message = Ascii("20191121" + "1120000322" + "83249000054243980827278527");
-        HashChain.Compute(message, 3);
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var hash = default(WhiteListFlatFileHash);
 
         // Act
-        var hash = HashChain.Compute(message, 3);
+        var allocated = ThreadAllocations.Measure(() => hash = HashChain.Compute(message, 3));
 
         // Assert
-        (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBe(0);
+        allocated.ShouldBe(0);
         Bytes(hash).ShouldBe(StoreDays.ReferenceChain("20191121" + "1120000322" + "83249000054243980827278527", 3));
     }
 

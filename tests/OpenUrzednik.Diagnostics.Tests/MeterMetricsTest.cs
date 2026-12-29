@@ -1,6 +1,9 @@
 using System.Diagnostics.Metrics;
 
 using OpenUrzednik.Core.Telemetry;
+#if NET
+using OpenUrzednik.TestCommon;
+#endif
 
 using Shouldly;
 
@@ -228,7 +231,9 @@ public partial class MeterMetricsTest
     [Fact]
     public void Record_InstrumentWithoutListener_AllocatesNothing()
     {
-        // Arrange
+        // Arrange: skipped under Stryker.NET as testing.md asks; the instrument's code is Core's (SharedOpenUrzednikMeter), which the
+        // diagnostics shard doesn't mutate, so the test kills none of its mutants there.
+        Assert.SkipWhen(ThreadAllocations.UnderStryker, ThreadAllocations.SkippedUnderStryker);
         var metrics = MeterMetrics.GetShared(UniqueName());
         var measurement = new TestHistogramMeasurement(1);
         for (var i = 0; i < 100; i++)
@@ -237,9 +242,7 @@ public partial class MeterMetricsTest
         }
 
         // Act
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        metrics.Record(measurement);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = ThreadAllocations.Measure(() => metrics.Record(measurement));
 
         // Assert: nothing per call besides the measurement the caller made
         allocated.ShouldBe(0);
