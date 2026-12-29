@@ -82,6 +82,11 @@ STATUS_FILE = CHECK_OUTPUT / "status.json"
 DURATIONS_FILE = CHECK_OUTPUT / "durations.json"
 MUTATION_STATUS_FILE = ROOT / "artifacts" / "mutation" / "status.json"
 HEARTBEAT_SECONDS = 120
+# acquire_lock: tries in all; reads of an empty lock file (its pid not written yet) before it counts as dead; the pause between.
+LOCK_ATTEMPTS = 20
+LOCK_EMPTY_READS = 10
+LOCK_RETRY_SECONDS = 0.1
+LOCK_GUARD_STALE_SECONDS = 10  # take_over's guard file: older than this, a run died while holding it
 FAILED_LOG_LINES = 30
 # The one pin of zizmor's version: the scripts job's env (a second copy here would drift).
 SCRIPTS_WORKFLOW = ".github/workflows/scripts.yml"
@@ -459,28 +464,85 @@ def pid_alive(pid: int) -> bool:
     return True
 
 
-def acquire_lock() -> Path | int | None:
-    """Take this working tree's lock: its path when taken, the holder's pid when another live run holds it, None outside git.
+def take_over(lock: Path, seen: str) -> None:
+    """Removes a dead run's lock, but only while it still holds `seen` (what the caller judged dead), and under a short guard file:
+    two runs that both found it dead would otherwise each remove it, the second one the lock the first had just taken. A guard
+    left by a run that died inside this function is removed once it is LOCK_GUARD_STALE_SECONDS old. Any OSError (Windows: another
+    process has the file open; no permission) leaves the lock as it is, after a pause, for the caller's next try."""
+    guard = lock.with_name(lock.name + ".takeover")
+    try:
+        os.close(os.open(guard, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    except FileExistsError:
+        try:
+            if time.time() - guard.stat().st_mtime > LOCK_GUARD_STALE_SECONDS:
+                guard.unlink()
+        except OSError:
+            pass
+        time.sleep(LOCK_RETRY_SECONDS)
+        return
+    except OSError:
+        time.sleep(LOCK_RETRY_SECONDS)
+        return
+    try:
+        if lock.read_text(encoding="utf-8").strip() == seen:
+            lock.unlink()
+    except FileNotFoundError:
+        pass  # its holder released it meanwhile
+    except OSError:
+        time.sleep(LOCK_RETRY_SECONDS)
+    finally:
+        try:
+            guard.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def release_lock(lock: Path) -> None:
+    """Removes a lock this process holds. On Windows a waiting run that reads it at that moment makes the unlink fail
+    (PermissionError): the lock then stays with this process's pid, which the next run finds dead and takes over."""
+    try:
+        lock.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def acquire_lock(folder: Path | None = None) -> Path | int | None:
+    """Take this working tree's lock: its path when taken, the holder's pid when another live run holds it, None outside git or
+    when it can't be taken (an OSError, or LOCK_ATTEMPTS tries).
 
     Two runs in one tree would build into the same obj/ and bin/ folders and fail each other (file locks on Windows). A lock
-    left by a run that died is taken over.
+    left by a run that died is taken over; an empty one is read again for up to LOCK_EMPTY_READS pauses first, because a live
+    run writes its pid only after creating the file. `folder` names another lock folder: tests/Mutation/scoped.py takes one shared by
+    every worktree (#571).
     """
-    folder = passes_dir()
+    folder = folder if folder is not None else passes_dir()
     if folder is None:
         return None
     lock = folder / "lock"
-    for _ in range(2):
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError:  # a file in its place, no permission, a full disk
+        return None
+    empty_reads = 0
+    for _ in range(LOCK_ATTEMPTS):
         try:
-            folder.mkdir(parents=True, exist_ok=True)
             handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError:
             try:
-                holder = int(lock.read_text(encoding="utf-8").strip() or "0")
-            except (OSError, ValueError):
-                holder = 0
+                text = lock.read_text(encoding="utf-8").strip()
+            except FileNotFoundError:
+                continue  # its holder just released it
+            except OSError:
+                text = ""  # Windows: the holder still has it open to write its pid
+            if not text and empty_reads < LOCK_EMPTY_READS:
+                # Created but its pid not written yet (between O_EXCL and the write): taking it over now would let two runs in.
+                empty_reads += 1
+                time.sleep(LOCK_RETRY_SECONDS)
+                continue
+            holder = int(text) if text.isdigit() else 0  # still empty, or not a pid: a run that died
             if holder and holder != os.getpid() and pid_alive(holder):
                 return holder
-            lock.unlink(missing_ok=True)  # a dead run's lock
+            take_over(lock, text)
             continue
         except OSError:
             return None
@@ -647,7 +709,7 @@ def main(argv: list[str]) -> int:
         return code
     finally:
         if lock is not None:
-            lock.unlink(missing_ok=True)
+            release_lock(lock)
 
 
 if __name__ == "__main__":

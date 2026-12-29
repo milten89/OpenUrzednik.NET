@@ -52,7 +52,7 @@ uv run tests/Mutation/run.py --changed-since origin/develop --all   # only the s
 
 ### Scoped run (one file, fast loop)
 
-Run Stryker directly from the shard's workdir with the shard's config and an output folder outside the repo (the scratchpad):
+`uv run tests/Mutation/scoped.py <shard> <file>…` (or `--changed-since origin/develop`: every shard that mutates a changed C# file under `src/`) does this for you: it passes `-m` for each file with the config's exclusions, writes `artifacts/mutation/scoped/<shard>/` (the report before it kept as `previous-mutation-report.json`), prints each undetected mutant, and runs one scoped run at a time on the machine (a lock in the git common directory, which every worktree shares; the `mutation-tester` agent's step, #571). By hand, run Stryker from the shard's workdir with the shard's config and an output folder outside the repo (the scratchpad):
 
 ```bash
 cd src/OpenUrzednik.Nbp
@@ -64,7 +64,7 @@ uv run ../../.claude/skills/stryker/references/mutants.py list <scratch>/nbp-opt
 One file of the core shard took 41 s this way (2026-11-07); other files' mutants show as `Ignored` (`Removed by mutate filter`), and compile-error collateral is the same as in a full run.
 
 - A CLI option **replaces** the config's value. With `-m` the config's exclusions are gone, so keep the pattern narrow or repeat them; once you pass one `-r`, pass `-r json` too, or the JSON report isn't written. Details: [debugging.md](references/debugging.md).
-- A scoped run is for iterating. The gate is `run.py` on the whole shard: run it before the PR when strict code changed (`.claude/rules/testing.md`).
+- A scoped run is for iterating. The gate is `run.py` on the whole shard, which CI runs after the push (`.claude/rules/testing.md`).
 - Agent-friendly flags, adapted from Stryker's own `run-stryker` skill (see the end): `--verbosity warning` (also hides the banner), `--skip-version-check`, `-r json`. Its other suggestion, `-r cleartext`, prints a row for every file of the project, excluded ones included: skip it and read the JSON.
 
 ## 2. The gate
@@ -72,7 +72,7 @@ One file of the core shard took 41 s this way (2026-11-07); other files' mutants
 `run.py` reads each shard's JSON report and fails it when Stryker exits non-zero, when **no mutant was tested** (Stryker exits 0 when it can't compute a score, PR sn#3672), when a strict glob matches no file, when a mutant in a strict file is **Survived or NoCoverage**, or when the score is below the shard's `break`. Score = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage); CompileError, RuntimeError and Ignored don't count (`Mutants/Mutant.cs:26`). Today every shard has `break: 100`.
 
 - **Strict** files: code whose broken behaviour would harm users (ADR-0028 lists them). No undetected mutant may stay. **Ratchet** code: its `break` is the floor of its last score, raised when tests improve, until it turns strict.
-- CI runs it as the check `mutation` on PRs into `main` and `release/*.x` (required there once the `release-mutation` ruleset exists) and weekly on `develop`, and on PRs into `develop` only the shards the PR affects (required there through the `develop-mutation` ruleset): run the shards locally before the PR. Triggers, artifacts and the shared config settings: [setup.md](references/setup.md).
+- CI runs it as the check `mutation` on PRs into `main` and `release/*.x` (required there once the `release-mutation` ruleset exists) and weekly on `develop`, and on PRs into `develop` only the shards the PR affects (required there through the `develop-mutation` ruleset); before the PR, the `mutation-tester` agent's scoped run kills what the changed files' tests miss. Triggers, artifacts and the shared config settings: [setup.md](references/setup.md).
 
 ## 3. Read the report
 

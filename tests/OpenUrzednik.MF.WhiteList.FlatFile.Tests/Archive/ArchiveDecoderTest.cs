@@ -115,7 +115,7 @@ public sealed partial class ArchiveDecoderTest
         result.Value.Masks.ShouldBe([ArchiveFixtures.Mask]);
         directory.Files().ShouldBe([directory.File("day.bin")]);
         using var file = File.OpenRead(directory.File("day.bin"));
-        var validated = await BinaryDayValidator.ValidateAsync(file, ArchiveFixtures.Day, TestContext.Current.CancellationToken);
+        var validated = await BinaryDayValidator.ValidateAsync(file, ArchiveFixtures.Day, false, TestContext.Current.CancellationToken);
         validated.IsSuccess.ShouldBeTrue(validated.IsSuccess ? "" : validated.Errors[0].Message);
     }
 

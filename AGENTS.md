@@ -21,5 +21,5 @@ The rest of each area's rules are in [`.claude/rules/`](.claude/rules/). Claude 
 | [`testing.md`](.claude/rules/testing.md) | `tests/**`, `src/**/*.cs` |
 
 - Procedures (starting an issue, delegating one to the implementer, adding or changing a client method, checking the live API, writing an ADR, prose style): `.claude/skills/*/SKILL.md`.
-- Code review: [`.claude/agents/reviewer.md`](.claude/agents/reviewer.md). Delegated implementation: [`.claude/agents/implementer.md`](.claude/agents/implementer.md). Benchmark runs: [`.claude/agents/benchmarker.md`](.claude/agents/benchmarker.md).
+- The agent pipeline (`/delegate`): design notes [`.claude/agents/designer.md`](.claude/agents/designer.md), delegated implementation [`.claude/agents/implementer.md`](.claude/agents/implementer.md), code review [`.claude/agents/reviewer.md`](.claude/agents/reviewer.md), mutants before CI [`.claude/agents/mutation-tester.md`](.claude/agents/mutation-tester.md), benchmark runs [`.claude/agents/benchmarker.md`](.claude/agents/benchmarker.md). Each file's frontmatter sets its model and effort.
 - Binding architecture decisions: [`docs/adr/`](docs/adr/README.md).
