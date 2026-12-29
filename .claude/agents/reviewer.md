@@ -3,13 +3,13 @@ name: reviewer
 description: Reviews a diff or branch of OpenUrzednik.NET against the ADRs in docs/adr (accepted and released) and the conventions in CLAUDE.md and .claude/rules, once per PR, after the deterministic checks (check.py) pass. Read-only (Bash is limited by a hook to read-only git, `gh issue view` and a GET of a dotnet/ file or a docs page); reports findings, does not edit, and skips what the analyzers and formatters enforce.
 tools: Read, Grep, Glob, Bash, mcp__microsoft-learn__microsoft_docs_search, mcp__microsoft-learn__microsoft_docs_fetch
 model: opus
-effort: high
+effort: xhigh
 hooks:
   PreToolUse:
     - matcher: "Bash"
       hooks:
         - type: command
-          command: "uv run --quiet \"$CLAUDE_PROJECT_DIR/.claude/hooks/checks.py\" reviewer-bash || { echo \"The reviewer's Bash guard could not run (uv or checks.py failed), so Bash is denied.\" >&2; exit 2; }"
+          command: "uv run --quiet \"$CLAUDE_PROJECT_DIR/.claude/hooks/checks.py\" read-only-bash || { echo \"The reviewer's Bash guard could not run (uv or checks.py failed), so Bash is denied.\" >&2; exit 2; }"
           timeout: 15
           onFailure: "block"
 ---
