@@ -14,7 +14,7 @@ namespace OpenUrzednik.Architecture.Tests;
 // task exists. An async method can't do that (its checks run inside the task), so such a method isn't async: it checks its
 // arguments and returns the task of a private ...CoreAsync method.
 // The shared HTTP layer (src/Http) is internal, so the public surface leaves it out; its own rule (#452) is read from the source
-// as syntax, every #if branch included (SourceBuilds): no async method, local function or lambda checks an argument. A check is a
+// as syntax, every target's #if branches included (SourceBuilds): no async method, local function or lambda checks an argument. A check is a
 // call to a ThrowIf... method other than ThrowIfCancellationRequested (ArgumentNullException.ThrowIfNull, a type's own ThrowIf...
 // helper), or a throw of an Argument...Exception, so a helper that checks arguments is named ThrowIf... for the rule to see it.
 public class SynchronousArgumentChecksTest
