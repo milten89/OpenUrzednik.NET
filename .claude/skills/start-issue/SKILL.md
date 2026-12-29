@@ -9,7 +9,7 @@ argument-hint: "[issue number]"
 Work is tracked in this repository's issues and in the public project [OpenUrzednik.NET](https://github.com/users/milten89/projects/2); its fields, views and workflows are described in [`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#project). The issue body is the specification of the work.
 
 - Take open issues with Status `Ready` and without the `maintainer-only` label, by Priority, then Seq. Only the maintainer decides that an issue moves to `Ready` (an issue opened for work the maintainer asked for counts as decided; see `/triage`).
-- Before you start, check that no open issue blocks it: `project.py ready` and `project.py show <n>` list the blockers, and `project.py start <n>` refuses an issue with an open one (commands below).
+- Before you start, check that no open issue blocks it: `project.py ready` and `project.py show <n>` list the blockers, and `project.py start <n>` refuses an issue with an open one, or whose Status isn't `Ready` (commands below). A refusal is the maintainer's to lift.
 - When you start, set the issue's Status to `In progress`. That is the only field you change: never set `Done`, Seq, the issue fields (Priority, Effort, Target date), or the issue's type, milestone, parent issue and labels unless asked.
 - One issue per PR. The PR body starts with `Closes #<n>`. The exception is a trivial fix the maintainer asks for (about 5–10 changed lines; no public API, no ADR, not a hotfix or a security fix): it may go without an issue, and the PR body describes the problem instead. A problem you find on your own still gets an issue (below).
 - When you open the PR, give it at least one release label from `.github/release.yml` (`gh pr create --label <label>`) for what the PR changed, normally the one the `reviewer` agent proposes; the `release-label` check fails a PR without one. Issues carry no release label: their kind is the issue type (`Bug`, `Feature`, `Task`, `Spike`, `Epic`; [`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#issue-types)).
@@ -22,7 +22,7 @@ Project fields need the `project` scope (`gh auth refresh -s project`). Priority
 ```bash
 uv run .github/scripts/project.py ready       # Ready issues without maintainer-only, by Priority, then Seq, with their open blockers
 uv run .github/scripts/project.py show <n>    # the issue's type, Priority, Effort, Seq, Status, labels, milestone, parent, blockers
-uv run .github/scripts/project.py start <n>   # Status In progress; refused while an open issue blocks it
+uv run .github/scripts/project.py start <n>   # Status In progress; refused unless Ready and unblocked
 ```
 
 Contributors without write access skip the project commands: see [`CONTRIBUTING.md`](../../../CONTRIBUTING.md#contributors-without-write-access).

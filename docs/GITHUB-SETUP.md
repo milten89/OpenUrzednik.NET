@@ -160,7 +160,7 @@ Every issue has an issue type, set by the form or at triage; PRs have none. The 
 
 ```bash
 uv run .github/scripts/project.py triage <n> --type Bug            # set or change the type
-gh issue edit <n> -R milten89/OpenUrzednik.NET --type Bug          # the same, for a maintainer-only or closed issue, which project.py refuses
+gh issue edit <n> -R milten89/OpenUrzednik.NET --type Bug          # the maintainer's, for a maintainer-only or closed issue project.py refuses; not an agent's way round a refusal
 gh issue list -R milten89/OpenUrzednik.NET --search "type:Epic"    # find issues of a type
 ```
 
@@ -180,7 +180,7 @@ An issue has at most one milestone, which says when it ships. What it belongs to
 
 ```bash
 uv run .github/scripts/project.py triage <n> --parent <epic>      # replaces another parent the issue has
-# the same for a maintainer-only or closed issue, which project.py refuses:
+# the maintainer's, for a maintainer-only or closed issue project.py refuses (not an agent's way round a refusal):
 gh api graphql -f query='mutation($p:ID!,$c:ID!){addSubIssue(input:{issueId:$p,subIssueId:$c}){issue{number}}}' \
   -f p="$(gh issue view <epic> -R milten89/OpenUrzednik.NET --json id --jq .id)" \
   -f c="$(gh issue view <n> -R milten89/OpenUrzednik.NET --json id --jq .id)"
