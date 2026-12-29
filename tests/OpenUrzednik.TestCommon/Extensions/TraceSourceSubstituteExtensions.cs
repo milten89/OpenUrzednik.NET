@@ -34,6 +34,13 @@ public static class TraceSourceSubstituteExtensions
         tracer.StartSpan(Arg.Any<string>()).Returns(span);
     }
 
+    /// <summary>Makes <see cref="IOpenUrzednikTraceSource.StartSpan"/> return <paramref name="first"/>, then each of <paramref name="next"/> in turn (the last one again after them), for any name.</summary>
+    public static void ReturnsSpans(this IOpenUrzednikTraceSource tracer, IOpenUrzednikSpan first, params IOpenUrzednikSpan[] next)
+    {
+        ArgumentNullException.ThrowIfNull(tracer);
+        tracer.StartSpan(Arg.Any<string>()).Returns(first, next);
+    }
+
     /// <summary>Makes <see cref="IOpenUrzednikTraceSource.StartSpan"/> return <paramref name="span"/> for <paramref name="operationName"/>.</summary>
     public static void ReturnsSpan(this IOpenUrzednikTraceSource tracer, string operationName, IOpenUrzednikSpan span)
     {

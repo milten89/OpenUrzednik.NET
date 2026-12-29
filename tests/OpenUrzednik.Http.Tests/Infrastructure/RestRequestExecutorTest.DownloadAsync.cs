@@ -29,7 +29,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act && Assert
-        (await Should.ThrowAsync<ArgumentNullException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(null!, destination, 10, TestContext.Current.CancellationToken)))
+        (await Should.ThrowAsync<ArgumentNullException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(null!, destination, 10, cancellationToken: TestContext.Current.CancellationToken)))
             .ParamName.ShouldBe("relativePath");
     }
 
@@ -43,7 +43,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act && Assert
-        (await Should.ThrowAsync<ArgumentException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(relativePath, destination, 10, TestContext.Current.CancellationToken)))
+        (await Should.ThrowAsync<ArgumentException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(relativePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken)))
             .ParamName.ShouldBe("relativePath");
     }
 
@@ -54,7 +54,7 @@ public partial class RestRequestExecutorTest
         using var httpClient = CreateHttpClient(new Faker().WithConstantSeed(), new HttpResponseMessage(HttpStatusCode.OK));
 
         // Act && Assert
-        (await Should.ThrowAsync<ArgumentNullException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, null!, 10, TestContext.Current.CancellationToken)))
+        (await Should.ThrowAsync<ArgumentNullException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, null!, 10, cancellationToken: TestContext.Current.CancellationToken)))
             .ParamName.ShouldBe("destination");
     }
 
@@ -66,7 +66,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream([], writable: false);
 
         // Act
-        var exception = await Should.ThrowAsync<ArgumentException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken));
+        var exception = await Should.ThrowAsync<ArgumentException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ParamName.ShouldBe("destination");
@@ -83,7 +83,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var exception = await Should.ThrowAsync<ArgumentOutOfRangeException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, maxLength, TestContext.Current.CancellationToken));
+        var exception = await Should.ThrowAsync<ArgumentOutOfRangeException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, maxLength, cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ParamName.ShouldBe("maxLength");
@@ -98,7 +98,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 1, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 1, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Value.Length.ShouldBe(1);
@@ -113,7 +113,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act && Assert
-        (await Should.ThrowAsync<ArgumentNullException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(IdentifierPath, null!, destination, 10, TestContext.Current.CancellationToken)))
+        (await Should.ThrowAsync<ArgumentNullException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(IdentifierPath, null!, destination, 10, cancellationToken: TestContext.Current.CancellationToken)))
             .ParamName.ShouldBe("displayPath");
     }
 
@@ -127,7 +127,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act && Assert
-        (await Should.ThrowAsync<ArgumentException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(IdentifierPath, displayPath, destination, 10, TestContext.Current.CancellationToken)))
+        (await Should.ThrowAsync<ArgumentException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(IdentifierPath, displayPath, destination, 10, cancellationToken: TestContext.Current.CancellationToken)))
             .ParamName.ShouldBe("displayPath");
     }
 
@@ -144,7 +144,7 @@ public partial class RestRequestExecutorTest
 
         // Act
         await Should.ThrowAsync<OperationCanceledException>(() => CreateConnection(httpClient, new ClientTelemetry(traceSource: tracer), _timeProvider)
-            .DownloadAsync(ArchivePath, destination, 10, cts.Token));
+            .DownloadAsync(ArchivePath, destination, 10, cancellationToken: cts.Token));
 
         // Assert
         handler.Request.ShouldBeNull();
@@ -168,7 +168,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, body.Length, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, body.Length, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         handler.Request.ShouldNotBeNull().Headers.Accept.ShouldHaveSingleItem().MediaType.ShouldBe("*/*");
@@ -189,7 +189,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var download = result.Value;
@@ -214,7 +214,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Value.AcceptsRanges.ShouldBe(expected);
@@ -229,7 +229,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Value.Length.ShouldBe(0);
@@ -247,7 +247,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
@@ -272,7 +272,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        await CreateConnection(httpClient, new ClientTelemetry(traceSource: tracer), _timeProvider).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+        await CreateConnection(httpClient, new ClientTelemetry(traceSource: tracer), _timeProvider).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         tracer.ReceivedStartSpan(1, "test.http.get");
@@ -289,7 +289,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(relativePath, destination, 10, TestContext.Current.CancellationToken);
+        await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(relativePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         handler.Request.ShouldNotBeNull().RequestUri.ShouldBe(new Uri("https://files.example.com/flat/plikplaski/20261120.7z"));
@@ -309,7 +309,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 100, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 100, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<SerializationError>();
@@ -332,7 +332,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 100, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 100, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Value.Length.ShouldBe(100);
@@ -352,7 +352,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 25, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 25, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<SerializationError>().Message
@@ -374,7 +374,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 30, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 30, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Value.Length.ShouldBe(30);
@@ -397,7 +397,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var error = result.Errors.ShouldHaveSingleItem();
@@ -416,7 +416,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Errors.ShouldHaveSingleItem().Message.ShouldBe("Resource at https://files.example.com/flat/plikplaski/20261120.7z was not found.");
@@ -435,7 +435,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+        await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         content.IsDisposed.ShouldBeTrue();
@@ -451,7 +451,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ConnectionFailedError>().Exception.ShouldBeSameAs(thrown);
@@ -469,7 +469,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, telemetry, _timeProvider, timeout).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider, timeout).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>();
@@ -501,7 +501,7 @@ public partial class RestRequestExecutorTest
 
         // Act
         var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider, TimeSpan.FromMilliseconds(100))
-            .DownloadAsync(ArchivePath, destination, 100, TestContext.Current.CancellationToken);
+            .DownloadAsync(ArchivePath, destination, 100, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(TimeSpan.FromMilliseconds(100));
@@ -527,7 +527,7 @@ public partial class RestRequestExecutorTest
 
         // Act
         var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider, TimeSpan.FromMilliseconds(50))
-            .DownloadAsync(ArchivePath, destination, 100, TestContext.Current.CancellationToken);
+            .DownloadAsync(ArchivePath, destination, 100, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(TimeSpan.FromMilliseconds(50));
@@ -544,7 +544,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider, TimeSpan.FromMinutes(5)).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider, TimeSpan.FromMinutes(5)).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>();
@@ -568,7 +568,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 100, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 100, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ConnectionFailedError>();
@@ -579,6 +579,55 @@ public partial class RestRequestExecutorTest
         span.Received(1).SetTag("error.type", ConnectionFailedError.ErrorCode);
         span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, "Network failure");
         logger.Received(1).Log(OpenUrzednikLogLevel.Warning, RestLogEvents.ConnectionFailed, thrown, "{provider} could not be reached for {path}", "provider", "test", "path", ArchivePath);
+    }
+
+    [Fact]
+    public async Task DownloadAsync_BodyShorterThanItsContentLength_ReturnsConnectionFailedErrorAndKeepsThePartWritten()
+    {
+        // Arrange
+        // The body ends after 10 of its declared 30 bytes, as a connection closed early does on a handler that doesn't check the length
+        // itself (.NET's own response stream throws an IOException instead).
+        var faker = new Faker().WithConstantSeed();
+        var first = faker.Random.Bytes(10);
+        using var stream = new MemoryStream(first);
+        var content = new StreamContent(stream);
+        content.Headers.ContentLength = 30;
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        var (telemetry, logger, span) = CreateTelemetrySubstitutes();
+        using var destination = new MemoryStream();
+
+        // Act
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 100, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ConnectionFailedError>();
+        error.Message.ShouldBe("Test API could not be reached for plikplaski/20261120.7z: The response ended after 10 of 30 bytes.");
+        var exception = error.Exception.ShouldBeOfType<IOException>();
+        destination.ToArray().ShouldBe(first);
+        span.Received(1).RecordException(exception);
+        span.Received(1).SetTag("error.type", ConnectionFailedError.ErrorCode);
+        span.Received(1).SetStatus(OpenUrzednikSpanStatus.Error, "Network failure");
+        logger.Received(1).Log(OpenUrzednikLogLevel.Warning, RestLogEvents.ConnectionFailed, exception, "{provider} could not be reached for {path}", "provider", "test", "path", ArchivePath);
+    }
+
+    [Fact]
+    public async Task DownloadAsync_BodyLongerThanItsContentLength_CopiesTheWholeBody()
+    {
+        // Arrange: only a body that ends early is broken; .NET's own response stream never reads past the declared length
+        var faker = new Faker().WithConstantSeed();
+        var body = faker.Random.Bytes(30);
+        using var stream = new MemoryStream(body);
+        var content = new StreamContent(stream);
+        content.Headers.ContentLength = 10;
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        using var destination = new MemoryStream();
+
+        // Act
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 100, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Value.Length.ShouldBe(30);
+        destination.ToArray().ShouldBe(body);
     }
 
     [Fact]
@@ -593,7 +642,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<SerializationError>();
@@ -616,7 +665,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ConnectionFailedError>();
@@ -659,7 +708,7 @@ public partial class RestRequestExecutorTest
         SynchronizationContext.SetSynchronizationContext(context);
         try
         {
-            pending = sut.DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+            pending = sut.DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
         }
         finally
         {
@@ -688,7 +737,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider, TimeSpan.FromMinutes(5)).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider, TimeSpan.FromMinutes(5)).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBeNull();
@@ -712,7 +761,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider, TimeSpan.FromMilliseconds(50)).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider, TimeSpan.FromMilliseconds(50)).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(TimeSpan.FromMilliseconds(50));
@@ -736,7 +785,7 @@ public partial class RestRequestExecutorTest
 
         // Act
         await Should.ThrowAsync<OperationCanceledException>(() => CreateConnection(httpClient, telemetry, _timeProvider, TimeSpan.FromMinutes(5))
-            .DownloadAsync(ArchivePath, destination, 100, cts.Token));
+            .DownloadAsync(ArchivePath, destination, 100, cancellationToken: cts.Token));
 
         // Assert
         span.DidNotReceive().RecordException(Arg.Any<Exception>());
@@ -759,7 +808,7 @@ public partial class RestRequestExecutorTest
 
         // Act & Assert
         await Should.ThrowAsync<OperationCanceledException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider)
-            .DownloadAsync(ArchivePath, destination, 10, cts.Token));
+            .DownloadAsync(ArchivePath, destination, 10, cancellationToken: cts.Token));
     }
 
     [Theory]
@@ -776,7 +825,7 @@ public partial class RestRequestExecutorTest
         using var destination = new FailingWriteStream(thrown);
 
         // Act
-        var exception = await Should.ThrowAsync<Exception>(() => CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 10, TestContext.Current.CancellationToken));
+        var exception = await Should.ThrowAsync<Exception>(() => CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ShouldBeSameAs(thrown);
@@ -796,7 +845,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync("/" + IdentifierPath, "/" + DisplayPath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, telemetry, _timeProvider).DownloadAsync("/" + IdentifierPath, "/" + DisplayPath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Value.Length.ShouldBe(3);
@@ -830,7 +879,7 @@ public partial class RestRequestExecutorTest
 
         // Act
         var result = await CreateConnection(httpClient, telemetry, _timeProvider, TimeSpan.FromSeconds(10))
-            .DownloadAsync(IdentifierPath, DisplayPath, destination, 10, TestContext.Current.CancellationToken);
+            .DownloadAsync(IdentifierPath, DisplayPath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var error = result.Errors.ShouldHaveSingleItem();
@@ -849,7 +898,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(IdentifierPath, DisplayPath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(IdentifierPath, DisplayPath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<HttpNotFoundError>().Message.ShouldBe($"Resource at {DisplayBaseAddress}{DisplayPath} was not found.");
@@ -866,7 +915,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(IdentifierPath, DisplayPath, destination, 10, TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(IdentifierPath, DisplayPath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Errors.ShouldHaveSingleItem().Message.ShouldBe($"Test API response from {DisplayPath} exceeds the limit of 10 bytes.");
@@ -881,7 +930,7 @@ public partial class RestRequestExecutorTest
         using var destination = new MemoryStream();
 
         // Act
-        await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(IdentifierPath, DisplayPath, destination, 10, TestContext.Current.CancellationToken);
+        await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(IdentifierPath, DisplayPath, destination, 10, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         DisplayUriRequestOption.TryGet(handler.Request!, out var displayUri).ShouldBeTrue();

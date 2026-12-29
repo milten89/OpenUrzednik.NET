@@ -76,6 +76,33 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         sut.WorkDirectory.ShouldBe(WhiteListFlatFileDownloadClient.DefaultWorkDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify)));
     }
 
+    // No download: with no options its work file would go to the machine's real local application data.
+    [Fact]
+    public void Ctor_NoOptions_AllowsThreeDownloadResumes()
+    {
+        // Arrange
+        using var httpClient = new HttpClient();
+
+        // Act
+        var sut = new WhiteListFlatFileDownloadClient(httpClient);
+
+        // Assert
+        sut.MaxDownloadResumes.ShouldBe(3);
+    }
+
+    [Fact]
+    public void Ctor_MaxDownloadResumes_UsesIt()
+    {
+        // Arrange
+        using var httpClient = new HttpClient();
+
+        // Act
+        var sut = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _directory.FullPath, MaxDownloadResumes = 7 });
+
+        // Assert
+        sut.MaxDownloadResumes.ShouldBe(7);
+    }
+
     [Fact]
     public void Ctor_WorkDirectory_UsesIt()
     {

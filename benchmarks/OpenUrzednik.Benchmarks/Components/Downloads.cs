@@ -38,7 +38,7 @@ internal static class Downloads
     {
         if (method == DownloadMethod.Executor)
         {
-            var result = await executor.DownloadAsync(LocalFileServer.PayloadName, destination, FlatFileLimits.MaxArchiveLength, CancellationToken.None).ConfigureAwait(false);
+            var result = await executor.DownloadAsync(LocalFileServer.PayloadName, destination, FlatFileLimits.MaxArchiveLength, cancellationToken: CancellationToken.None).ConfigureAwait(false);
             if (result.IsFailure)
                 throw new InvalidOperationException("The executor's download failed: " + result.Errors[0].Message);
             return result.Value.Length;

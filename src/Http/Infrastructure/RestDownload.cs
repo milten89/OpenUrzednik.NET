@@ -1,8 +1,8 @@
 namespace OpenUrzednik.Http.Infrastructure;
 
 /// <summary>
-/// What <see cref="RestRequestExecutor.DownloadAsync(string, Stream, long, CancellationToken)"/> copied: the number of bytes, and
-/// the response's validators, which a later conditional or ranged request of the same resource can use.
+/// What <see cref="RestRequestExecutor.DownloadAsync(string, Stream, long, int, CancellationToken)"/> copied: the number of bytes, and
+/// the last response's validators, which a later conditional or ranged request of the same resource can use.
 /// </summary>
 internal readonly struct RestDownload
 {
