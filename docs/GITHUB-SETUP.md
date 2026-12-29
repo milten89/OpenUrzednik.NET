@@ -160,6 +160,7 @@ Every issue has an issue type, set by the form or at triage; PRs have none. The 
 
 ```bash
 uv run .github/scripts/project.py triage <n> --type Bug            # set or change the type
+gh issue edit <n> -R milten89/OpenUrzednik.NET --type Bug          # the same, for a maintainer-only or closed issue, which project.py refuses
 gh issue list -R milten89/OpenUrzednik.NET --search "type:Epic"    # find issues of a type
 ```
 
@@ -179,6 +180,10 @@ An issue has at most one milestone, which says when it ships. What it belongs to
 
 ```bash
 uv run .github/scripts/project.py triage <n> --parent <epic>      # replaces another parent the issue has
+# the same for a maintainer-only or closed issue, which project.py refuses:
+gh api graphql -f query='mutation($p:ID!,$c:ID!){addSubIssue(input:{issueId:$p,subIssueId:$c}){issue{number}}}' \
+  -f p="$(gh issue view <epic> -R milten89/OpenUrzednik.NET --json id --jq .id)" \
+  -f c="$(gh issue view <n> -R milten89/OpenUrzednik.NET --json id --jq .id)"
 ```
 
 ## Project
@@ -191,7 +196,7 @@ gh project field-list 2 --owner milten89
 gh api graphql -f query='query{user(login:"milten89"){projectV2(number:2){views(first:20){nodes{name layout filter groupByFields(first:5){nodes{... on ProjectV2FieldCommon{name}}} verticalGroupByFields(first:5){nodes{... on ProjectV2FieldCommon{name}}} sortByFields(first:5){nodes{direction field{... on ProjectV2FieldCommon{name}}}}}} workflows(first:20){nodes{name enabled}}}}}'
 ```
 
-Reading or changing the project needs the `project` scope on the `gh` token (`gh auth refresh -s project`). Agents read and set an issue's project and issue fields with `.github/scripts/project.py` (`ready`, `show`, `start`, `status`, `triage`, `new`, `note`; `/start-issue` and `/triage`), which looks every id up by name, refuses a `maintainer-only` issue and prints the mutations with `--dry-run`.
+Reading or changing the project needs the `project` scope on the `gh` token (`gh auth refresh -s project`). Agents read and set an issue's project and issue fields with `.github/scripts/project.py` (`ready`, `show`, `start`, `status`, `triage`, `new`, `note`; `/start-issue` and `/triage`), which looks every id up by name, refuses a `maintainer-only` or closed issue and Status `Done`, and prints the mutations with `--dry-run`.
 
 ### Fields
 
@@ -205,7 +210,7 @@ The project's own fields are Status and Seq. Priority, Effort and Target date ar
 | Effort | issue field | single select | Maintainer effort to review or do it: `XS` (< 15 min), `S` (< 30 min), `M` (about 1 h), `L` (several hours) |
 | Target date | issue field | date | Only for calendar deadlines |
 
-The ids, for reference and for the Target date command in `/triage` (`project.py` looks the others up by name): project `PVT_kwHOAJh3Rs4BnebI`, Status field `PVTSSF_lAHOAJh3Rs4BnebIzhmC35A`, option `In progress` `e0ec58a2`. Issue fields: Priority `IFSS_kgDOAwp7qg` (`Urgent` `IFSSO_kgDOBVM4Yw`, `High` `IFSSO_kgDOBVM4ZA`, `Medium` `IFSSO_kgDOBVM4ZQ`, `Low` `IFSSO_kgDOBVM4Zg`), Effort `IFSS_kgDOAwp7qw` (`XS` `IFSSO_kgDOBVM4Zw`, `S` `IFSSO_kgDOBVM4aA`, `M` `IFSSO_kgDOBVM4aQ`, `L` `IFSSO_kgDOBVM4ag`), Target date `IFD_kgDOAwp7sA`.
+The ids, for reference (`project.py` looks them up by name): project `PVT_kwHOAJh3Rs4BnebI`, Status field `PVTSSF_lAHOAJh3Rs4BnebIzhmC35A`, option `In progress` `e0ec58a2`. Issue fields: Priority `IFSS_kgDOAwp7qg` (`Urgent` `IFSSO_kgDOBVM4Yw`, `High` `IFSSO_kgDOBVM4ZA`, `Medium` `IFSSO_kgDOBVM4ZQ`, `Low` `IFSSO_kgDOBVM4Zg`), Effort `IFSS_kgDOAwp7qw` (`XS` `IFSSO_kgDOBVM4Zw`, `S` `IFSSO_kgDOBVM4aA`, `M` `IFSSO_kgDOBVM4aQ`, `L` `IFSSO_kgDOBVM4ag`), Target date `IFD_kgDOAwp7sA`.
 
 Dependencies between issues use GitHub's native "blocked by" relationships, not a field. The release an issue belongs to is its milestone, and the body of work its parent issue ([Epics](#epics)); the fields `Phase` and `Plan` of the 1.0 plan were removed after 1.1.0 (#384), and Priority, Size and Due moved to the issue fields Priority, Effort and Target date (#394).
 

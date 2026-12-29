@@ -103,14 +103,12 @@ Status and Seq are project fields; Priority, Effort and Target date are issue fi
 ```bash
 uv run .github/scripts/project.py triage <n> --type Task --priority Low --effort XS --seq 437 --label area:core \
   --remove-label enhancement --parent 385 --status Backlog     # give only the approved values; --milestone <title> only when the table gives one
+uv run .github/scripts/project.py triage <n> --target-date YYYY-MM-DD   # only for a calendar deadline
 gh label create provider:<name> -R milten89/OpenUrzednik.NET --color FBCA04 --description "Affects <package>"   # a new provider label only
 gh pr edit <n> -R milten89/OpenUrzednik.NET --add-label provider:<name>  # a provider's PRs
-# Target date (the script doesn't set it): the field id is in docs/GITHUB-SETUP.md, "Fields"
-gh api graphql -f query='mutation($i: ID!, $f: ID!, $d: String!) { setIssueFieldValue(input: { issueId: $i, issueFields: [{ fieldId: $f, dateValue: $d }] }) { clientMutationId } }' \
-  -f i="$(gh issue view <n> -R milten89/OpenUrzednik.NET --json id --jq .id)" -f f=<field id> -f d=YYYY-MM-DD
 ```
 
-`--label` and `--remove-label` repeat, and a label must exist (a provider label is created first). `--parent` replaces a parent the issue already has. Status becomes `Backlog` (or `Ready` where the maintainer said so). Approved comments or closings come last. The script's output is the result read from GitHub; `uv run .github/scripts/project.py show <n>` prints it again.
+`--label` and `--remove-label` repeat, and a label must exist (a provider label is created first). `--parent` replaces a parent the issue already has. The script refuses Status `Done` (a merged PR's `Closes` line closes the issue; the maintainer sets `Done` by hand). Status becomes `Backlog` (or `Ready` where the maintainer said so). Approved comments or closings come last. The script's output is the result read from GitHub; `uv run .github/scripts/project.py show <n>` prints it again.
 
 Report every failed write.
 
