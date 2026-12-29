@@ -171,4 +171,17 @@ public sealed partial class WhiteListFlatFileServiceCollectionExtensionsTest
         // Assert
         exception.ParamName.ShouldBe("services");
     }
+
+    [Fact]
+    public void AddKeyedOpenUrzednikMFWhiteListFlatFile_NullServicesAndNullKey_ThrowsForServicesFirst()
+    {
+        // Arrange
+        IServiceCollection services = null!;
+
+        // Act
+        var exception = Should.Throw<ArgumentNullException>(() => services.AddKeyedOpenUrzednikMFWhiteListFlatFile(null!));
+
+        // Assert
+        exception.ParamName.ShouldBe("services");
+    }
 }
