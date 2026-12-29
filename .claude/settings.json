@@ -67,6 +67,7 @@
       "Bash(python .claude/skills/prepare-release/scripts/check_packages.py:*)",
       "Bash(uv run .github/scripts/project.py show:*)",
       "Bash(uv run .github/scripts/project.py ready:*)",
+      "Bash(uv run .github/scripts/project.py list:*)",
       "WebFetch(domain:api.nbp.pl)",
       "WebFetch(domain:nbp.pl)",
       "WebFetch(domain:wykazpodatnikowvat-test.mf.gov.pl)",
