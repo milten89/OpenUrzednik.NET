@@ -22,6 +22,7 @@ from pathlib import Path
 WDIR = Path(os.environ["WDIR"])
 STATE = WDIR / "state.json"
 PAGE = 2  # the Ready query's page size here, so two pages are read
+LIST_PAGE = 100  # the Items and OpenIssues queries' page size, GitHub's largest, as project.py asks for
 
 
 def out(payload: dict, code: int = 0) -> None:
@@ -85,9 +86,34 @@ def main() -> None:
         other = issues.get(str(number), {})
         return {"number": number, "title": other.get("title", f"Issue {number}"), "state": other.get("state", "OPEN")}
 
-    if op in ("Issue", "IssueId", "Repo") and f"{variables['owner']}/{variables['name']}" != state["repo"]:
+    def issue_fields(issue: dict) -> dict:
+        return {"nodes": [{"value" if name in state["dates"] else "name": value, "field": {"name": name}}
+                          for name, value in issue.get("fields", {}).items()]}
+
+    def item_values(issue: dict) -> list:
+        """The item's Status and Seq (an empty node first, as a field value of another type gives)."""
+        values = [{}, {"name": issue["status"], "field": {"name": "Status"}} if issue.get("status") else {}]
+        if issue.get("seq") is not None:
+            values.append({"number": issue["seq"], "field": {"name": "Seq"}})
+        return values
+
+    def listed(number: str, issue: dict) -> dict:
+        """The issue as the Items and OpenIssues queries ask for it."""
+        return {"number": int(number), "title": issue["title"], "state": issue.get("state", "OPEN"),
+                "repository": {"nameWithOwner": issue.get("repo", state["repo"])},
+                "labels": {"nodes": [{"name": label} for label in issue.get("labels", [])]},
+                "milestone": {"title": issue["milestone"]} if issue.get("milestone") else None,
+                "parent": {"number": issue["parent"]} if issue.get("parent") else None, "issueFieldValues": issue_fields(issue)}
+
+    def page(nodes: list, size: int) -> tuple[list, dict]:
+        """The page after the request's cursor (an offset here) and its pageInfo."""
+        start = int(variables.get("after") or 0)
+        more = start + size < len(nodes)
+        return nodes[start:start + size], {"hasNextPage": more, "endCursor": str(start + size) if more else None}
+
+    if op in ("Issue", "IssueId", "Repo", "OpenIssues") and f"{variables['owner']}/{variables['name']}" != state["repo"]:
         not_found("a Repository", {"repository": None})
-    if op in ("Project", "Ready") and (variables["login"] != project["owner"] or variables["number"] != project["number"]):
+    if op in ("Project", "Ready", "Items") and (variables["login"] != project["owner"] or variables["number"] != project["number"]):
         not_found("a ProjectV2", {"repositoryOwner": {"projectV2": None}})
 
     if op in ("Issue", "IssueId"):
@@ -108,9 +134,7 @@ def main() -> None:
         items = [{"id": "PVTI_other", "project": {"number": project["number"] + 7, "owner": {"login": project["owner"]}},
                   "fieldValues": {"nodes": [{"name": "Done", "field": {"name": "Status"}}]}}]
         if issue.get("item"):
-            values = [{}, {"name": issue["status"], "field": {"name": "Status"}} if issue.get("status") else {}]
-            if issue.get("seq") is not None:
-                values.append({"number": issue["seq"], "field": {"name": "Seq"}})
+            values = item_values(issue)
             items.append({"id": issue["item"], "project": {"number": project["number"], "owner": {"login": project["owner"]}},
                           "fieldValues": {"nodes": values}})
         node = {
@@ -120,8 +144,7 @@ def main() -> None:
             "milestone": {"title": issue["milestone"]} if issue.get("milestone") else None,
             "parent": ref(issue["parent"]) if issue.get("parent") else None,
             "blockedBy": {"nodes": [ref(n) for n in issue.get("blockedBy", [])]},
-            "issueFieldValues": {"nodes": [{"value" if name in state["dates"] else "name": value, "field": {"name": name}}
-                                           for name, value in issue.get("fields", {}).items()]},
+            "issueFieldValues": issue_fields(issue),
             "projectItems": {"nodes": items},
         }
         out({"data": {"repository": {"issue": node}}})
@@ -147,13 +170,10 @@ def main() -> None:
         ]}}}}})
     if op == "Ready":
         # Every item of the project, whatever the query's filter says: project.py must filter (state, labels, Status) itself.
-        ready = [(n, i) for n, i in issues.items() if i.get("item")]
-        start = int(variables.get("after") or 0)
+        chunk, info = page([(n, i) for n, i in issues.items() if i.get("item")], PAGE)
         nodes = []
-        for number, issue in ready[start:start + PAGE]:
-            values = [{}, {"name": issue["status"], "field": {"name": "Status"}} if issue.get("status") else {}]
-            if issue.get("seq") is not None:
-                values.append({"number": issue["seq"], "field": {"name": "Seq"}})
+        for number, issue in chunk:
+            values = item_values(issue)
             if "Priority" in issue.get("fields", {}):
                 values.append({"issueFieldValue": {"name": issue["fields"]["Priority"], "field": {"name": "Priority"}}})
             nodes.append({"content": {"number": int(number), "title": issue["title"], "state": issue.get("state", "OPEN"),
@@ -161,9 +181,24 @@ def main() -> None:
                                       "repository": {"nameWithOwner": issue.get("repo", state["repo"])},
                                       "blockedBy": {"nodes": [ref(n) for n in issue.get("blockedBy", [])]}},
                           "fieldValues": {"nodes": values}})
-        more = start + PAGE < len(ready)
-        out({"data": {"repositoryOwner": {"projectV2": {"items": {
-            "pageInfo": {"hasNextPage": more, "endCursor": str(start + PAGE) if more else None}, "nodes": nodes}}}}})
+        out({"data": {"repositoryOwner": {"projectV2": {"items": {"pageInfo": info, "nodes": nodes}}}}})
+
+    if op == "Items":
+        # Every item of the project, whatever its state, Status, labels or repository: project.py must filter itself. The first
+        # page also has an item the token can't see (content null) and a pull request (content {}, as `... on Issue` gives).
+        items = [(n, i) for n, i in issues.items() if i.get("item")]
+        chunk, info = page(items, LIST_PAGE)
+        nodes = [] if variables.get("after") else [
+            {"content": None, "fieldValues": {"nodes": []}},
+            {"content": {}, "fieldValues": {"nodes": [{"name": "Triage", "field": {"name": "Status"}}]}}]
+        for number, issue in chunk:
+            values = item_values(issue)
+            nodes.append({"content": listed(number, issue), "fieldValues": {"nodes": values}})
+        out({"data": {"repositoryOwner": {"projectV2": {"items": {"pageInfo": info, "nodes": nodes}}}}})
+    if op == "OpenIssues":
+        # Every issue of the repository, closed ones too (whatever `states:` says): project.py must check the state itself.
+        chunk, info = page([(n, i) for n, i in issues.items() if i.get("repo", state["repo"]) == state["repo"]], LIST_PAGE)
+        out({"data": {"repository": {"issues": {"pageInfo": info, "nodes": [listed(n, i) for n, i in chunk]}}}})
 
     if op == "AddItem":
         number = variables["contentId"].removeprefix("I")
