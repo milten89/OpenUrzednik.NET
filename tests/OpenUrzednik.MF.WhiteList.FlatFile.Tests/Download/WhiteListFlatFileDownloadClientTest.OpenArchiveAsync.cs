@@ -249,11 +249,12 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
     [Fact]
     public async Task OpenArchiveAsync_PipelineSet_ReturnsTheSameDay()
     {
-        // Arrange
+        // Arrange: the pipeline reports its producer, so the test sees that the client decoded through it.
+        var producers = new List<Task>();
         using var httpClient = new HttpClient();
         var sut = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _directory.FullPath }, new FakeTimeProvider(Now))
         {
-            Pipeline = new ArchivePipelineSettings { BlockLength = 64, Depth = 2 },
+            Pipeline = new ArchivePipelineSettings { BlockLength = 64, Depth = 2, Started = producers.Add },
         };
         using var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
 
@@ -262,16 +263,18 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
 
         // Assert
         ShouldBeTheTestDay(result);
+        producers.ShouldHaveSingleItem().IsCompleted.ShouldBeTrue();
     }
 
     [Fact]
     public async Task OpenArchiveAsync_PipelineSetAndAWrongChecksum_ReturnsChecksumMismatchAndLeavesNoFile()
     {
-        // Arrange
+        // Arrange: the pipeline reports its producer, so the test sees that the client decoded through it.
+        var producers = new List<Task>();
         using var httpClient = new HttpClient();
         var sut = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _directory.FullPath }, new FakeTimeProvider(Now))
         {
-            Pipeline = new ArchivePipelineSettings { BlockLength = 64, Depth = 2 },
+            Pipeline = new ArchivePipelineSettings { BlockLength = 64, Depth = 2, Started = producers.Add },
         };
         using var archive = new MemoryStream(ArchiveFixtures.Bytes("checksum-wrong.7z"));
 
@@ -280,5 +283,6 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
 
         // Assert
         ShouldFailWith<WhiteListFlatFileChecksumMismatchError>(result);
+        producers.ShouldHaveSingleItem().IsCompleted.ShouldBeTrue();
     }
 }

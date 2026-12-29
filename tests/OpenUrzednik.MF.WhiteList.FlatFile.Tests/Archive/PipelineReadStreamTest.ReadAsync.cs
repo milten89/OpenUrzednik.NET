@@ -90,11 +90,13 @@ public sealed partial class PipelineReadStreamTest
         using var sut = new PipelineReadStream(pipeline, sha);
         var read = Task.Run(() => sut.ReadAsync(new byte[4], 0, 4, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
 
-        // Act
-        await Task.Delay(TimeSpan.FromMilliseconds(50), TimeProvider.System, TestContext.Current.CancellationToken);
+        // Act: the real clock is the point: only a delay can show that the read stays blocked while nothing is published.
+        var delay = Task.Delay(TimeSpan.FromMilliseconds(100), TimeProvider.System, TestContext.Current.CancellationToken);
+        var waiting = await Task.WhenAny(read, delay) == delay;
         pipeline.Stop();
 
         // Assert
+        waiting.ShouldBeTrue();
         await Should.ThrowAsync<OperationCanceledException>(() => read);
     }
 }

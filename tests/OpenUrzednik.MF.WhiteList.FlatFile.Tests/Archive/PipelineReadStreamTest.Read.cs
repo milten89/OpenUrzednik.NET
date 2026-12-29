@@ -173,7 +173,7 @@ public sealed partial class PipelineReadStreamTest
     }
 
     [Fact]
-    public void Read_BlocksReleased_LetAProducerWithASmallPoolFinish()
+    public async Task Read_BlocksReleased_LetAProducerWithASmallPoolFinish()
     {
         // Arrange: a pool of 2 blocks for 50 blocks, published from another thread.
         using var pipeline = new ChunkPipeline(BlockLength, depth: 2, TestContext.Current.CancellationToken);
@@ -197,7 +197,7 @@ public sealed partial class PipelineReadStreamTest
 
         // Assert
         bytes.ShouldBe(content);
-        producer.IsCompleted.ShouldBeTrue();
+        await producer;
     }
 
 #if NET
