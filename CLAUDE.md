@@ -27,7 +27,7 @@ dotnet pack OpenUrzednik.Packages.slnf -c Release    # runs package validation, 
 uv run .github/scripts/check.py [--fast|--full] [--quiet] [--list]   # the local checks in one command, with a pass/fail summary (tiers below)
 ```
 
-The other scripts (mutation shards, edge tests, package guard, analyzer rule list, agent-config checker, `check.py --status`, `pr_status.py`, integration tests, benchmarks) are listed in [`packaging-and-ci.md`](.claude/rules/packaging-and-ci.md#script-commands).
+The other scripts (mutation shards, edge tests, package guard, analyzer rule list, agent-config checker, `check.py --status`, `pr_status.py`, `project.py` for project and issue fields, integration tests, benchmarks) are listed in [`packaging-and-ci.md`](.claude/rules/packaging-and-ci.md#script-commands).
 
 Tests run on Microsoft.Testing.Platform (`global.json`), so filters are xUnit's (`--filter-class`, `--filter-method`, `--filter-trait`), not VSTest's `--filter`. Filter one project: on the whole solution, projects with no matching test make the run exit with code 8 (add `--ignore-exit-code 8`).
 
