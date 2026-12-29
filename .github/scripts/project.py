@@ -4,24 +4,24 @@
 """Read and set an issue's project and issue fields in one command each, instead of inline `gh api graphql` (#581).
 
 Usage (from anywhere in the repository; needs gh, signed in with the `project` scope: `gh auth refresh -s project`):
-    uv run .github/scripts/project.py show <n>              # type, Priority, Effort, Target date, Seq, Status, labels, milestone, parent, blockers
-    uv run .github/scripts/project.py ready                 # the Ready issues without maintainer-only, by Priority, then Seq, with open blockers
+    uv run .github/scripts/project.py show <n>              # type, Priority, Effort, Seq, Status, labels, milestone, parent, blockers
+    uv run .github/scripts/project.py ready                 # Ready issues without maintainer-only, by Priority, then Seq; open blockers
     uv run .github/scripts/project.py start <n>             # Status In progress; refused while an open issue blocks it
     uv run .github/scripts/project.py status <n> <Status>   # any Status, e.g. Backlog
     uv run .github/scripts/project.py triage <n> [--type T] [--priority P] [--effort E] [--seq 631.3] [--label L]...
                                              [--remove-label L]... [--parent <n>] [--milestone <title>] [--status S]
     uv run .github/scripts/project.py new --title <t> --body-file <f> [the triage options]   # creates the issue, triages it, prints its URL
     uv run .github/scripts/project.py note <n> --file <f>   # posts the file as a comment (a design note)
-Options, after the command: --repo <owner/name> (default: the repository gh sees from here), --project <owner>/<number> (default: milten89/2);
-for the commands that write: --dry-run (print each mutation and its variables, write nothing), --settle <seconds> (5).
+Options, after the command: --repo <owner/name> (default: the repository gh sees from here), --project <owner>/<number>
+(default: milten89/2); for the commands that write: --dry-run (print each mutation and its variables, write nothing), --settle <seconds> (5).
 
 Every id is looked up by name: the project and its Status and Seq fields, the repository's issue types, issue fields (Priority,
 Effort), labels and open milestones, so a name is matched case-insensitively against what GitHub has, and an unknown one is a usage
-error that lists the names there are. Only the values given are set, and a value the issue already has is left alone (a re-run
-of triage, start or status writes nothing). An issue that isn't in the project is added first. After the writes the script reads the issue back and checks
-each value; the project's "Item added to project" workflow may set Status Triage after an issue was added, so a value that didn't
-hold is set again after --settle seconds (at most VERIFY_ROUNDS times), and a newly added issue is read once more after --settle
-seconds even when everything held.
+error that lists the names there are. Only the values given are set, and a value the issue already has is left alone (a re-run of
+triage, start or status writes nothing). An issue that isn't in the project is added first. After the writes the script reads the
+issue back and checks each value; the project's "Item added to project" workflow may set Status Triage after an issue was added, so
+a value that didn't hold is set again after --settle seconds (at most VERIFY_ROUNDS times), and a newly added issue is read once
+more after --settle seconds even when everything held.
 Refused, before anything is written: an issue labelled maintainer-only (every command that writes), a closed issue (triage, start,
 status), and `start` while an open issue blocks it (`status <n> "In progress"` still sets it).
 Exit codes: 0 done, 1 refused or a value didn't hold, 2 a usage error (also an unknown name or an unreadable file), 3 gh failed.
