@@ -86,9 +86,9 @@ public sealed class WhiteListFlatFileOptions
     /// <summary>
     /// The performance profile (ADR-0027): <see cref="WhiteListFlatFileProfile.Balanced"/> (the default),
     /// <see cref="WhiteListFlatFileProfile.Memory"/> or <see cref="WhiteListFlatFileProfile.Speed"/>. It sets the defaults of the
-    /// options where speed costs memory or threads, today <see cref="MaxMaskCandidateThreads"/>, <see cref="ValidatorSecondThread"/> and the disk store's
-    /// <see cref="WhiteListFlatFileDiskStoreOptions.ReadMethod"/> (which the store takes from whoever builds it, not from these options);
-    /// an option set on its own wins over the profile.
+    /// options where speed costs memory or threads, today <see cref="MaxMaskCandidateThreads"/>, <see cref="ValidatorSecondThread"/>,
+    /// <see cref="DecodeMethod"/> and the disk store's <see cref="WhiteListFlatFileDiskStoreOptions.ReadMethod"/> (which the store takes
+    /// from whoever builds it, not from these options); an option set on its own wins over the profile.
     /// </summary>
     public WhiteListFlatFileProfile Profile { get; set; }
 
@@ -100,6 +100,19 @@ public sealed class WhiteListFlatFileOptions
     /// every core is busy.
     /// </summary>
     public int? MaxMaskCandidateThreads { get; set; }
+
+    /// <summary>
+    /// How <see cref="WhiteListFlatFileDownloadClient"/> decodes the ministry's <c>.7z</c> archive in
+    /// <see cref="WhiteListFlatFileDownloadClient.DownloadAsync(DateTime, CancellationToken)"/> and
+    /// <see cref="WhiteListFlatFileDownloadClient.OpenArchiveAsync(DateTime, Stream, CancellationToken)"/>, so in every refresh. The
+    /// client reads it from the options given to its constructor: give it the same options as the verifier.
+    /// <see cref="WhiteListFlatFileDecodeMethod.SingleStream"/> decodes on the calling flow, <see cref="WhiteListFlatFileDecodeMethod.Pipelined"/>
+    /// with a thread of its own for the decompression and 8 MiB of buffers. When <see langword="null"/>, <see cref="Profile"/> decides: <see cref="WhiteListFlatFileDecodeMethod.Pipelined"/> with
+    /// <see cref="WhiteListFlatFileProfile.Speed"/> on a machine with at least three logical processors
+    /// (<see cref="Environment.ProcessorCount"/>), else <see cref="WhiteListFlatFileDecodeMethod.SingleStream"/>; a value set here is
+    /// used on any machine.
+    /// </summary>
+    public WhiteListFlatFileDecodeMethod? DecodeMethod { get; set; }
 
     /// <summary>
     /// Whether the check of a binary day file (every day the download client opens, decodes or refreshes) runs its structural checks,
@@ -121,7 +134,8 @@ public sealed class WhiteListFlatFileOptions
     /// <see cref="int.MaxValue"/> milliseconds) or <see cref="System.Threading.Timeout.InfiniteTimeSpan"/>,
     /// <see cref="MaxDownloadResumes"/> is negative, <see cref="MaxStoreDays"/> or <see cref="MaxMinistryArchiveDays"/> is less than 1, or <see cref="MaxArchiveDays"/> is
     /// negative, or <see cref="MaxMaskCandidateThreads"/> is set and less than 1.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><see cref="DamagedArchive"/> or <see cref="Profile"/> isn't a defined value.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="DamagedArchive"/> or <see cref="Profile"/> isn't a defined value, or
+    /// <see cref="DecodeMethod"/> is set and isn't.</exception>
     public void Validate()
     {
         // Locals and `is not null`, not pattern variables, so that mutation testing checks the calls: see RestOptions (ADR-0028).
@@ -160,6 +174,10 @@ public sealed class WhiteListFlatFileOptions
 
         if (!Enum.IsDefined(Profile))
             throw new ArgumentOutOfRangeException(nameof(Profile), Profile, $"Invalid {WhiteListFlatFileConnection.DisplayName} performance profile.");
+
+        var decodeMethod = DecodeMethod;
+        if (decodeMethod.HasValue && !Enum.IsDefined(decodeMethod.GetValueOrDefault()))
+            throw new ArgumentOutOfRangeException(nameof(DecodeMethod), decodeMethod.GetValueOrDefault(), $"Invalid {WhiteListFlatFileConnection.DisplayName} decode method.");
 
         var maxThreads = MaxMaskCandidateThreads;
         if (maxThreads.HasValue && maxThreads.GetValueOrDefault() < 1)

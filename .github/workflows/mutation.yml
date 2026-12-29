@@ -37,10 +37,10 @@ jobs:
       fail-fast: false
       # Each job aims at 5 minutes and never takes more than 10 (ADR-0028): Stryker runs single-threaded (concurrency 1,
       # stryker-net #3832), so parallel runners are the speed-up. Small shards share a runner (core also runs transport-http); a
-      # project whose job would exceed 10 minutes is split into shards along its folders (the flat-file package: Archive/, Binary/
-      # with its validator and its writer apart, Json/ and its tokenizer, Checks/, five groups of Stores/, the hash and its reader,
-      # the cold cache, the refresher, the rest), each on its own runner; a shard whose mutants only some test folders or classes
-      # kill runs only those (its config's test-case-filter).
+      # project whose job would exceed 10 minutes is split into shards along its folders (the flat-file package: Archive/
+      # with its pipelined decode and its block pipeline apart, Binary/ with its validator and its writer apart, Json/ and its
+      # tokenizer, Checks/, five groups of Stores/, the hash and its reader, the cold cache, the refresher, the rest), each on its
+      # own runner; a shard whose mutants only some test folders or classes kill runs only those (its config's test-case-filter).
       # Shared source (src/Identifiers, src/Privacy, src/Dates, src/Http) is mutated in its test-only host's shard, by its own tests,
       # and its netstandard2.0 branches in the -netstandard shard; a provider's shards mutate only the provider's code (!**/Http/**).
       matrix:
@@ -57,6 +57,10 @@ jobs:
             shards: mf-white-list-flat-file-hash
           - name: flat-file-archive
             shards: mf-white-list-flat-file-archive
+          - name: flat-file-archive-pipeline
+            shards: mf-white-list-flat-file-archive-pipeline
+          - name: flat-file-chunk-pipeline
+            shards: mf-white-list-flat-file-chunk-pipeline
           - name: flat-file-binary
             shards: mf-white-list-flat-file-binary
           - name: flat-file-binary-validator
