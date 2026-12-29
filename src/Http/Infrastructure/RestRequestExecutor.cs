@@ -34,9 +34,13 @@ internal sealed class RestRequestExecutor
     private const string AnyMediaType = "*/*";
     // The size of a download's copy buffer, rented from the shared pool: Stream.CopyToAsync's default.
     private const int DownloadBufferSize = 81920;
+    // The range unit of Accept-Ranges and Content-Range that a resume needs (RFC 9110, 14.1; compared ignoring case).
+    private const string ByteRangeUnit = "bytes";
 
     // Timers can fire up to one system clock tick (about 15.6 ms on Windows) before their due time.
     internal static readonly TimeSpan TimerResolution = TimeSpan.FromMilliseconds(16);
+    // A Last-Modified is a strong validator only when at least this long before the response's Date (RFC 9110, 13.1.5).
+    private static readonly TimeSpan MinValidatorAge = TimeSpan.FromSeconds(1);
 
     private readonly HttpClient _httpClient;
     private readonly TimeSpan? _timeout;
@@ -255,10 +259,22 @@ internal sealed class RestRequestExecutor
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <see cref="Timeout"/> covers the whole download, the body included: set it to cover the largest body at the slowest expected
-    /// speed. A <c>Content-Length</c> above <paramref name="maxLength"/>, or a body that grows past it, is a <see cref="SerializationError"/>,
-    /// returned before the bytes over the limit are written. A broken connection while the body streams is a
-    /// <see cref="ConnectionFailedError"/>, and the deadline a <see cref="RequestTimeoutError"/>.
+    /// <see cref="Timeout"/> covers the whole download, the body and every resume included: set it to cover the largest body at the
+    /// slowest expected speed. A <c>Content-Length</c> above <paramref name="maxLength"/>, or a body that grows past it (the bytes of
+    /// every request counted), is a <see cref="SerializationError"/>, returned before the bytes over the limit are written. A broken
+    /// connection while the body streams, or a body shorter than its <c>Content-Length</c>, is a <see cref="ConnectionFailedError"/>,
+    /// and the deadline a <see cref="RequestTimeoutError"/>.
+    /// </para>
+    /// <para>
+    /// A broken body resumes (#457) when <paramref name="maxResumes"/> allows another resume, the broken request wrote at least one
+    /// byte, <paramref name="destination"/> can seek, and the <c>200</c> the bytes came from had a <c>Content-Length</c>,
+    /// <c>Accept-Ranges: bytes</c> and a strong validator: a strong <c>ETag</c>, or else a <c>Last-Modified</c> at least one second
+    /// before its <c>Date</c> (RFC 9110, 13.1.5). The resume asks for the rest with <c>Range</c> and <c>If-Range</c>, at once and within
+    /// the same deadline. A <c>206</c> for exactly the rest is appended; a <c>200</c> means the body changed, so it replaces the bytes
+    /// written (the destination is set back to where the body started and truncated there); any other <c>206</c> is a
+    /// <see cref="SerializationError"/>, and nothing of it is written. A resume that fails returns its own error; with no resume left,
+    /// the last <see cref="ConnectionFailedError"/> is returned. Each request has its own span, a resume with
+    /// <c>http.request.resend_count</c>.
     /// </para>
     /// <para>
     /// The writes to <paramref name="destination"/> take <paramref name="cancellationToken"/>, not the deadline, and its exceptions
@@ -270,17 +286,18 @@ internal sealed class RestRequestExecutor
     /// <param name="relativePath">The path relative to <see cref="BaseAddress"/>.</param>
     /// <param name="destination">The writable stream the body is copied to, from its current position. It isn't flushed or disposed.</param>
     /// <param name="maxLength">The largest body accepted, in bytes.</param>
+    /// <param name="maxResumes">How many times a broken body may resume; 0 for none.</param>
     /// <param name="cancellationToken">Cancels the request; cancellation throws <see cref="OperationCanceledException"/>.</param>
-    /// <returns>The number of bytes copied and the response's validators, or the errors of a failed request.</returns>
+    /// <returns>The number of bytes copied and the last response's validators, or the errors of a failed request.</returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="relativePath"/> is empty, or <paramref name="destination"/> isn't writable.</exception>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="relativePath"/> or <paramref name="destination"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxLength"/> isn't positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxLength"/> isn't positive, or <paramref name="maxResumes"/> is negative.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public Task<OpenUrzednikResult<RestDownload>> DownloadAsync(string relativePath, Stream destination, long maxLength, CancellationToken cancellationToken = default)
-        => DownloadCoreAsync(relativePath, null, destination, maxLength, cancellationToken);
+    public Task<OpenUrzednikResult<RestDownload>> DownloadAsync(string relativePath, Stream destination, long maxLength, int maxResumes = 0, CancellationToken cancellationToken = default)
+        => DownloadCoreAsync(relativePath, null, destination, maxLength, maxResumes, cancellationToken);
 
     /// <summary>
-    /// Downloads <paramref name="relativePath"/>, like <see cref="DownloadAsync(string, Stream, long, CancellationToken)"/>, for a request
+    /// Downloads <paramref name="relativePath"/>, like <see cref="DownloadAsync(string, Stream, long, int, CancellationToken)"/>, for a request
     /// whose path or query carries personal identifiers or secrets: <paramref name="displayPath"/> replaces the request URI everywhere the
     /// executor writes it, as in <see cref="GetAsync{TDto}(string, string, JsonTypeInfo{TDto}, CancellationToken)"/>.
     /// </summary>
@@ -288,19 +305,20 @@ internal sealed class RestRequestExecutor
     /// <param name="displayPath">The path and query written to telemetry and messages, in the same form as <paramref name="relativePath"/>.</param>
     /// <param name="destination">The writable stream the body is copied to, from its current position. It isn't flushed or disposed.</param>
     /// <param name="maxLength">The largest body accepted, in bytes.</param>
+    /// <param name="maxResumes">How many times a broken body may resume; 0 for none.</param>
     /// <param name="cancellationToken">Cancels the request; cancellation throws <see cref="OperationCanceledException"/>.</param>
-    /// <returns>The number of bytes copied and the response's validators, or the errors of a failed request.</returns>
+    /// <returns>The number of bytes copied and the last response's validators, or the errors of a failed request.</returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="relativePath"/> or <paramref name="displayPath"/> is empty, or <paramref name="destination"/> isn't writable.</exception>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="relativePath"/>, <paramref name="displayPath"/> or <paramref name="destination"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxLength"/> isn't positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxLength"/> isn't positive, or <paramref name="maxResumes"/> is negative.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public Task<OpenUrzednikResult<RestDownload>> DownloadAsync(string relativePath, string displayPath, Stream destination, long maxLength, CancellationToken cancellationToken = default)
+    public Task<OpenUrzednikResult<RestDownload>> DownloadAsync(string relativePath, string displayPath, Stream destination, long maxLength, int maxResumes = 0, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(displayPath);
-        return DownloadCoreAsync(relativePath, displayPath, destination, maxLength, cancellationToken);
+        return DownloadCoreAsync(relativePath, displayPath, destination, maxLength, maxResumes, cancellationToken);
     }
 
-    private async Task<OpenUrzednikResult<RestDownload>> DownloadCoreAsync(string relativePath, string? displayPath, Stream destination, long maxLength, CancellationToken cancellationToken)
+    private async Task<OpenUrzednikResult<RestDownload>> DownloadCoreAsync(string relativePath, string? displayPath, Stream destination, long maxLength, int maxResumes, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
         ArgumentNullException.ThrowIfNull(destination);
@@ -308,36 +326,69 @@ internal sealed class RestRequestExecutor
             throw new ArgumentException("The destination stream must be writable.", nameof(destination));
         if (maxLength <= 0)
             throw new ArgumentOutOfRangeException(nameof(maxLength), maxLength, "The limit must be positive.");
+        if (maxResumes < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxResumes), maxResumes, "The number of resumes can't be negative.");
 
         cancellationToken.ThrowIfCancellationRequested();
 
         var requestUri = new Uri(BaseAddress, relativePath.TrimStart('/'));
-        using var traceSpan = StartRequestSpan(requestUri, displayPath);
+        var timeout = Timeout;
+        // One deadline for every request of the download: a resume adds no time (#457).
+        using var deadline = new RequestDeadline(timeout, DeadlineClock, cancellationToken);
+        var target = new DownloadTarget
+        {
+            RequestUri = requestUri,
+            MessagePath = displayPath ?? relativePath,
+            DisplayPath = displayPath,
+            Destination = destination,
+            MaxLength = maxLength,
+            MaxResumes = maxResumes,
+            Timeout = timeout,
+            RequestToken = deadline.Token,
+        };
 
-        // As in GetCoreAsync: marks the span when something unexpected escapes (a destination failure, the caller's cancellation).
-        var completed = false;
-        try
+        DownloadResume? resume = null;
+        for (var resendCount = 0; ; resendCount++)
         {
-            var result = await SendAndCopyAsync(requestUri, displayPath ?? relativePath, displayPath, destination, maxLength, traceSpan, cancellationToken).ConfigureAwait(false);
-            completed = true;
-            return result;
-        }
-        finally
-        {
-            if (!completed)
-                MarkUnexpectedException(traceSpan);
+            // One span per request, as OpenTelemetry's HTTP client conventions have it for a resend.
+            using var traceSpan = StartRequestSpan(requestUri, displayPath);
+            // Only while recording: the Activity adapter boxes the int (#345).
+            if (resendCount > 0 && traceSpan.IsRecording)
+                traceSpan.SetTag("http.request.resend_count", resendCount);
+
+            // As in GetCoreAsync: marks the span when something unexpected escapes (a destination failure, the caller's cancellation).
+            var completed = false;
+            DownloadAttempt attempt;
+            try
+            {
+                attempt = await SendAndCopyAsync(target, resume, traceSpan, cancellationToken).ConfigureAwait(false);
+                completed = true;
+            }
+            finally
+            {
+                if (!completed)
+                    MarkUnexpectedException(traceSpan);
+            }
+
+            resume = attempt.Next;
+            if (!resume.HasValue)
+                return attempt.Result;
         }
     }
 
-    private async Task<OpenUrzednikResult<RestDownload>> SendAndCopyAsync(Uri requestUri, string messagePath, string? displayPath, Stream destination, long maxLength, IOpenUrzednikSpan traceSpan, CancellationToken cancellationToken)
+    // One request of a download: the first, or the resume of a body that broke (#457).
+    private async Task<DownloadAttempt> SendAndCopyAsync(DownloadTarget target, DownloadResume? resume, IOpenUrzednikSpan traceSpan, CancellationToken cancellationToken)
     {
-        var timeout = Timeout;
+        using var request = CreateRequest(target.RequestUri, AnyMediaType, target.DisplayPath, out var displayUri);
+        // HasValue and GetValueOrDefault, not a pattern variable, so that mutation testing checks the resume (ADR-0028).
+        if (resume.HasValue)
+        {
+            var from = resume.GetValueOrDefault();
+            request.Headers.Range = new RangeHeaderValue(from.Position, null);
+            request.Headers.IfRange = from.Validator;
+        }
 
-        using var request = CreateRequest(requestUri, AnyMediaType, displayPath, out var displayUri);
-        using var deadline = new RequestDeadline(timeout, DeadlineClock, cancellationToken);
-        var requestToken = deadline.Token;
-
-        var sendResult = await SendAsync(request, messagePath, timeout, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
+        var sendResult = await SendAsync(request, target.MessagePath, target.Timeout, traceSpan, target.RequestToken, cancellationToken).ConfigureAwait(false);
         if (!sendResult.TryGetValue(out var sentResponse))
             return OpenUrzednikResult.Failure<RestDownload>(sendResult.Errors);
 
@@ -346,38 +397,51 @@ internal sealed class RestRequestExecutor
 
         // As in GetAsync: nothing is written to the destination before the status is known.
         if (!response.IsSuccessStatusCode)
-            return await MapErrorResponseAsync(response, requestUri, displayUri, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
+            return await MapErrorResponseAsync(response, target.RequestUri, displayUri, traceSpan, target.RequestToken, cancellationToken).ConfigureAwait(false);
 
+        return await CopyResponseAsync(target, response, resume, traceSpan, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Copies a success response's body to the destination: after the bytes written so far when it is the 206 that continues them,
+    // else as the whole body.
+    private async Task<DownloadAttempt> CopyResponseAsync(DownloadTarget target, HttpResponseMessage response, DownloadResume? resume, IOpenUrzednikSpan traceSpan, CancellationToken cancellationToken)
+    {
         // .NET Framework leaves Content null when there is no body: no declared length, and ReadBodyStreamAsync reads it as empty.
         var content = response.Content;
         var declaredLength = content?.Headers.ContentLength;
-        if (declaredLength.GetValueOrDefault() > maxLength)
-            return BodyTooLarge(messagePath, maxLength, traceSpan);
+        var start = StartCopy(target, response, resume, traceSpan);
+        if (!start.TryGetValue(out var position))
+            return OpenUrzednikResult.Failure<RestDownload>(start.Errors);
 
-        var opened = await OpenBodyAsync(content!, messagePath, timeout, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
+        var opened = await OpenBodyAsync(content!, target.MessagePath, target.Timeout, traceSpan, target.RequestToken, cancellationToken).ConfigureAwait(false);
+        // A body that can't be opened wrote nothing, so there is nothing to resume.
         if (!opened.TryGetValue(out var openedBody))
             return OpenUrzednikResult.Failure<RestDownload>(opened.Errors);
 
         using var body = openedBody;
         var buffer = ArrayPool<byte>.Shared.Rent(DownloadBufferSize);
-        long length = 0;
+        var length = position;
         while (true)
         {
-            var chunk = await ReadChunkAsync(body, buffer, messagePath, timeout, traceSpan, requestToken, cancellationToken).ConfigureAwait(false);
+            var chunk = await ReadChunkAsync(body, buffer, target.MessagePath, target.Timeout, traceSpan, target.RequestToken, cancellationToken).ConfigureAwait(false);
             if (!chunk.TryGetValue(out var read))
-                return OpenUrzednikResult.Failure<RestDownload>(chunk.Errors);
+                return Broken(chunk.Errors, length, position, resume, response, target);
             if (read == 0)
                 break;
 
             length += read;
-            if (length > maxLength)
-                return BodyTooLarge(messagePath, maxLength, traceSpan);
+            if (length > target.MaxLength)
+                return BodyTooLarge(target.MessagePath, target.MaxLength, traceSpan);
 
             // Outside ReadChunkAsync's catches: the destination is the caller's stream, so its exceptions propagate (ADR-0031 maps only
             // the transport's). The caller's token, not the deadline: a write the deadline cancelled would throw instead of returning
             // the timeout, which the next read returns.
-            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            await target.Destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
         }
+
+        // A body that ends before its Content-Length broke as a reset connection does (#457); .NET's own response stream throws for it.
+        if (declaredLength.HasValue && length - position < declaredLength.GetValueOrDefault())
+            return Broken(ShortBody(target.MessagePath, length - position, declaredLength.GetValueOrDefault(), traceSpan).Errors, length, position, resume, response, target);
 
         // Only after a complete copy: on a failure, a read the deadline abandoned may still write into the buffer (netstandard2.0's
         // WaitAsync, HttpPolyfills), so the buffer is left to the garbage collector instead of going back to the pool.
@@ -387,6 +451,113 @@ internal sealed class RestRequestExecutor
         var headers = response.Headers;
         return OpenUrzednikResult.Success(new RestDownload(length, headers.ETag?.ToString(), content?.Headers.LastModified, AcceptsByteRanges(headers)));
     }
+
+    // Where a success response's body goes: after the bytes written so far for the 206 that continues them (its Content-Range must be
+    // exactly the rest), else from the body's first byte (a 200 to a resume means the body changed, so it replaces the bytes written).
+    private OpenUrzednikResult<long> StartCopy(DownloadTarget target, HttpResponseMessage response, DownloadResume? resume, IOpenUrzednikSpan traceSpan)
+    {
+        var content = response.Content;
+        var from = resume.GetValueOrDefault();
+        if (resume.HasValue && response.StatusCode == HttpStatusCode.PartialContent)
+        {
+            var range = content?.Headers.ContentRange;
+            if (!IsRestOfBody(range, from))
+                return RangeMismatch(target.MessagePath, range, from, traceSpan);
+            return OpenUrzednikResult.Success(from.Position);
+        }
+
+        if (resume.HasValue)
+            Restart(target.Destination, from.Position);
+        var declaredLength = content?.Headers.ContentLength;
+        if (declaredLength.GetValueOrDefault() > target.MaxLength)
+            return BodyTooLarge(target.MessagePath, target.MaxLength, traceSpan);
+        return OpenUrzednikResult.Success(0L);
+    }
+
+    // Whether a 206's Content-Range is the rest of the body from the resume's position. The position is at least 1 and the length
+    // more, so a range without a start, an end or a length (`bytes */100`, `bytes 5-9/*`) never matches.
+    private static bool IsRestOfBody(ContentRangeHeaderValue? range, DownloadResume resume)
+    {
+        if (range is null || !string.Equals(range.Unit, ByteRangeUnit, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var length = resume.Length;
+        return range.From.GetValueOrDefault() == resume.Position && range.To.GetValueOrDefault() == length - 1 && range.Length.GetValueOrDefault() == length;
+    }
+
+    // A 200 to a resume: the destination goes back to where the body started, and the bytes written after it go.
+    private static void Restart(Stream destination, long written)
+    {
+        var start = destination.Position - written;
+        destination.Position = start;
+        destination.SetLength(start);
+    }
+
+    // A body that broke (`errors`) with `length` bytes in the destination, `position` of them from earlier responses. It resumes when
+    // every condition of #457 holds; otherwise its failure is the download's.
+    private static DownloadAttempt Broken(IReadOnlyList<OpenUrzednikError> errors, long length, long position, DownloadResume? resume, HttpResponseMessage response, DownloadTarget target)
+    {
+        var failure = OpenUrzednikResult.Failure<RestDownload>(errors);
+        // Only a broken connection, after this response wrote something, with a resume left, into a destination that can seek.
+        if (errors[0] is not ConnectionFailedError || length == position)
+            return failure;
+
+        var resumesLeft = resume.HasValue ? resume.GetValueOrDefault().ResumesLeft : target.MaxResumes;
+        if (resumesLeft == 0 || !target.Destination.CanSeek)
+            return failure;
+
+        // A 206 continues the body of the resume it answered; a 200 starts a body of its own, which its own headers must allow to resume.
+        var next = position == 0
+            ? FirstResume(response, length, resumesLeft)
+            : new DownloadResume(length, resume.GetValueOrDefault().Length, resume.GetValueOrDefault().Validator, resumesLeft - 1);
+        return new DownloadAttempt(failure, next);
+    }
+
+    // The resume of a 200's body: only with a Content-Length, Accept-Ranges: bytes and a strong validator (#457).
+    private static DownloadResume? FirstResume(HttpResponseMessage response, long length, int resumesLeft)
+    {
+        // The response wrote bytes, so it has content on every target.
+        var contentHeaders = response.Content.Headers;
+        var declaredLength = contentHeaders.ContentLength;
+        if (!declaredLength.HasValue || !AcceptsByteRanges(response.Headers))
+            return null;
+
+        var validator = StrongValidator(response.Headers, contentHeaders);
+        return validator is null ? null : new DownloadResume(length, declaredLength.GetValueOrDefault(), validator, resumesLeft - 1);
+    }
+
+    // The If-Range value of a response (RFC 9110, 13.1.5): its ETag when strong, else its Last-Modified when at least one second
+    // before its Date, else none.
+    private static RangeConditionHeaderValue? StrongValidator(HttpResponseHeaders headers, HttpContentHeaders contentHeaders)
+    {
+        var eTag = headers.ETag;
+        if (eTag is not null && !eTag.IsWeak)
+            return new RangeConditionHeaderValue(eTag);
+
+        var lastModified = contentHeaders.LastModified;
+        var date = headers.Date;
+        return lastModified.HasValue && date.HasValue && date.GetValueOrDefault() - lastModified.GetValueOrDefault() >= MinValidatorAge
+            ? new RangeConditionHeaderValue(lastModified.GetValueOrDefault())
+            : null;
+    }
+
+    // A 206 to a resume whose Content-Range isn't the rest of the body: nothing of it is written (#457).
+    private OpenUrzednikResult RangeMismatch(string messagePath, ContentRangeHeaderValue? range, DownloadResume resume, IOpenUrzednikSpan traceSpan)
+    {
+        // No log event of its own, as for BodyTooLarge (ADR-0025).
+        _telemetry.Logger.Log(OpenUrzednikLogLevel.Error, RestLogEvents.DecodingFailed, null, "{provider} response from {path} has a Content-Range other than the one requested",
+            "provider", _profile.Name, "path", messagePath);
+        traceSpan.SetTag("error.type", SerializationError.ErrorCode);
+        traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Range mismatch");
+        var actual = range is null ? "none" : range.ToString();
+        var length = resume.Length;
+        return new SerializationError(string.Create(CultureInfo.InvariantCulture,
+            $"{_profile.DisplayName} response from {messagePath} has Content-Range {actual}, not bytes {resume.Position}-{length - 1}/{length}."));
+    }
+
+    // A body shorter than its Content-Length: the connection broke, as .NET's own response stream reports with an IOException.
+    private OpenUrzednikResult ShortBody(string messagePath, long received, long declaredLength, IOpenUrzednikSpan traceSpan)
+        => NetworkFailure(messagePath, traceSpan, new IOException(string.Create(CultureInfo.InvariantCulture, $"The response ended after {received} of {declaredLength} bytes.")));
 
     // Opens a download's body stream, bounded by the request token: like a read, it can fail with the connection or the deadline.
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP004:Don't ignore created IDisposable", Justification = "The body stream goes to the caller inside the result.")]
@@ -453,7 +624,7 @@ internal sealed class RestRequestExecutor
     {
         foreach (var unit in headers.AcceptRanges)
         {
-            if (string.Equals(unit, "bytes", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(unit, ByteRangeUnit, StringComparison.OrdinalIgnoreCase))
                 return true;
         }
 
@@ -854,5 +1025,43 @@ internal sealed class RestRequestExecutor
         }
 
         return null;
+    }
+
+    // What every request of one download shares (#457).
+    private readonly struct DownloadTarget
+    {
+        public Uri RequestUri { get; init; }
+
+        public string MessagePath { get; init; }
+
+        public string? DisplayPath { get; init; }
+
+        public Stream Destination { get; init; }
+
+        public long MaxLength { get; init; }
+
+        public int MaxResumes { get; init; }
+
+        public TimeSpan? Timeout { get; init; }
+
+        public CancellationToken RequestToken { get; init; }
+    }
+
+    // One request of a download: its result, and the resume that follows when its body broke and the download can resume (#457).
+    private readonly struct DownloadAttempt
+    {
+        public DownloadAttempt(OpenUrzednikResult<RestDownload> result, DownloadResume? next)
+        {
+            Result = result;
+            Next = next;
+        }
+
+        public OpenUrzednikResult<RestDownload> Result { get; }
+
+        public DownloadResume? Next { get; }
+
+        public static implicit operator DownloadAttempt(OpenUrzednikResult<RestDownload> result) => new(result, null);
+
+        public static implicit operator DownloadAttempt(OpenUrzednikResult failure) => new(failure, null);
     }
 }
