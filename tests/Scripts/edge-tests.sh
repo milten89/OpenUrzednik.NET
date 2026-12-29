@@ -1585,6 +1585,49 @@ expect "W13d project: a mutation's NOT_FOUND is an error (exit 3), not a field l
 d=$(wcase scopes); echo Issue > "$d/error"
 expect "W13c project: a GraphQL error that isn't NOT_FOUND (a token without the project scope) exits 3 with GitHub's message, not as an issue outside the project" 3 "^Issue: gh api graphql failed \(1\): Your token has not been granted the required scopes$" wrun "$d" show 3
 expect "W13b project: no gh on PATH exits 3 without a traceback" 3 "^gh: " env PATH=/nonexistent "$(command -v python3)" -I -B "$pj" show 3 --repo o/r
+# wset <dir> <Python statements on the state `s`>: changes a case's state file
+wset() { python3 -I -B -c 'import json, sys; p = sys.argv[1]; s = json.load(open(p, encoding="utf-8")); exec(sys.argv[2]); json.dump(s, open(p, "w", encoding="utf-8"), ensure_ascii=False)' "$1/state.json" "$2"; }
+# wlist <dir> <list args…>: the issue numbers project.py list prints, in its order, on one line
+wlist() { wrun "$@" | awk '/^#[0-9]/ {printf "%s ", $1}'; }
+# The list state adds #13 (in the project without a Status, Seq 7), #14 (Triage, maintainer-only, Seq 4), #15 (closed, outside the
+# project), #16 (maintainer-only, outside the project), #17 (closed, Triage), #18 (closed, Done) and #19 (closed, Triage,
+# maintainer-only) to #2 and #4 (open, outside the project) and #6 (closed, Ready). The fake answers Items with every
+# item and OpenIssues with every issue of o/r, closed ones too, so project.py's own filters are what keeps the others out.
+d=$(wcase list); wset "$d" 's["issues"].update({"13": {"title": "No Status", "item": "PVTI13", "seq": 7}, "14": {"title": "Maintainer triage", "labels": ["maintainer-only"], "item": "PVTI14", "status": "Triage", "seq": 4}, "15": {"title": "Closed outside", "state": "CLOSED"}, "16": {"title": "Maintainer outside", "labels": ["maintainer-only"]}, "17": {"title": "Closed triage", "state": "CLOSED", "item": "PVTI17", "status": "Triage"}, "18": {"title": "Closed done", "state": "CLOSED", "item": "PVTI18", "status": "Done"}, "19": {"title": "Closed maintainer", "state": "CLOSED", "labels": ["maintainer-only"], "item": "PVTI19", "status": "Triage"}})'
+expect "W14 project list --status Triage: Triage, no Status and outside the project, by Seq, then the ones without a Seq by number" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \"\$(wlist '$d' list --status Triage)\" = '#13 #2 #3 #4 ' ]"
+expect "W14b project list: an issue outside the project is marked so, with its labels, milestone and parent" 0 "^#4 +- +- +- +- +Not in the project · not in the project · labels - · milestone - · parent -$" wrun "$d" list --status triage
+expect "W14c project list: ... an item without a Status shows -, and a header names the columns" 0 "^#13 +7 +- +- +- +No Status · labels - · milestone - · parent -$" bash -c "$(declare -f wrun); work='$work' pj='$pj'; out=\$(wrun '$d' list --status Triage); echo \"\$out\"; head -1 <<< \"\$out\" | grep -qE '^# +Seq +Status +Priority +Effort +Title$'"
+expect "W14d project list --all: maintainer-only issues too, in the project and outside it" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \"\$(wlist '$d' list --status Triage --all)\" = '#14 #13 #2 #3 #4 #16 ' ]"
+expect "W14e project list: no --status lists every open issue of the repository, outside the project too; closed, maintainer-only and other repositories out" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \"\$(wlist '$d' list)\" = '#1 #12 #13 #8 #9 #7 #10 #2 #3 #4 ' ]"
+expect "W14f project list: every field of an issue in one line" 0 "^#8 +10 +Ready +Low +XS +Blocker · labels ci · milestone 2.0.0 · parent #1$" wrun "$d" list
+rm -f "$d/calls"
+expect "W14g project list --status (repeatable, any case): only those Statuses, no item without one and nothing outside the project (OpenIssues isn't read)" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \"\$(wlist '$d' list --status ready --status BACKLOG)\" = '#1 #12 #8 #9 #7 #10 ' ] && ! grep -q '^OpenIssues ' '$d/calls'"
+expect "W14h project list: an unknown Status is a usage error listing the Statuses" 2 "unknown Status 'Later': one of Triage, Backlog, Ready, In progress, Done" wrun "$d" list --status Ready --status Later
+expect "W14i project list: no match says so" 0 "^no open issue with Status In progress or Done without maintainer-only$" wrun "$d" list --status "in progress" --status done
+expect "W14j project list writes nothing" 0 "" bash -c "[ \"\$($(declare -f wwrites); wwrites '$d')\" = 0 ]"
+expect "W14l project list: a last line names the closed issues of the Statuses asked for that aren't Done (a workflow didn't run)" 0 "^closed, but Status isn't Done \(the project's Item closed workflow didn't run\): #17 \(Triage\)$" wrun "$d" list --status Triage
+expect "W14m project list: ... with no --status, every closed issue in the project that isn't Done (not #18, Done; not #15, outside)" 0 "^closed, but Status isn't Done .*: #6 \(Ready\), #17 \(Triage\)$" wrun "$d" list
+expect "W14o project list --all: ... a closed maintainer-only issue too" 0 "^closed, but Status isn't Done .*: #17 \(Triage\), #19 \(Triage\)$" wrun "$d" list --status Triage --all
+expect "W14n project list: ... also after the no-match line, and none for Done or a Status no closed issue has" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' list --status ready | tail -1 | grep -qx 'closed, but Status .*: #6 (Ready)' && wrun '$d' list --status 'In progress' | grep -qx 'no open issue with Status In progress without maintainer-only' && ! wrun '$d' list --status Done | grep -q '^closed'"
+expect "W14k project list: a project gh can't see is a usage error, a failing gh call exits 3" 0 "" bash -c "WDIR='$d' PATH='$work/wbin':\$PATH python3 -I -B '$pj' list --repo o/r --project me/9 2>&1 | grep -q 'no project me/9' || exit 1; WDIR='$d' PATH='$work/wbin':\$PATH python3 -I -B '$pj' list --repo o/r --project me/9; [ \$? = 2 ] || exit 1; echo OpenIssues > '$d/fail'; WDIR='$d' PATH='$work/wbin':\$PATH python3 -I -B '$pj' list --repo o/r --project me/2; [ \$? = 3 ]"
+# Past GitHub's page size of 100 (the #575/#576 miss at 323 items): 250 items (the 10 above and #100…#339,
+# #339 the only Triage one, on the third page) and 271 issues of o/r (#340…#359 outside the project, at the end of the third page).
+d=$(wcase many); wset "$d" 's["issues"].update({str(n): {"title": f"Item {n}", "item": f"PVTI{n}", "status": "Triage" if n == 339 else "Backlog", "seq": n} for n in range(100, 340)}); s["issues"].update({str(n): {"title": f"Outside {n}"} for n in range(340, 360)})'
+expect "W15 project list: reads every page of items and of the repository's issues, each after the last one's cursor" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \"\$(wlist '$d' list --status Triage)\" = \"#339 #2 #3 #4 \$(seq -s ' ' -f '#%g' 340 359) \" ] && [ \$(grep -c '^Items ' '$d/calls') = 3 ] && [ \$(grep -c '^OpenIssues ' '$d/calls') = 3 ] && grep -q '^Items .*\"after\": \"200\"' '$d/calls' && grep -q '^OpenIssues .*\"after\": \"200\"' '$d/calls'"
+expect "W15b project list: ... and lists all 269 open issues of o/r that aren't maintainer-only without --status" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \$(wlist '$d' list | wc -w) = 269 ]"
+expect "W15c project list writes nothing, also on the path that reads the repository's issues" 0 "" bash -c "[ \"\$($(declare -f wwrites); wwrites '$d')\" = 0 ] && grep -q '^OpenIssues ' '$d/calls'"
+# Past 100 labels and open milestones: 155 labels and 121 milestones, the ones asked for on the second page.
+d=$(wcase labels)
+expect "W16 project triage: up to 100 labels and milestones take no second query" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' triage 3 --label ci --milestone 2.0.0 > /dev/null && grep -q '^Repo ' '$d/calls' && ! grep -qE '^(Labels|Milestones) ' '$d/calls'"
+d=$(wcase manylabels); wset "$d" 's["labels"].update({f"L {n}": f"LX{n}" for n in range(150)}); s["milestones"].update({f"M {n}": f"MX{n}" for n in range(120)})'
+expect "W16b project triage: a label and a milestone past the first 100 are found on the next page" 0 "^set milestone M 119$" wrun "$d" triage 3 --label "l 149" --milestone "M 119"
+expect "W16c project triage: ... and set, after one Labels and one Milestones query from Repo's cursor" 0 "" bash -c "$(declare -f wis); wis '$d' 3 '\"L 149\" in i[\"labels\"] and i[\"milestone\"] == \"M 119\"' && [ \$(grep -c '^Labels .*\"after\": \"100\"' '$d/calls') = 1 ] && [ \$(grep -c '^Milestones .*\"after\": \"100\"' '$d/calls') = 1 ]"
+# The auto-add workflow adds the issue after project.py read it, so AddItem fails with "Content already exists in this project" (#588).
+d=$(wcase lateadd); printf 'Body\n' > "$d/body.md"; : > "$d/lateadd"
+expect "W17 project new: when the auto-add workflow adds the issue just before AddItem, its item is used and the run goes on" 0 "^#13 is in project me/2 already \(the auto-add workflow added it\)$" wrun "$d" new --title T --body-file "$d/body.md" --type Task --priority Low --label area:repo --seq 50 --status Ready --settle 0
+expect "W17b project new: ... every field set, with one AddItem" 0 "" bash -c "$(declare -f wis); wis '$d' 13 'i[\"item\"] == \"PVTI13\" and i[\"status\"] == \"Ready\" and i[\"seq\"] == 50 and i[\"type\"] == \"Task\" and i[\"fields\"] == {\"Priority\": \"Low\"} and i[\"labels\"] == [\"area:repo\"]' && [ \$(grep -c '^AddItem ' '$d/calls') = 1 ]"
+d=$(wcase lateghost); echo ghost > "$d/lateadd"
+expect "W17c project triage: that error with the issue still outside the project is gh's failure (exit 3)" 3 "^AddItem: gh api graphql failed \(1\): Content already exists in this project$" wrun "$d" triage 4 --status Backlog --settle 0
 
 printf '%s\n' "${results[@]}"
 echo "== $pass passed, $fail failed, $known known failures, $skipped skipped"
