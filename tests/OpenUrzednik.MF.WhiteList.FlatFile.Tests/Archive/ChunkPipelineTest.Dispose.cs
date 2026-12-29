@@ -35,7 +35,8 @@ public sealed partial class ChunkPipelineTest
         var rent = Task.Run(pipeline.Rent, TestContext.Current.CancellationToken);
         (await StaysIncompleteAsync(rent)).ShouldBeTrue();
 
-        // Act: how the decoder ends a pass: stop, wait for the producer, then dispose (at the end of the test), which doesn't throw.
+        // Act & Assert: how the decoder ends a pass: stop, wait for the producer, then dispose (at the end of the test), which doesn't
+        // throw.
         pipeline.Stop();
         await Should.ThrowAsync<OperationCanceledException>(() => rent);
     }
