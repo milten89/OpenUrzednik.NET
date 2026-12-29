@@ -124,17 +124,19 @@ public sealed partial class ArchiveDecoderTest
         // Arrange: the listing is read on the caller's flow, the packed data (the last reads) on the producer thread: not the caller's,
         // not a pool thread.
         var caller = Environment.CurrentManagedThreadId;
+        var started = new StartedProducer();
         using var directory = new TempDirectory();
         using var archive = new ProbeStream(ArchiveFixtures.Bytes("valid.7z"));
 
         // Act
-        var result = await DecodeOneAsync(archive, directory, Pipeline());
+        var result = await DecodeOneAsync(archive, directory, Pipeline(started: started.Capture));
 
-        // Assert
+        // Assert: and the producer's task runs no continuation on its thread, so an await on it doesn't go on there.
         result.IsSuccess.ShouldBeTrue();
         var producer = archive.Threads[archive.Threads.Count - 1];
         producer.InThePool.ShouldBeFalse();
         producer.Id.ShouldNotBe(caller);
+        started.Started.ShouldNotBeNull().CreationOptions.ShouldBe(TaskCreationOptions.LongRunning | TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     [Fact]
@@ -237,16 +239,18 @@ public sealed partial class ArchiveDecoderTest
     {
         // Arrange
         var producer = new StartedProducer();
+        var cancelled = new CancellationToken(canceled: true);
         using var directory = new TempDirectory();
         using var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
 
         // Act
         var exception = await Should.ThrowAsync<Exception>(() => ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day,
-            new DecoderSettings(), Pipeline(started: producer.Capture), new CancellationToken(canceled: true)));
+            new DecoderSettings(), Pipeline(started: producer.Capture), cancelled));
 
-        // Assert
-        exception.ShouldBeAssignableTo<OperationCanceledException>();
+        // Assert: the caller's cancellation, and no producer thread started.
+        exception.ShouldBeAssignableTo<OperationCanceledException>().CancellationToken.ShouldBe(cancelled);
         directory.Files().ShouldBeEmpty();
+        producer.Started.ShouldBeNull();
     }
 
     [Fact]

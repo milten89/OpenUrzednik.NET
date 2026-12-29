@@ -27,22 +27,16 @@ public sealed partial class ChunkPipelineTest
 
     [Fact]
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP013:Await in using", Justification = "The task awaited in the block is the one the block's pipeline is disposed after: its end is what the test shows.")]
-    public async Task Dispose_AfterStopWhileTheProducerWaited_ReturnsOnceThatCallEnded()
+    public async Task Dispose_AfterStopWhileTheProducerWaited_DoesNotThrow()
     {
         // Arrange: a producer blocked in Rent.
-        Task<ChunkPipeline.Chunk> rent;
-        using (var pipeline = new ChunkPipeline(BlockLength, depth: 1, TestContext.Current.CancellationToken))
-        {
-            Publish(pipeline, 1);
-            rent = Task.Run(pipeline.Rent, TestContext.Current.CancellationToken);
-            (await StaysIncompleteAsync(rent)).ShouldBeTrue();
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, TestContext.Current.CancellationToken);
+        Publish(pipeline, 1);
+        var rent = Task.Run(pipeline.Rent, TestContext.Current.CancellationToken);
+        (await StaysIncompleteAsync(rent)).ShouldBeTrue();
 
-            // Act: how the decoder ends a pass: stop, wait for the producer, then dispose (at the end of the block).
-            pipeline.Stop();
-            await Should.ThrowAsync<OperationCanceledException>(() => rent);
-        }
-
-        // Assert
-        rent.IsCompleted.ShouldBeTrue();
+        // Act: how the decoder ends a pass: stop, wait for the producer, then dispose (at the end of the test), which doesn't throw.
+        pipeline.Stop();
+        await Should.ThrowAsync<OperationCanceledException>(() => rent);
     }
 }

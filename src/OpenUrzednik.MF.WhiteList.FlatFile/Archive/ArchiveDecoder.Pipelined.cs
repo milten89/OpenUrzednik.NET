@@ -39,14 +39,17 @@ internal static partial class ArchiveDecoder
     private static async Task<OpenUrzednikResult<BinaryDayInfo>> DecodeEntriesPipelinedAsync(IArchive sevenZip, string checksumKey, string outputPath,
         DateOnly expectedDate, DecoderSettings settings, ArchivePipelineSettings pipelineSettings, CancellationToken cancellationToken)
     {
+        // A caller that cancelled already gets its cancellation without a thread started for nothing.
+        cancellationToken.ThrowIfCancellationRequested();
         using var pipeline = new ChunkPipeline(pipelineSettings.BlockLength, pipelineSettings.Depth, cancellationToken);
         // Stryker disable once Statement : equivalent, IncrementalHash holds no file or lock; disposing it only frees its hash state early
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
         var state = new PipelineState(checksumKey, outputPath, expectedDate, settings);
 
-        // A thread of its own: it waits for the consumer, which a pool thread shouldn't.
-        var producer = Task.Factory.StartNew(() => Produce(sevenZip, pipeline, state), CancellationToken.None, TaskCreationOptions.LongRunning,
-            TaskScheduler.Default);
+        // A thread of its own: it waits for the consumer, which a pool thread shouldn't. Its end runs no continuation inline, so the
+        // awaits on it below go on on the pool and the thread ends with the producer, not running the caller's code.
+        var producer = Task.Factory.StartNew(() => Produce(sevenZip, pipeline, state), CancellationToken.None,
+            TaskCreationOptions.LongRunning | TaskCreationOptions.RunContinuationsAsynchronously, TaskScheduler.Default);
 
         pipelineSettings.Started?.Invoke(producer);
 

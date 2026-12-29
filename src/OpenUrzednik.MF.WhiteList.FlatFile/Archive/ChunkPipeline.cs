@@ -62,10 +62,19 @@ internal sealed class ChunkPipeline : IDisposable
     internal Chunk Rent() => _free.Take(_stop.Token);
 
     /// <summary>Hands the first <paramref name="length"/> bytes of a rented block to the consumer.</summary>
+    /// <exception cref="OperationCanceledException">The pipeline was stopped, or its token cancelled.</exception>
     internal void Publish(Chunk chunk, int length)
     {
         chunk.Length = length;
-        _published.Add(chunk, _stop.Token);
+
+        // Under the end's lock: a stop's end, on the thread that stops, completes the queue, and an add that checked the token just
+        // before would throw InvalidOperationException instead. The cancellation sets the token before it runs that end, so the
+        // check here sees it once the end took the lock; and the add can't block with the lock held, since the queue has no bound.
+        lock (_endLock)
+        {
+            _stop.Token.ThrowIfCancellationRequested();
+            _published.Add(chunk, CancellationToken.None);
+        }
     }
 
     /// <summary>
@@ -128,7 +137,7 @@ internal sealed class ChunkPipeline : IDisposable
         // First: it waits for a cancellation's end that is running, which uses the queue.
         // Stryker disable once Statement : equivalent, the registration is on the pipeline's own source, disposed below, so no cancellation reaches it after Dispose; disposing it first only waits for one that is running
         _stopped.Dispose();
-        // Stryker disable once Statement : equivalent, the enumerator only holds a source linked to the queue's own, which the queue's Dispose below frees
+        // Stryker disable once Statement : equivalent, its linked source registers only with the queue's internal source, which nothing outside the pipeline holds
         _blocks.Dispose();
         _stop.Dispose();
         _free.Dispose();
