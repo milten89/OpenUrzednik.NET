@@ -78,6 +78,68 @@ public class SortedHashScannerTest
         scanner.FirstUnsortedIndex.ShouldBe(1);
     }
 
+    [Theory]
+    [MemberData(nameof(EveryByte))]
+    public void Add_HashesDifferingInOneByte_AreOrderedByThatByte(int position)
+    {
+        // Arrange: a hash whose byte at `position` is 5 and the same hash with 4 (lower) and 6 (higher), in the same span and across calls.
+        byte[] Hash(byte value) => HashOf((position, value));
+        var inOneSpan = new SortedHashScanner();
+        var acrossCalls = new SortedHashScanner();
+
+        // Act
+        inOneSpan.Add([.. Hash(4), .. Hash(5), .. Hash(6)]);
+        acrossCalls.Add(Hash(4));
+        acrossCalls.Add(Hash(5));
+        acrossCalls.Add(Hash(6));
+        var descendingInOneSpan = new SortedHashScanner();
+        descendingInOneSpan.Add([.. Hash(6), .. Hash(5)]);
+        var descendingAcrossCalls = new SortedHashScanner();
+        descendingAcrossCalls.Add(Hash(6));
+        descendingAcrossCalls.Add(Hash(5));
+
+        // Assert
+        inOneSpan.IsSorted.ShouldBeTrue();
+        acrossCalls.IsSorted.ShouldBeTrue();
+        descendingInOneSpan.IsSorted.ShouldBeFalse();
+        descendingInOneSpan.FirstUnsortedIndex.ShouldBe(1);
+        descendingAcrossCalls.IsSorted.ShouldBeFalse();
+        descendingAcrossCalls.FirstUnsortedIndex.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Add_CallAfterAMultiHashCall_ComparesWithTheLastHashOfTheCallBefore()
+    {
+        // Arrange: the third hash is above the first and below the second.
+        var scanner = new SortedHashScanner();
+        scanner.Add([.. HashOf((1, 1)), .. HashOf((1, 9))]);
+
+        // Act
+        scanner.Add(HashOf((1, 5)));
+
+        // Assert
+        scanner.IsSorted.ShouldBeFalse();
+        scanner.FirstUnsortedIndex.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Add_NoHashes_KeepsTheLastHash()
+    {
+        // Arrange
+        var scanner = new SortedHashScanner();
+        scanner.Add(HashOf((1, 9)));
+
+        // Act
+        scanner.Add([]);
+        scanner.Add(HashOf((1, 5)));
+
+        // Assert
+        scanner.IsSorted.ShouldBeFalse();
+        scanner.FirstUnsortedIndex.ShouldBe(1);
+    }
+
+    public static TheoryData<int> EveryByte() => new(Enumerable.Range(0, WhiteListFlatFileHash.Size));
+
     [Fact]
     public void WriteIndex_Hashes_GivesTheFirstPositionOfEachPrefix()
     {

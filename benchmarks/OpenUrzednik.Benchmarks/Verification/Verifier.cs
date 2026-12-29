@@ -176,7 +176,7 @@ internal sealed partial class Verifier(DataSet data, TextWriter log)
         await CheckAsync("binary day file (BinaryDayValidator)", async () =>
         {
             using var file = new FileStream(data.BinaryPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81_920, FileOptions.Asynchronous);
-            CheckDay(await BinaryDayValidator.ValidateAsync(file, data.Day, CancellationToken.None).ConfigureAwait(false), data, "the validator");
+            CheckDay(await BinaryDayValidator.ValidateAsync(file, data.Day, false, CancellationToken.None).ConfigureAwait(false), data, "the validator");
             return Megabytes(file.Length);
         }).ConfigureAwait(false);
 

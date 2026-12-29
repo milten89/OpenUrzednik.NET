@@ -294,6 +294,61 @@ public sealed partial class BinaryDayValidatorTest
     }
 
     [Theory]
+    [InlineData(true, WhiteListFlatFileList.Active, 4_096)]
+    [InlineData(true, WhiteListFlatFileList.Active, 8_192)]
+    [InlineData(false, WhiteListFlatFileList.Exempt, 4_096)]
+    [InlineData(false, WhiteListFlatFileList.Exempt, 8_000)]
+    public async Task ValidateAsync_UnsortedAcrossReads_IsNotSortedWithThePosition(bool active, WhiteListFlatFileList list, long index)
+    {
+        // Arrange: lists of three reads each (4,096 hashes a read), the hash at index - 1 and the one at index swapped (the first hash of
+        // a read and the last one of the read before it, or two inside one read), with a new checksum.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker, active: 9_000, exempt: 9_000);
+        var start = active ? BinaryDayFormat.ActiveListOffset : (int)ReadInt64(file, BinaryDayFormat.ExemptListOffsetOffset);
+        DayCorruptions.Swap(file, start + (int)((index - 1) * WhiteListFlatFileHash.Size), start + (int)(index * WhiteListFlatFileHash.Size));
+        DayCorruptions.RewriteChecksum(file);
+
+        // Act
+        var result = await ValidateAsync(file);
+
+        // Assert
+        var error = result.Errors.Single().ShouldBeOfType<WhiteListFlatFileNotSortedError>();
+        error.List.ShouldBe(list);
+        error.Index.ShouldBe(index);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ValidateAsync_ReadFailing_ThrowsTheIOException(bool secondThread)
+    {
+        // Arrange: the read fails inside the exempt list, after chunks of the active list were handed to the checks.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker, active: 9_000, exempt: 9_000);
+        var failure = new IOException("disk");
+        using var stream = new TrickleStream(file, 100_000, failure: failure, failAt: BinaryDayFormat.ActiveListOffset + (9_000L * WhiteListFlatFileHash.Size) + 1_000);
+
+        // Act & Assert
+        var thrown = await Should.ThrowAsync<IOException>(() => BinaryDayValidator.ValidateAsync(stream, SampleDay, secondThread, TestContext.Current.CancellationToken));
+        thrown.ShouldBeSameAs(failure);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ValidateAsync_CanceledInsideTheLists_ThrowsOperationCanceledException(bool secondThread)
+    {
+        // Arrange: the token is canceled by the read that fills the second chunk.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker, active: 9_000, exempt: 9_000);
+        using var source = new CancellationTokenSource();
+        using var stream = new CancelingStream(file, source, cancelAtRead: 3);
+
+        // Act & Assert
+        await Should.ThrowAsync<OperationCanceledException>(() => BinaryDayValidator.ValidateAsync(stream, SampleDay, secondThread, source.Token));
+    }
+
+    [Theory]
     [InlineData(BinaryDayFormat.ActiveIndexOffsetOffset, "activeIndex")]
     [InlineData(BinaryDayFormat.ExemptIndexOffsetOffset, "exemptIndex")]
     public async Task ValidateAsync_IndexNotOfTheList_IsHeaderInvalid(int offsetField, string field)
@@ -329,8 +384,10 @@ public sealed partial class BinaryDayValidatorTest
         result.Errors.Single().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe("masks");
     }
 
-    [Fact]
-    public async Task ValidateAsync_StreamEndingEarly_ThrowsEndOfStreamException()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ValidateAsync_StreamEndingEarly_ThrowsEndOfStreamException(bool secondThread)
     {
         // Arrange: the stream reports the full length but ends inside the active list.
         var faker = new Faker().WithConstantSeed();
@@ -338,7 +395,7 @@ public sealed partial class BinaryDayValidatorTest
         using var stream = new TrickleStream(file, 1_000, endAt: 4096 + 100);
 
         // Act & Assert
-        await Should.ThrowAsync<EndOfStreamException>(() => BinaryDayValidator.ValidateAsync(stream, SampleDay, TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<EndOfStreamException>(() => BinaryDayValidator.ValidateAsync(stream, SampleDay, secondThread, TestContext.Current.CancellationToken));
     }
 
     [Fact]

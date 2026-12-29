@@ -16,8 +16,10 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
 // Each run makes one read late, so every await on the way to it starts on the caller's context.
 public sealed partial class BinaryDayValidatorTest
 {
-    [Fact]
-    public async Task ValidateAsync_InASynchronizationContext_NeverResumesOnIt()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ValidateAsync_InASynchronizationContext_NeverResumesOnIt(bool secondThread)
     {
         // Arrange: the header, each list, each index, the masks, the zeros before the block table and the table are one read each.
         var faker = new Faker().WithConstantSeed();
@@ -31,7 +33,7 @@ public sealed partial class BinaryDayValidatorTest
 
             // Act
             var posts = await CountingSynchronizationContext.CountPostsAsync(
-                () => validate = BinaryDayValidator.ValidateAsync(stream, SampleDay, TestContext.Current.CancellationToken));
+                () => validate = BinaryDayValidator.ValidateAsync(stream, SampleDay, secondThread, TestContext.Current.CancellationToken));
 
             // Assert
             posts.ShouldBe(0, Invariant($"read {yieldAt}"));

@@ -1,6 +1,12 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
+
+using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core.Errors;
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
@@ -21,6 +27,36 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         // Assert
         ShouldBeTheTestDay(result);
         file.CanRead.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(null, null, 2)]
+    [InlineData(WhiteListFlatFileProfile.Balanced, null, 2)]
+    [InlineData(WhiteListFlatFileProfile.Speed, null, 2)]
+    [InlineData(WhiteListFlatFileProfile.Memory, null, 1)]
+    [InlineData(WhiteListFlatFileProfile.Memory, true, 2)]
+    [InlineData(WhiteListFlatFileProfile.Balanced, false, 1)]
+    public async Task OpenBinaryAsync_ValidFile_ChecksItOnTheThreadsTheProfileSets(WhiteListFlatFileProfile? profile, bool? secondThread, int readBuffers)
+    {
+        // Arrange: a second thread checks one chunk while the next is read, so the validator reads into two buffers, else into one.
+        var options = new WhiteListFlatFileOptions { WorkDirectory = _directory.FullPath, ValidatorSecondThread = secondThread };
+        if (profile is { } set)
+            options.Profile = set;
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotImplemented)));
+        var buffers = new List<byte[]>();
+        var sut = new WhiteListFlatFileDownloadClient(httpClient, options, new FakeTimeProvider(Now))
+        {
+            WrapWorkFile = file => new ReadBufferSpyStream(file, BinaryDayFormat.IndexLength, buffers),
+        };
+        using var binary = new MemoryStream(await BinaryFileAsync());
+
+        // Act
+        var result = await sut.OpenBinaryAsync(Day, binary, TestContext.Current.CancellationToken);
+
+        // Assert: a profile's default is one thread on a machine with fewer than 3 logical processors.
+        var onOneThread = secondThread is null && Environment.ProcessorCount < ProfileDefaults.MinProcessorsForValidatorSecondThread;
+        ShouldBeTheTestDay(result);
+        buffers.Count.ShouldBe(onOneThread ? 1 : readBuffers);
     }
 
     [Fact]

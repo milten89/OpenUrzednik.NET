@@ -106,7 +106,7 @@ public partial class BinaryDayWriterTest
         var file = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
         file.AsSpan(4096, 128).ToArray().ShouldBe(hashes.Skip(1).SelectMany(h => h).ToArray());
         using var stream = new MemoryStream(file);
-        (await BinaryDayValidator.ValidateAsync(stream, SampleDay, TestContext.Current.CancellationToken)).Value.ActiveCount.ShouldBe(2);
+        (await BinaryDayValidator.ValidateAsync(stream, SampleDay, false, TestContext.Current.CancellationToken)).Value.ActiveCount.ShouldBe(2);
     }
 
     [Fact]

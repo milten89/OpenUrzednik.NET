@@ -110,8 +110,9 @@ internal sealed class SortCheckResult
 
 /// <summary>
 /// The sort check of a list as it streams by (#464, step 4): count the hashes and each 16-bit prefix, and find the first hash not
-/// greater than the one before it. The package's <see cref="SortedHashScanner"/> copies each hash aside for the next comparison;
-/// these compare each hash with its neighbour in the same buffer, by one of <see cref="HashComparers"/>.
+/// greater than the one before it. The package's <see cref="SortedHashScanner"/> compares each hash with its neighbour in the same
+/// span, as eight <see cref="ulong"/>s, and copies only a span's last hash aside (#485; before it, it copied each hash and compared
+/// with <c>SequenceCompareTo</c>); these compare by each of <see cref="HashComparers"/> over the whole list.
 /// </summary>
 internal static class SortChecks
 {
