@@ -2,9 +2,10 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
 /// How a refresh decodes the ministry's <c>.7z</c> archive into the binary day file (ADR-0027,
-/// <see cref="WhiteListFlatFileOptions.DecodeMethod"/>). The day file is the same for each, and so are the errors of a well-formed or header-damaged archive (an archive damaged inside its
-/// compressed data may report the JSON's own error with <see cref="Pipelined"/>, where <see cref="SingleStream"/> reports the archive's;
-/// both are a <c>SerializationError</c>); minor versions may add values.
+/// <see cref="WhiteListFlatFileOptions.DecodeMethod"/>). The day file is the same for each, and so are the errors of a well-formed or
+/// header-damaged archive. For an archive damaged inside its compressed data either method may report the JSON's own error where the
+/// other reports the archive's (both are a <c>SerializationError</c>): their reads differ, the pipeline's 1 MiB blocks against the
+/// decoder's 256 KiB. Minor versions may add values.
 /// </summary>
 public enum WhiteListFlatFileDecodeMethod
 {
