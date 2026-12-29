@@ -46,8 +46,8 @@ The client throws for file-system failures instead of returning them as errors: 
 | `WhiteListFlatFileExpiredError` (an `HttpNotFoundError`) | A 404 for a day more than 30 days back: the ministry deleted it. Retrying won't help. |
 | `HttpNotFoundError` | A 404 for a day in between, which the ministry should still have (a wrong `DownloadUrl`, a proxy). |
 | `WhiteListFlatFileRateLimitExceededError` (an `HttpRateLimitExceededError`) | A 429, the download limit. `RetryAfter` is the server's `Retry-After`, or else the time until midnight in Warsaw, and then `RetryAfterEstimated` is `true`. |
-| `RequestTimeoutError`, `ConnectionFailedError`, other HTTP errors | The download timed out, the host couldn't be reached, or it answered another status. |
-| `SerializationError` | An archive over 1 GiB, one that isn't a readable 7z archive of the day's JSON, or a binary day file longer than any valid one (about 8 GiB). |
+| `RequestTimeoutError`, `ConnectionFailedError`, other HTTP errors | The download timed out, the host couldn't be reached, or it answered another status. A `ConnectionFailedError` is also a body that broke or ended before its `Content-Length` and couldn't resume, or broke again after the last resume allowed (see [Resuming a broken download](#resuming-a-broken-download)). |
+| `SerializationError` | An archive over 1 GiB, one that isn't a readable 7z archive of the day's JSON, or a binary day file longer than any valid one (about 8 GiB). Also a resume answered with a `206` for another range than the rest of the archive. |
 | `WhiteListFlatFileDateMismatchError`, `WhiteListFlatFileChecksumMismatchError`, `WhiteListFlatFileChecksumMissingError`, `WhiteListFlatFileChecksumInvalidError`, `WhiteListFlatFileNotSortedError`, `WhiteListFlatFileHeaderInvalidError`, `WhiteListFlatFileCountMismatchError`, `WhiteListFlatFileBlockDamagedError` | The data arrived but failed a check. All of them are `IntegrityCheckFailedError`s. `WhiteListFlatFileBlockDamagedError` carries the offset of the 4 KiB block of a binary day file that doesn't match its checksum (`OffsetMetadataKey`). |
 
 ### Timeouts and resilience
@@ -71,6 +71,19 @@ var client = new WhiteListFlatFileDownloadClient(httpClientFactory.CreateClient(
 ```
 
 Don't retry a 429: the host may block the address until midnight, and a retry may extend the block. The standard handler retries 408, 429 and 5xx by default, so the snippet above takes 429 out of its retry filter. The handler validates its options on start: the attempt timeout may not exceed the total timeout, and the circuit breaker's sampling duration must be at least twice the attempt timeout.
+
+### Resuming a broken download
+
+When the connection breaks while the archive streams, or the body ends before its `Content-Length`, the client asks the host for the rest with HTTP `Range` instead of downloading the whole archive again. `WhiteListFlatFileOptions.MaxDownloadResumes` sets how many times one download may resume: 3 by default, 0 to switch it off. Each resume is another request, which may count against the host's download limit.
+
+A download resumes only when the broken request wrote at least one byte and the `200` it came from had a `Content-Length`, `Accept-Ranges: bytes` and a strong validator: a strong `ETag`, or else a `Last-Modified` at least one second before the response's `Date`. The ministry's host answered a `HEAD` (#450, 14.12.2026) and a ranged request (#457, 29.12.2026) with `Accept-Ranges: bytes` and `Last-Modified` but no `ETag`; whether its plain `200` carries `Accept-Ranges` too isn't checked yet, and without it a download doesn't resume. The resume asks for the rest with `Range: bytes=<written>-` and `If-Range`, at once and within the same `Timeout`, which covers every request of the download:
+
+- A `206` with exactly the rest of the archive is appended to the bytes written.
+- A `200` means the archive changed since the first bytes: the client drops them and copies the new archive from its start, and a later resume uses the new response's headers.
+- A `206` with any other `Content-Range` fails with `SerializationError`, and nothing from it is written.
+- A resume that fails itself (another status, a connection that can't be opened, the timeout) returns its own error. A body that breaks after the last resume allowed returns its `ConnectionFailedError`.
+
+Each request has its own `mf_white_list_flat_file.http.get` span, and the broken one is logged as `ConnectionFailed` (1002). A resilience handler can't do this: its retries start the whole request again, while a broken body breaks after the handler has returned the response.
 
 ## Checking a NIP and account
 
@@ -180,7 +193,7 @@ Within a major version, the names below don't change: the source and meter, span
 
 ### Spans
 
-Each method starts one span on the `OpenUrzednik.MF.WhiteList.FlatFile` source; a download has the HTTP request as its child `mf_white_list_flat_file.http.get`, and a refresh or restore has the download client's span and its own import span as children. All spans are of kind `Internal`.
+Each method starts one span on the `OpenUrzednik.MF.WhiteList.FlatFile` source; a download has each HTTP request as its child `mf_white_list_flat_file.http.get` (more than one when it resumes), and a refresh or restore has the download client's span and its own import span as children. All spans are of kind `Internal`.
 
 | Span | Method | Tags |
 |---|---|---|
@@ -192,7 +205,7 @@ Each method starts one span on the `OpenUrzednik.MF.WhiteList.FlatFile` source; 
 | `mf_white_list_flat_file.refresh.refresh` | `RefreshAsync` of `WhiteListFlatFileRefresher` | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.source` |
 | `mf_white_list_flat_file.refresh.restore` | `RestoreAsync` of `WhiteListFlatFileRefresher` | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.source` |
 | `mf_white_list_flat_file.refresh.import` | the refresher's import of a fetched day, a child of the refresh or restore span | `mf_white_list_flat_file.date`, `mf_white_list_flat_file.active_count`, `mf_white_list_flat_file.exempt_count` |
-| `mf_white_list_flat_file.http.get` | the request of `DownloadAsync` | `http.request.method`, `server.address` (e.g. `wykazpodatnikowvat.mf.gov.pl`), `server.port`, `url.path` (e.g. `/plikplaski/20261213.7z`), `http.response.status_code` |
+| `mf_white_list_flat_file.http.get` | each request of `DownloadAsync`: the first, and each resume of a broken download | `http.request.method`, `server.address` (e.g. `wykazpodatnikowvat.mf.gov.pl`), `server.port`, `url.path` (e.g. `/plikplaski/20261213.7z`), `http.response.status_code`, `http.request.resend_count` (on a resume: 1 for the first, 2 for the second, …) |
 
 Tag values: `mf_white_list_flat_file.date` is the requested day as `yyyy-MM-dd`; `archive_length` and `file_length` are the bytes downloaded or copied; `active_count` and `exempt_count` are the numbers of hashes in the two lists, set only on success. Of a check: `transformation_count` is the day's number of rounds; `candidate_count` the number of mask candidates, set only after the pair's own hash wasn't found; `list` is `active`, `exempt` or `none`; `virtual_account` whether a mask matched. Of a refresh or a restore: `source` is where the day came from, as the result's `Source` (`WhiteListFlatFileRefreshSource`) says too: `hot_store` (the hot store had the day), `archive` (the archive store), `download` (the ministry, also when it replaces a damaged archive) or `previous_archive` (the day's previous archive, restored instead of a damaged one, `WhiteListFlatFileOptions.DamagedArchive`); a failed call keeps the last source it tried, and the tag isn't set when the hot store returns another error than `NotFoundError`; the import sets `active_count` and `exempt_count` from the day it imports, also when the import fails. A failed span has the `Error` status and an `error.type` tag with the error code. A method that throws, a cancelled call included, gets `error.type` `_OTHER`.
 
@@ -213,7 +226,7 @@ Every entry has an event id; `WhiteListFlatFileLogEvents` lists them as constant
 | Id | Name | Level | When |
 |---|---|---|---|
 | 1001 | `RequestTimedOut` | Warning | A download timed out (`WhiteListFlatFileOptions.Timeout`, `HttpClient.Timeout` or a resilience handler's timeout). |
-| 1002 | `ConnectionFailed` | Warning | The host couldn't be reached (DNS, TLS, connection) or the body read broke. |
+| 1002 | `ConnectionFailed` | Warning | The host couldn't be reached (DNS, TLS, connection), or the body broke or ended before its `Content-Length` (also when the download resumes after it). |
 | 1003 | `RequestRejected` | Warning | A resilience handler rejected the request. |
 | 1101 | `NotFound` | Debug | A 404 for a day of the last 30 days. A day not published yet or expired writes `ErrorResponse` instead. |
 | 1102 | `BadRequest` | Warning | The host returned 400. |
@@ -226,7 +239,7 @@ Every entry has an event id; `WhiteListFlatFileLogEvents` lists them as constant
 | 1109 | `ErrorBodyUnreadable` | Debug | The body of an error response couldn't be read. |
 | 1201 | `EmptyResponse` | Error | Not written today: an archive isn't JSON. |
 | 1202 | `DeserializationFailed` | Error | Not written today: an archive isn't JSON. |
-| 1203 | `DecodingFailed` | Error | A download was longer than 1 GiB, or its compressed body couldn't be decompressed. |
+| 1203 | `DecodingFailed` | Error | A download was longer than 1 GiB, its compressed body couldn't be decompressed, or a resume got a `206` for another range. |
 | 2001 | `ValidationFailed` | Debug | `DownloadAsync` of a day after tomorrow (no request was sent), or a check of an invalid NIP or account (the store wasn't asked). |
 | 2002 | `FileRejected` | Warning | An archive or binary day file failed a check. Only the operation, the day and the error code are logged. |
 | 2003 | `DayNotFound` | Warning | A check asked for a day the hot store doesn't have. Only the operation and the day are logged. |
