@@ -29,6 +29,7 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
     // 12:00 on 2019-11-21 in Warsaw (CET): "today" is the fixtures' day, and midnight is 12 hours away.
     private static readonly DateTimeOffset Now = new(2019, 11, 21, 11, 0, 0, TimeSpan.Zero);
     private static readonly DateTime Day = new(2019, 11, 21);
+    private const string ArchiveLastModified = "Wed, 20 Nov 2019 21:21:46 GMT";
 
     private readonly WireMockServer _server = LoopbackWireMockServer.StartHttps();
     private readonly List<HttpClient> _httpClients = [];
@@ -43,7 +44,8 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
             System.IO.Directory.Delete(_workDirectory, recursive: true);
     }
 
-    private WhiteListFlatFileDownloadClient CreateSut(TimeSpan? timeout = null, FakeTimeProvider? clock = null)
+    // `declaredLength`: the Content-Length the first response of each download declares (see DeclaredLengthHandler).
+    private WhiteListFlatFileDownloadClient CreateSut(TimeSpan? timeout = null, FakeTimeProvider? clock = null, long? declaredLength = null)
     {
         var handler = new HttpClientHandler
         {
@@ -51,11 +53,40 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
             ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
         };
         // A plain HttpClient: the directory, timeout and work directory go to the client, the HttpClient isn't configured.
-        var httpClient = new HttpClient(handler);
+        var httpClient = declaredLength.HasValue
+            ? new HttpClient(new DeclaredLengthHandler(declaredLength.GetValueOrDefault()) { InnerHandler = handler })
+            : new HttpClient(handler);
         _httpClients.Add(httpClient);
         return new WhiteListFlatFileDownloadClient(httpClient,
             new WhiteListFlatFileOptions { DownloadUrl = _server.Urls[0] + Directory, Timeout = timeout, WorkDirectory = _workDirectory }, clock ?? new FakeTimeProvider(Now));
     }
+
+    // The archive's first half only, with the ministry host's validators (Accept-Ranges: bytes, Last-Modified, no ETag; Kestrel adds
+    // a Date after it). With a client from CreateSut(declaredLength: archive.Length) the body ends before its Content-Length, as when
+    // the host closes the connection, so the download resumes (#457).
+    private void GivenBrokenArchive(string path, byte[] archive)
+        => _server.Given(Request.Create().WithPath(path).UsingGet()).AtPriority(10)
+            .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.OK)
+                .WithHeader("Content-Type", "application/x-7z-compressed")
+                .WithHeader("Accept-Ranges", "bytes")
+                .WithHeader("Last-Modified", ArchiveLastModified)
+                .WithBody(archive.Take(archive.Length / 2).ToArray()));
+
+    // Answers the resume of the archive's second half (Range: bytes={half}-) with `statusCode`, `contentRange` and `body`.
+    private void GivenResume(string path, byte[] archive, HttpStatusCode statusCode, string? contentRange, byte[] body)
+    {
+        var response = Response.Create().WithStatusCode(statusCode).WithHeader("Content-Type", "application/x-7z-compressed").WithBody(body);
+        if (contentRange is not null)
+            response = response.WithHeader("Content-Range", contentRange);
+        _server.Given(Request.Create().WithPath(path).UsingGet().WithHeader("Range", "bytes=" + Half(archive) + "-")).AtPriority(1).RespondWith(response);
+    }
+
+    private static string Half(byte[] archive) => (archive.Length / 2).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    // `bytes {from}-{length - 1}/{length}`.
+    private static string ContentRange(int from, int length)
+        => "bytes " + from.ToString(System.Globalization.CultureInfo.InvariantCulture) + "-" + (length - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + "/" + length.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static string PathOf(DateTime date) => Directory + date.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture) + ".7z";
 
@@ -107,6 +138,64 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
         entry.RequestMessage!.Method.ShouldBe(HttpMethod.Get.Method);
         entry.RequestMessage.Path.ShouldBe("/plikplaski/20191121.7z");
         entry.RequestMessage.Headers!["Accept"].ShouldContain("*/*");
+    }
+
+    [Fact]
+    public async Task DownloadAsync_Returns206AfterABrokenBody_ReturnsTheVerifiedDay()
+    {
+        // Arrange
+        var archive = Fixture("valid.7z");
+        GivenBrokenArchive(PathOf(Day), archive);
+        GivenResume(PathOf(Day), archive, HttpStatusCode.PartialContent, ContentRange(archive.Length / 2, archive.Length), archive.Skip(archive.Length / 2).ToArray());
+
+        // Act
+        var result = await DownloadAsync(CreateSut(declaredLength: archive.Length));
+
+        // Assert: the resume asked for the rest of the same archive, with the 200's Last-Modified as its condition
+        result.IsSuccess.ShouldBeTrue(string.Join("; ", result.Errors.Select(error => error.Message)));
+        using var day = result.Value;
+        day.ActiveCount.ShouldBe(15);
+        WorkFiles().ShouldHaveSingleItem().ShouldEndWith(".bin");
+        _server.LogEntries.Count.ShouldBe(2);
+        var entries = _server.LogEntries;
+        var resume = entries[entries.Count - 1].RequestMessage!;
+        resume.Headers!["Range"].ShouldBe(["bytes=" + Half(archive) + "-"]);
+        resume.Headers["If-Range"].ShouldBe([ArchiveLastModified]);
+    }
+
+    [Fact]
+    public async Task DownloadAsync_Returns200ToTheResume_ReturnsTheVerifiedDayOfTheNewBody()
+    {
+        // Arrange: the file changed since the first bytes (If-Range), so the whole new archive comes with a 200
+        var archive = Fixture("valid.7z");
+        GivenBrokenArchive(PathOf(Day), archive);
+        GivenResume(PathOf(Day), archive, HttpStatusCode.OK, null, archive);
+
+        // Act
+        var result = await DownloadAsync(CreateSut(declaredLength: archive.Length));
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue(string.Join("; ", result.Errors.Select(error => error.Message)));
+        using var day = result.Value;
+        day.ActiveCount.ShouldBe(15);
+        _server.LogEntries.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task DownloadAsync_Returns206WithAnotherRange_ReturnsSerializationError()
+    {
+        // Arrange
+        var archive = Fixture("valid.7z");
+        GivenBrokenArchive(PathOf(Day), archive);
+        GivenResume(PathOf(Day), archive, HttpStatusCode.PartialContent, ContentRange(0, archive.Length), archive);
+
+        // Act
+        var result = await DownloadAsync(CreateSut(declaredLength: archive.Length));
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<SerializationError>().Message.ShouldContain("has Content-Range bytes 0-");
+        WorkFiles().ShouldBeEmpty();
+        _server.LogEntries.Count.ShouldBe(2);
     }
 
     [Fact]
@@ -338,5 +427,19 @@ public sealed class WhiteListFlatFileDownloadClientWireMockTest : IDisposable
         // Assert
         elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
         WorkFiles().ShouldBeEmpty();
+    }
+
+    // Declares `length` as the Content-Length of a response to a request without Range, the first of a download. WireMock 2.38 sends
+    // every body chunked and drops a Content-Length set for it, so it can't answer with a body shorter than its Content-Length itself;
+    // the request and the resume still go over the wire.
+    private sealed class DeclaredLengthHandler(long length) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (request.Headers.Range is null)
+                response.Content.Headers.ContentLength = length;
+            return response;
+        }
     }
 }

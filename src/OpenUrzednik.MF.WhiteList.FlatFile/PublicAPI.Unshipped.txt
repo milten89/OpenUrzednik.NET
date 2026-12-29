@@ -23,6 +23,8 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MaxStoreDays.get -> 
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MaxStoreDays.set -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.Timeout.get -> System.TimeSpan?
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.Timeout.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MaxDownloadResumes.get -> int
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.MaxDownloadResumes.set -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.Validate() -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.WhiteListFlatFileOptions() -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.WorkDirectory.get -> string?

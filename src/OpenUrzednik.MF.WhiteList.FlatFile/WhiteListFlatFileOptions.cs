@@ -48,6 +48,13 @@ public sealed class WhiteListFlatFileOptions
     public TimeSpan? Timeout { get; set; }
 
     /// <summary>
+    /// How many times one download may resume after its connection breaks, asking the host for the rest of the archive with HTTP
+    /// <c>Range</c> instead of starting again (#457). 0 switches resuming off; a negative number is invalid. Defaults to 3. Each resume
+    /// is another request, which may count against the host's download limit, and all of them share <see cref="Timeout"/>.
+    /// </summary>
+    public int MaxDownloadResumes { get; set; } = WhiteListFlatFileConnection.DefaultMaxDownloadResumes;
+
+    /// <summary>
     /// How many days the hot store (the refresher's <c>store</c>) keeps, the input of the default retention policy
     /// (<see cref="WhiteListFlatFileNewestDaysRetentionPolicy"/>; a policy of the app's own decides on its own). Must be at least 1.
     /// Defaults to 2.
@@ -100,7 +107,7 @@ public sealed class WhiteListFlatFileOptions
     /// <exception cref="ArgumentException"><see cref="DownloadUrl"/> isn't an absolute <c>https</c> URL without a query or fragment,
     /// <see cref="WorkDirectory"/> is empty or not a rooted path, <see cref="Timeout"/> isn't positive (at most
     /// <see cref="int.MaxValue"/> milliseconds) or <see cref="System.Threading.Timeout.InfiniteTimeSpan"/>,
-    /// <see cref="MaxStoreDays"/> or <see cref="MaxMinistryArchiveDays"/> is less than 1, or <see cref="MaxArchiveDays"/> is
+    /// <see cref="MaxDownloadResumes"/> is negative, <see cref="MaxStoreDays"/> or <see cref="MaxMinistryArchiveDays"/> is less than 1, or <see cref="MaxArchiveDays"/> is
     /// negative, or <see cref="MaxMaskCandidateThreads"/> is set and less than 1.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="DamagedArchive"/> or <see cref="Profile"/> isn't a defined value.</exception>
     public void Validate()
@@ -115,6 +122,11 @@ public sealed class WhiteListFlatFileOptions
             throw new ArgumentException($"Invalid {WhiteListFlatFileConnection.DisplayName} work directory: it must be a rooted path.", nameof(WorkDirectory));
 
         RestOptions.ValidateTimeout(Timeout, WhiteListFlatFileConnection.DisplayName, nameof(Timeout));
+
+        if (MaxDownloadResumes < 0)
+            throw new ArgumentException(
+                $"Invalid {WhiteListFlatFileConnection.DisplayName} download resume limit: {MaxDownloadResumes.ToString(CultureInfo.InvariantCulture)}. It must be 0 (no resume) or more.",
+                nameof(MaxDownloadResumes));
 
         if (MaxStoreDays < 1)
             throw new ArgumentException(
