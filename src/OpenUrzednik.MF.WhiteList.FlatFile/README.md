@@ -47,7 +47,7 @@ The client throws for file-system failures instead of returning them as errors: 
 | `HttpNotFoundError` | A 404 for a day in between, which the ministry should still have (a wrong `DownloadUrl`, a proxy). |
 | `WhiteListFlatFileRateLimitExceededError` (an `HttpRateLimitExceededError`) | A 429, the download limit. `RetryAfter` is the server's `Retry-After`, or else the time until midnight in Warsaw, and then `RetryAfterEstimated` is `true`. |
 | `RequestTimeoutError`, `ConnectionFailedError`, other HTTP errors | The download timed out, the host couldn't be reached, or it answered another status. A `ConnectionFailedError` is also a body that broke or ended before its `Content-Length` and couldn't resume, or broke again after the last resume allowed (see [Resuming a broken download](#resuming-a-broken-download)). |
-| `SerializationError` | An archive over 1 GiB, one that isn't a readable 7z archive of the day's JSON, or a binary day file longer than any valid one (about 8 GiB). Also a resume answered with a `206` for another range than the rest of the archive. |
+| `SerializationError` | An archive over 1 GiB, one that isn't a readable 7z archive of the day's JSON, or a binary day file longer than any valid one (about 8 GiB). Also a resume answered with a `206` that isn't the rest of the archive: another `Content-Range`, or a body that runs past it. |
 | `WhiteListFlatFileDateMismatchError`, `WhiteListFlatFileChecksumMismatchError`, `WhiteListFlatFileChecksumMissingError`, `WhiteListFlatFileChecksumInvalidError`, `WhiteListFlatFileNotSortedError`, `WhiteListFlatFileHeaderInvalidError`, `WhiteListFlatFileCountMismatchError`, `WhiteListFlatFileBlockDamagedError` | The data arrived but failed a check. All of them are `IntegrityCheckFailedError`s. `WhiteListFlatFileBlockDamagedError` carries the offset of the 4 KiB block of a binary day file that doesn't match its checksum (`OffsetMetadataKey`). |
 
 ### Timeouts and resilience
@@ -76,11 +76,11 @@ Don't retry a 429: the host may block the address until midnight, and a retry ma
 
 When the connection breaks while the archive streams, or the body ends before its `Content-Length`, the client asks the host for the rest with HTTP `Range` instead of downloading the whole archive again. `WhiteListFlatFileOptions.MaxDownloadResumes` sets how many times one download may resume: 3 by default, 0 to switch it off. Each resume is another request, which may count against the host's download limit.
 
-A download resumes only when the broken request wrote at least one byte and the `200` it came from had a `Content-Length`, `Accept-Ranges: bytes` and a strong validator: a strong `ETag`, or else a `Last-Modified` at least one second before the response's `Date`. The ministry's host answered a `HEAD` (#450, 14.12.2026) and a ranged request (#457, 29.12.2026) with `Accept-Ranges: bytes` and `Last-Modified` but no `ETag`; whether its plain `200` carries `Accept-Ranges` too isn't checked yet, and without it a download doesn't resume. The resume asks for the rest with `Range: bytes=<written>-` and `If-Range`, at once and within the same `Timeout`, which covers every request of the download:
+A download resumes only when the broken request wrote at least one byte but not the whole archive, and the `200` it came from had a `Content-Length`, `Accept-Ranges: bytes` and a strong validator: a strong `ETag`, or else, with no `ETag` at all, a `Last-Modified` at least one second before the response's `Date`. A weak `ETag` rules a resume out. The ministry's host answers with what a resume needs: a `HEAD` of 29.12.2026's archive on that day (#457) got a `200` with `Accept-Ranges: bytes`, a `Content-Length` of 249 242 039 bytes, a `Last-Modified` of 28.12.2026 21:19:59 GMT, a `Date` about 11 hours later and no `ETag`. A plain `GET` wasn't fetched for this, to avoid a full download. The resume asks for the rest with `Range: bytes=<written>-` and `If-Range`, at once and within the same `Timeout`, which covers every request of the download:
 
-- A `206` with exactly the rest of the archive is appended to the bytes written.
+- A `206` with exactly the rest of the archive is appended to the bytes written. A `206` that ends before the rest does broke too, and resumes again.
 - A `200` means the archive changed since the first bytes: the client drops them and copies the new archive from its start, and a later resume uses the new response's headers.
-- A `206` with any other `Content-Range` fails with `SerializationError`, and nothing from it is written.
+- A `206` with any other `Content-Range` fails with `SerializationError`, and nothing from it is written. So does a `206` whose body runs past its `Content-Range`.
 - A resume that fails itself (another status, a connection that can't be opened, the timeout) returns its own error. A body that breaks after the last resume allowed returns its `ConnectionFailedError`.
 
 Each request has its own `mf_white_list_flat_file.http.get` span, and the broken one is logged as `ConnectionFailed` (1002). A resilience handler can't do this: its retries start the whole request again, while a broken body breaks after the handler has returned the response.
@@ -239,7 +239,7 @@ Every entry has an event id; `WhiteListFlatFileLogEvents` lists them as constant
 | 1109 | `ErrorBodyUnreadable` | Debug | The body of an error response couldn't be read. |
 | 1201 | `EmptyResponse` | Error | Not written today: an archive isn't JSON. |
 | 1202 | `DeserializationFailed` | Error | Not written today: an archive isn't JSON. |
-| 1203 | `DecodingFailed` | Error | A download was longer than 1 GiB, its compressed body couldn't be decompressed, or a resume got a `206` for another range. |
+| 1203 | `DecodingFailed` | Error | A download was longer than 1 GiB, its compressed body couldn't be decompressed, or a resume got a `206` that isn't the rest of the archive. |
 | 2001 | `ValidationFailed` | Debug | `DownloadAsync` of a day after tomorrow (no request was sent), or a check of an invalid NIP or account (the store wasn't asked). |
 | 2002 | `FileRejected` | Warning | An archive or binary day file failed a check. Only the operation, the day and the error code are logged. |
 | 2003 | `DayNotFound` | Warning | A check asked for a day the hot store doesn't have. Only the operation and the day are logged. |
