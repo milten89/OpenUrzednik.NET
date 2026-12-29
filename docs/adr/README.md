@@ -26,7 +26,7 @@ Decisions are recorded in [MADR](https://adr.github.io/madr/) format, see [ADR-0
 | [0020](0020-mutation-testing-of-every-target-branch.md) | Mutation testing as a required check before every release, on every target branch | superseded by [ADR-0028](0028-mutation-testing-in-shards-of-at-most-10-minutes.md) |
 | [0021](0021-transport-subclasses-of-condition-errors.md) | Error details: transport packages, provider and typed subclasses, and a JSON-shaped metadata view | superseded by [ADR-0031](0031-result-pattern-and-error-details-without-the-obsolete-http-members.md) |
 | [0022](0022-record-architecture-decisions-frozen-at-release.md) | Record architecture decisions, frozen at release | released (v1.1.0) |
-| [0023](0023-mf-white-list-provider.md) | MF White List provider (`OpenUrzednik.MF.WhiteList`) | released (v1.1.0) |
+| [0023](0023-mf-white-list-provider.md) | MF White List provider (`OpenUrzednik.MF.WhiteList`) | superseded by [ADR-0032](0032-mf-white-list-provider-with-the-2027-cost-rule.md) |
 | [0024](0024-dependency-policy-with-a-7z-reader.md) | Dependency policy, with a 7z reader for the White List flat-file package | released (v1.1.0) |
 | [0025](0025-telemetry-abstractions-with-metrics.md) | Telemetry abstractions and adapter packages, with per-operation metrics | released (v1.1.0) |
 | [0026](0026-client-api-with-one-public-namespace-per-provider.md) | Client API: simple defaults, internal request shaping, one public namespace per provider | released (v1.1.0) |
@@ -35,3 +35,4 @@ Decisions are recorded in [MADR](https://adr.github.io/madr/) format, see [ADR-0
 | [0029](0029-compatibility-policy-with-marked-caller-only-interfaces.md) | Compatibility policy, with caller-only interfaces marked in code | accepted |
 | [0030](0030-build-time-code-quality-gate.md) | Build-time code-quality gate: analyzers with one owner per rule, local CodeQL, reasoned suppressions | accepted |
 | [0031](0031-result-pattern-and-error-details-without-the-obsolete-http-members.md) | Result pattern, error contract and error details, without the obsolete HTTP members | accepted |
+| [0032](0032-mf-white-list-provider-with-the-2027-cost-rule.md) | MF White List provider (`OpenUrzednik.MF.WhiteList`), with the 2027 cost rule | accepted |
