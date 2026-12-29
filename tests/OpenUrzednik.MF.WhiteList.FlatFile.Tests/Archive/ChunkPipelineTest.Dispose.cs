@@ -14,14 +14,14 @@ public sealed partial class ChunkPipelineTest
     public void Dispose_Always_ReleasesThePoolAndTheQueues()
     {
         // Arrange
-        var pipeline = new ChunkPipeline(BlockLength, depth: 2, consumers: 1, TestContext.Current.CancellationToken);
+        var pipeline = new ChunkPipeline(BlockLength, depth: 2, TestContext.Current.CancellationToken);
 
         // Act
         pipeline.Dispose();
 
         // Assert
         Should.Throw<ObjectDisposedException>(pipeline.Rent);
-        Should.Throw<ObjectDisposedException>(() => pipeline.Take(0));
+        Should.Throw<ObjectDisposedException>(() => pipeline.Take());
         Should.Throw<ObjectDisposedException>(pipeline.Stop);
     }
 
@@ -31,13 +31,13 @@ public sealed partial class ChunkPipelineTest
     {
         // Arrange: a producer blocked in Rent.
         Task<ChunkPipeline.Chunk> rent;
-        using (var pipeline = new ChunkPipeline(BlockLength, depth: 1, consumers: 1, TestContext.Current.CancellationToken))
+        using (var pipeline = new ChunkPipeline(BlockLength, depth: 1, TestContext.Current.CancellationToken))
         {
             Publish(pipeline, 1);
             rent = Task.Run(pipeline.Rent, TestContext.Current.CancellationToken);
             (await StaysIncompleteAsync(rent)).ShouldBeTrue();
 
-            // Act: how the decoder ends a pass: stop, wait for the threads, then dispose (at the end of the block).
+            // Act: how the decoder ends a pass: stop, wait for the producer, then dispose (at the end of the block).
             pipeline.Stop();
             await Should.ThrowAsync<OperationCanceledException>(() => rent);
         }

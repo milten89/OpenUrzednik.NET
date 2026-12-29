@@ -16,18 +16,16 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Archive;
 public sealed partial class ArchiveDecoderTest
 {
     [Theory]
-    [InlineData("valid.7z", -1)]
-    [InlineData("checksum-wrong.7z", -1)]
-    [InlineData("valid.7z", 0)]
-    [InlineData("checksum-wrong.7z", 0)]
-    [InlineData("valid.7z", 1)]
-    [InlineData("checksum-wrong.7z", 1)]
-    public async Task DecodeAsync_InASynchronizationContext_NeverResumesOnIt(string fixture, int path)
+    [InlineData("valid.7z", false)]
+    [InlineData("checksum-wrong.7z", false)]
+    [InlineData("valid.7z", true)]
+    [InlineData("checksum-wrong.7z", true)]
+    public async Task DecodeAsync_InASynchronizationContext_NeverResumesOnIt(string fixture, bool pipelined)
     {
-        // Arrange: path -1 is the single stream, 0 and 1 the pipelined decode with the SHA-512 inline and on a thread (the pipelined
-        // one waits for the producer with await, and its consumer reads block on the calling thread, never on the context).
+        // Arrange: the single stream or the pipelined decode (which waits for the producer with await, and whose consumer reads block
+        // on the calling thread, never on the context).
         var archive = ArchiveFixtures.Bytes(fixture);
-        var pipeline = path < 0 ? null : SmallPipelines[path];
+        var pipeline = pipelined ? SmallPipeline : null;
         var counted = await DecodeOnContextAsync(archive, new YieldSchedule(0), pipeline);
         counted.Directory.Dispose();
         var calls = counted.Schedule.Calls;

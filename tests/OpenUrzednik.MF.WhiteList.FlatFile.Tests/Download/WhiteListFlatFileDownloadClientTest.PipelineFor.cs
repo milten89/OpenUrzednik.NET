@@ -1,5 +1,3 @@
-using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
-
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Download;
@@ -26,7 +24,6 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         pipeline.ShouldNotBeNull();
         pipeline.BlockLength.ShouldBe(1024 * 1024);
         pipeline.Depth.ShouldBe(8);
-        pipeline.Sha512.ShouldBe(ArchivePipelineSettings.DefaultSha512Placement);
     }
 
     [Fact]

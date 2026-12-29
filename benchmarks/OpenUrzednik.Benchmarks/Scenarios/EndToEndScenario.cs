@@ -10,11 +10,12 @@ using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 namespace OpenUrzednik.Benchmarks.Scenarios;
 
 /// <summary>
-/// <c>scenario end-to-end [--source archive|binary|all] [--runs N] [--decode single|inline|thread]</c>: a kept file to a checked day file through the package's public
+/// <c>scenario end-to-end [--source archive|binary|all] [--runs N] [--decode single|inline]</c>: a kept file to a checked day file through the package's public
 /// API (<c>OpenArchiveAsync</c> for the <c>.7z</c>, <c>OpenBinaryAsync</c> for the binary day file), each run in a fresh process:
 /// wall clock, peak working set, managed heap, and the peak disk use of the work folder (sampled every 10 ms, and as the drop of the
 /// volume's free space, which also sees files the sampler can't size). <c>--decode</c> (#487) picks the archive's decode path: <c>single</c>
-/// (the single stream, the default), <c>inline</c> or <c>thread</c> (the pipelined decode with the SHA-512 inline or on its own thread).
+/// (the single stream, the default) or <c>inline</c> (the pipelined decode, with the SHA-512 inline; the run of 28.12.2026 also had
+/// <c>thread</c>, the SHA-512 on its own thread, since removed).
 /// </summary>
 internal static class EndToEndScenario
 {
@@ -95,12 +96,7 @@ internal static class EndToEndScenario
         using var http = new HttpClient();
         var client = new WhiteListFlatFileDownloadClient(http, new WhiteListFlatFileOptions { WorkDirectory = work })
         {
-            Pipeline = DecodeOf(options) switch
-            {
-                "inline" => new ArchivePipelineSettings { Sha512 = Sha512Placement.Inline },
-                "thread" => new ArchivePipelineSettings { Sha512 = Sha512Placement.Thread },
-                _ => null,
-            },
+            Pipeline = DecodeOf(options) == "inline" ? new ArchivePipelineSettings() : null,
         };
 
 #pragma warning disable S1215 // The scenario measures the child's managed heap and allocations: a full collection first gives every run the same clean baseline.
@@ -139,7 +135,7 @@ internal static class EndToEndScenario
     private static string DecodeOf(CommandOptions options)
     {
         var decode = options.Get("--decode", "single");
-        return decode is "single" or "inline" or "thread" ? decode : throw new UsageException("--decode is single, inline or thread.");
+        return decode is "single" or "inline" ? decode : throw new UsageException("--decode is single or inline.");
     }
 
     private static string Mb(IReadOnlyDictionary<string, string> values, string key)

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 
 using Shouldly;
@@ -12,7 +14,7 @@ public sealed partial class PipelineReadStreamTest
     // Publishes the bytes as blocks of at most BlockLength (a pool large enough for all of them) and completes the pipeline.
     private static ChunkPipeline Pipeline(byte[] content)
     {
-        var pipeline = new ChunkPipeline(BlockLength, depth: (content.Length / BlockLength) + 2, consumers: 1, TestContext.Current.CancellationToken);
+        var pipeline = new ChunkPipeline(BlockLength, depth: (content.Length / BlockLength) + 2, TestContext.Current.CancellationToken);
         for (var offset = 0; offset < content.Length; offset += BlockLength)
         {
             var length = Math.Min(BlockLength, content.Length - offset);
@@ -41,14 +43,18 @@ public sealed partial class PipelineReadStreamTest
         return (reads, bytes.ToArray());
     }
 
+    // The hash the stream adds each block to, as the decoder's; most tests don't check it.
+    private static IncrementalHash Sha512() => IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
+
     private static byte[] Sequence(int length) => [.. Enumerable.Range(1, length).Select(value => (byte)value)];
 
     [Fact]
     public void Capabilities_Always_ReadOnlyForward()
     {
         // Arrange
-        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, consumers: 1, TestContext.Current.CancellationToken);
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, TestContext.Current.CancellationToken);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
 
         // Act & Assert
         sut.CanRead.ShouldBeTrue();
@@ -60,8 +66,9 @@ public sealed partial class PipelineReadStreamTest
     public void Members_NotSupported_Throw()
     {
         // Arrange
-        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, consumers: 1, TestContext.Current.CancellationToken);
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, TestContext.Current.CancellationToken);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
 
         // Act & Assert
         Should.Throw<NotSupportedException>(() => sut.Length);

@@ -408,7 +408,7 @@ public sealed partial class ArchiveDecoderTest
         using var directory = new TempDirectory();
 
         // Act: with the production block size the producer's first read covers the whole test JSON, as the decoder's own read does.
-        var result = await DecodeAsync(archive, directory, pipelines: DefaultPipelines);
+        var result = await DecodeAsync(archive, directory, pipelines: [DefaultPipeline]);
 
         // Assert
         ShouldFailToRead(result, directory, UnreadableMessage).Exception.ShouldBeAssignableTo<SharpCompressException>();
@@ -422,20 +422,16 @@ public sealed partial class ArchiveDecoderTest
         // a SerializationError and leaves no file either way.
         var archive = ArchiveFixtures.Bytes("valid.7z");
         archive[568] ^= 0x01;
+        using var directory = new TempDirectory();
+        using var stream = new MemoryStream(archive);
 
-        foreach (var pipeline in SmallPipelines)
-        {
-            using var directory = new TempDirectory();
-            using var stream = new MemoryStream(archive);
+        // Act
+        var result = await DecodeOneAsync(stream, directory, SmallPipeline);
 
-            // Act
-            var result = await DecodeOneAsync(stream, directory, pipeline);
-
-            // Assert
-            result.IsFailure.ShouldBeTrue();
-            directory.Files().ShouldBeEmpty();
-            result.Errors.ShouldHaveSingleItem().ShouldBeOfType<SerializationError>();
-        }
+        // Assert
+        result.IsFailure.ShouldBeTrue();
+        directory.Files().ShouldBeEmpty();
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<SerializationError>();
     }
 
     [Theory]
@@ -508,7 +504,7 @@ public sealed partial class ArchiveDecoderTest
                 var result = await decode;
 
                 // Assert
-                ShouldBeTheDayOrAKnownError(result, directory, Invariant($"run {run}, pipeline {pipeline?.Sha512.ToString() ?? "none"}"));
+                ShouldBeTheDayOrAKnownError(result, directory, Invariant($"run {run}, {(pipeline is null ? "single stream" : "pipelined")}"));
             }
         }
     }

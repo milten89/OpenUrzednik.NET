@@ -2,7 +2,7 @@ using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Archive;
 
-// Shared helpers; tests are in one file per method. The threads here are the producer and the consumers of the pipeline, started with
+// Shared helpers; tests are in one file per method. The threads here are the producer and the consumer of the pipeline, started with
 // Task.Run: a test never waits for time to pass except where it must show that a call stays blocked (a real delay, TimeProvider.System).
 public sealed partial class ChunkPipelineTest
 {
@@ -19,16 +19,16 @@ public sealed partial class ChunkPipelineTest
         pipeline.Publish(chunk, length);
     }
 
-    // Takes every block of a consumer until the end, releasing each; the first byte of each block, in order.
-    private static List<byte> TakeAll(ChunkPipeline pipeline, int consumer)
+    // Takes every block until the end, releasing each; the first byte of each block, in order.
+    private static List<byte> TakeAll(ChunkPipeline pipeline)
     {
         var values = new List<byte>();
-        var chunk = pipeline.Take(consumer);
+        var chunk = pipeline.Take();
         while (chunk is not null)
         {
             values.Add(chunk.Buffer[0]);
             pipeline.Release(chunk);
-            chunk = pipeline.Take(consumer);
+            chunk = pipeline.Take();
         }
 
         return values;

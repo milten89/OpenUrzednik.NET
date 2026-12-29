@@ -14,7 +14,8 @@ public sealed partial class PipelineReadStreamTest
         // Arrange
         var content = Sequence(10);
         using var pipeline = Pipeline(content);
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
         var buffer = new byte[16];
         var total = 0;
 
@@ -34,7 +35,8 @@ public sealed partial class PipelineReadStreamTest
         // Arrange: the decoder's call (on netstandard2.0 through the polyfill, which takes the array overload).
         var content = Sequence(10);
         using var pipeline = Pipeline(content);
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
         var buffer = new byte[16];
         var total = 0;
 
@@ -53,7 +55,8 @@ public sealed partial class PipelineReadStreamTest
     {
         // Arrange
         using var pipeline = Pipeline(Sequence(4));
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
 
         // Act & Assert
         await Should.ThrowAsync<OperationCanceledException>(() => sut.ReadAsync(new byte[4], 0, 4, new CancellationToken(canceled: true)));
@@ -65,7 +68,8 @@ public sealed partial class PipelineReadStreamTest
     {
         // Arrange
         using var pipeline = Pipeline(Sequence(4));
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
 
         // Act & Assert
         await Should.ThrowAsync<OperationCanceledException>(() => sut.ReadAsync(new byte[4].AsMemory(), new CancellationToken(canceled: true)).AsTask());
@@ -81,8 +85,9 @@ public sealed partial class PipelineReadStreamTest
     public async Task ReadAsync_PipelineStoppedWhileWaiting_ThrowsOperationCanceledException()
     {
         // Arrange: nothing published, so the read waits.
-        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, consumers: 1, TestContext.Current.CancellationToken);
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, TestContext.Current.CancellationToken);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
         var read = Task.Run(() => sut.ReadAsync(new byte[4], 0, 4, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
 
         // Act

@@ -19,7 +19,8 @@ public sealed partial class PipelineReadStreamTest
         // Arrange: 10 bytes in blocks of 4, 4 and 2.
         var content = Sequence(10);
         using var pipeline = Pipeline(content);
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
 
         // Act
         var (_, bytes) = ReadAll(sut, size);
@@ -33,7 +34,8 @@ public sealed partial class PipelineReadStreamTest
     {
         // Arrange
         using var pipeline = Pipeline(Sequence(10));
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
 
         // Act
         var (reads, _) = ReadAll(sut, 100);
@@ -47,7 +49,8 @@ public sealed partial class PipelineReadStreamTest
     {
         // Arrange
         using var pipeline = Pipeline(Sequence(8));
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
 
         // Act
         var (reads, _) = ReadAll(sut, 3);
@@ -61,7 +64,8 @@ public sealed partial class PipelineReadStreamTest
     {
         // Arrange
         using var pipeline = Pipeline(Sequence(4));
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
         var buffer = new byte[8];
 
         // Act
@@ -76,8 +80,9 @@ public sealed partial class PipelineReadStreamTest
     public void Read_ZeroCount_ReturnsZeroWithoutWaitingForABlock()
     {
         // Arrange: nothing published and nothing completed, so a read that waited would never return.
-        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, consumers: 1, TestContext.Current.CancellationToken);
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, TestContext.Current.CancellationToken);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
 
         // Act & Assert
         sut.Read(new byte[4], 0, 0).ShouldBe(0);
@@ -88,7 +93,8 @@ public sealed partial class PipelineReadStreamTest
     {
         // Arrange
         using var pipeline = Pipeline(Sequence(1));
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
         var buffer = new byte[4];
 
         // Act
@@ -106,7 +112,7 @@ public sealed partial class PipelineReadStreamTest
     public void Read_EmptyBlocksAmongTheData_SkipsThem()
     {
         // Arrange: an empty first block (the producer's "the JSON has begun") and an empty block in the middle.
-        using var pipeline = new ChunkPipeline(BlockLength, depth: 4, consumers: 1, TestContext.Current.CancellationToken);
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 4, TestContext.Current.CancellationToken);
         var lengths = new[] { 0, 2, 0, 3 };
         foreach (var length in lengths)
         {
@@ -116,7 +122,8 @@ public sealed partial class PipelineReadStreamTest
         }
 
         pipeline.Complete();
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
 
         // Act
         var (_, bytes) = ReadAll(sut, 100);
@@ -129,13 +136,14 @@ public sealed partial class PipelineReadStreamTest
     public void Read_ProducerFailedAfterSomeBlocks_ReturnsThemThenThrowsTheException()
     {
         // Arrange
-        using var pipeline = new ChunkPipeline(BlockLength, depth: 4, consumers: 1, TestContext.Current.CancellationToken);
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 4, TestContext.Current.CancellationToken);
         var chunk = pipeline.Rent();
         chunk.Buffer.AsSpan().Fill(9);
         pipeline.Publish(chunk, BlockLength);
         var failure = new IOException("the archive broke");
         pipeline.Fail(failure);
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
         var buffer = new byte[BlockLength];
 
         // Act
@@ -148,13 +156,13 @@ public sealed partial class PipelineReadStreamTest
     }
 
     [Fact]
-    public void Read_WithAHash_HashesEveryByteOfEveryBlockOnce()
+    public void Read_ShortLastBlock_HashesEveryByteOfEveryBlockOnce()
     {
         // Arrange: 10 bytes, the last block short.
         var content = Sequence(10);
         using var pipeline = Pipeline(content);
-        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
-        using var sut = new PipelineReadStream(pipeline, 0, sha);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
 
         // Act
         var (_, bytes) = ReadAll(sut, 3);
@@ -168,7 +176,7 @@ public sealed partial class PipelineReadStreamTest
     public void Read_BlocksReleased_LetAProducerWithASmallPoolFinish()
     {
         // Arrange: a pool of 2 blocks for 50 blocks, published from another thread.
-        using var pipeline = new ChunkPipeline(BlockLength, depth: 2, consumers: 1, TestContext.Current.CancellationToken);
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 2, TestContext.Current.CancellationToken);
         var content = Sequence(200);
         var producer = Task.Run(() =>
         {
@@ -181,7 +189,8 @@ public sealed partial class PipelineReadStreamTest
 
             pipeline.Complete();
         }, TestContext.Current.CancellationToken);
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
 
         // Act
         var (_, bytes) = ReadAll(sut, 7);
@@ -197,7 +206,8 @@ public sealed partial class PipelineReadStreamTest
     {
         // Arrange
         using var pipeline = Pipeline(Sequence(6));
-        using var sut = new PipelineReadStream(pipeline, 0, hash: null);
+        using var sha = Sha512();
+        using var sut = new PipelineReadStream(pipeline, sha);
         Span<byte> buffer = stackalloc byte[8];
 
         // Act

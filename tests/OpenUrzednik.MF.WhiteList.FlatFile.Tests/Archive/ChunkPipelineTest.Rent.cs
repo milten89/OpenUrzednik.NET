@@ -10,7 +10,7 @@ public sealed partial class ChunkPipelineTest
     public void Rent_Always_GivesBlocksOfTheBlockLength()
     {
         // Arrange
-        using var pipeline = new ChunkPipeline(BlockLength, depth: 2, consumers: 1, TestContext.Current.CancellationToken);
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 2, TestContext.Current.CancellationToken);
 
         // Act
         var first = pipeline.Rent();
@@ -26,14 +26,14 @@ public sealed partial class ChunkPipelineTest
     public async Task Rent_EveryBlockInFlight_WaitsForARelease()
     {
         // Arrange: a pool of 2; both blocks are published and not taken, so a producer that reads on would hold a third.
-        using var pipeline = new ChunkPipeline(BlockLength, depth: 2, consumers: 1, TestContext.Current.CancellationToken);
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 2, TestContext.Current.CancellationToken);
         Publish(pipeline, 1);
         Publish(pipeline, 2);
         var rent = Task.Run(pipeline.Rent, TestContext.Current.CancellationToken);
 
         // Act
         var waiting = await StaysIncompleteAsync(rent);
-        var taken = pipeline.Take(0).ShouldNotBeNull();
+        var taken = pipeline.Take().ShouldNotBeNull();
         pipeline.Release(taken);
 
         // Assert: the released block is the one the producer gets.
@@ -45,7 +45,7 @@ public sealed partial class ChunkPipelineTest
     public async Task Rent_ConsumerStalled_CapsThePublishedBlocksAtTheDepth()
     {
         // Arrange: nothing takes a block, and a producer publishes until it is stopped.
-        using var pipeline = new ChunkPipeline(BlockLength, depth: 3, consumers: 1, TestContext.Current.CancellationToken);
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 3, TestContext.Current.CancellationToken);
         var published = 0;
         var producer = Task.Run(() =>
         {
@@ -70,7 +70,7 @@ public sealed partial class ChunkPipelineTest
     public async Task Rent_Stopped_ThrowsOperationCanceledException()
     {
         // Arrange: the pool is empty, so Rent waits.
-        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, consumers: 1, TestContext.Current.CancellationToken);
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, TestContext.Current.CancellationToken);
         Publish(pipeline, 1);
         var rent = Task.Run(pipeline.Rent, TestContext.Current.CancellationToken);
         (await StaysIncompleteAsync(rent)).ShouldBeTrue();
@@ -86,7 +86,7 @@ public sealed partial class ChunkPipelineTest
     public void Rent_StoppedWithFreeBlocks_Throws()
     {
         // Arrange
-        using var pipeline = new ChunkPipeline(BlockLength, depth: 2, consumers: 1, TestContext.Current.CancellationToken);
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 2, TestContext.Current.CancellationToken);
         pipeline.Stop();
 
         // Act & Assert: a producer that is stopped doesn't read on while the pool has blocks.

@@ -10,7 +10,7 @@ public sealed partial class ChunkPipelineTest
     public void ThrowIfFailed_NoFailure_DoesNothing()
     {
         // Arrange
-        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, consumers: 1, TestContext.Current.CancellationToken);
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, TestContext.Current.CancellationToken);
         pipeline.Complete();
 
         // Act & Assert
@@ -21,7 +21,7 @@ public sealed partial class ChunkPipelineTest
     public void ThrowIfFailed_FailureAfterTheBlocksCompleted_ThrowsTheSameException()
     {
         // Arrange
-        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, consumers: 1, TestContext.Current.CancellationToken);
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, TestContext.Current.CancellationToken);
         var failure = new IOException("the next entry broke");
         pipeline.Complete();
         pipeline.Fail(failure);
@@ -34,7 +34,7 @@ public sealed partial class ChunkPipelineTest
     public void ThrowIfFailed_Failure_KeepsTheOriginalStackTrace()
     {
         // Arrange
-        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, consumers: 1, TestContext.Current.CancellationToken);
+        using var pipeline = new ChunkPipeline(BlockLength, depth: 1, TestContext.Current.CancellationToken);
         IOException failure;
         try
         {

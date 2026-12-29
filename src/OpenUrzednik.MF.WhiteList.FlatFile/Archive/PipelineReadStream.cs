@@ -3,12 +3,12 @@ using System.Security.Cryptography;
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 
 /// <summary>
-/// One consumer's view of a <see cref="ChunkPipeline"/> as a read-only stream: the JSON decoder reads the producer's blocks through it,
-/// and, with a <paramref name="hash"/>, every block that is taken is added to the hash first, so the JSON is checked in the same
-/// pass as it is decoded (<see cref="Sha512Placement.Inline"/>). Reads, the asynchronous ones included, wait on the calling thread for
-/// the next block: the producer's own work, not this stream's, is the wait. It doesn't own the pipeline or the hash.
+/// The consumer's view of a <see cref="ChunkPipeline"/> as a read-only stream: the JSON decoder reads the producer's blocks through it,
+/// and every block that is taken is added to <paramref name="hash"/> first, so the JSON is checked in the same pass as it is decoded.
+/// Reads, the asynchronous ones included, wait on the calling thread for the next block: the producer's own work, not this stream's,
+/// is the wait. It doesn't own the pipeline or the hash.
 /// </summary>
-internal sealed class PipelineReadStream(ChunkPipeline pipeline, int consumer, IncrementalHash? hash) : Stream
+internal sealed class PipelineReadStream(ChunkPipeline pipeline, IncrementalHash hash) : Stream
 {
     private ChunkPipeline.Chunk? _chunk;
     private int _offset;
@@ -87,13 +87,13 @@ internal sealed class PipelineReadStream(ChunkPipeline pipeline, int consumer, I
 
     private bool TakeChunk()
     {
-        var chunk = pipeline.Take(consumer);
+        var chunk = pipeline.Take();
         _chunk = chunk;
         _offset = 0;
         if (chunk is null)
             return false;
 
-        hash?.AppendData(chunk.Buffer, 0, chunk.Length);
+        hash.AppendData(chunk.Buffer, 0, chunk.Length);
         return true;
     }
 }

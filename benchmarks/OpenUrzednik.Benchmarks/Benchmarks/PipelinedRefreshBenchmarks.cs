@@ -14,17 +14,17 @@ public enum RefreshDecode
     /// <summary>The single stream (<c>DecodeMethod.SingleStream</c>, Balanced's default).</summary>
     SingleStream,
 
-    /// <summary>The pipelined decode with the JSON's SHA-512 on the calling flow.</summary>
+    /// <summary>
+    /// The pipelined decode (<c>DecodeMethod.Pipelined</c>, Speed's default) with the JSON's SHA-512 on the calling flow. The name
+    /// matches the run of 28.12.2026, which also measured the SHA-512 on a thread of its own, since removed (#487).
+    /// </summary>
     PipelinedInline,
-
-    /// <summary>The pipelined decode with the JSON's SHA-512 on a thread of its own.</summary>
-    PipelinedThread,
 }
 
 /// <summary>
 /// #487: the package's refresh, <c>.7z</c> to a checked day file through <c>OpenArchiveAsync</c>, by decode path
-/// (<see cref="Decode"/>). The pipelined settings are the package's defaults, with the SHA-512 placement set per case through the
-/// client's internal <c>Pipeline</c>. One restore per iteration; the day is checked and disposed after each.
+/// (<see cref="Decode"/>). The pipelined case sets the client's internal <c>Pipeline</c> to the package's defaults, whatever the
+/// machine's profile choice. One restore per iteration; the day is checked and disposed after each.
 /// </summary>
 [MemoryDiagnoser]
 [Config(typeof(FlatFileConfig))]
@@ -34,7 +34,7 @@ public class PipelinedRefreshBenchmarks : DataBenchmark, IDisposable
     private WhiteListFlatFileDownloadClient? _client;
     private WhiteListFlatFileDay? _restored;
 
-    [Params(RefreshDecode.SingleStream, RefreshDecode.PipelinedInline, RefreshDecode.PipelinedThread)]
+    [Params(RefreshDecode.SingleStream, RefreshDecode.PipelinedInline)]
     public RefreshDecode Decode { get; set; }
 
     [GlobalSetup]
@@ -48,12 +48,7 @@ public class PipelinedRefreshBenchmarks : DataBenchmark, IDisposable
         _http = new HttpClient();
         _client = new WhiteListFlatFileDownloadClient(_http, new WhiteListFlatFileOptions { WorkDirectory = Work })
         {
-            Pipeline = Decode switch
-            {
-                RefreshDecode.PipelinedInline => new ArchivePipelineSettings { Sha512 = Sha512Placement.Inline },
-                RefreshDecode.PipelinedThread => new ArchivePipelineSettings { Sha512 = Sha512Placement.Thread },
-                _ => null,
-            },
+            Pipeline = Decode == RefreshDecode.PipelinedInline ? new ArchivePipelineSettings() : null,
         };
     }
 

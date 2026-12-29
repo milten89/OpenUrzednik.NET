@@ -14,23 +14,15 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Archive;
 
 public sealed partial class ArchiveDecoderTest
 {
-    // The pipelined paths the helpers run besides the single stream: small blocks and a shallow pool, so the pipeline hands over many
-    // blocks, with the SHA-512 inline and on a thread of its own (#487).
-    internal static readonly ArchivePipelineSettings[] SmallPipelines =
-    [
-        new() { BlockLength = 64, Depth = 2, Sha512 = Sha512Placement.Inline },
-        new() { BlockLength = 64, Depth = 2, Sha512 = Sha512Placement.Thread },
-    ];
+    // The pipelined path the helpers run besides the single stream: small blocks and a shallow pool, so the pipeline hands over many
+    // blocks (#487).
+    internal static readonly ArchivePipelineSettings SmallPipeline = new() { BlockLength = 64, Depth = 2 };
 
-    // The same placements with the production block size and depth: a block holds the whole test JSON.
-    internal static readonly ArchivePipelineSettings[] DefaultPipelines =
-    [
-        new() { Sha512 = Sha512Placement.Inline },
-        new() { Sha512 = Sha512Placement.Thread },
-    ];
+    // The production block size and depth: a block holds the whole test JSON.
+    internal static readonly ArchivePipelineSettings DefaultPipeline = new();
 
-    // The single stream (null) and the pipelined paths.
-    private static readonly ArchivePipelineSettings?[] AllPaths = [null, .. SmallPipelines];
+    // The single stream (null) and the pipelined path.
+    private static readonly ArchivePipelineSettings?[] AllPaths = [null, SmallPipeline];
 
     private static Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(byte[] archive, TempDirectory directory, DecoderSettings? settings = null,
         ArchivePipelineSettings[]? pipelines = null)
@@ -46,11 +38,11 @@ public sealed partial class ArchiveDecoderTest
         using (archive)
         {
             var single = await DecodeOneAsync(archive, directory, pipeline: null, settings);
-            foreach (var pipeline in pipelines ?? SmallPipelines)
+            foreach (var pipeline in pipelines ?? [SmallPipeline])
             {
                 using var other = new TempDirectory();
                 var result = await DecodeOneAsync(archive, other, pipeline, settings);
-                await ShouldMatchAsync(single, directory, result, other, Invariant($"{pipeline.Sha512}, {pipeline.BlockLength}-byte blocks"));
+                await ShouldMatchAsync(single, directory, result, other, Invariant($"{pipeline.BlockLength}-byte blocks"));
             }
 
             return single;

@@ -17,9 +17,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 /// <para>
 /// A producer thread of its own (<see cref="TaskCreationOptions.LongRunning"/>) owns SharpCompress's reader: it reads the entries in
 /// archive order, reads the <c>.sha512sum</c> itself, and cuts the JSON into blocks (<see cref="ChunkPipeline"/>). The calling flow is
-/// the consumer: the JSON decoder reads the blocks through a <see cref="PipelineReadStream"/> and writes the day file. The JSON's
-/// SHA-512 runs on the calling flow as the blocks are read (<see cref="Sha512Placement.Inline"/>) or on a second consumer thread
-/// (<see cref="Sha512Placement.Thread"/>).
+/// the consumer: the JSON decoder reads the blocks through a <see cref="PipelineReadStream"/>, which adds each block to the JSON's
+/// SHA-512 as it is taken, and writes the day file. A second consumer thread for the SHA-512 measured 1.4 % faster on both builds
+/// (#487, docs/benchmarks/2026-12-28-pipelined-refresh), under the 2 % a thread of its own had to gain, so there is none.
 /// </para>
 /// <para>
 /// Each archive gets the result the single stream gives it, with one exception: what the producer throws from SharpCompress or the
@@ -30,8 +30,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 /// at different places, and a JSON error among them can come first (a serialization error either way).
 /// </para>
 /// <para>
-/// Whatever ends the pass (a result, an exception, the caller's cancellation), the pipeline is stopped
-/// and both threads have ended before the method returns, so no thread runs on and the day file is deleted after the last write.
+/// Whatever ends the pass (a result, an exception, the caller's cancellation), the pipeline is stopped and the producer thread has
+/// ended before the method returns, so no thread runs on and the day file is deleted after the last write.
 /// </para>
 /// </remarks>
 internal static partial class ArchiveDecoder
@@ -39,33 +39,28 @@ internal static partial class ArchiveDecoder
     private static async Task<OpenUrzednikResult<BinaryDayInfo>> DecodeEntriesPipelinedAsync(IArchive sevenZip, string checksumKey, string outputPath,
         DateOnly expectedDate, DecoderSettings settings, ArchivePipelineSettings pipelineSettings, CancellationToken cancellationToken)
     {
-        var hashOnThread = pipelineSettings.Sha512 == Sha512Placement.Thread;
-        using var pipeline = new ChunkPipeline(pipelineSettings.BlockLength, pipelineSettings.Depth, hashOnThread ? 2 : 1, cancellationToken);
+        using var pipeline = new ChunkPipeline(pipelineSettings.BlockLength, pipelineSettings.Depth, cancellationToken);
         // Stryker disable once Statement : equivalent, IncrementalHash holds no file or lock; disposing it only frees its hash state early
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
         var state = new PipelineState(checksumKey, outputPath, expectedDate, settings);
 
-        // Threads of their own: they wait for the other side, which a pool thread shouldn't.
+        // A thread of its own: it waits for the consumer, which a pool thread shouldn't.
         var producer = Task.Factory.StartNew(() => Produce(sevenZip, pipeline, state), CancellationToken.None, TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
-        var hasher = hashOnThread
-            ? Task.Factory.StartNew(() => HashBlocks(pipeline, sha), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
-            : null;
 
-        pipelineSettings.Started?.Invoke(producer, hasher);
+        pipelineSettings.Started?.Invoke(producer);
 
         OpenUrzednikResult<BinaryDayInfo> result;
         try
         {
-            result = await ConsumeAsync(pipeline, producer, hasher, hashOnThread ? null : sha, state, cancellationToken).ConfigureAwait(false);
+            result = await ConsumeAsync(pipeline, producer, sha, state, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            // Wait for both threads without throwing: an exception in flight stays the one the caller gets (a thread's own exception
-            // reaches the caller below, or is the one that was thrown).
+            // Wait for the producer without throwing: an exception in flight stays the one the caller gets (the producer's own
+            // exception reaches the caller below, or is the one that was thrown).
             pipeline.Stop();
-            Task[] running = hasher is null ? [producer] : [producer, hasher];
-            await Task.WhenAny(Task.WhenAll(running)).ConfigureAwait(false);
+            await Task.WhenAny(producer).ConfigureAwait(false);
 
             // As in the single stream: a day decoded before its checksum failed, the archive broke or the caller cancelled isn't kept.
             if (state.Info is not null && !state.Kept)
@@ -79,10 +74,10 @@ internal static partial class ArchiveDecoder
     }
 
     // The calling flow's part: the JSON through the decoder, then the checks of what the producer found after it.
-    private static async Task<OpenUrzednikResult<BinaryDayInfo>> ConsumeAsync(ChunkPipeline pipeline, Task producer, Task<byte[]?>? hasher,
-        IncrementalHash? inlineSha, PipelineState state, CancellationToken cancellationToken)
+    private static async Task<OpenUrzednikResult<BinaryDayInfo>> ConsumeAsync(ChunkPipeline pipeline, Task producer, IncrementalHash sha,
+        PipelineState state, CancellationToken cancellationToken)
     {
-        using var json = new PipelineReadStream(pipeline, 0, inlineSha);
+        using var json = new PipelineReadStream(pipeline, sha);
 
         // A .sha512sum before the JSON that holds no checksum ends the pipeline before the JSON starts, as the single stream spares
         // decoding it; a producer that failed before the JSON throws here.
@@ -104,7 +99,7 @@ internal static partial class ArchiveDecoder
             return failure.GetValueOrDefault();
 
         // The entries were checked: the producer went through both, so the checksum was read and the JSON decoded.
-        var actual = inlineSha is null ? (await hasher!.ConfigureAwait(false))! : inlineSha.GetHashAndReset();
+        var actual = sha.GetHashAndReset();
         var expected = state.Expected!;
         if (!actual.AsSpan().SequenceEqual(expected))
         {
@@ -117,7 +112,7 @@ internal static partial class ArchiveDecoder
     }
 
     // The producer thread: the entries in archive order, the JSON as blocks and the .sha512sum into the state. Everything it throws
-    // from SharpCompress or the archive stream goes to the consumers through the pipeline; the caller's cancellation and the stop of a
+    // from SharpCompress or the archive stream goes to the consumer through the pipeline; the caller's cancellation and the stop of a
     // pass that is over end it quietly, and the thread ends the pipeline whatever else it throws (its own bug: the task's exception).
     private static void Produce(IArchive sevenZip, ChunkPipeline pipeline, PipelineState state)
     {
@@ -205,28 +200,6 @@ internal static partial class ArchiveDecoder
         }
         while (read != 0 && length < buffer.Length);
         return length;
-    }
-
-    // The second consumer's thread (Sha512Placement.Thread): every block into the hash; null when the pass is stopped.
-    private static byte[]? HashBlocks(ChunkPipeline pipeline, IncrementalHash sha)
-    {
-        try
-        {
-            var chunk = pipeline.Take(1);
-            while (chunk is not null)
-            {
-                sha.AppendData(chunk.Buffer, 0, chunk.Length);
-                pipeline.Release(chunk);
-                chunk = pipeline.Take(1);
-            }
-
-            return sha.GetHashAndReset();
-        }
-        catch (OperationCanceledException)
-        {
-            // The pass is over before the JSON ended: no hash is wanted.
-            return null;
-        }
     }
 
     // What the pass is given, and what the producer finds and the calling flow reads once the producer's task has ended: the checksum
