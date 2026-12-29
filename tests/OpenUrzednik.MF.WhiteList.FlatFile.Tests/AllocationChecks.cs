@@ -28,7 +28,8 @@ internal static class AllocationChecks
     /// later call can read bytes the thread never allocated: when a background GC ends its mark phase, it voids every thread's allocation
     /// context without taking the unused part off the thread's count (<c>void_allocation</c> in dotnet/runtime's <c>gc.cpp</c>), so
     /// <see cref="GC.GetAllocatedBytesForCurrentThread"/> grows by up to one allocation context (about 8 KB) during whichever call is
-    /// running. A single measured call after a warm-up call read 4,824 bytes once on CI where the path allocates nothing (#572). The
+    /// running (dotnet/runtime#134724 reports the same growth around a <c>Thread.SpinWait</c>). A single measured call after a warm-up
+    /// call read 4,824 bytes once on CI where the path allocates nothing (#572). The
     /// fewest can't hide an allocation of every call: each call's reading holds it, so the fewest does too. It hides only an allocation
     /// some call skips, which a single measured call missed as well whenever that call was one of those that skip it.
     /// </remarks>
