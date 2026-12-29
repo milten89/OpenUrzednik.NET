@@ -1,8 +1,11 @@
 using System.Diagnostics.CodeAnalysis;
 
+using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 using OpenUrzednik.MF.WhiteList.FlatFile.Json;
+using OpenUrzednik.TestCommon;
 
 using SharpCompress.Common;
 
@@ -30,10 +33,11 @@ public sealed partial class ArchiveDecoderTest
         internal void ShouldHaveEnded() => Started.ShouldNotBeNull().IsCompleted.ShouldBeTrue();
     }
 
-    // The archive's bytes; its reads record the thread they ran on, and the read that starts at `failAt` fails with `exception`. The
+    // The archive's bytes; its reads record the thread they ran on, and the read that starts at `failAt` runs `beforeFailing`, then fails
+    // with `exception` (none: the read goes on). The
     // packed data of valid.7z and large-unsorted.7z is read from position 32 on (SharpCompress reads the whole entry in one call
     // from valid.7z and in 128 KiB steps from large-unsorted.7z), after the start header and the file list.
-    private sealed class ProbeStream(byte[] bytes, long failAt = -1, Exception? exception = null) : MemoryStream(bytes)
+    private sealed class ProbeStream(byte[] bytes, long failAt = -1, Exception? exception = null, Action? beforeFailing = null) : MemoryStream(bytes)
     {
         private readonly List<(int Id, bool InThePool)> _threads = [];
 
@@ -65,8 +69,12 @@ public sealed partial class ArchiveDecoderTest
             lock (_threads)
                 _threads.Add((Environment.CurrentManagedThreadId, Thread.CurrentThread.IsThreadPoolThread));
 
-            if (Position == failAt)
-                throw exception!;
+            if (Position != failAt)
+                return;
+
+            beforeFailing?.Invoke();
+            if (exception is not null)
+                throw exception;
         }
     }
 
@@ -251,6 +259,103 @@ public sealed partial class ArchiveDecoderTest
         exception.ShouldBeAssignableTo<OperationCanceledException>().CancellationToken.ShouldBe(cancelled);
         directory.Files().ShouldBeEmpty();
         producer.Started.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task DecodeAsync_Pipelined_CancelledAfterTheHeaderWasRead_ThrowsWithoutStartingAThread()
+    {
+        // Arrange: the token is cancelled while the next header is read, the last read that watches the token; what follows (SharpCompress
+        // opening the archive and listing it) doesn't, so only the pass itself can see the cancellation, before its thread starts.
+        var producer = new StartedProducer();
+        using var directory = new TempDirectory();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var archive = new CountingStream(ArchiveFixtures.Bytes("valid.7z"), source, cancelAt: SevenZipStartHeader.Length + 1);
+
+        // Act
+        var exception = await Should.ThrowAsync<Exception>(() => ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day,
+            new DecoderSettings(), Pipeline(started: producer.Capture), source.Token));
+
+        // Assert
+        exception.ShouldBeAssignableTo<OperationCanceledException>().CancellationToken.ShouldBe(source.Token);
+        directory.Files().ShouldBeEmpty();
+        producer.Started.ShouldBeNull();
+    }
+
+    [Fact]
+    [SuppressMessage("Reliability", "CA2025:Do not pass IDisposable instances into unawaited tasks", Justification = "The test reads the status of the task DecodeAsync returns before awaiting it, and awaits it before the stream and the directory are disposed.")]
+    public async Task DecodeAsync_Pipelined_CancelledWhileTheProducerIsInARead_WaitsForItWithoutResumingOnTheCallersContext()
+    {
+        // Arrange: the producer thread cancels the token inside its first read of the packed data and stays in that read until the
+        // test lets it go. The consumer throws the cancellation at once and must then wait for the producer, so the call is still open
+        // when it returns; the test lets the producer go after that, so the wait is on a producer that hasn't ended, with the caller's
+        // context current when the call starts.
+        var producer = new StartedProducer();
+        using var directory = new TempDirectory();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var held = new ManualResetEventSlim();
+        using var archive = new ProbeStream(ArchiveFixtures.Bytes("valid.7z"), failAt: 32, beforeFailing: () =>
+        {
+            source.Cancel();
+            held.Wait();
+        });
+        var context = new CountingSynchronizationContext();
+        var previous = SynchronizationContext.Current;
+        Task<OpenUrzednikResult<BinaryDayInfo>>? decode = null;
+
+        // Act
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            decode = ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day, new DecoderSettings(),
+                Pipeline(started: producer.Capture), source.Token);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        var open = !decode.IsCompleted;
+        held.Set();
+        var exception = await Should.ThrowAsync<Exception>(decode);
+
+        // Assert
+        open.ShouldBeTrue();
+        exception.ShouldBeAssignableTo<OperationCanceledException>().CancellationToken.ShouldBe(source.Token);
+        context.Posts.ShouldBe(0);
+        directory.Files().ShouldBeEmpty();
+        producer.ShouldHaveEnded();
+    }
+
+    [Fact]
+    public async Task DecodeAsync_Pipelined_ProducerFailsAfterTheJsonFailed_ThrowsTheProducersException()
+    {
+        // Arrange: large-unsorted.7z fails on its second hash, in the first block. The day file's wrapper holds the consumer until the
+        // producer is in its second read of the packed data (it needs it for the fourth 64 KiB block, and the pool of 8 blocks never
+        // stops it before), which throws a type no catch names: the producer's task faults after the consumer had the JSON's error, and
+        // the call throws the fault, not the error.
+        var producer = new StartedProducer();
+        var failure = new InvalidOperationException("a bug");
+        using var directory = new TempDirectory();
+        using var reached = new ManualResetEventSlim();
+        using var archive = new ProbeStream(ArchiveFixtures.Bytes("large-unsorted.7z"), failAt: 32 + 131_072, exception: failure, beforeFailing: reached.Set);
+        var settings = new DecoderSettings
+        {
+            WrapFile = file =>
+            {
+                reached.Wait();
+                return file;
+            },
+        };
+
+        // Act
+        var exception = await Should.ThrowAsync<InvalidOperationException>(() => ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"),
+            ArchiveFixtures.Day, settings, Pipeline(blockLength: 64 * 1024, depth: ArchivePipelineSettings.DefaultDepth, started: producer.Capture),
+            TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ShouldBeSameAs(failure);
+        directory.Files().ShouldBeEmpty();
+        producer.ShouldHaveEnded();
     }
 
     [Fact]
