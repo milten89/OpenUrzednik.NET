@@ -140,8 +140,8 @@ public sealed partial class ChunkPipelineTest
         // Act
         await source.CancelAsync();
 
-        // Assert
-        await Should.ThrowAsync<OperationCanceledException>(() => take);
+        // Assert: with the caller's token, as the single stream throws it.
+        (await Should.ThrowAsync<OperationCanceledException>(() => take)).CancellationToken.ShouldBe(source.Token);
     }
 
     [Fact]

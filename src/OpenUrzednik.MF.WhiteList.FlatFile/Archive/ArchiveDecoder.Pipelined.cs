@@ -132,7 +132,8 @@ internal static partial class ArchiveDecoder
         }
         catch (OperationCanceledException)
         {
-            // The caller cancelled or the pass ended before the producer did: whoever did that returns or throws.
+            // The caller cancelled or the pass ended before the producer did: whoever did that returns or throws. Complete, below,
+            // then ends the blocks cut short, so the consumer throws the cancellation instead of reading a cut JSON as its end.
         }
         finally
         {

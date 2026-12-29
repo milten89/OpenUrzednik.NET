@@ -225,8 +225,8 @@ public sealed partial class ArchiveDecoderTest
         var exception = await Should.ThrowAsync<Exception>(() => ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day,
             new DecoderSettings(), Pipeline(started: producer.Capture), source.Token));
 
-        // Assert
-        exception.ShouldBeAssignableTo<OperationCanceledException>();
+        // Assert: the caller's cancellation, with the caller's token, as the single stream throws it.
+        exception.ShouldBeAssignableTo<OperationCanceledException>().CancellationToken.ShouldBe(source.Token);
         directory.Files().ShouldBeEmpty();
         archive.BytesRead.ShouldBeLessThan(archive.Length / 2);
         producer.ShouldHaveEnded();
@@ -264,7 +264,7 @@ public sealed partial class ArchiveDecoderTest
             settings, Pipeline(started: producer.Capture), source.Token));
 
         // Assert
-        exception.ShouldBeAssignableTo<OperationCanceledException>();
+        exception.ShouldBeAssignableTo<OperationCanceledException>().CancellationToken.ShouldBe(source.Token);
         directory.Files().ShouldBeEmpty();
         producer.ShouldHaveEnded();
     }
