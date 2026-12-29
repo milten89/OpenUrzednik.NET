@@ -46,7 +46,6 @@ public partial class RestRequestExecutorTest
 
     [Theory]
     [InlineData("\"v1\"", "\"v1\"")]
-    [InlineData("W/\"v1\"", LastModifiedText)]
     [InlineData(null, LastModifiedText)]
     public async Task DownloadAsync_Resume_Validators_AsksWithTheStrongETagElseLastModified(string? eTag, string expectedIfRange)
     {
@@ -240,7 +239,7 @@ public partial class RestRequestExecutorTest
         handler.Requests.Count.ShouldBe(2);
         spans[1].Received(1).SetTag("error.type", SerializationError.ErrorCode);
         spans[1].Received(1).SetStatus(OpenUrzednikSpanStatus.Error, "Range mismatch");
-        logger.Received(1).Log(OpenUrzednikLogLevel.Error, RestLogEvents.DecodingFailed, null, "{provider} response from {path} has a Content-Range other than the one requested",
+        logger.Received(1).Log(OpenUrzednikLogLevel.Error, RestLogEvents.DecodingFailed, null, "{provider} response from {path} isn't the rest of the body requested",
             "provider", "test", "path", ArchivePath);
     }
 
@@ -303,7 +302,7 @@ public partial class RestRequestExecutorTest
 
     public static TheoryData<string> MissingResumeConditions => new()
     {
-        "no-resumes", "no-content-length", "no-accept-ranges", "accept-ranges-none", "no-validator", "weak-etag-only", "no-date",
+        "no-resumes", "no-content-length", "no-accept-ranges", "accept-ranges-none", "no-validator", "weak-etag", "no-date",
         "date-999ms", "nothing-written", "destination-not-seekable",
     };
 
@@ -347,8 +346,8 @@ public partial class RestRequestExecutorTest
             case "no-validator":
                 response.Content.Headers.LastModified = null;
                 break;
-            case "weak-etag-only":
-                response.Content.Headers.LastModified = null;
+            case "weak-etag":
+                // With Last-Modified: a client with an entity tag may not send a date in If-Range (RFC 9110, 13.1.5).
                 response.Headers.ETag = new EntityTagHeaderValue("\"v1\"", isWeak: true);
                 break;
             case "no-date":
@@ -546,22 +545,83 @@ public partial class RestRequestExecutorTest
     }
 
     [Fact]
-    public async Task DownloadAsync_Resume_BodiesTogetherGrowPastTheLimit_ReturnsSerializationError()
+    public async Task DownloadAsync_Resume_206RunsPastItsContentRange_ReturnsSerializationErrorWithoutTheReadPastIt()
     {
         // Arrange
-        // The 206 sends 25 bytes where 20 are left: the limit counts the bytes of every request, so 10 + 25 pass the 30 allowed.
+        // The 206 sends 25 bytes where its Content-Range, bytes 10-29/30, has 20; the limit of 100 is far off.
         var longer = new Faker().WithConstantSeed().Random.Bytes(35);
         var body = longer.Take(30).ToArray();
-        using var httpClient = CreateResumeClient(out _, BrokenOk(body, 10),
+        var (provider, logger, spans) = CreateResumeTelemetry(2);
+        using var httpClient = CreateResumeClient(out var handler, BrokenOk(body, 10),
             Partial(longer, 10, configure: response => response.Content.Headers.ContentRange = new ContentRangeHeaderValue(10, 29, 30)));
         using var destination = new MemoryStream();
 
         // Act
-        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 30, maxResumes: 1, cancellationToken: TestContext.Current.CancellationToken);
+        var result = await CreateConnection(httpClient, provider, _timeProvider).DownloadAsync(ArchivePath, destination, 100, maxResumes: 1, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<SerializationError>().Message.ShouldBe("Test API response from plikplaski/20261120.7z exceeds the limit of 30 bytes.");
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<SerializationError>().Message
+            .ShouldBe("Test API response from plikplaski/20261120.7z runs past its Content-Range bytes 10-29/30.");
         destination.ToArray().ShouldBe(body.Take(10).ToArray());
+        handler.Requests.Count.ShouldBe(2);
+        spans[1].Received(1).SetTag("error.type", SerializationError.ErrorCode);
+        spans[1].Received(1).SetStatus(OpenUrzednikSpanStatus.Error, "Range mismatch");
+        logger.Received(1).Log(OpenUrzednikLogLevel.Error, RestLogEvents.DecodingFailed, null, "{provider} response from {path} isn't the rest of the body requested",
+            "provider", "test", "path", ArchivePath);
+    }
+
+    [Fact]
+    public async Task DownloadAsync_Resume_206WithoutContentLengthEndsEarly_ResumesAgainFromItsEnd()
+    {
+        // Arrange: the 206 has no Content-Length, so only its Content-Range says that 15 of its 20 bytes are missing
+        var body = new Faker().WithConstantSeed().Random.Bytes(30);
+        using var httpClient = CreateResumeClient(out var handler, BrokenOk(body, 10),
+            Partial(body, 10, delivered: 5, configure: response => response.Content.Headers.ContentLength = null), Partial(body, 15));
+        using var destination = new MemoryStream();
+
+        // Act
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 100, maxResumes: 2, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Value.Length.ShouldBe(30);
+        destination.ToArray().ShouldBe(body);
+        handler.Ranges.ShouldBe([null, "bytes=10-", "bytes=15-"]);
+    }
+
+    [Fact]
+    public async Task DownloadAsync_Resume_200BreaksAfterAllItsBytes_ReturnsTheConnectionFailedErrorAfterOneRequest()
+    {
+        // Arrange: all 30 bytes arrived before the reset, so a resume would ask for bytes=30-, past the end
+        var body = new Faker().WithConstantSeed().Random.Bytes(30);
+        var reset = new IOException("Connection reset");
+        using var httpClient = CreateResumeClient(out var handler, BrokenOk(body, 30, reset), Partial(body, 10));
+        using var destination = new MemoryStream();
+
+        // Act
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 100, maxResumes: 3, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ConnectionFailedError>().Exception.ShouldBeSameAs(reset);
+        handler.Requests.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task DownloadAsync_Resume_206BreaksAfterAllItsBytes_ReturnsTheConnectionFailedErrorAfterTwoRequests()
+    {
+        // Arrange: the 206 delivered the 20 bytes left before the reset; a resume would get the 416 of a range past the end
+        var body = new Faker().WithConstantSeed().Random.Bytes(30);
+        var reset = new IOException("Connection reset");
+        using var httpClient = CreateResumeClient(out var handler, BrokenOk(body, 10), Partial(body, 10, failure: reset),
+            new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable));
+        using var destination = new MemoryStream();
+
+        // Act
+        var result = await CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 100, maxResumes: 3, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ConnectionFailedError>().Exception.ShouldBeSameAs(reset);
+        destination.ToArray().ShouldBe(body);
+        handler.Requests.Count.ShouldBe(2);
     }
 
     [Fact]

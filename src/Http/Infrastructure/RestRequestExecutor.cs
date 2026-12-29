@@ -267,14 +267,16 @@ internal sealed class RestRequestExecutor
     /// </para>
     /// <para>
     /// A broken body resumes (#457) when <paramref name="maxResumes"/> allows another resume, the broken request wrote at least one
-    /// byte, <paramref name="destination"/> can seek, and the <c>200</c> the bytes came from had a <c>Content-Length</c>,
-    /// <c>Accept-Ranges: bytes</c> and a strong validator: a strong <c>ETag</c>, or else a <c>Last-Modified</c> at least one second
-    /// before its <c>Date</c> (RFC 9110, 13.1.5). The resume asks for the rest with <c>Range</c> and <c>If-Range</c>, at once and within
-    /// the same deadline. A <c>206</c> for exactly the rest is appended; a <c>200</c> means the body changed, so it replaces the bytes
-    /// written (the destination is set back to where the body started and truncated there); any other <c>206</c> is a
-    /// <see cref="SerializationError"/>, and nothing of it is written. A resume that fails returns its own error; with no resume left,
-    /// the last <see cref="ConnectionFailedError"/> is returned. Each request has its own span, a resume with
-    /// <c>http.request.resend_count</c>.
+    /// byte but not all of the body, <paramref name="destination"/> can seek, and the <c>200</c> the bytes came from had a
+    /// <c>Content-Length</c>, <c>Accept-Ranges: bytes</c> and a strong validator: a strong <c>ETag</c>, or else, with no <c>ETag</c> at
+    /// all, a <c>Last-Modified</c> at least one second before its <c>Date</c> (RFC 9110, 13.1.5). The resume asks for the rest with
+    /// <c>Range</c> and <c>If-Range</c>, at once and within the same deadline. A <c>206</c> for exactly the rest is appended, and one
+    /// that ends before the rest does broke too; a <c>200</c> means the body changed, so it replaces the bytes written (the destination
+    /// is set back to where the body started and truncated there); any other <c>206</c> is a <see cref="SerializationError"/>, and
+    /// nothing of it is written. A <c>206</c> whose body runs past its <c>Content-Range</c> is one too, and the read that runs past
+    /// isn't written.
+    /// A resume that fails returns its own error; with no resume left, the last <see cref="ConnectionFailedError"/> is returned. Each
+    /// request has its own span, a resume with <c>http.request.resend_count</c>.
     /// </para>
     /// <para>
     /// The writes to <paramref name="destination"/> take <paramref name="cancellationToken"/>, not the deadline, and its exceptions
@@ -419,6 +421,9 @@ internal sealed class RestRequestExecutor
             return OpenUrzednikResult.Failure<RestDownload>(opened.Errors);
 
         using var body = openedBody;
+        // Where the body must end in the destination: a 206 at its Content-Range's end (the position is 0 for any other response), a
+        // 200 at its Content-Length when it has one.
+        var end = position > 0 ? resume.GetValueOrDefault().Length : declaredLength;
         var buffer = ArrayPool<byte>.Shared.Rent(DownloadBufferSize);
         var length = position;
         while (true)
@@ -430,6 +435,10 @@ internal sealed class RestRequestExecutor
                 break;
 
             length += read;
+            // A 206 that runs past its Content-Range isn't the rest it claimed to be; the 200's Content-Length checked the end against
+            // the limit, so this comes first. A 200 longer than its Content-Length is copied, as before #457.
+            if (position > 0 && length > end.GetValueOrDefault())
+                return RangeOverrun(target.MessagePath, resume.GetValueOrDefault(), traceSpan);
             if (length > target.MaxLength)
                 return BodyTooLarge(target.MessagePath, target.MaxLength, traceSpan);
 
@@ -439,9 +448,10 @@ internal sealed class RestRequestExecutor
             await target.Destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
         }
 
-        // A body that ends before its Content-Length broke as a reset connection does (#457); .NET's own response stream throws for it.
-        if (declaredLength.HasValue && length - position < declaredLength.GetValueOrDefault())
-            return Broken(ShortBody(target.MessagePath, length - position, declaredLength.GetValueOrDefault(), traceSpan).Errors, length, position, resume, response, target);
+        // A body that ends before its Content-Length, or a 206 before its Content-Range's end, broke as a reset connection does (#457);
+        // .NET's own response stream throws for a short Content-Length.
+        if (end.HasValue && length < end.GetValueOrDefault())
+            return Broken(ShortBody(target.MessagePath, length - position, end.GetValueOrDefault() - position, traceSpan).Errors, length, position, resume, response, target);
 
         // Only after a complete copy: on a failure, a read the deadline abandoned may still write into the buffer (netstandard2.0's
         // WaitAsync, HttpPolyfills), so the buffer is left to the garbage collector instead of going back to the pool.
@@ -506,33 +516,39 @@ internal sealed class RestRequestExecutor
         if (resumesLeft == 0 || !target.Destination.CanSeek)
             return failure;
 
-        // A 206 continues the body of the resume it answered; a 200 starts a body of its own, which its own headers must allow to resume.
-        var next = position == 0
-            ? FirstResume(response, length, resumesLeft)
-            : new DownloadResume(length, resume.GetValueOrDefault().Length, resume.GetValueOrDefault().Validator, resumesLeft - 1);
-        return new DownloadAttempt(failure, next);
+        // A 200 starts a body of its own, which its own headers must allow to resume.
+        if (position == 0)
+            return new DownloadAttempt(failure, FirstResume(response, length, resumesLeft));
+
+        // A 206 continues the body of the resume it answered, unless all of it arrived before the connection broke: a resume would ask
+        // for a range past the end.
+        var from = resume.GetValueOrDefault();
+        if (length == from.Length)
+            return failure;
+        return new DownloadAttempt(failure, new DownloadResume(length, from.Length, from.Validator, resumesLeft - 1));
     }
 
-    // The resume of a 200's body: only with a Content-Length, Accept-Ranges: bytes and a strong validator (#457).
+    // The resume of a 200's body: only with a Content-Length that the bytes written haven't reached (a resume would ask for a range
+    // past the end), Accept-Ranges: bytes and a strong validator (#457).
     private static DownloadResume? FirstResume(HttpResponseMessage response, long length, int resumesLeft)
     {
         // The response wrote bytes, so it has content on every target.
         var contentHeaders = response.Content.Headers;
         var declaredLength = contentHeaders.ContentLength;
-        if (!declaredLength.HasValue || !AcceptsByteRanges(response.Headers))
+        if (!declaredLength.HasValue || length >= declaredLength.GetValueOrDefault() || !AcceptsByteRanges(response.Headers))
             return null;
 
         var validator = StrongValidator(response.Headers, contentHeaders);
         return validator is null ? null : new DownloadResume(length, declaredLength.GetValueOrDefault(), validator, resumesLeft - 1);
     }
 
-    // The If-Range value of a response (RFC 9110, 13.1.5): its ETag when strong, else its Last-Modified when at least one second
-    // before its Date, else none.
+    // The If-Range value of a response (RFC 9110, 13.1.5): its ETag when strong, none when weak (a client with an entity tag may not
+    // send a date), else its Last-Modified when at least one second before its Date, else none.
     private static RangeConditionHeaderValue? StrongValidator(HttpResponseHeaders headers, HttpContentHeaders contentHeaders)
     {
         var eTag = headers.ETag;
-        if (eTag is not null && !eTag.IsWeak)
-            return new RangeConditionHeaderValue(eTag);
+        if (eTag is not null)
+            return eTag.IsWeak ? null : new RangeConditionHeaderValue(eTag);
 
         var lastModified = contentHeaders.LastModified;
         var date = headers.Date;
@@ -544,15 +560,28 @@ internal sealed class RestRequestExecutor
     // A 206 to a resume whose Content-Range isn't the rest of the body: nothing of it is written (#457).
     private OpenUrzednikResult RangeMismatch(string messagePath, ContentRangeHeaderValue? range, DownloadResume resume, IOpenUrzednikSpan traceSpan)
     {
+        var actual = range is null ? "none" : range.ToString();
+        var length = resume.Length;
+        return RangeFailure(messagePath, traceSpan, string.Create(CultureInfo.InvariantCulture,
+            $"{_profile.DisplayName} response from {messagePath} has Content-Range {actual}, not bytes {resume.Position}-{length - 1}/{length}."));
+    }
+
+    // A 206 whose body runs past its Content-Range, the rest of the body: the chunk past it isn't written (#457).
+    private OpenUrzednikResult RangeOverrun(string messagePath, DownloadResume resume, IOpenUrzednikSpan traceSpan)
+    {
+        var length = resume.Length;
+        return RangeFailure(messagePath, traceSpan, string.Create(CultureInfo.InvariantCulture,
+            $"{_profile.DisplayName} response from {messagePath} runs past its Content-Range bytes {resume.Position}-{length - 1}/{length}."));
+    }
+
+    private OpenUrzednikResult RangeFailure(string messagePath, IOpenUrzednikSpan traceSpan, string message)
+    {
         // No log event of its own, as for BodyTooLarge (ADR-0025).
-        _telemetry.Logger.Log(OpenUrzednikLogLevel.Error, RestLogEvents.DecodingFailed, null, "{provider} response from {path} has a Content-Range other than the one requested",
+        _telemetry.Logger.Log(OpenUrzednikLogLevel.Error, RestLogEvents.DecodingFailed, null, "{provider} response from {path} isn't the rest of the body requested",
             "provider", _profile.Name, "path", messagePath);
         traceSpan.SetTag("error.type", SerializationError.ErrorCode);
         traceSpan.SetStatus(OpenUrzednikSpanStatus.Error, "Range mismatch");
-        var actual = range is null ? "none" : range.ToString();
-        var length = resume.Length;
-        return new SerializationError(string.Create(CultureInfo.InvariantCulture,
-            $"{_profile.DisplayName} response from {messagePath} has Content-Range {actual}, not bytes {resume.Position}-{length - 1}/{length}."));
+        return new SerializationError(message);
     }
 
     // A body shorter than its Content-Length: the connection broke, as .NET's own response stream reports with an IOException.
