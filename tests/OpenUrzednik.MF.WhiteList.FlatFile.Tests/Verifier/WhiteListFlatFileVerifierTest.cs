@@ -2,6 +2,7 @@ using NSubstitute;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Telemetry;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 

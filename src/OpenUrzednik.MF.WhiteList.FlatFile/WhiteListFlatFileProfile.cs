@@ -16,10 +16,11 @@ public enum WhiteListFlatFileProfile
 
     /// <summary>
     /// For a small container or a low memory limit: no extra threads. A check's mask candidates run on the calling thread, as in
-    /// <see cref="Balanced"/>, and the check of a binary day file runs on one thread. This profile doesn't switch the disk store yet: the store takes no <see cref="WhiteListFlatFileOptions"/>,
-    /// so an app that builds the store sets <see cref="WhiteListFlatFileDiskStoreOptions.ReadMethod"/> to
-    /// <see cref="WhiteListFlatFileReadMethod.RandomAccess"/> itself, until a builder of the store uses the profile. Reading with file
-    /// reads makes the working set a fraction of a mapped store's.
+    /// <see cref="Balanced"/>, and the check of a binary day file runs on one thread. The disk store reads with file reads
+    /// (<see cref="WhiteListFlatFileReadMethod.RandomAccess"/>) when the dependency injection package builds it: the store takes no
+    /// <see cref="WhiteListFlatFileOptions"/>, so an app that builds the store itself sets
+    /// <see cref="WhiteListFlatFileDiskStoreOptions.ReadMethod"/>. Reading with file reads makes the working set a fraction of a mapped
+    /// store's.
     /// </summary>
     Memory = 1,
 

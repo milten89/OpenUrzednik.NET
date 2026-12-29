@@ -1,4 +1,5 @@
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 

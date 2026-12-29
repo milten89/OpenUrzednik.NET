@@ -1,6 +1,7 @@
 using Bogus;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.TestCommon;
 
 using static OpenUrzednik.MF.WhiteList.FlatFile.Tests.FlatFileSamples;
 

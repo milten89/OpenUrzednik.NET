@@ -5,6 +5,7 @@ using System.Text;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Checks;
 using OpenUrzednik.MF.WhiteList.FlatFile.Tests.Sha512;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
