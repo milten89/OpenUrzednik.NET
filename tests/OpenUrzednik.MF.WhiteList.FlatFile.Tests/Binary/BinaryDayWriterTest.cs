@@ -34,6 +34,15 @@ public partial class BinaryDayWriterTest
     }
 
     [Fact]
+    public void BlockLength_Always_IsAMebibyteOfWholeTableBlocks()
+    {
+        // Act & Assert: the first block is short by the header, so the rest start at multiples of it; the table's blocks don't straddle two.
+        BinaryDayWriter.BlockLength.ShouldBe(1024 * 1024);
+        (BinaryDayWriter.BlockLength % BinaryDayFormat.BlockSize).ShouldBe(0);
+        BinaryDayWriter.BlockLength.ShouldBeGreaterThan(BinaryDayFormat.HeaderLength);
+    }
+
+    [Fact]
     public async Task WriteAsync_UnsortedHashes_MarksTheListUnsorted()
     {
         // Arrange

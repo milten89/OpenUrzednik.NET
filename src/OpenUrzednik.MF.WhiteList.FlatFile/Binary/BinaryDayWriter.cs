@@ -12,12 +12,19 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 /// completes deletes what it wrote.
 /// </summary>
 /// <remarks>
+/// The file's bytes are copied into one <see cref="BlockLength"/>-byte buffer and written a block at a time, at offsets aligned to the
+/// block (the first block stops short by the header's length, which is left for the end), not in the decoder's small batches: the
+/// benchmark of #464 (step 7, #484) found that faster on every target, for one more block of memory. The file is the same bytes
+/// either way.
 /// It checks the order through each list's <see cref="SortedHashScanner"/>; the caller reads it after each write and stops at the first
 /// hash out of order. I/O failures of the work directory propagate (ADR-0027). The completed file is flushed to the disk, so a store that
 /// renamed it into place finds the whole file after a power loss, not one with a valid header over data the disk never got (#498).
 /// </remarks>
 internal sealed class BinaryDayWriter : IDisposable
 {
+    /// <summary>The length of the blocks the file is written in (1 MiB, #484).</summary>
+    internal const int BlockLength = 1 << 20;
+
     private const int CopyBufferLength = BinaryDayFormat.IndexLength;
 
     private readonly string _path;
@@ -25,25 +32,34 @@ internal sealed class BinaryDayWriter : IDisposable
     private readonly FileStream _disk;
     private readonly Stream _file;
     private readonly BlockTableBuilder _blocks = new(0);
+    private readonly byte[] _block;
     private Stream? _side;
     private Stream? _target;
     private SortedHashScanner? _scanner;
+    private int _fill;
+    private int _limit;
     private bool _completed;
 
     /// <param name="path">The new file; it must not exist yet.</param>
     /// <param name="wrap">Wraps each file stream the writer opens (the identity in production).</param>
-    internal BinaryDayWriter(string path, Func<Stream, Stream> wrap)
-        : this(path, wrap, CreateFile)
+    /// <param name="blockLength">The length of the blocks written, a multiple of the header's length and more than it (<see cref="BlockLength"/> in production).</param>
+    internal BinaryDayWriter(string path, Func<Stream, Stream> wrap, int blockLength = BlockLength)
+        : this(path, wrap, CreateFile, blockLength)
     {
     }
 
     /// <param name="path">The new file; it must not exist yet.</param>
     /// <param name="wrap">Wraps each file stream the writer opens (the identity in production).</param>
     /// <param name="create">Creates the new file, failing when it exists (<see cref="CreateFile"/> in production).</param>
-    internal BinaryDayWriter(string path, Func<Stream, Stream> wrap, Func<string, FileStream> create)
+    /// <param name="blockLength">The length of the blocks written, a multiple of the header's length and more than it (<see cref="BlockLength"/> in production).</param>
+    internal BinaryDayWriter(string path, Func<Stream, Stream> wrap, Func<string, FileStream> create, int blockLength = BlockLength)
     {
         _path = path;
         _wrap = wrap;
+        // A plain array: a writer lives once per day file, so pooling the block would save nothing that matters (the measured prototype of
+        // #464 allocated it the same way).
+        _block = new byte[blockLength];
+        _limit = blockLength - BinaryDayFormat.HeaderLength;
         // A writer that fails to start is never disposed: it closes and deletes its new file itself, and the exception goes on.
         var delete = false;
         try
@@ -97,11 +113,14 @@ internal sealed class BinaryDayWriter : IDisposable
     /// <summary>Writes whole hashes (64 bytes each) of the list begun last.</summary>
     internal async ValueTask WriteAsync(byte[] hashes, int offset, int length, CancellationToken cancellationToken)
     {
+        // A write that only fills the block doesn't reach the file, which would notice a cancellation: the writer does.
+        cancellationToken.ThrowIfCancellationRequested();
         var target = _target!;
         _scanner!.Add(hashes.AsSpan(offset, length));
         if (target == _file)
-            _blocks.Append(hashes.AsSpan(offset, length));
-        await target.WriteAsync(hashes.AsMemory(offset, length), cancellationToken).ConfigureAwait(false);
+            await AppendAsync(hashes, offset, length, cancellationToken).ConfigureAwait(false);
+        else
+            await target.WriteAsync(hashes.AsMemory(offset, length), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Adds the indexes, the masks, the zeros up to the block table, the table and the header; both lists must have begun.</summary>
@@ -114,28 +133,29 @@ internal sealed class BinaryDayWriter : IDisposable
             side.Position = 0;
             int read;
             while ((read = await side.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) != 0)
-                await AppendAsync(buffer, read, cancellationToken).ConfigureAwait(false);
+                await AppendAsync(buffer, 0, read, cancellationToken).ConfigureAwait(false);
         }
 
         Active.WriteIndex(buffer);
-        await AppendAsync(buffer, BinaryDayFormat.IndexLength, cancellationToken).ConfigureAwait(false);
+        await AppendAsync(buffer, 0, BinaryDayFormat.IndexLength, cancellationToken).ConfigureAwait(false);
         Exempt.WriteIndex(buffer);
-        await AppendAsync(buffer, BinaryDayFormat.IndexLength, cancellationToken).ConfigureAwait(false);
+        await AppendAsync(buffer, 0, BinaryDayFormat.IndexLength, cancellationToken).ConfigureAwait(false);
 
         for (var i = 0; i < masks.Count; i++)
             Encoding.ASCII.GetBytes(masks[i], 0, BinaryDayFormat.MaskLength, buffer, i * BinaryDayFormat.MaskLength);
-        await AppendAsync(buffer, masks.Count * BinaryDayFormat.MaskLength, cancellationToken).ConfigureAwait(false);
+        await AppendAsync(buffer, 0, masks.Count * BinaryDayFormat.MaskLength, cancellationToken).ConfigureAwait(false);
 
         // The zeros up to the table complete the last block, then the table follows the blocks it covers.
         var headerFields = new BinaryDayHeader(date, transformationCount, Active.Count, Exempt.Count, masks.Count);
         var layout = headerFields.Layout;
         var padding = (int)(layout.TableOffset - layout.MasksEnd);
         Array.Clear(buffer, 0, padding);
-        await AppendAsync(buffer, padding, cancellationToken).ConfigureAwait(false);
+        await AppendAsync(buffer, 0, padding, cancellationToken).ConfigureAwait(false);
+        await FlushBlockAsync(cancellationToken).ConfigureAwait(false);
         var table = _blocks.ToTable();
         await _file.WriteAsync(table.AsMemory(), cancellationToken).ConfigureAwait(false);
 
-        // The file is unbuffered (buffer size 1), so each write reaches the operating system before the header is written last.
+        // The file is unbuffered (buffer size 1), so each block reaches the operating system before the header is written last.
         var header = new byte[BinaryDayFormat.HeaderLength];
         headerFields.Write(header);
         BlockTable.Checksum(header, table, header.AsSpan(BinaryDayFormat.ChecksumOffset, BinaryDayFormat.ChecksumLength));
@@ -188,9 +208,30 @@ internal sealed class BinaryDayWriter : IDisposable
     private static FileStream CreateFile(string path)
         => new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.Asynchronous);
 
-    private async ValueTask AppendAsync(byte[] bytes, int length, CancellationToken cancellationToken)
+    // Copies the bytes into the block, which goes to the file each time it is full: the first one is short by the header's length, so the
+    // next start at multiples of the block's.
+    private async ValueTask AppendAsync(byte[] bytes, int offset, int length, CancellationToken cancellationToken)
     {
-        _blocks.Append(bytes.AsSpan(0, length));
-        await _file.WriteAsync(bytes.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
+        while (length != 0)
+        {
+            var take = Math.Min(length, _limit - _fill);
+            Buffer.BlockCopy(bytes, offset, _block, _fill, take);
+            _fill += take;
+            offset += take;
+            length -= take;
+            if (_fill == _limit)
+                await FlushBlockAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask FlushBlockAsync(CancellationToken cancellationToken)
+    {
+        if (_fill == 0)
+            return;
+
+        _blocks.Append(_block.AsSpan(0, _fill));
+        await _file.WriteAsync(_block.AsMemory(0, _fill), cancellationToken).ConfigureAwait(false);
+        _fill = 0;
+        _limit = _block.Length;
     }
 }
