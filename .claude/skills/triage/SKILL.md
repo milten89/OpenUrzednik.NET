@@ -32,7 +32,7 @@ gh issue view <n> -R milten89/OpenUrzednik.NET --json state,title,body,labels,mi
   --jq '{state, title, author: .author.login, createdAt, labels: [.labels[].name], milestone: .milestone.title, blockedBy: [.blockedBy.nodes[] | "#\(.number) \(.state)"], body, comments: [.comments[] | "\(.author.login): \(.body)"]}'
 ```
 
-Skip closed issues (report them: a closed issue in Triage means a workflow didn't run).
+Skip closed issues and report them: `list` leaves them out and names, in its last line (`closed, but Status isn't Done …`), each closed issue of the Statuses asked for that isn't `Done`, which means the project's "Item closed" workflow didn't run; an issue given as an argument shows its state in `show`.
 
 ## 2. Verify against `develop`
 
@@ -49,13 +49,13 @@ Read the context the fields depend on:
 
 ```bash
 # Open issues in Seq order (no Seq last): Status, Priority, Effort, labels, milestone, parent; --all keeps the maintainer-only
-# ones, whose Seq numbers are taken too (read only: they are never triaged)
+# ones, whose Seq numbers are taken too (read only: they are never triaged). A milestone's open issues are the lines naming it.
 uv run .github/scripts/project.py list --all
-# Open epics (parent issues) an item may belong to
-gh issue list -R milten89/OpenUrzednik.NET --search "type:Epic" --state open --json number,title,milestone --jq '.[] | "#\(.number) \(.milestone.title // "-") \(.title)"'
-gh label list -R milten89/OpenUrzednik.NET --limit 100 --json name --jq '.[].name'
-gh api repos/milten89/OpenUrzednik.NET/milestones --jq '.[] | "\(.title) open=\(.open_issues)"'
-gh issue list -R milten89/OpenUrzednik.NET --milestone <title> --state open --json number,title --jq '.[] | "#\(.number) \(.title)"'
+# Open epics (parent issues) an item may belong to, and the labels: gh's default limit is 30, so ask for 1000 (1000 lines: raise it)
+gh issue list -R milten89/OpenUrzednik.NET --search "type:Epic" --state open --limit 1000 --json number,title,milestone --jq '.[] | "#\(.number) \(.milestone.title // "-") \(.title)"'
+gh label list -R milten89/OpenUrzednik.NET --limit 1000 --json name --jq '.[].name'
+# Open milestones, every page
+gh api repos/milten89/OpenUrzednik.NET/milestones --jq '.[] | "\(.title) open=\(.open_issues)"' --paginate
 ```
 
 Rules (definitions in [`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#fields)):
