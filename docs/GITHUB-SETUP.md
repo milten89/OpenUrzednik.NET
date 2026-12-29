@@ -159,7 +159,8 @@ Every issue has an issue type, set by the form or at triage; PRs have none. The 
 | `Spike` | Time-boxed research: a benchmark, or "what's the best way to implement X"; the spike form sets it. It ends in findings, not merged code: a comment with the results (BenchmarkDotNet numbers in the issue), a recommendation, and an ADR or follow-up issues when the answer is a decision; then it closes. Code written for a spike isn't merged as is. A custom type of the account, like `Epic` |
 
 ```bash
-gh issue edit <n> -R milten89/OpenUrzednik.NET --type Bug          # set or change the type
+uv run .github/scripts/project.py triage <n> --type Bug            # set or change the type
+gh issue edit <n> -R milten89/OpenUrzednik.NET --type Bug          # the maintainer's, for a maintainer-only or closed issue project.py refuses; not an agent's way round a refusal
 gh issue list -R milten89/OpenUrzednik.NET --search "type:Epic"    # find issues of a type
 ```
 
@@ -178,6 +179,8 @@ gh api repos/milten89/OpenUrzednik.NET/milestones --jq '.[] | select(.title == "
 An issue has at most one milestone, which says when it ships. What it belongs to is its **parent issue**: a body of work (a provider's package, a feature area) is an issue of type `Epic`, whose sub-issues are the work, in the order its body gives. A release is not an epic: its milestone groups its issues, and the milestone's description holds any order or rules ([Milestones](#milestones)). An epic closes when all its sub-issues are done; it can span several milestones and has the milestone of its last part, if any. The project shows GitHub's "Parent issue" and "Sub-issues progress" fields (built-in fields, made visible in a view through the web UI: + → the field). Sub-issues are attached in the web UI or through the API:
 
 ```bash
+uv run .github/scripts/project.py triage <n> --parent <epic>      # replaces another parent the issue has
+# the maintainer's, for a maintainer-only or closed issue project.py refuses (not an agent's way round a refusal):
 gh api graphql -f query='mutation($p:ID!,$c:ID!){addSubIssue(input:{issueId:$p,subIssueId:$c}){issue{number}}}' \
   -f p="$(gh issue view <epic> -R milten89/OpenUrzednik.NET --json id --jq .id)" \
   -f c="$(gh issue view <n> -R milten89/OpenUrzednik.NET --json id --jq .id)"
@@ -193,11 +196,11 @@ gh project field-list 2 --owner milten89
 gh api graphql -f query='query{user(login:"milten89"){projectV2(number:2){views(first:20){nodes{name layout filter groupByFields(first:5){nodes{... on ProjectV2FieldCommon{name}}} verticalGroupByFields(first:5){nodes{... on ProjectV2FieldCommon{name}}} sortByFields(first:5){nodes{direction field{... on ProjectV2FieldCommon{name}}}}}} workflows(first:20){nodes{name enabled}}}}}'
 ```
 
-Reading or changing the project needs the `project` scope on the `gh` token (`gh auth refresh -s project`).
+Reading or changing the project needs the `project` scope on the `gh` token (`gh auth refresh -s project`). Agents read and set an issue's project and issue fields with `.github/scripts/project.py` (`ready`, `show`, `start`, `status`, `triage`, `new`, `note`; `/start-issue` and `/triage`), which looks every id up by name, refuses a `maintainer-only` or closed issue and Status `Done`, and prints the mutations with `--dry-run`.
 
 ### Fields
 
-The project's own fields are Status and Seq. Priority, Effort and Target date are **issue fields** ([docs](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/managing-issue-fields)): defined on the account `milten89` (Settings → Planning → Issue fields), stored on the issue, visibility public, and added to the project as columns. Issue search finds them (`is:open field.priority:high`, `field.effort:l`); `gh project item-list` doesn't return them, so the agent queries use GraphQL (`/start-issue`).
+The project's own fields are Status and Seq. Priority, Effort and Target date are **issue fields** ([docs](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/managing-issue-fields)): defined on the account `milten89` (Settings → Planning → Issue fields), stored on the issue, visibility public, and added to the project as columns. Issue search finds them (`is:open field.priority:high`, `field.effort:l`); `gh project item-list` doesn't return them, so `project.py` reads and sets them through GraphQL (the repository's `issueFields` and the `setIssueFieldValue` mutation).
 
 | Field | Kind | Type | Values |
 |---|---|---|---|
@@ -207,7 +210,7 @@ The project's own fields are Status and Seq. Priority, Effort and Target date ar
 | Effort | issue field | single select | Maintainer effort to review or do it: `XS` (< 15 min), `S` (< 30 min), `M` (about 1 h), `L` (several hours) |
 | Target date | issue field | date | Only for calendar deadlines |
 
-Ids used by the agent commands in `/start-issue` and `/triage`: project `PVT_kwHOAJh3Rs4BnebI`, Status field `PVTSSF_lAHOAJh3Rs4BnebIzhmC35A`, option `In progress` `e0ec58a2`. Issue fields: Priority `IFSS_kgDOAwp7qg` (`Urgent` `IFSSO_kgDOBVM4Yw`, `High` `IFSSO_kgDOBVM4ZA`, `Medium` `IFSSO_kgDOBVM4ZQ`, `Low` `IFSSO_kgDOBVM4Zg`), Effort `IFSS_kgDOAwp7qw` (`XS` `IFSSO_kgDOBVM4Zw`, `S` `IFSSO_kgDOBVM4aA`, `M` `IFSSO_kgDOBVM4aQ`, `L` `IFSSO_kgDOBVM4ag`), Target date `IFD_kgDOAwp7sA`.
+The ids, for reference (`project.py` looks them up by name): project `PVT_kwHOAJh3Rs4BnebI`, Status field `PVTSSF_lAHOAJh3Rs4BnebIzhmC35A`, option `In progress` `e0ec58a2`. Issue fields: Priority `IFSS_kgDOAwp7qg` (`Urgent` `IFSSO_kgDOBVM4Yw`, `High` `IFSSO_kgDOBVM4ZA`, `Medium` `IFSSO_kgDOBVM4ZQ`, `Low` `IFSSO_kgDOBVM4Zg`), Effort `IFSS_kgDOAwp7qw` (`XS` `IFSSO_kgDOBVM4Zw`, `S` `IFSSO_kgDOBVM4aA`, `M` `IFSSO_kgDOBVM4aQ`, `L` `IFSSO_kgDOBVM4ag`), Target date `IFD_kgDOAwp7sA`.
 
 Dependencies between issues use GitHub's native "blocked by" relationships, not a field. The release an issue belongs to is its milestone, and the body of work its parent issue ([Epics](#epics)); the fields `Phase` and `Plan` of the 1.0 plan were removed after 1.1.0 (#384), and Priority, Size and Due moved to the issue fields Priority, Effort and Target date (#394).
 
