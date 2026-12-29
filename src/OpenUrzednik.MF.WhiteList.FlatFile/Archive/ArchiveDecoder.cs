@@ -18,7 +18,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 /// <c>yyyymmdd.json.sha512sum</c> of the requested day, in either order, within the limits; then SharpCompress decompresses the solid
 /// block once, front to back, while the JSON is decoded (<see cref="JsonDayDecoder"/>) and hashed with SHA-512, and the checksum is
 /// compared at the end. With <see cref="ArchivePipelineSettings"/> the decompression runs on a thread of its own (the pipelined pass,
-/// <c>ArchiveDecoder.Pipelined.cs</c>); the checks, the entries' order and the results are the same.
+/// <c>ArchiveDecoder.Pipelined.cs</c>); the checks, the entries' order and the results are the same, except for damaged compressed data,
+/// where either pass may report the JSON's error before the archive's (see <c>ArchiveDecoder.Pipelined.cs</c>).
 /// </summary>
 /// <remarks>
 /// <para>
