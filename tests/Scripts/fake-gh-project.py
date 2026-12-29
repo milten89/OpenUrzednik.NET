@@ -1,0 +1,203 @@
+"""A fake `gh` for the section W edge tests of .github/scripts/project.py: it answers `gh repo view` and the GraphQL operations
+project.py sends (`gh api graphql --input -`, by operation name) from a state file, and applies the mutations to it.
+
+Files in $WDIR: state.json (the repository, the project and the issues; edge-tests.sh writes it), calls (a line per call:
+`<operation> <variables as JSON>`, appended), and the switches: fail (an operation name: that call fails as gh does, exit 1 with
+a message on stderr), workflow (after an AddItem, the next Issue read finds Status Triage once, as the project's "Item added to
+project" workflow sets it), stuck (a Status write is accepted but never changes anything).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+WDIR = Path(os.environ["WDIR"])
+STATE = WDIR / "state.json"
+PAGE = 2  # the Ready query's page size here, so two pages are read
+
+
+def out(payload: dict, code: int = 0) -> None:
+    print(json.dumps(payload))
+    sys.exit(code)
+
+
+def not_found(what: str, data: dict) -> None:
+    out({"data": data, "errors": [{"type": "NOT_FOUND", "message": f"Could not resolve to {what}."}]}, 1)
+
+
+def switch(name: str) -> str:
+    """The switch file's content, its name when it is empty, or "" when it doesn't exist."""
+    path = WDIR / name
+    return (path.read_text(encoding="utf-8").strip() or name) if path.exists() else ""
+
+
+def by_id(mapping: dict[str, str], wanted: str) -> str:
+    return next(name for name, value in mapping.items() if value == wanted)
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    state = json.loads(STATE.read_text(encoding="utf-8"))
+    if args[:2] == ["repo", "view"]:
+        print(state["repo"])
+        return
+    if args[:2] != ["api", "graphql"]:
+        print(f"unexpected gh {' '.join(args)}", file=sys.stderr)
+        sys.exit(9)
+    request = json.loads(sys.stdin.read())
+    op = re.match(r"\s*(?:query|mutation)\s+(\w+)", request["query"])[1]
+    variables = request.get("variables") or {}
+    with (WDIR / "calls").open("a", encoding="utf-8") as calls:
+        calls.write(f"{op} {json.dumps(variables, ensure_ascii=False, sort_keys=True)}\n")
+    if switch("fail") == op:
+        print(f"gh: {op} failed on purpose", file=sys.stderr)
+        sys.exit(1)
+    issues = state["issues"]
+    project = state["project"]
+
+    def save() -> None:
+        STATE.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+
+    def issue_by_id(issue_id: str) -> dict:
+        return issues[issue_id.removeprefix("I")]
+
+    def ref(number: int) -> dict:
+        other = issues.get(str(number), {})
+        return {"number": number, "title": other.get("title", f"Issue {number}"), "state": other.get("state", "OPEN")}
+
+    if op in ("Issue", "IssueId", "Repo") and f"{variables['owner']}/{variables['name']}" != state["repo"]:
+        not_found("a Repository", {"repository": None})
+    if op in ("Project", "Ready") and (variables["login"] != project["owner"] or variables["number"] != project["number"]):
+        not_found("a ProjectV2", {"repositoryOwner": {"projectV2": None}})
+
+    if op in ("Issue", "IssueId"):
+        number = str(variables["number"])
+        if number not in issues:
+            not_found("an Issue", {"repository": {"issue": None}})
+        issue = issues[number]
+        if op == "IssueId":
+            out({"data": {"repository": {"issue": {"id": f"I{number}", "number": int(number)}}}})
+        if state.get("pending_workflow") == number:
+            issue["status"] = "Triage"
+            state.pop("pending_workflow")
+            save()
+        # Every issue is also in another project of the same owner, whose item project.py must not take for its own.
+        items = [{"id": "PVTI_other", "project": {"number": project["number"] + 7, "owner": {"login": project["owner"]}},
+                  "fieldValues": {"nodes": [{"name": "Done", "field": {"name": "Status"}}]}}]
+        if issue.get("item"):
+            values = [{}, {"name": issue["status"], "field": {"name": "Status"}} if issue.get("status") else {}]
+            if issue.get("seq") is not None:
+                values.append({"number": issue["seq"], "field": {"name": "Seq"}})
+            items.append({"id": issue["item"], "project": {"number": project["number"], "owner": {"login": project["owner"]}},
+                          "fieldValues": {"nodes": values}})
+        node = {
+            "id": f"I{number}", "number": int(number), "title": issue["title"], "url": f"https://github.com/{state['repo']}/issues/{number}",
+            "state": issue.get("state", "OPEN"), "issueType": {"name": issue["type"]} if issue.get("type") else None,
+            "labels": {"nodes": [{"name": label} for label in issue.get("labels", [])]},
+            "milestone": {"title": issue["milestone"]} if issue.get("milestone") else None,
+            "parent": ref(issue["parent"]) if issue.get("parent") else None,
+            "blockedBy": {"nodes": [ref(n) for n in issue.get("blockedBy", [])]},
+            "issueFieldValues": {"nodes": [{"name": value, "field": {"name": name}} for name, value in issue.get("fields", {}).items()]},
+            "projectItems": {"nodes": items},
+        }
+        out({"data": {"repository": {"issue": node}}})
+    if op == "Repo":
+        out({"data": {"repository": {
+            "id": state["repo_id"],
+            "issueTypes": {"nodes": [{"id": i, "name": n} for n, i in state["types"].items()]},
+            "issueFields": {"nodes": [{"id": f["id"], "name": n, "options": [{"id": i, "name": o} for o, i in f["options"].items()]}
+                                      for n, f in state["fields"].items()] + [{}]},
+            "labels": {"nodes": [{"id": i, "name": n} for n, i in state["labels"].items()]},
+            "milestones": {"nodes": [{"id": i, "title": n} for n, i in state["milestones"].items()]},
+        }}})
+    if op == "Project":
+        status = project["status"]
+        out({"data": {"repositoryOwner": {"projectV2": {"id": project["id"], "fields": {"nodes": [
+            {"id": "F_title", "name": "Title", "dataType": "TITLE"},
+            {"id": "F_prio", "name": "Priority", "dataType": "SINGLE_SELECT", "options": []},
+            {"id": status["id"], "name": "Status", "dataType": "SINGLE_SELECT",
+             "options": [{"id": i, "name": n} for n, i in status["options"].items()]},
+            {"id": project["seq"], "name": "Seq", "dataType": "NUMBER"},
+        ]}}}}})
+    if op == "Ready":
+        ready = [(n, i) for n, i in issues.items() if i.get("status") == "Ready" and i.get("state", "OPEN") == "OPEN"
+                 and "maintainer-only" not in i.get("labels", [])]
+        start = int(variables.get("after") or 0)
+        nodes = []
+        for number, issue in ready[start:start + PAGE]:
+            values = [{}]
+            if issue.get("seq") is not None:
+                values.append({"number": issue["seq"], "field": {"name": "Seq"}})
+            if "Priority" in issue.get("fields", {}):
+                values.append({"issueFieldValue": {"name": issue["fields"]["Priority"], "field": {"name": "Priority"}}})
+            nodes.append({"content": {"number": int(number), "title": issue["title"],
+                                      "repository": {"nameWithOwner": issue.get("repo", state["repo"])},
+                                      "blockedBy": {"nodes": [ref(n) for n in issue.get("blockedBy", [])]}},
+                          "fieldValues": {"nodes": values}})
+        more = start + PAGE < len(ready)
+        out({"data": {"repositoryOwner": {"projectV2": {"items": {
+            "pageInfo": {"hasNextPage": more, "endCursor": str(start + PAGE) if more else None}, "nodes": nodes}}}}})
+
+    if op == "AddItem":
+        number = variables["contentId"].removeprefix("I")
+        issues[number]["item"] = f"PVTI{number}"
+        if switch("workflow"):
+            state["pending_workflow"] = number
+        save()
+        out({"data": {"addProjectV2ItemById": {"item": {"id": f"PVTI{number}"}}}})
+    if op == "SetProjectField":
+        issue = next(i for i in issues.values() if i.get("item") == variables["itemId"])
+        if variables["fieldId"] == project["status"]["id"]:
+            if not switch("stuck"):
+                issue["status"] = by_id(project["status"]["options"], variables["value"]["singleSelectOptionId"])
+        elif variables["fieldId"] == project["seq"]:
+            issue["seq"] = variables["value"]["number"]
+        save()
+        out({"data": {"updateProjectV2ItemFieldValue": {"projectV2Item": {"id": variables["itemId"]}}}})
+    if op == "SetIssueField":
+        name = next(n for n, f in state["fields"].items() if f["id"] == variables["fieldId"])
+        issue_by_id(variables["issueId"]).setdefault("fields", {})[name] = by_id(state["fields"][name]["options"], variables["optionId"])
+        save()
+        out({"data": {"setIssueFieldValue": {"clientMutationId": None}}})
+    if op == "SetType":
+        issue_by_id(variables["issueId"])["type"] = by_id(state["types"], variables["issueTypeId"])
+        save()
+        out({"data": {"updateIssue": {"issue": {"number": 1}}}})
+    if op == "SetMilestone":
+        issue_by_id(variables["issueId"])["milestone"] = by_id(state["milestones"], variables["milestoneId"])
+        save()
+        out({"data": {"updateIssue": {"issue": {"number": 1}}}})
+    if op in ("AddLabels", "RemoveLabels"):
+        issue = issue_by_id(variables["issueId"])
+        names = [by_id(state["labels"], label_id) for label_id in variables["labelIds"]]
+        labels = issue.setdefault("labels", [])
+        issue["labels"] = labels + [n for n in names if n not in labels] if op == "AddLabels" else [n for n in labels if n not in names]
+        save()
+        out({"data": {}})
+    if op == "SetParent":
+        issue = issue_by_id(variables["issueId"])
+        if issue.get("parent") and not variables["replaceParent"]:
+            out({"data": None, "errors": [{"message": "Sub issue may only have one parent"}]}, 1)
+        issue["parent"] = int(variables["parentId"].removeprefix("I"))
+        save()
+        out({"data": {"addSubIssue": {"issue": {"number": issue["parent"]}}}})
+    if op == "CreateIssue":
+        number = str(max(int(n) for n in issues) + 1)
+        issues[number] = {"title": variables["title"], "body": variables["body"]}
+        save()
+        out({"data": {"createIssue": {"issue": {"number": int(number), "url": f"https://github.com/{state['repo']}/issues/{number}"}}}})
+    if op == "AddComment":
+        issue = issue_by_id(variables["subjectId"])
+        issue.setdefault("comments", []).append(variables["body"])
+        save()
+        out({"data": {"addComment": {"commentEdge": {"node": {"url": f"https://github.com/{state['repo']}/issues/1#c{len(issue['comments'])}"}}}}})
+    print(f"fake gh: no answer for {op}", file=sys.stderr)
+    sys.exit(9)
+
+
+if __name__ == "__main__":
+    main()
