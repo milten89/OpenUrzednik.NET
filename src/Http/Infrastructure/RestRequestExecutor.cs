@@ -23,7 +23,8 @@ namespace OpenUrzednik.Http.Infrastructure;
 /// Requests use absolute URIs built from <see cref="BaseAddress"/>, so the <see cref="HttpClient"/> is never changed and can be shared.
 /// Failures during normal execution are returned: non-success statuses, empty or malformed JSON, a body over a download's limit,
 /// connection failures and timeouts. Only caller cancellation throws <see cref="OperationCanceledException"/>, and a download's
-/// destination stream throws its own exceptions.
+/// destination stream throws its own exceptions. An invalid argument, a programmer error, throws from the call itself, before
+/// the method returns a task (#452).
 /// </remarks>
 internal sealed class RestRequestExecutor
 {
@@ -142,7 +143,12 @@ internal sealed class RestRequestExecutor
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="relativePath"/> or <paramref name="typeInfo"/> is null.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
     public Task<OpenUrzednikResult<TDto>> GetAsync<TDto>(string relativePath, JsonTypeInfo<TDto> typeInfo, CancellationToken cancellationToken = default)
-        => GetCoreAsync(relativePath, null, typeInfo, cancellationToken);
+    {
+        // Not async, so an invalid argument throws from the call instead of faulting the task (#452).
+        ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        return GetCoreAsync(relativePath, null, typeInfo, cancellationToken);
+    }
 
     /// <summary>
     /// Sends a GET request for <paramref name="relativePath"/>, like <see cref="GetAsync{TDto}(string, JsonTypeInfo{TDto}, CancellationToken)"/>,
@@ -167,15 +173,15 @@ internal sealed class RestRequestExecutor
     public Task<OpenUrzednikResult<TDto>> GetAsync<TDto>(string relativePath, string displayPath, JsonTypeInfo<TDto> typeInfo, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(displayPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
+        ArgumentNullException.ThrowIfNull(typeInfo);
         return GetCoreAsync(relativePath, displayPath, typeInfo, cancellationToken);
     }
 
-    // displayPath is null when the request URI carries nothing to hide: then nothing is allocated for display.
+    // displayPath is null when the request URI carries nothing to hide: then nothing is allocated for display. The arguments are
+    // checked by the caller; a token cancelled before the call cancels the task, as the task-based asynchronous pattern asks.
     private async Task<OpenUrzednikResult<TDto>> GetCoreAsync<TDto>(string relativePath, string? displayPath, JsonTypeInfo<TDto> typeInfo, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
-        ArgumentNullException.ThrowIfNull(typeInfo);
-
         cancellationToken.ThrowIfCancellationRequested();
 
         var requestUri = new Uri(BaseAddress, relativePath.TrimStart('/'));
@@ -296,7 +302,11 @@ internal sealed class RestRequestExecutor
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxLength"/> isn't positive, or <paramref name="maxResumes"/> is negative.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
     public Task<OpenUrzednikResult<RestDownload>> DownloadAsync(string relativePath, Stream destination, long maxLength, int maxResumes = 0, CancellationToken cancellationToken = default)
-        => DownloadCoreAsync(relativePath, null, destination, maxLength, maxResumes, cancellationToken);
+    {
+        // Not async, so an invalid argument throws from the call instead of faulting the task (#452).
+        ThrowIfInvalidDownload(relativePath, destination, maxLength, maxResumes);
+        return DownloadCoreAsync(relativePath, null, destination, maxLength, maxResumes, cancellationToken);
+    }
 
     /// <summary>
     /// Downloads <paramref name="relativePath"/>, like <see cref="DownloadAsync(string, Stream, long, int, CancellationToken)"/>, for a request
@@ -317,10 +327,12 @@ internal sealed class RestRequestExecutor
     public Task<OpenUrzednikResult<RestDownload>> DownloadAsync(string relativePath, string displayPath, Stream destination, long maxLength, int maxResumes = 0, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(displayPath);
+        ThrowIfInvalidDownload(relativePath, destination, maxLength, maxResumes);
         return DownloadCoreAsync(relativePath, displayPath, destination, maxLength, maxResumes, cancellationToken);
     }
 
-    private async Task<OpenUrzednikResult<RestDownload>> DownloadCoreAsync(string relativePath, string? displayPath, Stream destination, long maxLength, int maxResumes, CancellationToken cancellationToken)
+    // The checks both DownloadAsync overloads make before they create the task.
+    private static void ThrowIfInvalidDownload(string relativePath, Stream destination, long maxLength, int maxResumes)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
         ArgumentNullException.ThrowIfNull(destination);
@@ -330,7 +342,11 @@ internal sealed class RestRequestExecutor
             throw new ArgumentOutOfRangeException(nameof(maxLength), maxLength, "The limit must be positive.");
         if (maxResumes < 0)
             throw new ArgumentOutOfRangeException(nameof(maxResumes), maxResumes, "The number of resumes can't be negative.");
+    }
 
+    // The arguments are checked by the caller (ThrowIfInvalidDownload); a token cancelled before the call cancels the task, as in GetCoreAsync.
+    private async Task<OpenUrzednikResult<RestDownload>> DownloadCoreAsync(string relativePath, string? displayPath, Stream destination, long maxLength, int maxResumes, CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
 
         var requestUri = new Uri(BaseAddress, relativePath.TrimStart('/'));

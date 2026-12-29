@@ -21,52 +21,55 @@ public partial class RestRequestExecutorTest
 {
     private const string ArchivePath = "plikplaski/20261120.7z";
 
-    [Fact]
-    public async Task DownloadAsync_NullRelativePath_ThrowsArgumentNullException()
-    {
-        // Arrange
-        using var httpClient = CreateHttpClient(new Faker().WithConstantSeed(), new HttpResponseMessage(HttpStatusCode.OK));
-        using var destination = new MemoryStream();
-
-        // Act && Assert
-        (await Should.ThrowAsync<ArgumentNullException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(null!, destination, 10, cancellationToken: TestContext.Current.CancellationToken)))
-            .ParamName.ShouldBe("relativePath");
-    }
-
     [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    public async Task DownloadAsync_EmptyOrWhiteSpaceRelativePath_ThrowsArgumentException(string relativePath)
-    {
-        // Arrange
-        using var httpClient = CreateHttpClient(new Faker().WithConstantSeed(), new HttpResponseMessage(HttpStatusCode.OK));
-        using var destination = new MemoryStream();
-
-        // Act && Assert
-        (await Should.ThrowAsync<ArgumentException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(relativePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken)))
-            .ParamName.ShouldBe("relativePath");
-    }
-
-    [Fact]
-    public async Task DownloadAsync_NullDestination_ThrowsArgumentNullException()
-    {
-        // Arrange
-        using var httpClient = CreateHttpClient(new Faker().WithConstantSeed(), new HttpResponseMessage(HttpStatusCode.OK));
-
-        // Act && Assert
-        (await Should.ThrowAsync<ArgumentNullException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, null!, 10, cancellationToken: TestContext.Current.CancellationToken)))
-            .ParamName.ShouldBe("destination");
-    }
-
-    [Fact]
-    public async Task DownloadAsync_ReadOnlyDestination_ThrowsArgumentExceptionAndSendsNothing()
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DownloadAsync_NullRelativePath_ThrowsArgumentNullExceptionFromTheCall(bool displayPath)
     {
         // Arrange
         using var httpClient = CreateHttpClient(new Faker().WithConstantSeed(), new HttpResponseMessage(HttpStatusCode.OK), out var handler);
-        using var destination = new MemoryStream([], writable: false);
+        using var destination = new MemoryStream();
+        var sut = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
 
         // Act
-        var exception = await Should.ThrowAsync<ArgumentException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, 10, cancellationToken: TestContext.Current.CancellationToken));
+        var exception = await ShouldThrowFromTheCallAsync<ArgumentNullException>(() => CallDownloadAsync(sut, null!, displayPath, destination, 10));
+
+        // Assert
+        exception.ParamName.ShouldBe("relativePath");
+        handler.Request.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("", true)]
+    [InlineData("   ", false)]
+    [InlineData("   ", true)]
+    public async Task DownloadAsync_EmptyOrWhiteSpaceRelativePath_ThrowsArgumentExceptionFromTheCall(string relativePath, bool displayPath)
+    {
+        // Arrange
+        using var httpClient = CreateHttpClient(new Faker().WithConstantSeed(), new HttpResponseMessage(HttpStatusCode.OK), out var handler);
+        using var destination = new MemoryStream();
+        var sut = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
+
+        // Act
+        var exception = await ShouldThrowFromTheCallAsync<ArgumentException>(() => CallDownloadAsync(sut, relativePath, displayPath, destination, 10));
+
+        // Assert
+        exception.ParamName.ShouldBe("relativePath");
+        handler.Request.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DownloadAsync_NullDestination_ThrowsArgumentNullExceptionFromTheCall(bool displayPath)
+    {
+        // Arrange
+        using var httpClient = CreateHttpClient(new Faker().WithConstantSeed(), new HttpResponseMessage(HttpStatusCode.OK), out var handler);
+        var sut = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
+
+        // Act
+        var exception = await ShouldThrowFromTheCallAsync<ArgumentNullException>(() => CallDownloadAsync(sut, ArchivePath, displayPath, null!, 10));
 
         // Assert
         exception.ParamName.ShouldBe("destination");
@@ -74,16 +77,37 @@ public partial class RestRequestExecutorTest
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(-1)]
-    public async Task DownloadAsync_NonPositiveMaxLength_ThrowsArgumentOutOfRangeException(long maxLength)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DownloadAsync_ReadOnlyDestination_ThrowsArgumentExceptionFromTheCallAndSendsNothing(bool displayPath)
+    {
+        // Arrange
+        using var httpClient = CreateHttpClient(new Faker().WithConstantSeed(), new HttpResponseMessage(HttpStatusCode.OK), out var handler);
+        using var destination = new MemoryStream([], writable: false);
+        var sut = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
+
+        // Act
+        var exception = await ShouldThrowFromTheCallAsync<ArgumentException>(() => CallDownloadAsync(sut, ArchivePath, displayPath, destination, 10));
+
+        // Assert
+        exception.ParamName.ShouldBe("destination");
+        handler.Request.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(-1, false)]
+    [InlineData(-1, true)]
+    public async Task DownloadAsync_NonPositiveMaxLength_ThrowsArgumentOutOfRangeExceptionFromTheCall(long maxLength, bool displayPath)
     {
         // Arrange
         using var httpClient = CreateHttpClient(new Faker().WithConstantSeed(), new HttpResponseMessage(HttpStatusCode.OK), out var handler);
         using var destination = new MemoryStream();
+        var sut = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
 
         // Act
-        var exception = await Should.ThrowAsync<ArgumentOutOfRangeException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(ArchivePath, destination, maxLength, cancellationToken: TestContext.Current.CancellationToken));
+        var exception = await ShouldThrowFromTheCallAsync<ArgumentOutOfRangeException>(() => CallDownloadAsync(sut, ArchivePath, displayPath, destination, maxLength));
 
         // Assert
         exception.ParamName.ShouldBe("maxLength");
@@ -106,28 +130,30 @@ public partial class RestRequestExecutorTest
     }
 
     [Fact]
-    public async Task DownloadAsync_NullDisplayPath_ThrowsArgumentNullException()
+    public async Task DownloadAsync_NullDisplayPath_ThrowsArgumentNullExceptionFromTheCall()
     {
         // Arrange
         using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK))) { BaseAddress = new Uri(DisplayBaseAddress) };
         using var destination = new MemoryStream();
+        var sut = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
 
         // Act && Assert
-        (await Should.ThrowAsync<ArgumentNullException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(IdentifierPath, null!, destination, 10, cancellationToken: TestContext.Current.CancellationToken)))
+        (await ShouldThrowFromTheCallAsync<ArgumentNullException>(() => sut.DownloadAsync(IdentifierPath, null!, destination, 10, cancellationToken: TestContext.Current.CancellationToken)))
             .ParamName.ShouldBe("displayPath");
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public async Task DownloadAsync_EmptyOrWhiteSpaceDisplayPath_ThrowsArgumentException(string displayPath)
+    public async Task DownloadAsync_EmptyOrWhiteSpaceDisplayPath_ThrowsArgumentExceptionFromTheCall(string displayPath)
     {
         // Arrange
         using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK))) { BaseAddress = new Uri(DisplayBaseAddress) };
         using var destination = new MemoryStream();
+        var sut = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
 
         // Act && Assert
-        (await Should.ThrowAsync<ArgumentException>(() => CreateConnection(httpClient, _telemetryProvider, _timeProvider).DownloadAsync(IdentifierPath, displayPath, destination, 10, cancellationToken: TestContext.Current.CancellationToken)))
+        (await ShouldThrowFromTheCallAsync<ArgumentException>(() => sut.DownloadAsync(IdentifierPath, displayPath, destination, 10, cancellationToken: TestContext.Current.CancellationToken)))
             .ParamName.ShouldBe("displayPath");
     }
 

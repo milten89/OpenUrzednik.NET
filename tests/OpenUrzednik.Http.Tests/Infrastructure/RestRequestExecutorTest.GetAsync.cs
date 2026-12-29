@@ -25,40 +25,58 @@ namespace OpenUrzednik.Http.Tests.Infrastructure;
 
 public partial class RestRequestExecutorTest
 {
-    [Fact]
-    public async Task GetAsync_NullRelativePath_ThrowsArgumentNullException()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetAsync_NullRelativePath_ThrowsArgumentNullExceptionFromTheCall(bool displayPath)
     {
         // Arrange
-        using var httpClient = CreateHttpClient(new Faker().WithConstantSeed(), new HttpResponseMessage(HttpStatusCode.OK));
+        using var httpClient = CreateHttpClient(new Faker().WithConstantSeed(), new HttpResponseMessage(HttpStatusCode.OK), out var handler);
+        var sut = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
 
-        // Act && Assert
-        (await Should.ThrowAsync<ArgumentNullException>(async () => await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync(null!, TypeInfo, TestContext.Current.CancellationToken)))
-            .ParamName.ShouldBe("relativePath");
+        // Act
+        var exception = await ShouldThrowFromTheCallAsync<ArgumentNullException>(() => CallGetAsync(sut, null!, displayPath, TypeInfo));
+
+        // Assert
+        exception.ParamName.ShouldBe("relativePath");
+        handler.Request.ShouldBeNull();
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    public async Task GetAsync_EmptyOrWhiteSpaceRelativePath_ThrowsArgumentException(string relativePath)
+    [InlineData("", false)]
+    [InlineData("", true)]
+    [InlineData("   ", false)]
+    [InlineData("   ", true)]
+    public async Task GetAsync_EmptyOrWhiteSpaceRelativePath_ThrowsArgumentExceptionFromTheCall(string relativePath, bool displayPath)
     {
         // Arrange
-        using var httpClient = CreateHttpClient(new Faker().WithConstantSeed(), new HttpResponseMessage(HttpStatusCode.OK));
+        using var httpClient = CreateHttpClient(new Faker().WithConstantSeed(), new HttpResponseMessage(HttpStatusCode.OK), out var handler);
+        var sut = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
 
-        // Act && Assert
-        (await Should.ThrowAsync<ArgumentException>(async () => await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync(relativePath, TypeInfo, TestContext.Current.CancellationToken)))
-            .ParamName.ShouldBe("relativePath");
+        // Act
+        var exception = await ShouldThrowFromTheCallAsync<ArgumentException>(() => CallGetAsync(sut, relativePath, displayPath, TypeInfo));
+
+        // Assert
+        exception.ParamName.ShouldBe("relativePath");
+        handler.Request.ShouldBeNull();
     }
 
-    [Fact]
-    public async Task GetAsync_NullTypeInfo_ThrowsArgumentNullException()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetAsync_NullTypeInfo_ThrowsArgumentNullExceptionFromTheCall(bool displayPath)
     {
         // Arrange
         var faker = new Faker().WithConstantSeed();
-        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK));
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK), out var handler);
+        var sut = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
 
-        // Act && Assert
-        (await Should.ThrowAsync<ArgumentNullException>(async () => await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync<TestDto>(faker.Internet.UrlRootedPath(), null!, TestContext.Current.CancellationToken)))
-            .ParamName.ShouldBe("typeInfo");
+        // Act
+        var exception = await ShouldThrowFromTheCallAsync<ArgumentNullException>(() => CallGetAsync<TestDto>(sut, faker.Internet.UrlRootedPath(), displayPath, null!));
+
+        // Assert
+        exception.ParamName.ShouldBe("typeInfo");
+        handler.Request.ShouldBeNull();
     }
 
     [Fact]
@@ -1774,26 +1792,28 @@ public partial class RestRequestExecutorTest
     };
 
     [Fact]
-    public async Task GetAsync_NullDisplayPath_ThrowsArgumentNullException()
+    public async Task GetAsync_NullDisplayPath_ThrowsArgumentNullExceptionFromTheCall()
     {
         // Arrange
         using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK))) { BaseAddress = new Uri(DisplayBaseAddress) };
+        var sut = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
 
         // Act && Assert
-        (await Should.ThrowAsync<ArgumentNullException>(async () => await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync(IdentifierPath, null!, TypeInfo, TestContext.Current.CancellationToken)))
+        (await ShouldThrowFromTheCallAsync<ArgumentNullException>(() => sut.GetAsync(IdentifierPath, null!, TypeInfo, TestContext.Current.CancellationToken)))
             .ParamName.ShouldBe("displayPath");
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public async Task GetAsync_EmptyOrWhiteSpaceDisplayPath_ThrowsArgumentException(string displayPath)
+    public async Task GetAsync_EmptyOrWhiteSpaceDisplayPath_ThrowsArgumentExceptionFromTheCall(string displayPath)
     {
         // Arrange
         using var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK))) { BaseAddress = new Uri(DisplayBaseAddress) };
+        var sut = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
 
         // Act && Assert
-        (await Should.ThrowAsync<ArgumentException>(async () => await CreateConnection(httpClient, _telemetryProvider, _timeProvider).GetAsync(IdentifierPath, displayPath, TypeInfo, TestContext.Current.CancellationToken)))
+        (await ShouldThrowFromTheCallAsync<ArgumentException>(() => sut.GetAsync(IdentifierPath, displayPath, TypeInfo, TestContext.Current.CancellationToken)))
             .ParamName.ShouldBe("displayPath");
     }
 
