@@ -149,6 +149,33 @@ public sealed partial class WhiteListFlatFileOptionsTest
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Validate_MaxDownloadResumesZeroOrMore_DoesNotThrow(int resumes)
+    {
+        // Arrange
+        var sut = new WhiteListFlatFileOptions { MaxDownloadResumes = resumes };
+
+        // Act & Assert
+        Should.NotThrow(sut.Validate);
+    }
+
+    [Fact]
+    public void Validate_MaxDownloadResumesNegative_ThrowsArgumentExceptionForMaxDownloadResumes()
+    {
+        // Arrange
+        using var _ = new CultureScope("sv-SE");
+        var sut = new WhiteListFlatFileOptions { MaxDownloadResumes = -1 };
+
+        // Act
+        var exception = Should.Throw<ArgumentException>(sut.Validate);
+
+        // Assert: the number formatted invariantly, not with the culture's minus sign
+        exception.ParamName.ShouldBe(nameof(WhiteListFlatFileOptions.MaxDownloadResumes));
+        exception.Message.ShouldStartWith("Invalid MF White List flat file download resume limit: -1. It must be 0 (no resume) or more.");
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(2)]
     public void Validate_MaxStoreDaysAtLeastOne_DoesNotThrow(int days)

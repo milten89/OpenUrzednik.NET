@@ -91,6 +91,8 @@ public sealed class WhiteListFlatFileDownloadClient
         _validatorSecondThread = ProfileDefaults.ValidatorSecondThread(options ?? new WhiteListFlatFileOptions(), Environment.ProcessorCount);
         _telemetry = new ClientTelemetry(telemetry?.Logger, telemetry?.TraceSource, WhiteListFlatFileTelemetry.SourceName, telemetry?.Metrics);
         _connection = WhiteListFlatFileConnection.Create(httpClient, options, _telemetry, _timeProvider);
+        // A conditional, not `?.` with `??`: removing the `??` operand of an int? would leave a mutant that can't compile (ADR-0028).
+        MaxDownloadResumes = options is not null ? options.MaxDownloadResumes : WhiteListFlatFileConnection.DefaultMaxDownloadResumes;
         WorkDirectory = options?.WorkDirectory ?? DefaultWorkDirectory(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify));
         Pipeline = PipelineFor(options, Environment.ProcessorCount);
@@ -98,6 +100,9 @@ public sealed class WhiteListFlatFileDownloadClient
 
     /// <summary>The directory the work files go to: the options' or the default one.</summary>
     internal string WorkDirectory { get; }
+
+    /// <summary>How many times a download may resume (#457): the options' or the default 3.</summary>
+    internal int MaxDownloadResumes { get; }
 
     /// <summary>The longest archive accepted, downloaded or opened; tests set a smaller one.</summary>
     internal long MaxArchiveLength { get; init; } = FlatFileLimits.MaxArchiveLength;
@@ -139,7 +144,8 @@ public sealed class WhiteListFlatFileDownloadClient
     /// day in between;</description></item>
     /// <item><description>a <see cref="WhiteListFlatFileRateLimitExceededError"/> when the download limit is hit;</description></item>
     /// <item><description>the shared HTTP errors otherwise (<see cref="RequestTimeoutError"/> when the options' timeout ends the download,
-    /// <see cref="ConnectionFailedError"/>, other statuses), and a <see cref="SerializationError"/> for an archive over 1 GiB;</description></item>
+    /// <see cref="ConnectionFailedError"/>, other statuses), and a <see cref="SerializationError"/> for an archive over 1 GiB
+    /// or for a resume answered with a 206 that isn't the rest of the archive;</description></item>
     /// <item><description>the archive's errors: a <see cref="SerializationError"/> for an archive that can't be read, a
     /// <see cref="WhiteListFlatFileDateMismatchError"/> for another day, and the other <see cref="IntegrityCheckFailedError"/> subclasses of
     /// this package for a checksum (the archive's, or the written day file's, which is checked before it is returned), the sort order or a
@@ -293,7 +299,7 @@ public sealed class WhiteListFlatFileDownloadClient
         using var guard = new DisposeGuard<Stream>(CreateWorkFile(WorkFilePath(day, ArchiveExtension), FileOptions.DeleteOnClose));
         var archive = guard.Value;
         var download = await _connection.DownloadAsync(day.ToString(FileDateFormat, CultureInfo.InvariantCulture) + ArchiveExtension, archive,
-            MaxArchiveLength, cancellationToken).ConfigureAwait(false);
+            MaxArchiveLength, MaxDownloadResumes, cancellationToken).ConfigureAwait(false);
         if (download.IsFailure)
         {
             traceSpan.RecordErrors(download.Errors);

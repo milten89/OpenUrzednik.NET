@@ -15,6 +15,12 @@ internal static class WhiteListFlatFileConnection
     internal const string DisplayName = "MF White List flat file";
 
     /// <summary>
+    /// How many times a download resumes by default (<see cref="WhiteListFlatFileOptions.MaxDownloadResumes"/>, and the client without
+    /// options): each resume is another request, which may count against the host's download limit (#457).
+    /// </summary>
+    internal const int DefaultMaxDownloadResumes = 3;
+
+    /// <summary>
     /// Creates the executor: base address the options' <see cref="WhiteListFlatFileOptions.DownloadUrl"/>, then
     /// <see cref="HttpClient.BaseAddress"/>, then <see cref="WhiteListFlatFileOptions.DefaultDownloadUrl"/>; deadline the options'
     /// <see cref="WhiteListFlatFileOptions.Timeout"/>, or 30 minutes, never <see cref="HttpClient.Timeout"/> (ADR-0027). The profile's

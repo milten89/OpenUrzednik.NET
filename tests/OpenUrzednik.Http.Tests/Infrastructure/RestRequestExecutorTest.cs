@@ -322,6 +322,53 @@ public partial class RestRequestExecutorTest
         }
     }
 
+    // A download destination whose SetLength leaves the position where it was, as the Stream contract allows: only a seek moves it.
+    private sealed class PositionKeepingStream : MemoryStream
+    {
+        public override void SetLength(long value)
+        {
+            var position = Position;
+            base.SetLength(value);
+            Position = position;
+        }
+    }
+
+    // The requests a SequenceHttpMessageHandler was sent, with their Range and If-Range headers. Not disposable: the HttpClient owns the
+    // handler, so a test helper hands this out rather than the handler itself.
+    private sealed class SentRequests
+    {
+        public List<HttpRequestMessage> Requests { get; } = [];
+
+        public IReadOnlyList<string?> Ranges => Requests.Select(request => request.Headers.Range?.ToString()).ToList();
+
+        public IReadOnlyList<string?> IfRanges => Requests.Select(request => request.Headers.IfRange?.ToString()).ToList();
+    }
+
+    // Answers each request with the next response, in order (the last one again after them), or a null one by refusing the
+    // connection (HttpRequestException); it owns the responses, and records each request in `sent`.
+    private sealed class SequenceHttpMessageHandler(SentRequests sent, params HttpResponseMessage?[] responses) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            sent.Requests.Add(request);
+            var response = responses[Math.Min(sent.Requests.Count, responses.Length) - 1];
+            return response is null
+                ? Task.FromException<HttpResponseMessage>(new HttpRequestException("Connection refused"))
+                : Task.FromResult(response);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                foreach (var response in responses)
+                    response?.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+
     // Answers once the gate opens.
     private sealed class GatedHttpMessageHandler(Task gate, HttpResponseMessage response) : HttpMessageHandler
     {

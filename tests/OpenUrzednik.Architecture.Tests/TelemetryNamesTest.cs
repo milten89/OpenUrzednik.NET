@@ -31,10 +31,11 @@ public class TelemetryNamesTest
 
     private static readonly string[] SharedFolders = ["src/Http/", "src/OpenUrzednik.Core/"];
 
-    // OpenTelemetry's HTTP client span attributes and error.type, the keys the shared code sets.
+    // OpenTelemetry's HTTP client span attributes and error.type, the keys the shared code sets (http.request.resend_count on a
+    // download's resume, #457).
     private static readonly HashSet<string> OpenTelemetryTags = new(StringComparer.Ordinal)
     {
-        "http.request.method", "server.address", "server.port", "url.path", "http.response.status_code", "error.type",
+        "http.request.method", "server.address", "server.port", "url.path", "http.response.status_code", "http.request.resend_count", "error.type",
     };
 
     private static readonly Lazy<IReadOnlyList<Provider>> Providers = new(ReadProviders);
