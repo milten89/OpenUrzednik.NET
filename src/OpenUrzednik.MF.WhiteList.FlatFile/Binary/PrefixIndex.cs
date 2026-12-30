@@ -29,13 +29,11 @@ internal static class PrefixIndex
     /// </summary>
     internal const int BoundsLength = BinaryDayFormat.IndexEntries + 1;
 
-    // The keys of one prefix: 2^48.
-    private const ulong KeysPerPrefix = 1UL << KeyBitsAfterPrefix;
-
     /// <summary>The prefix of <paramref name="key"/>: its first two bytes.</summary>
-    // A division, not a shift: on a ulong, Stryker's `>>` to `>>>` mutant is equivalent (ADR-0028), and the JIT compiles a division by a
-    // constant power of two to the same shift.
-    internal static int Of(ulong key) => (int)(key / KeysPerPrefix);
+    // An unsigned shift of the key as a long: one shift on every target (a ulong division is a helper call on 32-bit runtimes), and no
+    // equivalent mutant (ADR-0028): a shift of the ulong itself makes `>>` and `>>>` the same, while on a long Stryker's `>>>` to `>>`
+    // sign-extends the keys from 2^63 up.
+    internal static int Of(ulong key) => (int)((long)key >>> KeyBitsAfterPrefix);
 
     /// <summary>Adds the prefixes of <paramref name="hashes"/> to <paramref name="counts"/>, one count per prefix.</summary>
     internal static void Count(ReadOnlySpan<WhiteListFlatFileHash> hashes, Span<int> counts)
