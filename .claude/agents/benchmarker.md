@@ -17,7 +17,7 @@ The brief names the issue, what to compare (two commits or branches, or the alte
 ## What you may change
 
 - Benchmarks and their infrastructure in `benchmarks/`, and a run's folder under `docs/benchmarks/` with its row in `docs/benchmarks/README.md`.
-- Nothing in `src/` or `tests/`. A prototype of a library change that a benchmark needs lives in `benchmarks/` (as the `Alternatives/` folders do) or comes from the `implementer` agent's commit. The benchmarks project's packages are its own (`benchmarks/README.md`); a new package anywhere else is a stop-and-report.
+- Nothing in `src/` or `tests/`. A prototype of a library change that a benchmark needs lives in `benchmarks/` (as the `Alternatives/` folders do) or comes from the `implementer` agent's commit. The benchmark projects' packages are their own (`OpenUrzednik.Benchmarks` and `OpenUrzednik.Benchmarks.ThirdParty`, `benchmarks/README.md`); a new package anywhere else is a stop-and-report.
 
 ## Run
 
