@@ -28,13 +28,25 @@ public abstract class DataBenchmark
     private protected void OpenData()
     {
         _data = DataSet.OpenCurrent();
-        _work = _data.PrepareWorkDirectory(GetType().Name);
+        _work = _data.PrepareWorkDirectory(ClassName());
     }
 
     private protected void CloseData()
     {
         if (_work is not null)
             PathUtil.EmptyDirectory(_work);
+    }
+
+    /// <summary>
+    /// The benchmark class's name. BenchmarkDotNet runs a generated class (<c>Runnable_N</c>, in its own assembly) that derives from
+    /// it, so the work folder would otherwise get a new name per case and an interrupted run would strand its files there (#548).
+    /// </summary>
+    private protected string ClassName()
+    {
+        var type = GetType();
+        while (type.Assembly != typeof(DataBenchmark).Assembly && type.BaseType is { } baseType)
+            type = baseType;
+        return type.Name;
     }
 
     /// <summary>A file name in the work folder not used yet in this process.</summary>

@@ -6,14 +6,17 @@
 Usage:
     uv run benchmarks/stalls.py [PATH ...] [--factor 2]
 
-PATH is a CSV the benchmark wrote or a folder of them (default: artifacts/benchmarks/stalls). Each benchmark process writes one
-file, named <Source>-<Mode>-<runtime>-<time>-<pid>.csv; the files of one case (every launch) are read together. A stalled
+PATH is a run's folder (artifacts/benchmarks/stalls/<run>), a folder of runs, or one CSV (default: artifacts/benchmarks/stalls,
+every run in it). Each `run` command is a run (OUN_BENCH_STALL_RUN names it, else a time stamp), and each benchmark process writes
+one file in its folder, named <Source>-<Mode>-<runtime>-<time>-<pid>.csv; the files of one case in one run (every launch) are read
+together, and runs are never merged. A stalled
 iteration is one whose total time is more than --factor times the case's typical time (default 2): its 25th percentile, not its
 median, since a short run can stall in more than half of its iterations. Each file's first row is left out: BenchmarkDotNet's
 jitting iteration, whose code runs cold.
 
-It prints an overview (iterations, stalls, median and worst time per case), then per case the median of every column over the
-normal and over the stalled iterations, so the phase and the counters that grow with a stall stand out. benchmarks/README.md
+It prints each run's machine (the disk, the volume, Defender and whether the folder was excluded, from the files' headers), an
+overview (iterations, stalls, median and worst time per case), then per case the median of every column over the normal and over
+the stalled iterations, so the phase and the counters that grow with a stall stand out. benchmarks/README.md
 ("Write stalls") says how to read them.
 """
 
@@ -35,6 +38,7 @@ COLUMNS = [
     ("close_ms", "close (ms)"),
     ("after_close_ms", "after close (ms)"),
     ("delete_ms", "delete, untimed (ms)"),
+    ("free_gb", "free space (GB)"),
     ("disk_write_mb", "disk writes (MB)"),
     ("disk_write_latency_ms", "disk write latency (ms)"),
     ("disk_queue", "disk queue"),
@@ -54,11 +58,16 @@ def case_of(path: Path) -> str:
     return "-".join(parts[:-3]) if len(parts) > 3 else path.stem
 
 
-def read(paths: list[Path]) -> dict[str, list[dict[str, str]]]:
+HEADER_FACTS = ("# volume:", "# disk:", "# defender:")
+
+
+def files_of(paths: list[Path]) -> list[Path]:
+    """The CSVs: a folder's own, else those of its subfolders (one per run)."""
     files: list[Path] = []
     for path in paths:
         if path.is_dir():
-            files.extend(sorted(path.glob("*.csv")))
+            own = sorted(path.glob("*.csv"))
+            files.extend(own if own else sorted(path.glob("*/*.csv")))
         elif path.exists():
             files.append(path)
         else:
@@ -67,11 +76,25 @@ def read(paths: list[Path]) -> dict[str, list[dict[str, str]]]:
     if not files:
         print(f"error: no CSV under {', '.join(map(str, paths))}", file=sys.stderr)
         raise SystemExit(2)
+    return files
+
+
+def read(paths: list[Path]) -> tuple[dict[str, list[dict[str, str]]], dict[str, list[str]]]:
+    """The rows per "run / case", and per run the header lines that describe the machine (distinct, in order)."""
     cases: dict[str, list[dict[str, str]]] = defaultdict(list)
-    for file in files:
-        lines = [line for line in file.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
-        cases[case_of(file)].extend(row for row in csv.DictReader(lines) if row.get("sequence") != "1")
-    return cases
+    facts: dict[str, list[str]] = defaultdict(list)
+    for file in files_of(paths):
+        run = file.parent.name
+        text_lines = file.read_text(encoding="utf-8").splitlines()
+        for line in text_lines:
+            fact = line[2:]
+            # The volume line only once per run (its free space changes from case to case); the others whenever they differ.
+            seen_volume = any(f.startswith("volume:") for f in facts[run])
+            if line.startswith(HEADER_FACTS) and fact not in facts[run] and not (fact.startswith("volume:") and seen_volume):
+                facts[run].append(fact)
+        lines = [line for line in text_lines if line and not line.startswith("#")]
+        cases[f"{run} / {case_of(file)}"].extend(row for row in csv.DictReader(lines) if row.get("sequence") != "1")
+    return cases, facts
 
 
 def number(row: dict[str, str], column: str) -> float | None:
@@ -99,7 +122,10 @@ def main(argv: list[str]) -> int:
     if args.factor <= 1:
         parser.error("--factor is more than 1")
 
-    cases = read(args.paths)
+    cases, facts = read(args.paths)
+    for run, lines in sorted(facts.items()):
+        print(f"- **{run}**: " + "; ".join(lines))
+    print()
     split: dict[str, tuple[list[dict[str, str]], list[dict[str, str]]]] = {}
     print("| Case | Iterations | Stalls | Typical (ms) | Median (ms) | Worst (ms) | Time in stalls |")
     print("|---|---:|---:|---:|---:|---:|---:|")

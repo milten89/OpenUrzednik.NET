@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Running;
@@ -31,8 +32,14 @@ public enum StallMode
     /// <summary>As the package and the benchmarks do it: the flush to the disk inside the write, the file deleted after the iteration.</summary>
     Package,
 
-    /// <summary>The restore's flush empties only the stream's buffer: the lazy writer writes the file later (the restore only).</summary>
+    /// <summary>
+    /// The restore's flush empties only the stream's buffer, and the file is deleted after the iteration as usual, mostly before the
+    /// lazy writer reached it: most of the file never goes to the disk (the restore only).
+    /// </summary>
     NoDiskFlush,
+
+    /// <summary>No flush to the disk and no delete until the launch ends: the lazy writer writes every file behind the run (the restore only).</summary>
+    LazyWrite,
 
     /// <summary>The restore's work file opened with <see cref="FileOptions.WriteThrough"/>: each write goes to the device (the restore only).</summary>
     WriteThrough,
@@ -41,26 +48,40 @@ public enum StallMode
     KeepFiles,
 
     /// <summary>The disk gets 5 s with nothing from the benchmark after each iteration, outside the measured time.</summary>
-    Cooldown,
+    Cooldown5s,
+
+    /// <summary>The disk gets 30 s with nothing from the benchmark after each iteration, outside the measured time.</summary>
+    Cooldown30s,
 }
 
 /// <summary>
 /// #548: the multi-second stalls of the benchmarks that write the day file. Each case repeats one write of <see cref="StallSource"/>
 /// with one change of <see cref="StallMode"/>, and logs every iteration to a CSV (<see cref="StallLog"/>: the write's phases, the
-/// untimed delete and cooldown, Defender's engine, the disks, the file cache and the processors), which <c>benchmarks/stalls.py</c>
-/// summarizes. <c>OUN_BENCH_STALL_DIR</c> moves the written files to another folder (another volume, a Dev Drive, a folder Defender
-/// skips; the logs' case names then end with <c>-StallDir</c>). One write per iteration: run it with <c>--job medium</c> (benchmarks/README.md, "Write stalls").
+/// untimed delete and cooldown, the free space, Defender's engine, the disks, the file cache and the processors), which
+/// <c>benchmarks/stalls.py</c> summarizes per run. Opt-in: it runs only with <c>OUN_BENCH_STALLS=1</c>, since it writes hundreds of GB.
+/// <c>OUN_BENCH_STALL_DIR</c> moves the written files to another folder (one Defender excludes, a Dev Drive, another volume; the logs'
+/// case names then end with <c>-StallDir</c>). Each launch first waits <c>OUN_BENCH_STALL_PAUSE</c> seconds (default 60) with nothing
+/// from the benchmark. One write per iteration: benchmarks/README.md, "Write stalls", has the night's commands.
 /// </summary>
 [MemoryDiagnoser]
 [Config(typeof(FlatFileConfig))]
 public class WriteStallBenchmarks : DataBenchmark, IDisposable
 {
+    /// <summary>Set to <c>1</c> to run the class; otherwise <c>FlatFileConfig</c> filters every case out.</summary>
+    internal const string OptInVariable = "OUN_BENCH_STALLS";
+
     /// <summary>A folder for the written files instead of the class's work folder; a subfolder of it is made and emptied.</summary>
     internal const string DirectoryVariable = "OUN_BENCH_STALL_DIR";
 
-    private const int CooldownMilliseconds = 5_000;
+    /// <summary>The run's name: its logs' folder under <c>artifacts/benchmarks/stalls</c>; <c>run</c> sets a time stamp when it's unset.</summary>
+    internal const string RunVariable = "OUN_BENCH_STALL_RUN";
 
-    // KeepFiles stops before the written files leave less than this free on their volume.
+    /// <summary>The idle pause at the start of each launch, in seconds (default 60; 0 for none).</summary>
+    internal const string PauseVariable = "OUN_BENCH_STALL_PAUSE";
+
+    private const int DefaultPauseSeconds = 60;
+
+    // KeepFiles and LazyWrite stop before the written files leave less than this free on their volume.
     private const long FreeSpaceReserve = 10_000_000_000;
 
     private readonly WriteTimeline _timeline = new();
@@ -78,21 +99,24 @@ public class WriteStallBenchmarks : DataBenchmark, IDisposable
     [Params(StallSource.JsonDecode, StallSource.BinaryRestore)]
     public StallSource Source { get; set; }
 
-    [Params(StallMode.Package, StallMode.NoDiskFlush, StallMode.WriteThrough, StallMode.KeepFiles, StallMode.Cooldown)]
+    [Params(StallMode.Package, StallMode.NoDiskFlush, StallMode.LazyWrite, StallMode.WriteThrough, StallMode.KeepFiles, StallMode.Cooldown5s, StallMode.Cooldown30s)]
     public StallMode Mode { get; set; }
+
+    private bool KeepsFiles => Mode is StallMode.KeepFiles or StallMode.LazyWrite;
 
     [GlobalSetup]
     public void Setup()
     {
         OpenData();
         if (!IsRunnable(Source, Mode))
-            throw new NotSupportedException("The JSON decoder flushes its file itself: " + Mode + " runs with the restore only.");
+            throw new NotSupportedException("The JSON decoder flushes and opens its file itself: " + Mode + " runs with the restore only.");
 
+        // The class's own folder, emptied here: files an interrupted launch kept go with the next setup.
         _directory = Work;
         var caseName = Source + "-" + Mode;
         if (Environment.GetEnvironmentVariable(DirectoryVariable) is { Length: > 0 } configured)
         {
-            _directory = Path.Join(configured, "oun-bench-stalls");
+            _directory = Path.Join(configured, nameof(WriteStallBenchmarks));
             Directory.CreateDirectory(_directory);
             PathUtil.EmptyDirectory(_directory);
             caseName += "-StallDir";
@@ -102,7 +126,7 @@ public class WriteStallBenchmarks : DataBenchmark, IDisposable
         _settings = new DecoderSettings { WrapFile = file => new TimedWriteStream(file, timeline) };
         if (Source == StallSource.BinaryRestore)
         {
-            var flushToDisk = Mode != StallMode.NoDiskFlush;
+            var flushToDisk = Mode is not (StallMode.NoDiskFlush or StallMode.LazyWrite);
             var writeThrough = Mode == StallMode.WriteThrough ? FileOptions.WriteThrough : FileOptions.None;
             _http?.Dispose();
             _http = new HttpClient();
@@ -113,7 +137,7 @@ public class WriteStallBenchmarks : DataBenchmark, IDisposable
         }
 
         _log?.Dispose();
-        _log = StallLog.Open(caseName, _directory);
+        _log = StallLog.Open(Run(), caseName, _directory, PauseSeconds());
         Console.WriteLine("// Write-stall log: " + _log.FilePath);
     }
 
@@ -136,12 +160,12 @@ public class WriteStallBenchmarks : DataBenchmark, IDisposable
     [IterationSetup]
     public void BeforeWrite()
     {
-        if (Mode == StallMode.KeepFiles)
+        if (KeepsFiles)
             EnsureFreeSpace();
         if (Source == StallSource.JsonDecode)
             _output = Path.Join(_directory, "stall-" + Guid.NewGuid().ToString("N") + ".bin");
         _timeline.Clear();
-        _log!.BeforeWrite();
+        _log!.BeforeWrite(_directory);
     }
 
     [Benchmark]
@@ -179,22 +203,31 @@ public class WriteStallBenchmarks : DataBenchmark, IDisposable
             Verifier.CheckDay(_restored!, Data, "the restore");
 
         var deleteStart = Stopwatch.GetTimestamp();
-        if (Mode == StallMode.KeepFiles)
+        if (KeepsFiles)
             KeepOutput();
         else
             DeleteOutput();
 
         var cooldownStart = Stopwatch.GetTimestamp();
-        if (Mode == StallMode.Cooldown)
-            Thread.Sleep(CooldownMilliseconds);
+        var cooldown = Mode switch
+        {
+            StallMode.Cooldown5s => 5_000,
+            StallMode.Cooldown30s => 30_000,
+            _ => 0,
+        };
+        if (cooldown != 0)
+            Thread.Sleep(cooldown);
 
         var end = Stopwatch.GetTimestamp();
         _log.Write(_timeline.Phases(), Milliseconds(deleteStart - checkStart), Milliseconds(cooldownStart - deleteStart), Milliseconds(end - cooldownStart));
     }
 
+    /// <summary>Whether the class runs at all: only with <c>OUN_BENCH_STALLS=1</c>.</summary>
+    internal static bool IsOptedIn() => Environment.GetEnvironmentVariable(OptInVariable) == "1";
+
     /// <summary>Whether a source runs with a mode: the JSON decoder's writer flushes and opens its file itself.</summary>
     internal static bool IsRunnable(StallSource source, StallMode mode)
-        => source == StallSource.BinaryRestore || mode is not (StallMode.NoDiskFlush or StallMode.WriteThrough);
+        => source == StallSource.BinaryRestore || mode is not (StallMode.NoDiskFlush or StallMode.LazyWrite or StallMode.WriteThrough);
 
     internal static BenchmarkVolume Volume(DataSet data, BenchmarkCase benchmarkCase)
         => Parameter<StallSource>(benchmarkCase, nameof(Source)) == StallSource.JsonDecode
@@ -221,6 +254,21 @@ public class WriteStallBenchmarks : DataBenchmark, IDisposable
     }
 
     private static double Milliseconds(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
+
+    // The run's folder name: letters, digits, '-', '_' and '.' only; run sets a time stamp when the variable is unset.
+    private static string Run()
+    {
+        var run = Environment.GetEnvironmentVariable(RunVariable);
+        if (string.IsNullOrWhiteSpace(run))
+            return "run-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var name = new string(run.Trim().Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' ? c : '-').ToArray());
+        return name.Trim('.').Length == 0 ? "run" : name;
+    }
+
+    private static int PauseSeconds()
+        => int.TryParse(Environment.GetEnvironmentVariable(PauseVariable), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
+            ? seconds
+            : DefaultPauseSeconds;
 
     private void KeepOutput()
     {
@@ -252,9 +300,9 @@ public class WriteStallBenchmarks : DataBenchmark, IDisposable
         var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(_directory))!).AvailableFreeSpace;
         if (free - size < FreeSpaceReserve)
         {
-            throw new InvalidOperationException(string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                "KeepFiles stops: {0:N1} GB free on the volume of {1}, and it leaves 10 GB free. Run fewer iterations (--job medium keeps "
-                + "about 26 files of {2:N0} MB per launch) or set {3} to a folder on a volume with more room.", free / 1e9, _directory, size / 1e6, DirectoryVariable));
+            throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
+                "{0} stops: {1:N1} GB free on the volume of {2}, and it leaves 10 GB free. Run fewer iterations (the README's night keeps "
+                + "42 files of {3:N0} MB per launch) or set {4} to a folder on a volume with more room.", Mode, free / 1e9, _directory, size / 1e6, DirectoryVariable));
         }
     }
 }
