@@ -142,17 +142,20 @@ public sealed partial class WhiteListClientTest
         handler.Request.ShouldBeNull();
     }
 
-    [Fact]
-    public async Task SearchByBankAccountsAsync_DateOutOfRange_ReturnsValidationErrorAndSendsNothing()
+    [Theory]
+    [MemberData(nameof(DatesOutOfRange))]
+    public async Task SearchByBankAccountsAsync_DateOutOfRange_ReturnsValidationErrorAndSendsNothing(DateTime date)
     {
         // Arrange
         var sut = CreateSut(Fixture("search-bank-accounts.json"), out var handler);
 
         // Act
-        var result = await sut.SearchByBankAccountsAsync(TwoBankAccounts, MinDate.AddDays(-1), TestContext.Current.CancellationToken);
+        var result = await sut.SearchByBankAccountsAsync(TwoBankAccounts, date, TestContext.Current.CancellationToken);
 
         // Assert
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<DateTime>>().Name.ShouldBe("date");
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<DateTime>>();
+        error.Name.ShouldBe("date");
+        error.Value.ShouldBe(date.Date);
         handler.Request.ShouldBeNull();
     }
 
@@ -202,6 +205,20 @@ public sealed partial class WhiteListClientTest
         tags["openurzednik.operation"].ShouldBe("mf_white_list.search.bank_accounts");
         tags.TryGetValue("error.type", out var recorded).ShouldBe(errorType is not null);
         recorded.ShouldBe(errorType);
+    }
+
+    [Fact]
+    public async Task SearchByBankAccountsAsync_InvalidCount_RecordsTheValidationErrorType()
+    {
+        // Arrange
+        var metrics = new RecordingMetrics();
+        var sut = CreateSut(Fixture("search-bank-accounts.json"), out _, metrics: metrics);
+
+        // Act
+        await sut.SearchByBankAccountsAsync([], Date, TestContext.Current.CancellationToken);
+
+        // Assert
+        metrics.Recorded.ShouldHaveSingleItem().Tags["error.type"].ShouldBe(ValidationError.ErrorCode);
     }
 
     [Theory]
