@@ -452,7 +452,7 @@ else
   echo "edge-tests: no dotnet on PATH, so the Roslyn comparison cases (J15-J18) don't run" >&2
 fi
 
-# Stryker.NET 5.2.0's MTP runner can't start a test app that references the hang-dump extension (#586): every Stryker run sets
+# On Linux a test app that references the hang-dump extension throws at startup under a Stryker shard's deep TMPDIR (#586): every Stryker run sets
 # OPEN_URZEDNIK_MUTATION_RUN=true, and tests/Directory.Build.props leaves the extension out of the builds that see it.
 expect "J36 mutation: a Stryker run's environment sets OPEN_URZEDNIK_MUTATION_RUN=true and its own temp folder" 0 "" python3 -I -B -c 'import importlib.util, sys
 from pathlib import Path
