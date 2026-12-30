@@ -33,6 +33,7 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
 
     // The container's clock: the resilience handlers' timeouts, delays and circuit breaker run on it, so no handler timer runs on the real
     // clock, and the client checks the date against it.
+    // Every call goes through HangGuard, so a handler that waits on this clock fails the test at the guard instead of hanging it.
     private static readonly DateTimeOffset Now = new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);
 
     // The day before Now. WireMock answers by path only.
@@ -92,7 +93,7 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
         _server.GivenStatus(NipPath, HttpStatusCode.ServiceUnavailable);
 
         // Act
-        var result = await CreateSut().SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+        var result = await HangGuard.WaitAsync(CreateSut().SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken));
 
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListServiceUnavailableError>()
@@ -108,7 +109,7 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
         var sut = CreateSut(builder => AddStandardHandlerWithTheFilter(builder));
 
         // Act
-        var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+        var result = await HangGuard.WaitAsync(sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken));
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
@@ -128,7 +129,7 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
         var sut = CreateSut(builder => AddStandardHandlerWithTheFilter(builder));
 
         // Act
-        var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+        var result = await HangGuard.WaitAsync(sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken));
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
@@ -145,7 +146,7 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
         var sut = CreateSut(builder => AddStandardHandlerWithTheFilter(builder));
 
         // Act
-        var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+        var result = await HangGuard.WaitAsync(sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken));
 
         // Assert
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListBadRequestError>();
@@ -164,7 +165,7 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
         var sut = CreateSut(builder => AddStandardHandlerWithTheFilter(builder));
 
         // Act
-        var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+        var result = await HangGuard.WaitAsync(sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken));
 
         // Assert
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListRateLimitExceededError>();
@@ -240,11 +241,11 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
             "client defaults" => CreateSut(configureServices: services => services.ConfigureHttpClientDefaults(AddCircuitBreaker)),
             _ => CreateSut(configureServices: services => AddCircuitBreaker(services.AddHttpClient(WhiteListServiceCollectionExtensions.HttpClientName))),
         };
-        await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
-        await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+        await HangGuard.WaitAsync(sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken));
+        await HangGuard.WaitAsync(sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken));
 
         // Act
-        var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+        var result = await HangGuard.WaitAsync(sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken));
 
         // Assert
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ServiceUnavailableError>();
