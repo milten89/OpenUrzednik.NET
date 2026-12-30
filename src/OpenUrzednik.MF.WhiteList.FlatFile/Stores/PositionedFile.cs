@@ -52,14 +52,26 @@ internal sealed class PositionedFile : IDisposable
     /// <exception cref="FileNotFoundException">The file doesn't exist (any more).</exception>
     /// <exception cref="IOException">The file can't be opened.</exception>
     /// <exception cref="UnauthorizedAccessException">The process may not read the file.</exception>
-    internal static PositionedFile? Open(string path, long minLength)
+    internal static PositionedFile? Open(string path, long minLength) => Open(path, minLength, OpenForReads);
+
+    /// <summary>
+    /// Opens the file at <paramref name="path"/> through <paramref name="open"/>, if it holds at least <paramref name="minLength"/> bytes.
+    /// </summary>
+    /// <param name="path">The file.</param>
+    /// <param name="minLength">The fewest bytes the file must hold.</param>
+    /// <param name="open">Opens the file for reads (<see cref="OpenForReads"/> in production; a test that shrinks the file while it is open
+    /// shares writes, which Windows refuses otherwise, #503).</param>
+    /// <returns>The file, or <see langword="null"/> when it is shorter.</returns>
+    /// <exception cref="FileNotFoundException">The file doesn't exist (any more).</exception>
+    /// <exception cref="IOException">The file can't be opened.</exception>
+    /// <exception cref="UnauthorizedAccessException">The process may not read the file.</exception>
+    internal static PositionedFile? Open(string path, long minLength, Func<string, FileStream> open)
     {
 #if !NET
         var lastWriteTimeUtc = File.GetLastWriteTimeUtc(path);
 #endif
         // Unless the file takes the stream, the guard closes it and any exception goes on (ADR-0027: clean up and rethrow).
-        using var guard = new DisposeGuard<FileStream>(
-            new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.RandomAccess));
+        using var guard = new DisposeGuard<FileStream>(open(path));
         var length = guard.Value.Length;
         if (length < minLength)
             return null;
@@ -71,6 +83,13 @@ internal sealed class PositionedFile : IDisposable
         guard.Release();
         return file;
     }
+
+    /// <summary>
+    /// Opens the file for positioned reads, sharing reads and deletes only: other processes can read it, the store can rename or delete it,
+    /// and on Windows no other handle can write to it while it is open (on Linux one can).
+    /// </summary>
+    internal static FileStream OpenForReads(string path)
+        => new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.RandomAccess);
 
     /// <summary>
     /// Reads the bytes [<paramref name="offset"/>, <paramref name="offset"/> + <paramref name="count"/>) of the file into
