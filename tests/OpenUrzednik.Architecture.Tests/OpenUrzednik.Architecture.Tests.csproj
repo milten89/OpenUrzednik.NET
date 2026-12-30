@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\src\OpenUrzednik.MF.WhiteList.DependencyInjection\OpenUrzednik.MF.WhiteList.DependencyInjection.csproj" />
     <ProjectReference Include="..\..\src\OpenUrzednik.MF.WhiteList.FlatFile\OpenUrzednik.MF.WhiteList.FlatFile.csproj" />
     <ProjectReference Include="..\..\src\OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection\OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection.csproj" />
+    <ProjectReference Include="..\..\src\OpenUrzednik.MF.WhiteList.FlatFile.Hosting\OpenUrzednik.MF.WhiteList.FlatFile.Hosting.csproj" />
     <ProjectReference Include="..\..\src\OpenUrzednik.Nbp\OpenUrzednik.Nbp.csproj" />
     <ProjectReference Include="..\..\src\OpenUrzednik.Nbp.DependencyInjection\OpenUrzednik.Nbp.DependencyInjection.csproj" />
     <ProjectReference Include="..\..\src\OpenUrzednik.Transport.Http\OpenUrzednik.Transport.Http.csproj" />

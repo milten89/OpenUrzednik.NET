@@ -1,7 +1,8 @@
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
-/// The ids of the log events the MF White List flat-file package writes (ADR-0025). Each event's name is the name of its constant,
+/// The ids of the log events the MF White List flat-file package and its hosting package (<c>OpenUrzednik.MF.WhiteList.FlatFile.Hosting</c>,
+/// 2007–2010) write (ADR-0025). Each event's name is the name of its constant,
 /// e.g. <c>EventId(1001, "RequestTimedOut")</c> in Microsoft.Extensions.Logging.
 /// </summary>
 /// <remarks>
@@ -112,4 +113,31 @@ public static class WhiteListFlatFileLogEvents
     /// and where the day came from (<c>download</c> or <c>previous_archive</c>) are logged.
     /// </summary>
     public const int ArchiveDamaged = 2006;
+
+    /// <summary>
+    /// The daily refresh of the hosting package (<c>OpenUrzednik.MF.WhiteList.FlatFile.Hosting</c>) brought a day into the hot store, or
+    /// found it there. Information. Only the day, the attempt, where the day came from (<c>hot_store</c>, <c>archive</c>,
+    /// <c>download</c> or <c>previous_archive</c>), the day's numbers of active and exempt entries and the number of days the limits
+    /// deleted are logged.
+    /// </summary>
+    public const int RefreshSucceeded = 2007;
+
+    /// <summary>
+    /// An attempt of the daily refresh returned an error (e.g. the day isn't published yet); the refresh tries again. Warning. Only the
+    /// day, the attempt, the error code and the time of the next attempt (UTC) are logged.
+    /// </summary>
+    public const int RefreshAttemptFailed = 2008;
+
+    /// <summary>
+    /// An attempt of the daily refresh failed on the local file system (an <see cref="IOException"/> or an
+    /// <see cref="UnauthorizedAccessException"/>, e.g. a full disk); the refresh tries again. Warning, with the exception. Only the day,
+    /// the attempt and the time of the next attempt (UTC) are logged besides it.
+    /// </summary>
+    public const int RefreshFileSystemFailed = 2009;
+
+    /// <summary>
+    /// The daily refresh used up its attempts for a day without bringing the day in; it tries again at the next day's refresh time.
+    /// Error. Only the day, the number of attempts and the time of the next attempt (UTC) are logged.
+    /// </summary>
+    public const int RefreshGaveUp = 2010;
 }

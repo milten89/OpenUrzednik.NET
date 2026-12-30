@@ -1,0 +1,14 @@
+#nullable enable
+Microsoft.Extensions.DependencyInjection.WhiteListFlatFileHostingServiceCollectionExtensions
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDailyRefreshOptions
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDailyRefreshOptions.MaxRefreshAttempts.get -> int
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDailyRefreshOptions.MaxRefreshAttempts.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDailyRefreshOptions.MaxRetryDelay.get -> System.TimeSpan
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDailyRefreshOptions.MaxRetryDelay.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDailyRefreshOptions.RefreshTime.get -> System.TimeSpan
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDailyRefreshOptions.RefreshTime.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDailyRefreshOptions.RetryDelay.get -> System.TimeSpan
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDailyRefreshOptions.RetryDelay.set -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDailyRefreshOptions.WhiteListFlatFileDailyRefreshOptions() -> void
+static Microsoft.Extensions.DependencyInjection.WhiteListFlatFileHostingServiceCollectionExtensions.AddKeyedOpenUrzednikMFWhiteListFlatFileDailyRefresh(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! serviceKey, System.Action<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDailyRefreshOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Microsoft.Extensions.DependencyInjection.WhiteListFlatFileHostingServiceCollectionExtensions.AddOpenUrzednikMFWhiteListFlatFileDailyRefresh(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDailyRefreshOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

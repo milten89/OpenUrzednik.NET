@@ -6,6 +6,7 @@ using System.Net;
 using System.Reflection;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 using OpenUrzednik.Core;
@@ -366,6 +367,46 @@ finally
         Directory.Delete(flatFileDiRoot, recursive: true);
 }
 
+// The daily refresh (the hosting package): a default and a keyed hosted service on a clock fixed at 12:00 on 2019-11-21 in Warsaw, past
+// the refresh time, so each refreshes the test day at once and logs it; then they wait for the next day until they are stopped.
+var dailyRefreshRoot = Path.Join(Path.GetTempPath(), "oun-aot-flat-file-hosting-" + Guid.NewGuid().ToString("N"));
+try
+{
+    using var refreshLogs = new RefreshLoggerProvider(expected: 2);
+    var refreshServices = new ServiceCollection();
+    refreshServices.AddLogging(logging => logging.AddProvider(refreshLogs));
+    refreshServices.AddSingleton<TimeProvider>(new SmokeClock());
+    refreshServices.AddOpenUrzednikMFWhiteListFlatFile(options => options.WorkDirectory = Path.Join(dailyRefreshRoot, "work"))
+        .ConfigurePrimaryHttpMessageHandler(() => new FixtureHandler())
+        .UseOpenUrzednikMFWhiteListFlatFileStore<WhiteListFlatFileDiskStore, WhiteListFlatFileDiskStoreOptions>(options => options.Directory = Path.Join(dailyRefreshRoot, "hot"))
+        .UseOpenUrzednikMFWhiteListFlatFileArchiveStore<WhiteListFlatFileDiskArchiveStore, WhiteListFlatFileDiskArchiveStoreOptions>(
+            options => options.Directory = Path.Join(dailyRefreshRoot, "cold"));
+    refreshServices.AddKeyedOpenUrzednikMFWhiteListFlatFile("tenant", options => options.WorkDirectory = Path.Join(dailyRefreshRoot, "tenant-work"))
+        .ConfigurePrimaryHttpMessageHandler(() => new FixtureHandler())
+        .UseOpenUrzednikMFWhiteListFlatFileStore<WhiteListFlatFileMemoryStore>()
+        .UseOpenUrzednikMFWhiteListFlatFileArchiveStore<WhiteListFlatFileDiskArchiveStore, WhiteListFlatFileDiskArchiveStoreOptions>(
+            options => options.Directory = Path.Join(dailyRefreshRoot, "tenant-cold"));
+    refreshServices.AddOpenUrzednikMFWhiteListFlatFileDailyRefresh();
+    refreshServices.AddKeyedOpenUrzednikMFWhiteListFlatFileDailyRefresh("tenant", options => options.RefreshTime = TimeSpan.FromHours(6));
+    await using var refreshProvider = refreshServices.BuildServiceProvider();
+    var hostedServices = refreshProvider.GetServices<IHostedService>().ToList();
+    foreach (var hostedService in hostedServices)
+        await hostedService.StartAsync(CancellationToken.None);
+
+    // Real time bounds the wait, so a service that never logs fails the check instead of hanging the job.
+    var refreshed = await Task.WhenAny(refreshLogs.Completed, Task.Delay(TimeSpan.FromMinutes(1), TimeProvider.System)) == refreshLogs.Completed;
+    foreach (var hostedService in hostedServices)
+        await hostedService.StopAsync(CancellationToken.None);
+
+    Check("hosting: mf white list flat file default and keyed daily refresh refresh the test day when they start",
+        hostedServices.Count == 2 && refreshed, string.Join(" | ", refreshLogs.Messages));
+}
+finally
+{
+    if (Directory.Exists(dailyRefreshRoot))
+        Directory.Delete(dailyRefreshRoot, recursive: true);
+}
+
 // 4. Metrics: MeterMetrics creates an instrument from a measurement and records its value and tags.
 var measurements = new List<(string Instrument, double Value, int Tags)>();
 using (var meterListener = new System.Diagnostics.Metrics.MeterListener())
@@ -413,6 +454,44 @@ internal sealed class RecordingLoggerProvider : ILoggerProvider, ILogger
     }
 
     public void Dispose() { }
+}
+
+// Counts the daily refresh's RefreshSucceeded entries (2007) and keeps every message of its category, for the failure's detail.
+internal sealed class RefreshLoggerProvider(int expected) : ILoggerProvider, ILogger
+{
+    private readonly List<string> _messages = [];
+    private readonly TaskCompletionSource _completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _succeeded;
+
+    public Task Completed => _completed.Task;
+
+    public IReadOnlyList<string> Messages
+    {
+        get { lock (_messages) return [.. _messages]; }
+    }
+
+    public ILogger CreateLogger(string categoryName)
+        => categoryName == "OpenUrzednik.MF.WhiteList.FlatFile.Hosting.WhiteListFlatFileDailyRefreshService" ? this : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    {
+        lock (_messages)
+            _messages.Add(formatter(state, exception));
+        if (eventId.Id == WhiteListFlatFileLogEvents.RefreshSucceeded && Interlocked.Increment(ref _succeeded) == expected)
+            _completed.TrySetResult();
+    }
+
+    public void Dispose() { }
+}
+
+// A clock fixed at 12:00 on 2019-11-21 in Warsaw (the test day); its timers are the system's.
+internal sealed class SmokeClock : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => new(2019, 11, 21, 11, 0, 0, TimeSpan.Zero);
 }
 
 // Answers by request path with an embedded fixture (a flat-file archive for any .7z path), or with a fixed status and body.
