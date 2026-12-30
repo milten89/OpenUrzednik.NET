@@ -136,21 +136,23 @@ public sealed partial class WhiteListFlatFileRefresherTest
     public async Task RestoreAsync_DamagedArchiveOfAnExpiredDayInASynchronizationContext_NeverResumesOnIt(string path)
     {
         // Arrange: #553's last resort, from the archive or the previous archive. Each run makes one call of the refresher (to the
-        // archive store, the format or the memory store's read) late, or one read or write of the download client's work files.
+        // archive store, the format or the memory store's read) late; run 0 makes the download client's last call late instead, one of
+        // the last resort's open. The client's other calls complete at once: its own awaits have their tests, and a run per call would
+        // open the archive again for every mutant of the refresher.
         var counted = new YieldSchedule(0);
         var clientCounted = new YieldSchedule(0);
         await ImportDamagedOnContextAsync(path, counted, clientCounted);
-        var calls = counted.Calls + clientCounted.Calls;
 
-        for (var yieldAt = 1; yieldAt <= calls; yieldAt++)
+        for (var yieldAt = 0; yieldAt <= counted.Calls; yieldAt++)
         {
             // Act
-            var schedule = new YieldSchedule(yieldAt <= counted.Calls ? yieldAt : 0);
-            var clientSchedule = new YieldSchedule(yieldAt <= counted.Calls ? 0 : yieldAt - counted.Calls);
+            var schedule = new YieldSchedule(yieldAt);
+            var clientSchedule = new YieldSchedule(yieldAt == 0 ? clientCounted.Calls : 0);
             var (posts, result) = await ImportDamagedOnContextAsync(path, schedule, clientSchedule);
 
             // Assert
-            var call = Invariant($"{path}: call {yieldAt} of {calls}");
+            var call = Invariant($"{path}: call {yieldAt} of {counted.Calls}");
+            (yieldAt == 0 ? clientSchedule : schedule).ContextAtYield.ShouldBeOfType<CountingSynchronizationContext>(call);
             posts.ShouldBe(0, call);
             result.Value.DamagedBlockCount.ShouldBe(1, call);
         }
