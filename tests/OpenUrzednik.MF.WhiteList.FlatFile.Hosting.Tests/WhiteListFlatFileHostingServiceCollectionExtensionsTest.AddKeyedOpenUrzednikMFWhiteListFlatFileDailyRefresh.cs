@@ -2,6 +2,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
+using OpenUrzednik.TestCommon;
+
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Hosting.Tests;
