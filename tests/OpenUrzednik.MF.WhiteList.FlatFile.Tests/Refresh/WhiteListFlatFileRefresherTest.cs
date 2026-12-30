@@ -22,6 +22,9 @@ public sealed partial class WhiteListFlatFileRefresherTest : IDisposable
     private static readonly DateTimeOffset Now = new(2019, 11, 21, 11, 0, 0, TimeSpan.Zero);
     private static readonly DateTime Day = new(2019, 11, 21);
 
+    // BinaryFileAsync's file, once it has decoded it.
+    private static byte[]? CachedBinaryFile;
+
     private readonly TempDirectory _work = new();
     private readonly List<HttpClient> _httpClients = [];
     private readonly WhiteListFlatFileMemoryStore _hot = new();
@@ -106,12 +109,20 @@ public sealed partial class WhiteListFlatFileRefresherTest : IDisposable
         return bytes;
     }
 
-    // The binary day file of the fixtures' day, as the default archive format keeps it.
+    // The binary day file of the fixtures' day, as the default archive format keeps it: a copy the caller may change. The fixtures'
+    // archive is decoded once per test run, since many tests start from the file and a mutation run repeats them for each mutant.
     private static async Task<byte[]> BinaryFileAsync()
     {
-        using var directory = new TempDirectory();
-        using var day = await StoreDays.MinistryAsync(directory);
-        return await File.ReadAllBytesAsync(day.CurrentPath, Token);
+        var binaryFile = Volatile.Read(ref CachedBinaryFile);
+        if (binaryFile is null)
+        {
+            using var directory = new TempDirectory();
+            using var day = await StoreDays.MinistryAsync(directory);
+            binaryFile = await File.ReadAllBytesAsync(day.CurrentPath, Token);
+            Volatile.Write(ref CachedBinaryFile, binaryFile);
+        }
+
+        return (byte[])binaryFile.Clone();
     }
 
     private static void ShouldBeTheTestDay(OpenUrzednikResult<WhiteListFlatFileRefreshResult> result, WhiteListFlatFileRefreshSource source,

@@ -261,6 +261,30 @@ public sealed partial class WhiteListFlatFileRefresherTest
     }
 
     [Fact]
+    public async Task RestoreAsync_ArchiveAndPreviousBlockDamagedForADiskStoreThatRefusesDamagedDays_RefusesWithTheArchivesBlock()
+    {
+        // Arrange: the archive's block 0 (both lists) and the previous archive's block 1 (the active index) are damaged; the archive
+        // would be imported, so its block is the refused one.
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        var previous = await BinaryFileAsync();
+        previous[BinaryDayFormat.ActiveListOffset + 4096] ^= 0xFF;
+        _cold.AddPrevious(Day, previous);
+        using var directory = new TempDirectory();
+        using var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions
+        {
+            Directory = directory.FullPath,
+            DamagedDay = WhiteListFlatFileDamagedDay.Remove,
+        });
+        var sut = ExpiredSut(store: store, options: KeepPrevious);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BinaryDayFormat.ActiveListOffset);
+    }
+
+    [Fact]
     public async Task RestoreAsync_HeaderDamagedArchiveOfAnExpiredDayForADiskStoreThatRefusesDamagedDays_ReturnsTheDamage()
     {
         // Arrange: nothing could be imported in part, so there is nothing to refuse.
