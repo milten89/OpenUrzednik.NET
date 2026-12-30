@@ -304,6 +304,14 @@
       ],
       "break": 100
     },
+    "mf-white-list-flat-file-hosting": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-hosting.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/**"
+      ],
+      "break": 100
+    },
     "http": {
       "workdir": "tests/OpenUrzednik.Http.TestHost",
       "config": "tests/Mutation/stryker-http.json",

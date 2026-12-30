@@ -9,6 +9,7 @@
       "src/OpenUrzednik.MF.WhiteList.DependencyInjection/OpenUrzednik.MF.WhiteList.DependencyInjection.csproj",
       "src/OpenUrzednik.MF.WhiteList.FlatFile/OpenUrzednik.MF.WhiteList.FlatFile.csproj",
       "src/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection.csproj",
+      "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/OpenUrzednik.MF.WhiteList.FlatFile.Hosting.csproj",
       "src/OpenUrzednik.Nbp/OpenUrzednik.Nbp.csproj",
       "src/OpenUrzednik.Nbp.DependencyInjection/OpenUrzednik.Nbp.DependencyInjection.csproj",
       "src/OpenUrzednik.Transport.Http/OpenUrzednik.Transport.Http.csproj"
