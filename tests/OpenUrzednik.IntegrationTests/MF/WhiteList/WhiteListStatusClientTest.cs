@@ -7,7 +7,7 @@ using Shouldly;
 namespace OpenUrzednik.IntegrationTests.MF.WhiteList;
 
 // Explicit tests of the WL2 status client against the ministry's test host (WhiteListOptions.TestApiUrl) with its official fictitious test
-// data, never production (ADR-0023). Each test makes one request; WL2's quota is 50,000 a day.
+// data, never production (ADR-0032). Each test makes one request; WL2's quota is 50,000 a day.
 public class WhiteListStatusClientTest : IClassFixture<NbpHttpClientFixture>
 {
     // Test subjects: active, not registered, and one that isn't in the VAT register.

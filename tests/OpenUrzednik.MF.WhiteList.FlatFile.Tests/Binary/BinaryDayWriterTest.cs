@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using Bogus;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.TestCommon;
 using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;

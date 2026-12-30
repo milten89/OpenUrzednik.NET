@@ -31,7 +31,7 @@ namespace OpenUrzednik.IntegrationTests.MF.WhiteList;
 /// <item><description>Not captured: <c>status-nip-service-inactive.from-contract.json</c> is built from the contract (X, "service
 /// inactive"), because the test host never answered it, as with the error-table files below.</description></item>
 /// <item><description>Not captured: <c>*.from-error-table.json</c> are built from the ministry's error-code table (WL-191 with 429, WL-195
-/// with 400, WL-197 with 500), because the test host never answered them (ADR-0023).</description></item>
+/// with 400, WL-197 with 500), because the test host never answered them (ADR-0032).</description></item>
 /// </list>
 /// </summary>
 internal static class WhiteListFixtures

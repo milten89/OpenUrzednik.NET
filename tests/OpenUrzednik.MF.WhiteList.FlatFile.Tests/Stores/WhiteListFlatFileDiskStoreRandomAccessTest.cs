@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 
 using OpenUrzednik.Core.Telemetry;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 

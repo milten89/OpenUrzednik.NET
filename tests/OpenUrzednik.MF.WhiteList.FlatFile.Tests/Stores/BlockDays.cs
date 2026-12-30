@@ -2,6 +2,7 @@ using Bogus;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
+using OpenUrzednik.TestCommon;
 using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;

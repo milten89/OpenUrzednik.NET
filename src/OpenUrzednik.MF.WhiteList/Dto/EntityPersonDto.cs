@@ -4,7 +4,7 @@ namespace OpenUrzednik.MF.WhiteList.Dto;
 
 /// <summary>
 /// A representative, proxy (<c>authorizedClerks</c>) or partner of a subject (<c>EntityPerson</c> in the contract): every field is
-/// optional. <c>pesel</c> isn't read (ADR-0023).
+/// optional. <c>pesel</c> isn't read (ADR-0032).
 /// </summary>
 internal sealed class EntityPersonDto
 {

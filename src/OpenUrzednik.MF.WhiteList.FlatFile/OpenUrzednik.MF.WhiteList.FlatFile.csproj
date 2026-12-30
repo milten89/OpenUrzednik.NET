@@ -27,7 +27,7 @@
   <!-- The shared date helpers and the DateOnly alias for netstandard2.0 (ADR-0005), compiled in as internal source. -->
   <Import Project="..\Dates\Dates.props" />
 
-  <!-- The validators of Polish identifiers and, with them, the masking of src/Privacy (ADR-0023, ADR-0025): the verifier validates
+  <!-- The validators of Polish identifiers and, with them, the masking of src/Privacy (ADR-0032, ADR-0025): the verifier validates
        the NIP and the account and hashes their normalized digits. -->
   <Import Project="..\Identifiers\Identifiers.props" />
 

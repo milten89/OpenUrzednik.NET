@@ -17,7 +17,7 @@ using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.Tests;
 
-// Spans, tags and log events of every method (ADR-0023, ADR-0025): identifiers only masked, the date as an ISO date.
+// Spans, tags and log events of every method (ADR-0032, ADR-0025): identifiers only masked, the date as an ISO date.
 public sealed partial class WhiteListClientTest
 {
     public static TheoryData<string, string, string, string> Methods => new()
@@ -180,7 +180,7 @@ public sealed partial class WhiteListClientTest
     }
 #endif
 
-    // The batch searches (ADR-0023): the count and the date as tags, never an identifier, masked or not.
+    // The batch searches (ADR-0032): the count and the date as tags, never an identifier, masked or not.
     public static TheoryData<string, string, string> BatchMethods => new()
     {
         { "nips", "mf_white_list.search.nips", "/api/search/nips/{nips}" },

@@ -5,7 +5,7 @@ using OpenUrzednik.Core.Validation;
 namespace OpenUrzednik.MF.WhiteList.Validation;
 
 /// <summary>
-/// Accepts the dates the list covers (art. 96b ust. 2 of the VAT act, ADR-0023): from 1 January of the fifth year before
+/// Accepts the dates the list covers (art. 96b ust. 2 of the VAT act, ADR-0032): from 1 January of the fifth year before
 /// <paramref name="today"/> to <paramref name="today"/>, both by the Warsaw calendar. The API rejects a future date (<c>WL-103</c>) and an
 /// earlier one (<c>WL-118</c>); checking first spends no quota. The error is a <see cref="ValidationError{T}"/> of <see cref="DateTime"/>
 /// (ADR-0005), never of the internal <c>DateOnly</c>.

@@ -1,5 +1,5 @@
 ---
-status: released
+status: superseded by ADR-0032
 released-in: v1.1.0
 date: 2026-11-08
 confidence: medium
@@ -176,6 +176,7 @@ The profile's `MapErrorAsync` reads `{message, code}`, masks the identifiers the
 
 ## More Information
 
+* Superseded by [ADR-0032](0032-mf-white-list-provider-with-the-2027-cost-rule.md), which restates this record with the CIT and PIT cost rule as Dz.U. 2026 poz. 1371 changes it from 01.01.2027.
 * Sources, read on 2026-11-08: the [API page](https://www.gov.pl/web/kas/api-wykazu-podatnikow-vat) with the specification v1.6.2 of 05.11.2026, its [Swagger contract](https://www.gov.pl/attachment/a4ef85db-b8ae-47b0-becf-ca18673c8826), [description](https://www.gov.pl/attachment/6edec876-361c-4b01-b601-2c9257dc49d4), [error-code table](https://www.gov.pl/attachment/0e0722a4-6313-4259-9c6c-6a4b13a79800) and [test data](https://www.gov.pl/attachment/0daec8b8-5ff3-4e92-852d-b7a49fd80bff); the [FAQ](https://www.gov.pl/web/kas/pytania-i-odpowiedzi) and the [list's page](https://www.gov.pl/web/kas/wykaz-podatnikow-vat); the acts linked above (consolidated texts of 2025–2026). Live probes of the test and production hosts on the same day (the date bound, the batch limit and duplicates, the quota).
 * Not documented by the ministry: whether a batch counts as one or as up to 30 of the 100 daily searches, the real body of a blocked response, the rules for querying too fast, and WL2's date range (observed on the test host on 2026-11-21 to match `api/`'s: a date before 1 January five years back or in the future answered `D`, and a query without a date answered with today's `requestedDate`).
 * Issue: [#212](https://github.com/milten89/OpenUrzednik.NET/issues/212). The maintainer settled the open decisions in chat on 2026-11-08.

@@ -5,7 +5,7 @@ using OpenUrzednik.Core.Errors;
 namespace OpenUrzednik.MF.WhiteList;
 
 /// <summary>
-/// The register has no entity for the identifier on the date (ADR-0023): a search with no subject, or WL2's status <c>B</c> ("not in the
+/// The register has no entity for the identifier on the date (ADR-0032): a search with no subject, or WL2's status <c>B</c> ("not in the
 /// VAT register"). The answer was a success, so it derives from <see cref="NotFoundError"/>, and <c>is NotFoundError</c> handles it like
 /// any other provider's. It keeps the proof of the check, <see cref="RequestId"/> and <see cref="RequestDateTime"/>.
 /// </summary>

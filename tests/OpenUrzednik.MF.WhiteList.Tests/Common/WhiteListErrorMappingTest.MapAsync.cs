@@ -17,7 +17,7 @@ namespace OpenUrzednik.MF.WhiteList.Tests.Common;
 
 public sealed partial class WhiteListErrorMappingTest
 {
-    // The 429 body is built from the ministry's error-code table: no blocked response has been captured yet (ADR-0023).
+    // The 429 body is built from the ministry's error-code table: no blocked response has been captured yet (ADR-0032).
     [Fact]
     public async Task MapAsync_TooManyRequestsWithoutRetryAfter_ReturnsRateLimitUntilMidnightInWarsaw()
     {

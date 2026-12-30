@@ -6,6 +6,8 @@
 // MoveNonEmptyFile, BasicMoveWithOverwriteFileExists, BasicMoveWithOverwriteFileDoesNotExist, BasicMoveWithoutOverwriteFileDoesNotExist
 // and MoveOntoExistingFileNoOverwrite). On net472 they run src/OpenUrzednik.MF.WhiteList.FlatFile/Polyfills/FilePolyfills.cs, on .NET
 // the BCL's member.
+using OpenUrzednik.TestCommon;
+
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Polyfills;

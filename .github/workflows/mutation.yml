@@ -91,6 +91,8 @@ jobs:
             shards: mf-white-list-flat-file-cold-cache
           - name: flat-file-refresh
             shards: mf-white-list-flat-file-refresh
+          - name: flat-file-di
+            shards: mf-white-list-flat-file-di
           - name: http
             shards: http
           - name: http-netstandard

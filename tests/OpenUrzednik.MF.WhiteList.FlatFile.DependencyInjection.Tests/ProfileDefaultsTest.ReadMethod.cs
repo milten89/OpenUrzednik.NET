@@ -1,9 +1,8 @@
-using OpenUrzednik.MF.WhiteList.FlatFile.Common;
-
 using Shouldly;
 
-namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Common;
+namespace OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection.Tests;
 
+// Moved from the flat-file tests with ProfileDefaults.ReadMethod (#360): the package that builds the disk store applies the profile.
 public sealed partial class ProfileDefaultsTest
 {
     [Theory]
