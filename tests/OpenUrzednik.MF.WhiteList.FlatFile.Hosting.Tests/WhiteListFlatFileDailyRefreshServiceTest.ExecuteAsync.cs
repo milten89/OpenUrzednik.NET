@@ -117,8 +117,8 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
     [Fact]
     public async Task ExecuteAsync_FailedAttempts_DoubleTheDelayUpToTheMaximum()
     {
-        // Arrange
-        await StartAsync(Noon);
+        // Arrange: a maximum below the hour each wait is capped at, so a maximum not applied shows as a longer timer.
+        await StartAsync(Noon, options => options.MaxRetryDelay = TimeSpan.FromMinutes(30));
         var waits = new List<TimeSpan>();
 
         // Act
@@ -132,8 +132,8 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         var call = await NextCallAsync();
 
         // Assert
-        waits.ShouldBe([TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(20), TimeSpan.FromMinutes(40),
-            TimeSpan.FromHours(1), TimeSpan.FromHours(1)]);
+        waits.ShouldBe([TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(20), TimeSpan.FromMinutes(30),
+            TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(30)]);
         call.Date.ShouldBe(Day);
     }
 

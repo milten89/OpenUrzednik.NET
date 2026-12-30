@@ -105,13 +105,17 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
     [Fact]
     public async Task AddKeyedOpenUrzednikMFWhiteListFlatFileDailyRefresh_Key_SchedulesWithTheKeysOptionsAndRefresher()
     {
-        // Arrange: 00:00 on 2019-11-21 in Warsaw; only the key refreshes at 01:00.
+        // Arrange: 00:00 on 2019-11-21 in Warsaw; the default setup refreshes at 00:50, the key at 00:20 (both within the hour each wait
+        // is capped at). The default setup gets a refresher of its own, so a service built with its options or refresher never reaches
+        // the network.
         var clock = new TimerRecordingTimeProvider(new DateTimeOffset(2019, 11, 20, 23, 0, 0, TimeSpan.Zero));
         var refresher = new ScriptedRefresher();
+        var defaultRefresher = new ScriptedRefresher();
         var services = new ServiceCollection();
         services.AddSingleton<TimeProvider>(clock);
-        services.AddOpenUrzednikMFWhiteListFlatFileDailyRefresh(options => options.RefreshTime = new TimeSpan(2, 0, 0));
-        services.AddKeyedOpenUrzednikMFWhiteListFlatFileDailyRefresh("tenant", options => options.RefreshTime = new TimeSpan(1, 0, 0));
+        services.AddOpenUrzednikMFWhiteListFlatFileDailyRefresh(options => options.RefreshTime = new TimeSpan(0, 50, 0));
+        services.AddKeyedOpenUrzednikMFWhiteListFlatFileDailyRefresh("tenant", options => options.RefreshTime = new TimeSpan(0, 20, 0));
+        services.AddSingleton<IWhiteListFlatFileRefresher>(defaultRefresher);
         services.AddKeyedSingleton<IWhiteListFlatFileRefresher>("tenant", refresher);
         await using var provider = services.BuildServiceProvider();
         var service = provider.GetServices<IHostedService>().ElementAt(1);
@@ -124,7 +128,8 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
         await service.StopAsync(Token);
 
         // Assert
-        wait.ShouldBe(TimeSpan.FromHours(1));
+        wait.ShouldBe(TimeSpan.FromMinutes(20));
         call.Date.ShouldBe(Day);
+        defaultRefresher.Calls.Count.ShouldBe(0);
     }
 }

@@ -28,7 +28,7 @@ public sealed class PaymentCheck(IWhiteListFlatFileVerifier verifier)
 }
 ```
 
-Weryfikator sprawdza dni zapisane w magazynie. Dzień, którego tam nie ma, kończy się błędem `WhiteListFlatFileDayNotFoundError`, więc najpierw pobierz go przez `IWhiteListFlatFileRefresher`, np. raz na noc, gdy ministerstwo opublikuje plik (po północy czasu polskiego). Codzienne odświeżanie z ponawianiem prób w hoście da pakiet [OpenUrzednik.MF.WhiteList.FlatFile.Hosting](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.pl.md) (jeszcze nieopublikowany). Pakiet nie dodaje ponawiania zapytań ani limitów czasu.
+Weryfikator sprawdza dni zapisane w magazynie. Dzień, którego tam nie ma, kończy się błędem `WhiteListFlatFileDayNotFoundError`, więc najpierw pobierz go przez `IWhiteListFlatFileRefresher`, np. raz na noc, gdy ministerstwo opublikuje plik (po północy czasu polskiego). Pakiet nie dodaje ponawiania zapytań ani limitów czasu. Codzienne odświeżanie z ponawianiem prób w hoście da pakiet [OpenUrzednik.MF.WhiteList.FlatFile.Hosting](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.pl.md) (jeszcze nieopublikowany).
 
 ## Więcej po angielsku
 

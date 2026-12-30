@@ -16,7 +16,6 @@
     ],
     "ignore-methods": [
       "*Log",
-      "LogUnreadableBody",
       "*Exception.ctor"
     ],
     "reporters": [
