@@ -22,6 +22,9 @@ public sealed partial class DayDirectoryTest : IDisposable
     private readonly TempDirectory _directory = new();
     private readonly TempDirectory _work = new();
 
+    // The first mappings of the directories CreateDays made.
+    private readonly StrongBox<int> _mappings = new();
+
     public void Dispose()
     {
         _work.Dispose();
@@ -33,9 +36,11 @@ public sealed partial class DayDirectoryTest : IDisposable
     // The day's file in the directory.
     private string MinistryPath => _directory.File(MinistryName);
 
-    // A directory of the days in this test's temp directory, read with the default read method; the caller disposes it.
+    // A directory of the days in this test's temp directory, read with the default read method; the caller disposes it. Its first
+    // mappings are counted in `_mappings`, and a second one fails at once: no test here maps a day twice, and a call that maps the day
+    // again and again would hang this class's other tests too, because xUnit runs them one after another.
     private DayDirectory CreateDays(WhiteListFlatFileDamagedDay damagedDay = WhiteListFlatFileDamagedDay.Keep)
-        => new(_directory.FullPath, damagedDay, NullOpenUrzednikLogger.Instance);
+        => new(_directory.FullPath, damagedDay, NullOpenUrzednikLogger.Instance) { AfterMapping = FailTheSecondMapping(_mappings) };
 
     // The ministry's day decoded into the work directory, as the download client leaves it; the caller disposes it.
     private Task<WhiteListFlatFileDay> MinistryAsync() => StoreDays.MinistryAsync(_work, "ministry-" + Guid.NewGuid().ToString("N") + ".bin");

@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
@@ -44,18 +42,17 @@ public sealed partial class DayDirectoryTest
     [Fact]
     public async Task GetDayAsync_DayStored_MapsItOnce()
     {
-        // Arrange: a second mapping of the day fails the call at once, where a lookup that maps the day again and again would never end.
+        // Arrange: a second mapping of the day fails the call at once (CreateDays), where a lookup that maps the day again and again would
+        // never end.
         using var days = CreateDays();
         using var day = await MinistryAsync();
         (await days.ImportAsync(day, Token)).IsSuccess.ShouldBeTrue();
-        var mappings = new StrongBox<int>();
-        days.AfterMapping = FailTheSecondMapping(mappings);
 
         // Act
         var result = await days.GetDayAsync(MinistryDay, Token);
 
         // Assert
         result.Value.Date.ShouldBe(new DateTime(2019, 11, 21));
-        Volatile.Read(ref mappings.Value).ShouldBe(1);
+        Volatile.Read(ref _mappings.Value).ShouldBe(1);
     }
 }
