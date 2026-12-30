@@ -23,7 +23,7 @@ public sealed partial class DayDirectoryTest
     [Fact]
     public async Task ImportAsync_RenameFails_ThrowsAndReleasesTheWriteLock()
     {
-        // Arrange: every rename is refused, so the day's file can't be moved in, nor the store's copy given the day's name.
+        // Arrange: every rename is refused, so the move of the day's file into the store fails and the import throws.
         using var days = CreateDays();
         days.MoveFile = static (_, _, _) => throw new IOException("The rename is refused.");
         using var day = await MinistryAsync();
