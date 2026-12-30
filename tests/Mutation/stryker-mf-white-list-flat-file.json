@@ -42,6 +42,8 @@
       "!**/WhiteListFlatFileMatch.cs",
       "!**/Formats/**/*.cs",
       "!**/WhiteListFlatFileRefresher.cs",
+      "!**/WhiteListFlatFileRefresher.Stores.cs",
+      "!**/WhiteListFlatFileRefresher.Restore.cs",
       "!**/WhiteListFlatFile*ArchiveFormat.cs",
       "!**/WhiteListFlatFileDiskArchiveStore*.cs",
       "!**/WhiteListFlatFile*Retention*.cs",
