@@ -249,9 +249,16 @@ public sealed partial class WhiteListClientWireMockTest
         _server.GivenSlowResponse(NipsPath);
         // The real clock: the caller gives up before the server's real delay ends.
         using var cts = TimeProviderCancellation.CreateSource(TimeProvider.System, TimeSpan.FromMilliseconds(100));
+        var sut = CreateSut();
 
-        // Act & Assert
-        await Should.ThrowAsync<OperationCanceledException>(async () => await CreateSut().SearchByNipsAsync(Nips, Date, cts.Token));
+        // Act
+        // The real clock: the server answers on it.
+        var started = TimeProvider.System.GetTimestamp();
+        await Should.ThrowAsync<OperationCanceledException>(async () => await sut.SearchByNipsAsync(Nips, Date, cts.Token));
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
+
+        // Assert
+        elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
     }
 
     [Fact]
