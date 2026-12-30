@@ -45,6 +45,41 @@ public sealed class ArrayDayLookupTest
     }
 
     [Fact]
+    public async Task ReadAsync_DamagedRunsInASynchronizationContext_NeverResumesOnIt()
+    {
+        // Arrange: readers of one block (64 hashes) per read, so the reads before a damaged run, of the run itself and after it each
+        // reach the stream; each run makes one of them late (#553).
+        var faker = new Faker().WithConstantSeed();
+        var active = SortedHashes(faker, 200);
+        var exempt = SortedHashes(faker, 2);
+        WhiteListFlatFileDay.DamagedRun[] runs = [new(64, 100, 8192)];
+        var counted = new YieldSchedule(0);
+        using var countingLookup = await ArrayDayLookup.ReadAsync(Info(200, 2), () => Reader(active, counted, 4096), () => Reader(exempt, counted, 4096),
+            runs, Array.Empty<WhiteListFlatFileDay.DamagedRun>(), TestContext.Current.CancellationToken);
+
+        for (var yieldAt = 1; yieldAt <= counted.Calls; yieldAt++)
+        {
+            var schedule = new YieldSchedule(yieldAt);
+            Task<ArrayDayLookup>? read = null;
+
+            // Act
+            var posts = await CountingSynchronizationContext.CountPostsAsync(
+#pragma warning disable IDISP003 // read is null until this call; the lookup it completes with is disposed below.
+                () => read = ArrayDayLookup.ReadAsync(Info(200, 2), () => Reader(active, schedule, 4096), () => Reader(exempt, schedule, 4096), runs,
+                    Array.Empty<WhiteListFlatFileDay.DamagedRun>(), TestContext.Current.CancellationToken));
+#pragma warning restore IDISP003
+
+            // Assert
+            posts.ShouldBe(0, Invariant($"read {yieldAt} of {counted.Calls}"));
+            using var lookup = await read!;
+            Find(lookup, active[100]).ShouldBe("damaged 8192");
+            Find(lookup, active[199]).ShouldBe("active");
+        }
+
+        counted.Calls.ShouldBeGreaterThan(4);
+    }
+
+    [Fact]
     public async Task ReadAsync_ListLongerThanOneBatch_ReadsItWhole()
     {
         // Arrange: more hashes than one read of 65,536 asks for.
@@ -209,11 +244,11 @@ public sealed class ArrayDayLookupTest
 
     private static WhiteListFlatFileDayInfo Info(long activeCount, long exemptCount) => new(SampleDay.ToPublicDate(), 5000, [], activeCount, exemptCount);
 
-    // A reader of the hashes, one after another from the stream's start, its reads late as `schedule` says.
-    private static WhiteListFlatFileHashReader Reader(byte[][] hashes, YieldSchedule? schedule = null)
+    // A reader of the hashes, one after another from the stream's start, `bufferLength` bytes per read, its reads late as `schedule` says.
+    private static WhiteListFlatFileHashReader Reader(byte[][] hashes, YieldSchedule? schedule = null, int bufferLength = 64 * 1024)
     {
         var bytes = hashes.SelectMany(hash => hash).ToArray();
         return new WhiteListFlatFileHashReader(() => new YieldingStream(new MemoryStream(bytes), schedule ?? new YieldSchedule(0)), 0, hashes.Length, 0,
-            64 * 1024);
+            bufferLength);
     }
 }

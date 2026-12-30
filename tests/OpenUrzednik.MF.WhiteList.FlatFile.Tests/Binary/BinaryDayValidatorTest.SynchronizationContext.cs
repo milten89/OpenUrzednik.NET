@@ -41,4 +41,35 @@ public sealed partial class BinaryDayValidatorTest
             schedule.Calls.ShouldBe(8);
         }
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ValidateDamagedAsync_InASynchronizationContext_NeverResumesOnIt(bool secondThread)
+    {
+        // Arrange: the header and the table come first (#553), then the body as ValidateAsync reads it; a damaged block too.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+        file[BinaryDayFormat.ActiveListOffset] ^= 0x01;
+        var counting = new YieldSchedule(0);
+        using (var stream = new YieldingStream(new MemoryStream(file), counting))
+            (await BinaryDayValidator.ValidateDamagedAsync(stream, SampleDay, secondThread, TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
+
+        for (var yieldAt = 1; yieldAt <= counting.Calls; yieldAt++)
+        {
+            var schedule = new YieldSchedule(yieldAt);
+            using var stream = new YieldingStream(new MemoryStream(file), schedule);
+            Task<OpenUrzednikResult<BinaryDayInfo>>? validate = null;
+
+            // Act
+            var posts = await CountingSynchronizationContext.CountPostsAsync(
+                () => validate = BinaryDayValidator.ValidateDamagedAsync(stream, SampleDay, secondThread, TestContext.Current.CancellationToken));
+
+            // Assert
+            posts.ShouldBe(0, Invariant($"read {yieldAt} of {counting.Calls}"));
+            (await validate!).Value.DamagedBlocks.ShouldBe([0L]);
+        }
+
+        counting.Calls.ShouldBeGreaterThan(8);
+    }
 }

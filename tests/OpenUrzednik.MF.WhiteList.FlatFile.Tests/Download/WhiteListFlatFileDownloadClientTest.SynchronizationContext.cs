@@ -39,6 +39,29 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
     }
 
     [Fact]
+    public async Task OpenDamagedBinaryAsync_InASynchronizationContext_NeverResumesOnIt()
+    {
+        // Arrange: a file with a damaged list block, which only this open accepts (#553).
+        var binary = await BinaryFileAsync();
+        binary[FlatFile.Binary.BinaryDayFormat.ActiveListOffset] ^= 0x01;
+        const string method = nameof(WhiteListFlatFileDownloadClient.OpenDamagedBinaryAsync);
+        var calls = (await CallOnContextAsync(method, binary, new YieldSchedule(0))).Schedule.Calls;
+
+        for (var yieldAt = 1; yieldAt <= calls; yieldAt++)
+        {
+            // Act
+            var (posts, result, _) = await CallOnContextAsync(method, binary, new YieldSchedule(yieldAt));
+
+            // Assert
+            posts.ShouldBe(0, Invariant($"call {yieldAt} of {calls}"));
+            result.Value.DamagedBlocks.ShouldBe([0L]);
+            result.Value.Dispose();
+        }
+
+        calls.ShouldBeGreaterThan(2);
+    }
+
+    [Fact]
     public async Task OpenArchiveAsync_CheckOfTheWrittenFileInASynchronizationContext_NeverResumesOnIt()
     {
         // Arrange: the decoder writes the day file through the thread pool, so the check of the written file never starts on the
@@ -81,6 +104,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         {
             nameof(WhiteListFlatFileDownloadClient.DownloadAsync) => sut.DownloadAsync(Day, cancellationToken),
             nameof(WhiteListFlatFileDownloadClient.OpenArchiveAsync) => sut.OpenArchiveAsync(Day, archive, cancellationToken),
+            nameof(WhiteListFlatFileDownloadClient.OpenDamagedBinaryAsync) => sut.OpenDamagedBinaryAsync(Day, file, cancellationToken),
             _ => sut.OpenBinaryAsync(Day, file, cancellationToken),
         });
         return (posts, await call!, schedule);
