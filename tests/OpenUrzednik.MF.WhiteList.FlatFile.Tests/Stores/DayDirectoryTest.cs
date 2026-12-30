@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 using OpenUrzednik.TestCommon;
@@ -41,6 +43,12 @@ public sealed partial class DayDirectoryTest : IDisposable
     // A file under the day's name, shorter than a day file's header: a stored day for a list or a delete, and a damaged file for the
     // day's first mapping (its check fails with a WhiteListFlatFileHeaderInvalidError).
     private void WriteShortDayFile() => File.WriteAllBytes(MinistryPath, [1, 2, 3]);
+
+    // A hook after a first mapping (DayDirectory.AfterMapping) that counts the mappings in `mappings` and fails the second one at once.
+    private static Func<DateOnly, CancellationToken, Task> FailTheSecondMapping(StrongBox<int> mappings)
+        => (_, _) => Interlocked.Increment(ref mappings.Value) == 1
+            ? Task.CompletedTask
+            : throw new InvalidOperationException("The day was mapped a second time.");
 
     // The lock of the writes is free again: a call that kept it would make every later import, list, delete or removal wait forever.
     private static void ShouldHaveReleasedTheWriteLock(DayDirectory days)

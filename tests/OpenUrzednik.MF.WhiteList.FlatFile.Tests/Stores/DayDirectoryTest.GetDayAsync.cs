@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
@@ -46,16 +48,14 @@ public sealed partial class DayDirectoryTest
         using var days = CreateDays();
         using var day = await MinistryAsync();
         (await days.ImportAsync(day, Token)).IsSuccess.ShouldBeTrue();
-        var mappings = 0;
-        days.AfterMapping = (_, _) => Interlocked.Increment(ref mappings) == 1
-            ? Task.CompletedTask
-            : throw new InvalidOperationException("The day was mapped a second time.");
+        var mappings = new StrongBox<int>();
+        days.AfterMapping = FailTheSecondMapping(mappings);
 
         // Act
         var result = await days.GetDayAsync(MinistryDay, Token);
 
         // Assert
         result.Value.Date.ShouldBe(new DateTime(2019, 11, 21));
-        Volatile.Read(ref mappings).ShouldBe(1);
+        Volatile.Read(ref mappings.Value).ShouldBe(1);
     }
 }
