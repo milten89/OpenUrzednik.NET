@@ -197,18 +197,21 @@ public sealed class PositionedFileTest : IDisposable
     [Fact]
     public void ReadExactly_FileShorterThanItWasOpened_ThrowsEndOfStreamException()
     {
-        // Arrange: Windows doesn't let another handle write to a file this one holds open, so the file can't shrink there.
-        Assert.SkipWhen(MappedFiles.RefusesWriters, "Windows doesn't let a file shrink while a handle without write sharing is open.");
-        var path = File([1, 2, 3, 4, 5]);
-        using var file = PositionedFile.Open(path, 1)!;
+        // Arrange: the file is opened sharing writes, so it can shrink on every system (#503); with the production open, Windows refuses
+        // the writer. The range starts inside the buffer and the file and ends past the new end, so the first read is short and the next
+        // one continues after it, at an offset, buffer position and count that depend on the bytes already read.
+        var path = File([1, 2, 3, 4, 5, 6, 7, 8]);
+        using var file = PositionedFile.Open(path, 1, static newPath =>
+            new FileStream(newPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.RandomAccess))!;
         using (var other = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
-            other.SetLength(3);
-        var buffer = new byte[5];
+            other.SetLength(5);
+        var buffer = new byte[8];
 
         // Act & Assert
-        Should.Throw<EndOfStreamException>(() => file.ReadExactly(0, buffer, 5));
-        file.ReadExactly(0, buffer, 3);
-        buffer.AsSpan(0, 3).ToArray().ShouldBe([1, 2, 3]);
+        Should.Throw<EndOfStreamException>(() => file.ReadExactly(2, buffer, 1, 6));
+        buffer.ShouldBe([0, 3, 4, 5, 0, 0, 0, 0]);
+        file.ReadExactly(0, buffer, 5);
+        buffer.AsSpan(0, 5).ToArray().ShouldBe([1, 2, 3, 4, 5]);
     }
 
     [Fact]
