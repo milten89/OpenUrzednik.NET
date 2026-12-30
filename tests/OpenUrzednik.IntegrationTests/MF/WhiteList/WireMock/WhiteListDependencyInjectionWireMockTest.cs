@@ -107,7 +107,7 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
         _server.LogEntries.Count.ShouldBe(2);
     }
 
-    // The filter reads the code from the body the network delivers and puts it back.
+    // The filter reads the code from the body the network delivers.
     [Fact]
     public async Task SearchByNipAsync_StandardHandlerAndOne400Wl195_RetriesAndSucceeds()
     {
@@ -123,7 +123,27 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
+        result.Value.Subject.Nip.ShouldBe("3245174504");
         _server.LogEntries.Count.ShouldBe(2);
+    }
+
+    // The filter reads the code from the body the network delivers and puts it back, so the client's error mapping reads it again.
+    [Fact]
+    public async Task SearchByNipAsync_StandardHandlerAnd400NotWorthRetrying_ReturnsBadRequestErrorWithTheCodeAfterOneRequest()
+    {
+        // Arrange
+        _server.GivenFixtureForAnyQuery(NipPath, "error-400-wl-118.json", HttpStatusCode.BadRequest);
+        var sut = CreateSut(builder => AddStandardHandlerWithTheFilter(builder));
+
+        // Act
+        var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListBadRequestError>();
+        error.WhiteListCode.ShouldBe("WL-118");
+        error.Message.ShouldBe($"MF White List API rejected the request to {_server.Urls[0]}/api/search/nip/{{nip}}: WL-118 Data sprzed zakresu rejestru.");
+        error.Metadata[HttpStatusExtensions.StatusCodeMetadataKey].ShouldBe(400);
+        _server.LogEntries.Count.ShouldBe(1);
     }
 
     // The filter doesn't retry a 429 (the IP may be blocked until midnight), so the client gets the server's answer at once.
