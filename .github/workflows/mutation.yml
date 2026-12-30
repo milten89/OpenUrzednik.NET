@@ -39,7 +39,7 @@ jobs:
       # stryker-net #3832), so parallel runners are the speed-up. Small shards share a runner (core also runs transport-http); a
       # project whose job would exceed 10 minutes is split into shards along its folders (the flat-file package: Archive/
       # with its pipelined decode and its block pipeline apart, Binary/ with its validator and its writer apart, Json/ and its
-      # tokenizer, Checks/, five groups of Stores/, the hash and its reader, the cold cache, the refresher, the rest), each on its
+      # tokenizer, Checks/, six groups of Stores/, the hash and its reader, the cold cache, the refresher, the rest), each on its
       # own runner; a shard whose mutants only some test folders or classes kill runs only those (its config's test-case-filter).
       # Shared source (src/Identifiers, src/Privacy, src/Dates, src/Http) is mutated in its test-only host's shard, by its own tests,
       # and its netstandard2.0 branches in the -netstandard shard; a provider's shards mutate only the provider's code (!**/Http/**).
@@ -79,6 +79,8 @@ jobs:
             shards: mf-white-list-flat-file-multi-buffer
           - name: flat-file-day-directory
             shards: mf-white-list-flat-file-day-directory
+          - name: flat-file-day-opening
+            shards: mf-white-list-flat-file-day-opening
           - name: flat-file-disk-store
             shards: mf-white-list-flat-file-disk-store
           - name: flat-file-lookups
