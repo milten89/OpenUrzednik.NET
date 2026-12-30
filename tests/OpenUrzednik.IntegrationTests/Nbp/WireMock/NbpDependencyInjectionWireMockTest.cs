@@ -8,6 +8,7 @@ using Microsoft.Extensions.Time.Testing;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.IntegrationTests.WireMock;
 using OpenUrzednik.Nbp;
+using OpenUrzednik.TestCommon;
 using OpenUrzednik.Transport.Http;
 
 using Polly;
@@ -30,11 +31,14 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
     private const string Recovered = "recovered";
 
     // The container's clock: the resilience handlers' timeouts, delays and circuit breaker run on it, so no handler timer runs on the real
-    // clock, except in the Retry-After test, which replaces it.
+    // clock.
     private static readonly DateTimeOffset Now = new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);
 
     // The standard handler's default total timeout (HttpStandardResilienceOptions.TotalRequestTimeout).
     private static readonly TimeSpan TotalRequestTimeout = new HttpStandardResilienceOptions().TotalRequestTimeout.Timeout;
+
+    // The standard handler's default timeout per attempt (HttpStandardResilienceOptions.AttemptTimeout).
+    private static readonly TimeSpan AttemptTimeout = new HttpStandardResilienceOptions().AttemptTimeout.Timeout;
 
     private readonly WireMockServer _server = LoopbackWireMockServer.StartHttps();
     private readonly FakeTimeProvider _clock = new(Now);
@@ -101,25 +105,43 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
         _server.LogEntries.Count.ShouldBe(2);
     }
 
+    // The handler waits out Retry-After on the container's clock; a clock that reports its timers tells the test when that wait starts.
     [Fact]
     public async Task GetLatestAsync_StandardHandlerAnd429WithRetryAfter_WaitsAndSucceeds()
     {
         // Arrange
         GivenFailureThenGoldPrice(Response.Create().WithStatusCode(HttpStatusCode.TooManyRequests).WithHeader("Retry-After", "1"));
-        // The real clock: the resilience handler waits out Retry-After on the container's clock, and a fake one would have to be advanced
-        // after that wait starts, which nothing here signals.
+        var clock = new TimerRecordingTimeProvider(Now);
         var sut = CreateSut(
             builder => builder.AddStandardResilienceHandler(options => options.Retry.Delay = TimeSpan.FromMilliseconds(10)),
-            services => services.AddSingleton(TimeProvider.System));
-        var started = TimeProvider.System.GetTimestamp();
+            services => services.AddSingleton<TimeProvider>(clock));
 
-        // Act
-        var result = await sut.GetLatestAsync(TestContext.Current.CancellationToken);
+        // Act: the clock passes the retry's wait once the handler has started it
+        var call = sut.GetLatestAsync(TestContext.Current.CancellationToken);
+        var retryDelay = await RetryDelayAsync(clock, call);
+        clock.Advance(retryDelay);
+        var result = await call;
 
-        // Assert
+        // Assert: the handler waited the server's Retry-After, not its own 10 ms delay, and the retry reached the server
+        retryDelay.ShouldBe(TimeSpan.FromSeconds(1));
         result.IsSuccess.ShouldBeTrue();
-        TimeProvider.System.GetElapsedTime(started).ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(0.9));
         _server.LogEntries.Count.ShouldBe(2);
+    }
+
+    // The due time of the first timer the handler creates that is shorter than its timeouts: the retry's wait. Fails when the call ends
+    // without one.
+    private static async Task<TimeSpan> RetryDelayAsync(TimerRecordingTimeProvider clock, Task call)
+    {
+        while (true)
+        {
+            var timer = clock.Timers.TakeAsync();
+            if (await Task.WhenAny(timer, call) != timer)
+                throw new InvalidOperationException("The call ended without waiting before a retry.");
+
+            var dueTime = await timer;
+            if (dueTime >= TimeSpan.Zero && dueTime < AttemptTimeout)
+                return dueTime;
+        }
     }
 
     [Fact]
