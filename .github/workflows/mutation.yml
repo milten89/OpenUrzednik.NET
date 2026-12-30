@@ -249,3 +249,15 @@ jobs:
         --filter-method "*.DecodeAsync_RandomDocuments_MatchTheReference"
         --filter-method "*.TryDecode_RandomTexts_AgreeWithTheReference"
         --filter-method "*.TryDecodeTable_RandomTexts_AgreeWithTheReference"
+        --results-directory ./TestResults --hangdump --hangdump-timeout 10m --hangdump-type Heap
+
+    # The hang dump as in build.yml's test runs (#586): 10 minutes without a finished property, well below the job's 20, which
+    # leaves time to write the dump and upload it. cancelled() too, as there: a job that hits timeout-minutes is cancelled.
+    - name: Upload hang dumps
+      if: ${{ failure() || cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: hang-dump-property
+        path: ./TestResults/**/*.dmp
+        if-no-files-found: ignore
+        retention-days: 14

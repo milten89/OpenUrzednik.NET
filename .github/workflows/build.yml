@@ -104,8 +104,9 @@ jobs:
         dotnet test OpenUrzednik.slnx --configuration Release --no-build --framework ${{ matrix.tfm }}
         $COVERAGE --results-directory ./TestResults --hangdump --hangdump-timeout 10m --hangdump-type Heap
 
+    # cancelled() too: a job that hits timeout-minutes is cancelled, and a dump taken before that is still worth having.
     - name: Upload hang dumps
-      if: ${{ failure() }}
+      if: ${{ failure() || cancelled() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: hang-dump-${{ matrix.tfm }}
@@ -214,7 +215,7 @@ jobs:
         --results-directory ./TestResults --hangdump --hangdump-timeout 10m --hangdump-type Heap
 
     - name: Upload hang dumps
-      if: ${{ failure() }}
+      if: ${{ failure() || cancelled() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: hang-dump-net472
