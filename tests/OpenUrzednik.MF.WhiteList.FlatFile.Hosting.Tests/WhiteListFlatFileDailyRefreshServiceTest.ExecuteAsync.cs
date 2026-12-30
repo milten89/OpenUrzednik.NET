@@ -51,10 +51,12 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         await StartAsync(new DateTimeOffset(2019, 11, 20, 23, 0, 0, TimeSpan.Zero), options => options.RefreshTime = new TimeSpan(6, 30, 0));
 
         // Act
-        var wait = await NextTimerAsync();
+        var steps = await WaitOutAsync(new TimeSpan(6, 30, 0));
+        var call = await NextCallAsync();
 
         // Assert
-        wait.ShouldBe(new TimeSpan(6, 30, 0));
+        steps.ShouldBe(HourSteps(6, TimeSpan.FromMinutes(30)));
+        call.Date.ShouldBe(Day);
     }
 
     [Fact]
@@ -101,14 +103,13 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
 
         // Act
         (await NextCallAsync()).Succeed();
-        var wait = await NextTimerAsync();
-        _clock.Advance(wait - TimeSpan.FromTicks(1));
+        var steps = await WaitOutAsync(new TimeSpan(12, 5, 0), shortBy: TimeSpan.FromTicks(1));
         var callsBeforeTheTime = _refresher.Calls.Count;
         _clock.Advance(TimeSpan.FromTicks(1));
         var call = await NextCallAsync();
 
-        // Assert: 00:05 on 2019-11-22 in Warsaw.
-        wait.ShouldBe(new TimeSpan(12, 5, 0));
+        // Assert: 00:05 on 2019-11-22 in Warsaw, reached an hour at a time.
+        steps.ShouldBe(HourSteps(12, TimeSpan.FromMinutes(5)));
         callsBeforeTheTime.ShouldBe(0);
         call.Date.ShouldBe(Day.AddDays(1));
     }
@@ -165,15 +166,15 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         _clock.Advance(first);
 
         // Act
-        var afterLast = await FailNextAsync(new TestError("not yet"));
-        _clock.Advance(afterLast);
+        (await NextCallAsync()).Fail(new TestError("not yet"));
+        var afterLast = await WaitOutAsync(TimeSpan.FromHours(12));
         var nextDay = await NextCallAsync();
         nextDay.Fail(new TestError("not yet"));
         var afterNextDaysFirst = await NextTimerAsync();
 
         // Assert: from 12:05 to 00:05 the next day; that day's first failure waits the first delay again.
         first.ShouldBe(TimeSpan.FromMinutes(5));
-        afterLast.ShouldBe(TimeSpan.FromHours(12));
+        afterLast.ShouldBe(HourSteps(12));
         nextDay.Date.ShouldBe(Day.AddDays(1));
         afterNextDaysFirst.ShouldBe(TimeSpan.FromMinutes(5));
     }
@@ -185,10 +186,13 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         await StartAsync(Noon, options => options.MaxRefreshAttempts = 1);
 
         // Act
-        var wait = await FailNextAsync(new TestError("not yet"));
+        (await NextCallAsync()).Fail(new TestError("not yet"));
+        var steps = await WaitOutAsync(new TimeSpan(12, 5, 0));
+        var call = await NextCallAsync();
 
         // Assert
-        wait.ShouldBe(new TimeSpan(12, 5, 0));
+        steps.ShouldBe(HourSteps(12, TimeSpan.FromMinutes(5)));
+        call.Date.ShouldBe(Day.AddDays(1));
     }
 
     [Fact]
@@ -237,12 +241,12 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         await StartAsync(new DateTimeOffset(2019, 11, 21, 22, 0, 0, TimeSpan.Zero));
 
         // Act
-        var wait = await FailNextAsync(RateLimited(TimeSpan.FromDays(400)));
-        _clock.Advance(wait);
+        (await NextCallAsync()).Fail(RateLimited(TimeSpan.FromDays(400)));
+        var steps = await WaitOutAsync(new TimeSpan(1, 5, 0));
         var call = await NextCallAsync();
 
         // Assert
-        wait.ShouldBe(new TimeSpan(1, 5, 0));
+        steps.ShouldBe(HourSteps(1, TimeSpan.FromMinutes(5)));
         call.Date.ShouldBe(Day.AddDays(1));
     }
 
@@ -257,10 +261,13 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         });
 
         // Act
-        var wait = await FailNextAsync(new TestError("not yet"));
+        (await NextCallAsync()).Fail(new TestError("not yet"));
+        var steps = await WaitOutAsync(new TimeSpan(1, 5, 0));
+        var call = await NextCallAsync();
 
         // Assert: until 00:05 on 2019-11-22.
-        wait.ShouldBe(new TimeSpan(1, 5, 0));
+        steps.ShouldBe(HourSteps(1, TimeSpan.FromMinutes(5)));
+        call.Date.ShouldBe(Day.AddDays(1));
     }
 
     [Fact]
@@ -327,10 +334,12 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         (await NextCallAsync()).Succeed();
 
         // Act
-        var wait = await NextTimerAsync();
+        var steps = await WaitOutAsync(TimeSpan.FromHours(hours));
+        var call = await NextCallAsync();
 
         // Assert
-        wait.ShouldBe(TimeSpan.FromHours(hours));
+        steps.ShouldBe(HourSteps(hours));
+        call.Date.ShouldBe(new DateTime(year, month, day).AddDays(1));
     }
 
     [Fact]
@@ -340,10 +349,12 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         await StartAsync(new DateTimeOffset(2027, 3, 27, 23, 0, 0, TimeSpan.Zero), options => options.RefreshTime = new TimeSpan(2, 30, 0));
 
         // Act
-        var wait = await NextTimerAsync();
+        var steps = await WaitOutAsync(new TimeSpan(2, 30, 0));
+        var call = await NextCallAsync();
 
         // Assert: 03:30 CEST, 01:30 UTC.
-        wait.ShouldBe(new TimeSpan(2, 30, 0));
+        steps.ShouldBe(HourSteps(2, TimeSpan.FromMinutes(30)));
+        call.Date.ShouldBe(new DateTime(2027, 3, 28));
     }
 
     [Fact]
@@ -353,10 +364,51 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         await StartAsync(new DateTimeOffset(2027, 10, 30, 22, 0, 0, TimeSpan.Zero), options => options.RefreshTime = new TimeSpan(2, 30, 0));
 
         // Act
-        var wait = await NextTimerAsync();
+        var steps = await WaitOutAsync(new TimeSpan(3, 30, 0));
+        var call = await NextCallAsync();
 
         // Assert: 02:30 CET, 01:30 UTC.
-        wait.ShouldBe(new TimeSpan(3, 30, 0));
+        steps.ShouldBe(HourSteps(3, TimeSpan.FromMinutes(30)));
+        call.Date.ShouldBe(new DateTime(2027, 10, 31));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ClockSetBackMoreThanFiftyDays_RefreshesTheNewDateAtItsRefreshTime()
+    {
+        // Arrange: waiting from 12:00 on 2019-11-21 for 00:05 the next day, an hour at a time.
+        await StartAsync(Noon);
+        (await NextCallAsync()).Succeed();
+        var beforeTheChange = await NextTimerAsync();
+
+        // Act: the clock is set back to 23:00 on 2019-09-21 (CEST), more than 60 days earlier; the hour's timer ends at 00:00 on 2019-09-22.
+        _clock.AdjustTime(new DateTimeOffset(2019, 9, 21, 21, 0, 0, TimeSpan.Zero));
+        _clock.Advance(beforeTheChange);
+        var afterTheChange = await WaitOutAsync(TimeSpan.FromMinutes(5));
+        var call = await NextCallAsync();
+
+        // Assert
+        beforeTheChange.ShouldBe(TimeSpan.FromHours(1));
+        afterTheChange.ShouldBe([TimeSpan.FromMinutes(5)]);
+        call.Date.ShouldBe(new DateTime(2019, 9, 22));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ClockSetForwardPastTheRefreshTime_RefreshesAtTheNextWakeUp()
+    {
+        // Arrange: waiting from 12:00 on 2019-11-21 for 00:05 the next day, an hour at a time.
+        await StartAsync(Noon);
+        (await NextCallAsync()).Succeed();
+        var beforeTheChange = await NextTimerAsync();
+
+        // Act: the clock is set forward to 05:00 on 2019-11-22; the hour's timer ends at 06:00, past the refresh time.
+        _clock.AdjustTime(new DateTimeOffset(2019, 11, 22, 4, 0, 0, TimeSpan.Zero));
+        _clock.Advance(beforeTheChange);
+        var call = await NextCallAsync();
+
+        // Assert
+        beforeTheChange.ShouldBe(TimeSpan.FromHours(1));
+        call.Date.ShouldBe(Day.AddDays(1));
+        _clock.Timers.Count.ShouldBe(0);
     }
 
     [Theory]
@@ -386,10 +438,12 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
 
         // Act
         (await NextCallAsync()).Throw(new IOException("The disk is full."));
-        var wait = await NextTimerAsync();
+        var steps = await WaitOutAsync(new TimeSpan(12, 5, 0));
+        var call = await NextCallAsync();
 
         // Assert
-        wait.ShouldBe(new TimeSpan(12, 5, 0));
+        steps.ShouldBe(HourSteps(12, TimeSpan.FromMinutes(5)));
+        call.Date.ShouldBe(Day.AddDays(1));
     }
 
     [Fact]

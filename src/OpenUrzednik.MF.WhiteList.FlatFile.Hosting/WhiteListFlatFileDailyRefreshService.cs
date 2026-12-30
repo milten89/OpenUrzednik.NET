@@ -12,8 +12,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Hosting;
 /// <summary>
 /// Refreshes the flat file of one setup (the default one or a key's) once a day: the first attempt at the options' refresh time in
 /// Warsaw, or at once when the service starts later in the day; retries with a doubling delay after a failure, up to the options' number
-/// of attempts; then waits for the next day. Each attempt resolves the setup's <see cref="IWhiteListFlatFileRefresher"/> in a scope of
-/// its own and refreshes the Warsaw date the attempt belongs to.
+/// of attempts; then waits for the next day. It waits at most an hour at a time, then reads the clock and the Warsaw date again. Each
+/// attempt resolves the setup's <see cref="IWhiteListFlatFileRefresher"/> in a scope of its own and refreshes the Warsaw date the attempt
+/// belongs to.
 /// </summary>
 /// <remarks>
 /// A returned error and a local file-system failure (<see cref="IOException"/>, <see cref="UnauthorizedAccessException"/>, ADR-0027) are
@@ -33,6 +34,11 @@ internal sealed class WhiteListFlatFileDailyRefreshService : BackgroundService
 
     private static readonly OpenUrzednikEventId RefreshGaveUp =
         new(WhiteListFlatFileLogEvents.RefreshGaveUp, nameof(WhiteListFlatFileLogEvents.RefreshGaveUp));
+
+    // The longest single wait: the service reads the clock and the Warsaw date again at least once an hour, so a clock set back or
+    // forward is picked up within an hour (a timer counts elapsed time, not the clock's), and no wait exceeds a timer's range however
+    // far the clock is set back.
+    private static readonly TimeSpan MaxWait = TimeSpan.FromHours(1);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly string? _serviceKey;
@@ -76,14 +82,20 @@ internal sealed class WhiteListFlatFileDailyRefreshService : BackgroundService
         var failures = 0;
         while (!stoppingToken.IsCancellationRequested)
         {
-            await WaitUntilAsync(next, stoppingToken).ConfigureAwait(false);
             var today = WarsawCalendar.Today(_timeProvider);
             if (today != day)
             {
-                // A new Warsaw date: its attempts start from the first one, at the day's refresh time.
+                // A new Warsaw date (also after the clock is set back or forward): its attempts start from the first one, at the day's
+                // refresh time.
                 day = today;
                 failures = 0;
                 next = RefreshSchedule.DayInstant(day, _options.RefreshTime);
+            }
+
+            var remaining = next - _timeProvider.GetUtcNow();
+            if (remaining > TimeSpan.Zero)
+            {
+                await DelayAsync(RoundUpToMilliseconds(Math.Min(remaining.Ticks, MaxWait.Ticks)), stoppingToken).ConfigureAwait(false);
                 continue;
             }
 
@@ -192,21 +204,9 @@ internal sealed class WhiteListFlatFileDailyRefreshService : BackgroundService
     private static string FormatInstant(DateTimeOffset instant)
         => instant.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
-    // Waits until the clock reaches the instant. The timer counts elapsed time, while the instant is the clock's: after the clock is set
-    // back, or a timer that fired early, the rest is waited again.
-    private async Task WaitUntilAsync(DateTimeOffset instant, CancellationToken stoppingToken)
-    {
-        var remaining = instant - _timeProvider.GetUtcNow();
-        while (remaining > TimeSpan.Zero)
-        {
-            await DelayAsync(RoundUpToMilliseconds(remaining), stoppingToken).ConfigureAwait(false);
-            remaining = instant - _timeProvider.GetUtcNow();
-        }
-    }
-
     // Timers count whole milliseconds (Task.Delay truncates the rest), so a wait shorter than a millisecond would be no wait at all.
-    private static TimeSpan RoundUpToMilliseconds(TimeSpan value)
-        => TimeSpan.FromTicks((value.Ticks + TimeSpan.TicksPerMillisecond - 1) / TimeSpan.TicksPerMillisecond * TimeSpan.TicksPerMillisecond);
+    private static TimeSpan RoundUpToMilliseconds(long ticks)
+        => TimeSpan.FromTicks((ticks + TimeSpan.TicksPerMillisecond - 1) / TimeSpan.TicksPerMillisecond * TimeSpan.TicksPerMillisecond);
 
     private Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken)
 #if NET

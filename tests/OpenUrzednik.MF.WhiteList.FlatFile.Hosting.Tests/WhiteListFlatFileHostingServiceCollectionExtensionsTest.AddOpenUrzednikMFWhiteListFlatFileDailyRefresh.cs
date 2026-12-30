@@ -163,17 +163,20 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
         var service = SingleHostedService(provider);
         var verifier = provider.GetRequiredService<IWhiteListFlatFileVerifier>();
 
-        // Act: 12:00 on 2019-11-21, then 06:00 on 2019-11-22. The clock moves only once the service waits on its 18-hour timer: moved
-        // between the service's reading of the clock and its timer, it would leave that timer unfired. The download's own timers
-        // (its 30-minute deadline) come first.
+        // Act: 12:00 on 2019-11-21, then 06:00 on 2019-11-22, 18 hourly timers later. The clock moves only once the service waits on
+        // each timer: moved between the service's reading of the clock and its timer, it would leave that timer unfired.
         await service.StartAsync(Token);
         var firstDay = await TakeAsync(logging.Entries, service);
-        while (await TakeAsync(clock.Timers, service) != new TimeSpan(18, 0, 0))
+        for (var hour = 0; hour < 18; hour++)
         {
-            // Another component's timer; the service's comes after the day's log entry.
+            while (await TakeAsync(clock.Timers, service) != TimeSpan.FromHours(1))
+            {
+                // The download's own timers (its 30-minute deadline) come before the service's first one.
+            }
+
+            clock.Advance(TimeSpan.FromHours(1));
         }
 
-        clock.Advance(new TimeSpan(18, 0, 0));
         var secondDay = await TakeAsync(logging.Entries, service);
         var published = await verifier.CheckNipBankAccountAsync(Nip, Account, Day, Token);
         var notPublished = await verifier.CheckNipBankAccountAsync(Nip, Account, Day.AddDays(1), Token);

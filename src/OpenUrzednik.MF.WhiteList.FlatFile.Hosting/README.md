@@ -41,7 +41,7 @@ Each day:
 2. A failed attempt (the file isn't published yet, a download error, a full disk) is retried after `RetryDelay` (5 minutes), doubled after each failure up to `MaxRetryDelay` (1 hour). A longer wait the server asks for in a rate limit's `Retry-After` is kept, and no wait goes past the next day's first attempt.
 3. After `MaxRefreshAttempts` failed attempts (12), the service logs an error and waits for the next day. The next day starts its attempts anew.
 
-Each attempt refreshes the Warsaw date it belongs to, through the setup's `IWhiteListFlatFileRefresher` resolved in a scope of its own. A registered `TimeProvider` replaces the system clock.
+Each attempt refreshes the Warsaw date it belongs to, through the setup's `IWhiteListFlatFileRefresher` resolved in a scope of its own. A registered `TimeProvider` replaces the system clock. The service waits at most an hour at a time, then reads the clock again, so a change of the system clock takes effect within an hour.
 
 ## Options
 
@@ -60,7 +60,7 @@ builder.Services.AddOpenUrzednikMFWhiteListFlatFileDailyRefresh(options =>
 });
 ```
 
-Invalid options throw an `OptionsValidationException` when the host starts. A `RefreshTime` the clocks skip when daylight saving time starts (02:00–02:59 on the last Sunday of March) runs one hour later; one they repeat when it ends (02:00–02:59 on the last Sunday of October) runs once, at its second occurrence. Calling the method again only adds its `configure` delegate to the options; the service is registered once.
+Invalid options throw an `OptionsValidationException` when the host starts. Retries end at midnight in Warsaw, when the new date takes over and starts its attempts anew, so a late `RefreshTime` leaves less time for them: with 23:30, a day has 30 minutes of retries. A `RefreshTime` the clocks skip when daylight saving time starts (02:00–02:59 on the last Sunday of March) runs one hour later; one they repeat when it ends (02:00–02:59 on the last Sunday of October) runs once, at its second occurrence. Calling the method again only adds its `configure` delegate to the options; the service is registered once.
 
 ## Errors
 
