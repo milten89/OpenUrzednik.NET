@@ -21,9 +21,7 @@ builder.Services.AddOpenUrzednikMFWhiteListFlatFile(options => options.Profile =
 builder.Services.AddOpenUrzednikMFWhiteListFlatFileDailyRefresh();
 ```
 
-Pierwsza próba dnia rusza o `RefreshTime` czasu polskiego (domyślnie 00:05) albo od razu po starcie hosta, jeśli ta godzina już minęła. Nieudana próba jest ponawiana po `RetryDelay` (5 minut), a odstęp podwaja się po każdej porażce, aż do `MaxRetryDelay` (1 godzina). Po `MaxRefreshAttempts` nieudanych próbach (12) usługa zapisuje błąd w logach i czeka na następny dzień. Samo `AddOpenUrzednikMFWhiteListFlatFileDailyRefresh()` rejestruje też plik płaski z domyślnymi opcjami.
-
-Aplikacja bez hosta albo z własnym harmonogramem (cron, Hangfire, Quartz.NET) wywołuje `IWhiteListFlatFileRefresher.RefreshAsync` sama i sama ponawia nieudane odświeżenie. Odświeżanie uruchamiaj w jednym procesie na zestaw katalogów: dwa procesy na tych samych magazynach pobiorą dzień dwa razy.
+Harmonogram, opcje i obsługę błędów opisują sekcje [Options](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.md#options) i [Errors](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.md#errors) angielskiego README.
 
 ## Więcej po angielsku
 

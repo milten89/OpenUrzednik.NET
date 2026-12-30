@@ -21,7 +21,10 @@ internal static class RefreshSchedule
     internal static DateTimeOffset DayInstant(DateOnly day, TimeSpan refreshTime)
     {
         var local = day.ToPublicDate() + refreshTime;
-        return WarsawCalendar.ToWarsawOffset(local) ?? WarsawCalendar.ToWarsawOffset(local.AddHours(1)).GetValueOrDefault();
+        var instant = WarsawCalendar.ToWarsawOffset(local);
+
+        // HasValue and GetValueOrDefault, not ??: Stryker's mutant of ?? that keeps its left side, a DateTimeOffset?, can't compile.
+        return instant.HasValue ? instant.GetValueOrDefault() : WarsawCalendar.ToWarsawOffset(local.AddHours(1)).GetValueOrDefault();
     }
 
     /// <summary>

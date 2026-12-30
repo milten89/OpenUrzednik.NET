@@ -25,7 +25,10 @@ public sealed class WhiteListFlatFileDailyRefreshOptions
     /// </summary>
     public TimeSpan RetryDelay { get; set; } = TimeSpan.FromMinutes(5);
 
-    /// <summary>The longest wait between two attempts of a day. 1 hour by default; at most 1 day.</summary>
+    /// <summary>
+    /// The cap of the doubled <see cref="RetryDelay"/>. A longer wait the server asks for (a rate limit's <c>Retry-After</c>) is still
+    /// kept, up to the next day's <see cref="RefreshTime"/>. 1 hour by default; at most 1 day.
+    /// </summary>
     public TimeSpan MaxRetryDelay { get; set; } = TimeSpan.FromHours(1);
 
     /// <summary>

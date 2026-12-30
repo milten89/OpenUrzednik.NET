@@ -97,4 +97,4 @@ The service logs through the registered `ILoggerFactory` under the category `Ope
 | `RefreshFileSystemFailed` (2009) | Warning | An attempt failed on the local file system; with the exception and the time of the next attempt. |
 | `RefreshGaveUp` (2010) | Error | The day's last attempt failed; the next one is at the next day's `RefreshTime`. |
 
-No entry carries a NIP, an account number, a hash or an error message: only the day, the attempt, the error code and times.
+No entry carries a NIP, an account number or a hash. Each one has the day and the attempt (2010: the number of attempts); 2008 adds the error code (not its message), 2008 to 2010 the time of the next attempt, 2009 the exception (its message and stack trace included), and 2007 where the day came from, its numbers of active and exempt entries and the number of days the limits deleted.

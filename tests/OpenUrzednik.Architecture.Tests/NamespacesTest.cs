@@ -78,7 +78,7 @@ public class NamespacesTest
 
         // Assert
         integrations.ShouldNotBeEmpty("an integration package is expected");
-        misplaced.ShouldBeEmpty("ADR-0026: an integration package's public types reside in Microsoft.Extensions.DependencyInjection (its "
+        misplaced.ShouldBeEmpty("ADR-0026/ADR-0027: an integration package's public types reside in Microsoft.Extensions.DependencyInjection (its "
                                 + "registration methods) or its provider's root namespace (e.g. its options)");
     }
 
