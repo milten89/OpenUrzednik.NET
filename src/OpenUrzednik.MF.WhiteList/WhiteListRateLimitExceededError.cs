@@ -6,7 +6,7 @@ namespace OpenUrzednik.MF.WhiteList;
 
 /// <summary>
 /// The MF White List API answered <c>429 Too Many Requests</c>: the daily per-IP limit is exhausted (code <c>WL-191</c>), or the IP queried
-/// too fast (ADR-0023). It is an <see cref="HttpRateLimitExceededError"/>, so <c>is RateLimitExceededError</c>, the status code and
+/// too fast (ADR-0032). It is an <see cref="HttpRateLimitExceededError"/>, so <c>is RateLimitExceededError</c>, the status code and
 /// <see cref="OpenUrzednik.Core.Errors.RateLimitExceededError.RetryAfter"/> work as for any provider, and it carries the API's code.
 /// </summary>
 /// <remarks>

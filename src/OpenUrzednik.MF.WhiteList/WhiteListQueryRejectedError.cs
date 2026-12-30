@@ -3,7 +3,7 @@ using OpenUrzednik.Core.Errors;
 namespace OpenUrzednik.MF.WhiteList;
 
 /// <summary>
-/// The MF White List API rejected a query inside a successful answer (ADR-0023): a batch entry with an <c>error</c>, or WL2's
+/// The MF White List API rejected a query inside a successful answer (ADR-0032): a batch entry with an <c>error</c>, or WL2's
 /// <c>I</c> (invalid NIP) or <c>D</c> (date out of range). No HTTP status caused it, so it derives from <see cref="BadRequestError"/>
 /// directly; <c>is BadRequestError</c> covers it and the HTTP 400 <see cref="WhiteListBadRequestError"/> alike.
 /// </summary>

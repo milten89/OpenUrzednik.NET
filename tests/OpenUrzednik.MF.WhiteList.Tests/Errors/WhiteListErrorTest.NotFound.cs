@@ -7,7 +7,7 @@ using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.Tests.Errors;
 
-// WhiteListNotFoundError: the register has no entity; it keeps the proof of the check (ADR-0023).
+// WhiteListNotFoundError: the register has no entity; it keeps the proof of the check (ADR-0032).
 public partial class WhiteListErrorTest
 {
     private const string RequestId = "Ab12c-3d4ef5g";

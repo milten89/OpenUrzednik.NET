@@ -5,7 +5,7 @@ namespace OpenUrzednik.MF.WhiteList;
 /// its own entry), with the proof of the check for the whole batch.
 /// </summary>
 /// <remarks>
-/// The call succeeds when the API answers; each entry then holds its subjects or its own error (ADR-0023), so check
+/// The call succeeds when the API answers; each entry then holds its subjects or its own error (ADR-0032), so check
 /// <see cref="BatchSearchEntry.IsSuccess"/> per entry. The ministry stores every query; <paramref name="RequestId"/> may confirm before the
 /// tax authorities that the check was made on that day, and the ministry advises keeping it.
 /// </remarks>

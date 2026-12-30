@@ -5,7 +5,7 @@ namespace OpenUrzednik.MF.WhiteList;
 /// </summary>
 /// <remarks>
 /// The ministry stores every query; <paramref name="RequestId"/> may confirm before the tax authorities that the check was made on that
-/// day, and the ministry advises keeping it (ADR-0023). An account that no subject on the list has is a
+/// day, and the ministry advises keeping it (ADR-0032). An account that no subject on the list has is a
 /// <see cref="WhiteListNotFoundError"/>, which keeps the same proof, so <paramref name="Subjects"/> is never empty.
 /// </remarks>
 /// <param name="Subjects">The subjects with the account on the requested date, at least one.</param>

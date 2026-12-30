@@ -30,7 +30,7 @@ internal static class WhiteListPayload
 
     /// <summary>
     /// The API's <c>requestDateTime</c> (<see cref="RequestDateTimeFormat"/>, Warsaw local time) as an instant with the Warsaw offset; the
-    /// hour repeated when daylight saving time ends gets the standard offset <c>+01:00</c> (ADR-0023).
+    /// hour repeated when daylight saving time ends gets the standard offset <c>+01:00</c> (ADR-0032).
     /// </summary>
     internal static DateTimeOffset ParseRequestDateTime(string? value)
         => ParseRequestDateTime(value, RequestDateTimeField);

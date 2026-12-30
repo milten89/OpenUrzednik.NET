@@ -44,7 +44,7 @@ public sealed partial class WhiteListClient : IWhiteListClient
         _pipeline = new WhiteListRequestPipeline(WhiteListConnection.CreateSearch(httpClient, options, clientTelemetry, _timeProvider), clientTelemetry);
     }
 
-    // The steps the three batch searches share (ADR-0023): one operation, the count and the date as tags (never the identifiers), the
+    // The steps the three batch searches share (ADR-0032): one operation, the count and the date as tags (never the identifiers), the
     // identifiers and the date validated together, the normalized identifiers joined with commas into the path.
     private async Task<OpenUrzednikResult<BatchSearchResult>> SearchBatchCoreAsync(string spanName, string methodName, WhiteListBatchValidator validator,
         DateTime date, string path, string displayPath, CancellationToken cancellationToken)

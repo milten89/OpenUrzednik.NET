@@ -14,7 +14,7 @@ namespace OpenUrzednik.MF.WhiteList.Common;
 /// </summary>
 /// <remarks>
 /// Every request path carries an identifier (NIP, REGON, account number), so every request goes with a display path, which replaces the
-/// URI in <c>url.path</c>, logs, messages and <see cref="ErrorResponseContext.RequestPath"/> (ADR-0019, ADR-0023).
+/// URI in <c>url.path</c>, logs, messages and <see cref="ErrorResponseContext.RequestPath"/> (ADR-0019, ADR-0032).
 /// </remarks>
 internal sealed class WhiteListRequestPipeline
 {
@@ -66,7 +66,7 @@ internal sealed class WhiteListRequestPipeline
     /// <summary>
     /// Like <see cref="GetAsync{TDto, TModel}"/>, for an answer of the register that may say more than "here is the model": <paramref name="map"/>
     /// returns a success with the model, or a failure. A <see cref="WhiteListNotFoundError"/> (the register has no entity for the query,
-    /// with the answer's proof, ADR-0023) is logged as <see cref="WhiteListEvents.NotOnList"/> at Debug; another failure, a rejection
+    /// with the answer's proof, ADR-0032) is logged as <see cref="WhiteListEvents.NotOnList"/> at Debug; another failure, a rejection
     /// inside a successful answer or an inactive service, as <see cref="WhiteListEvents.QueryRejected"/> at Warning, with the operation and
     /// the API's code. Both are recorded on the span.
     /// </summary>
@@ -96,7 +96,7 @@ internal sealed class WhiteListRequestPipeline
 
     private OpenUrzednikResult<TModel> AnsweredWithFailure<TModel>(OpenUrzednikResult<TModel> result, IOpenUrzednikSpan traceSpan, string operation)
     {
-        // The operation and the API's code, never the identifier: the query's path and the answer are kept out of logs (ADR-0023).
+        // The operation and the API's code, never the identifier: the query's path and the answer are kept out of logs (ADR-0032).
         var error = result.Errors[0];
         if (error is NotFoundError)
         {
@@ -115,7 +115,7 @@ internal sealed class WhiteListRequestPipeline
 
     /// <summary>
     /// Logs at Debug how many entries of a successful batch failed: not on the list, or rejected by the API. Only the operation and the
-    /// counts, never an identifier (ADR-0023). Nothing is logged when every entry succeeded or Debug is off; the call itself succeeded,
+    /// counts, never an identifier (ADR-0032). Nothing is logged when every entry succeeded or Debug is off; the call itself succeeded,
     /// so nothing is recorded on the span.
     /// </summary>
     /// <param name="operation">The client method name, for logs.</param>

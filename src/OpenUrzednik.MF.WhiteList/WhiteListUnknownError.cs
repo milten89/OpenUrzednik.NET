@@ -6,7 +6,7 @@ namespace OpenUrzednik.MF.WhiteList;
 
 /// <summary>
 /// The MF White List API answered <c>500</c> with <c>WL-197</c>: the system can't determine the entity's historical status for the date
-/// (ADR-0023). It is an <see cref="HttpUnknownError"/>, so <c>is UnknownError</c> and the status code work as for any provider, and it
+/// (ADR-0032). It is an <see cref="HttpUnknownError"/>, so <c>is UnknownError</c> and the status code work as for any provider, and it
 /// carries the API's code.
 /// </summary>
 /// <remarks>A retry can't fix it and would spend quota.</remarks>

@@ -14,7 +14,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Diagnostics.Tests;
 
-// ADR-0023, ADR-0025 confirmation: the spans and the metric of a real WL2 status client reach an ActivityListener and a MeterListener,
+// ADR-0032, ADR-0025 confirmation: the spans and the metric of a real WL2 status client reach an ActivityListener and a MeterListener,
 // with the NIP only masked and the request path only as its route template. End-to-end through WhiteListStatusClient.
 public sealed class WhiteListStatusClientTracingTest : IDisposable
 {

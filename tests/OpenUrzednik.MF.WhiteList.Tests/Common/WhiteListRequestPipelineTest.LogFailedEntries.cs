@@ -8,7 +8,7 @@ using OpenUrzednik.MF.WhiteList.Common;
 
 namespace OpenUrzednik.MF.WhiteList.Tests.Common;
 
-// A successful batch's failed entries (ADR-0023): one Debug entry with the counts, never an identifier.
+// A successful batch's failed entries (ADR-0032): one Debug entry with the counts, never an identifier.
 public sealed partial class WhiteListRequestPipelineTest
 {
     private const string Template = "MF White List API answered {operation} with {notOnList} entries not on the list and {rejected} rejected";

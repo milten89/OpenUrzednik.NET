@@ -6,7 +6,7 @@ namespace OpenUrzednik.MF.WhiteList;
 /// <remarks>
 /// <para>
 /// The ministry stores every query; <paramref name="RequestId"/> may confirm before the tax authorities that the check was made, and the
-/// ministry advises keeping it (ADR-0023). The library gives no legal advice.
+/// ministry advises keeping it (ADR-0032). The library gives no legal advice.
 /// </para>
 /// <para>
 /// A NIP that isn't in the VAT register is no status: it is a <see cref="WhiteListNotFoundError"/> with the proof, as on the search

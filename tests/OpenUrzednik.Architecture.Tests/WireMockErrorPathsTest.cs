@@ -33,7 +33,7 @@ public class WireMockErrorPathsTest
     private static readonly Dictionary<Type, string> NoEmptyAnswer = new()
     {
         [typeof(WhiteListFlatFileDownloadClient)] = "one archive per answer (ADR-0027)",
-        [typeof(WhiteListStatusClient)] = "one object per answer (ADR-0023)",
+        [typeof(WhiteListStatusClient)] = "one object per answer (ADR-0032)",
     };
 
     private static readonly Lazy<IReadOnlyList<Type>> Clients = new(() => SrcAssemblies.All.SelectMany(assembly => assembly.GetTypes())

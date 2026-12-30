@@ -133,7 +133,7 @@ Check("metadata: durations are ISO 8601 and the HTTP status an int",
         && Equals(timedOut.Metadata[RequestTimeoutError.TimeoutMetadataKey], "PT0.5S"),
     $"{rateLimited.Metadata[RateLimitExceededError.RetryAfterDurationMetadataKey]} {rateLimited.Metadata[HttpStatusExtensions.StatusCodeMetadataKey]} {timedOut.Metadata[RequestTimeoutError.TimeoutMetadataKey]}");
 
-// MF White List (ADR-0023): its public error types built directly and read as an app would, through the provider's detail interface,
+// MF White List (ADR-0032): its public error types built directly and read as an app would, through the provider's detail interface,
 // the HTTP status accessor and Metadata; then the client's searches, offline.
 var whiteListBadRequest = new WhiteListBadRequestError("MF White List API rejected the request: WL-115 Invalid NIP.", HttpStatusCode.BadRequest, "WL-115");
 Check("mf white list: a 400 with WL-115 is WhiteListBadRequestError with its code and status",

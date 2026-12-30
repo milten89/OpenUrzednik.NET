@@ -92,7 +92,7 @@ internal static class Mapper
     /// <summary>
     /// One entry of a batch search: its subjects; a <see cref="WhiteListNotFoundError"/> with the batch's proof when it has none
     /// (<c>subjects: []</c>); or a <see cref="WhiteListQueryRejectedError"/> for its <c>error</c>, with the identifiers the message echoes
-    /// masked and only a code of the documented shape kept (ADR-0023). An entry with neither is an <see cref="InvalidPayloadException"/>.
+    /// masked and only a code of the documented shape kept (ADR-0032). An entry with neither is an <see cref="InvalidPayloadException"/>.
     /// </summary>
     internal static BatchSearchEntry MapToBatchSearchEntry(EntryDto dto, string requestId, DateTimeOffset requestDateTime)
     {

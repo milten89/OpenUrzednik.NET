@@ -17,7 +17,7 @@ internal static class WhiteListOptionsValidator
     {
         var uri = RestOptions.ParseBaseUrl(apiUrl, WhiteListConnection.DisplayName, paramName);
 
-        // The clients add api/ or api2/ themselves (ADR-0023), so a root that already ends with one would double it.
+        // The clients add api/ or api2/ themselves (ADR-0032), so a root that already ends with one would double it.
         var path = uri.AbsolutePath;
         if (path.EndsWith("/api/", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/api2/", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException(

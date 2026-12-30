@@ -4,7 +4,7 @@ namespace OpenUrzednik.MF.WhiteList.Dto;
 
 /// <summary>
 /// One subject of the register (<c>Entity</c> in the contract v1.6.2). The contract requires only <c>name</c>; every other field is
-/// optional and nullable. <c>pesel</c> isn't read: the list has carried no PESEL since 2021-01-01 (ADR-0023).
+/// optional and nullable. <c>pesel</c> isn't read: the list has carried no PESEL since 2021-01-01 (ADR-0032).
 /// </summary>
 internal sealed class EntityDto
 {

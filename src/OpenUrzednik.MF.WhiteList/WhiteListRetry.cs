@@ -5,7 +5,7 @@ using OpenUrzednik.MF.WhiteList.Common;
 namespace OpenUrzednik.MF.WhiteList;
 
 /// <summary>
-/// The retry filter of ADR-0023 for an app's resilience handler: answers whether an MF White List response is worth sending again.
+/// The retry filter of ADR-0032 for an app's resilience handler: answers whether an MF White List response is worth sending again.
 /// A resilience handler decides from the HTTP status only and can't see the API's codes; this filter adds them. It uses only BCL
 /// types, so it fits any resilience library.
 /// </summary>

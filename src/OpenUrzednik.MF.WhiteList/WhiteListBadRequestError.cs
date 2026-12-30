@@ -5,7 +5,7 @@ using OpenUrzednik.Transport.Http;
 namespace OpenUrzednik.MF.WhiteList;
 
 /// <summary>
-/// The MF White List API rejected the request with <c>400 Bad Request</c> (ADR-0023): a parameter it doesn't accept (e.g. <c>WL-115</c>,
+/// The MF White List API rejected the request with <c>400 Bad Request</c> (ADR-0032): a parameter it doesn't accept (e.g. <c>WL-115</c>,
 /// an invalid NIP; <c>WL-118</c>, a date before the list's range), or a 400 without a code. It is an <see cref="HttpBadRequestError"/>,
 /// so <c>is BadRequestError</c> and the status code work as for any provider, and it carries the API's code.
 /// </summary>

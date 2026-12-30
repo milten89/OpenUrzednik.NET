@@ -13,7 +13,7 @@ using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.Tests.Common;
 
-// The not-on-the-list path (ADR-0023): the map's failure keeps the proof, is logged as NotOnList and recorded on the span.
+// The not-on-the-list path (ADR-0032): the map's failure keeps the proof, is logged as NotOnList and recorded on the span.
 public sealed partial class WhiteListRequestPipelineTest
 {
     private static readonly DateTimeOffset Answered = new(2026, 11, 20, 22, 44, 25, TimeSpan.FromHours(1));

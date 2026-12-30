@@ -8,7 +8,7 @@ using OpenUrzednik.Identifiers;
 namespace OpenUrzednik.MF.WhiteList.Validation;
 
 /// <summary>
-/// Validates the identifiers of a batch search (ADR-0023): 1 to <see cref="MaxCount"/> of them, else a <see cref="ValidationError{T}"/> of
+/// Validates the identifiers of a batch search (ADR-0032): 1 to <see cref="MaxCount"/> of them, else a <see cref="ValidationError{T}"/> of
 /// <see cref="int"/> (the count) named after the parameter; and each one with its shared validator, named after its position
 /// (<c>nips[3]</c>, counted from 0), its value masked. Every error is returned together. Duplicates are valid: the API answers each one.
 /// After a successful <see cref="Validate"/>, <see cref="Normalized"/> holds the digits to send, in order.

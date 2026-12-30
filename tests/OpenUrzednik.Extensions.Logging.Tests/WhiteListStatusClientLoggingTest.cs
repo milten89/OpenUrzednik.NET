@@ -13,7 +13,7 @@ using Shouldly;
 
 namespace OpenUrzednik.Extensions.Logging.Tests;
 
-// ADR-0023, ADR-0025 confirmation: entries a real WL2 status client writes reach the ILogger, and no message or state carries the NIP.
+// ADR-0032, ADR-0025 confirmation: entries a real WL2 status client writes reach the ILogger, and no message or state carries the NIP.
 // End-to-end through WhiteListStatusClient, so not split into one file per method.
 public sealed class WhiteListStatusClientLoggingTest
 {

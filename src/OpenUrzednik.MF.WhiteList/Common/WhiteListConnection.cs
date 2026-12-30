@@ -3,7 +3,7 @@ using OpenUrzednik.Http.Infrastructure;
 namespace OpenUrzednik.MF.WhiteList.Common;
 
 /// <summary>
-/// Creates the <see cref="RestRequestExecutor"/>s the MF White List clients send requests with (ADR-0019, ADR-0023): the search and check
+/// Creates the <see cref="RestRequestExecutor"/>s the MF White List clients send requests with (ADR-0019, ADR-0032): the search and check
 /// client under the host's <c>api/</c> path, the status (WL2) client under <c>api2/</c>.
 /// </summary>
 internal static class WhiteListConnection

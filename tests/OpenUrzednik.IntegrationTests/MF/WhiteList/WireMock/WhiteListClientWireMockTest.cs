@@ -11,7 +11,7 @@ using WireMock.Server;
 
 namespace OpenUrzednik.IntegrationTests.MF.WhiteList.WireMock;
 
-// The three searches against captured answers (ADR-0023). The identifiers in requests are fake, with valid check digits; WireMock
+// The three searches against captured answers (ADR-0032). The identifiers in requests are fake, with valid check digits; WireMock
 // answers by path, so the captured answer needn't be about them.
 public sealed partial class WhiteListClientWireMockTest : IDisposable
 {
