@@ -773,7 +773,8 @@ done
 # The Windows leg (#503): the shard list (on ubuntu, the default shell) and the summary (Git Bash on Windows: `shell: bash`).
 win_list_step="$(step mutation.yml windows-shards "List the Windows shards")"
 win_sum_step="$(step mutation.yml shard-windows "Add the summary")"
-# The workflow's own pattern, read from the file, so a changed pattern is what these cases test.
+# The workflow's own pattern, read from the file: L6 checks that it selects the flat-file shards (#503), so a change of the
+# pattern (to every shard, say) changes L6 with it.
 win_pattern="$(yq '.jobs.windows-shards.steps[] | select(.name == "List the Windows shards") | .env.WINDOWS_SHARDS' "$repo/.github/workflows/mutation.yml")"
 flat_json="$(jq -c '[.shards | keys_unsorted[] | select(startswith("mf-white-list-flat-file"))]' "$repo/tests/Mutation/shards.json")"
 all_count="$(jq '.shards | length' "$repo/tests/Mutation/shards.json")"
