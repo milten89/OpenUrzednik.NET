@@ -43,8 +43,8 @@ public sealed partial class WhiteListFlatFileDayTest
 
         // Assert
         day.DamagedBlocks.ShouldBeEmpty();
-        day.ActiveDamage.ShouldBeEmpty();
-        day.ExemptDamage.ShouldBeEmpty();
+        day.ActiveDamage.ShouldBeSameAs(Array.Empty<WhiteListFlatFileDay.DamagedRun>());
+        day.ExemptDamage.ShouldBeSameAs(Array.Empty<WhiteListFlatFileDay.DamagedRun>());
     }
 
     // 200 active hashes in blocks 0 to 3 (hash 192 starts block 3), 100 exempt ones from offset 16,896 in block 3 to 23,296 in block 4;

@@ -181,6 +181,9 @@ public sealed class WhiteListFlatFileDay : IDisposable
     // never spans two blocks: a block holds 64 whole hashes, and both lists start at a multiple of a hash's 64 bytes.
     private static DamagedRun[] Runs(long[] damagedBlocks, long listOffset, long count)
     {
+        if (damagedBlocks.Length == 0)
+            return Array.Empty<DamagedRun>();
+
         var listEnd = listOffset + (count * WhiteListFlatFileHash.Size);
         var runs = new List<DamagedRun>();
         foreach (var block in damagedBlocks)

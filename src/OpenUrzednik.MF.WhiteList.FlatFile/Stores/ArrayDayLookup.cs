@@ -109,8 +109,14 @@ internal sealed class ArrayDayLookup(WhiteListFlatFileDayInfo info, WhiteListFla
             damagedCount += run.Count;
 
         var hashes = new WhiteListFlatFileHash[count - damagedCount];
-        var positions = new int[runs.Length];
-        var offsets = new long[runs.Length];
+        var positions = Array.Empty<int>();
+        var offsets = Array.Empty<long>();
+        if (runs.Length != 0)
+        {
+            positions = new int[runs.Length];
+            offsets = new long[runs.Length];
+        }
+
         var position = 0;
         var skipped = 0L;
         for (var i = 0; i < runs.Length; i++)
