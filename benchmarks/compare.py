@@ -4,7 +4,7 @@
 """Compares two BenchmarkDotNet runs of the flat-file benchmarks (#362).
 
 Usage:
-    uv run benchmarks/compare.py BASELINE CANDIDATE [--threshold 10] [--filter TEXT] [--metrics mean,p99,alloc]
+    uv run benchmarks/compare.py BASELINE CANDIDATE [--threshold 10] [--filter TEXT] [--metrics mean,p99,alloc] [--base-params NAME=VALUE,...]
 
 BASELINE and CANDIDATE are BenchmarkDotNet JSON exports (`*-report-full*.json`, from `--exporters json`), or folders that hold
 them (searched recursively; one file per benchmark class, as BenchmarkDotNet writes them). Benchmarks are matched by class,
@@ -16,6 +16,10 @@ iterations (time per operation), since BenchmarkDotNet's export stops at P95; wh
 A change is a regression when a chosen metric grows by more than --threshold percent (default 10): the script then exits with 1,
 else 0 (2 for a usage error). Allocation changes of less than 1 KiB per operation are never regressions. Benchmarks found in
 only one run are listed, not counted.
+
+--base-params keeps only the baseline's benchmarks with those parameter values and leaves the parameters out of their names, so a
+parameterised run pairs with one that lacks the parameter: the library comparison (#465) pairs each profile of the package
+(`--base-params Profile=Balanced`) with the other library's single variant.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -60,7 +65,16 @@ def usage_error(message: str) -> NoReturn:
     raise SystemExit(2)
 
 
-def load(path: Path) -> dict[str, Result]:
+def select_parameters(parameters: str, selected: list[str]) -> str | None:
+    """The parameters without the selected NAME=VALUE pairs, or None when one of them is missing (either separator, '&' or ', ')."""
+    separator = "&" if "&" in parameters else ", "
+    items = [item.strip() for item in re.split(r"[&,]", parameters) if item.strip()]
+    if any(pair not in items for pair in selected):
+        return None
+    return separator.join(item for item in items if item not in selected)
+
+
+def load(path: Path, selected: list[str] | None = None) -> dict[str, Result]:
     files = sorted(path.rglob("*-report-full*.json")) if path.is_dir() else [path]
     if not files:
         usage_error(f"no *-report-full*.json under {path}")
@@ -73,6 +87,11 @@ def load(path: Path) -> dict[str, Result]:
         for benchmark in report.get("Benchmarks", []):
             name = f"{benchmark.get('Type', '?')}.{benchmark.get('Method', '?')}"
             parameters = benchmark.get("Parameters") or ""
+            if selected:
+                kept = select_parameters(parameters, selected)
+                if kept is None:
+                    continue
+                parameters = kept
             job = job_of(benchmark.get("DisplayInfo", ""))
             key = name + (f" [{parameters}]" if parameters else "") + (f" {job}" if job else "")
             statistics = benchmark.get("Statistics") or {}
@@ -131,6 +150,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--threshold", type=float, default=10.0, help="regression threshold in percent (default 10)")
     parser.add_argument("--filter", default="", help="only benchmarks whose name contains this text")
     parser.add_argument("--metrics", default="mean,p99,alloc", help="metrics that count as regressions (default mean,p99,alloc)")
+    parser.add_argument("--base-params", default="", help="NAME=VALUE pairs the baseline's benchmarks must have; left out of their names")
     args = parser.parse_args(argv)
     metrics = {m.strip() for m in args.metrics.split(",") if m.strip()}
     if not metrics <= {"mean", "p99", "alloc"} or args.threshold < 0:
@@ -139,7 +159,10 @@ def main(argv: list[str]) -> int:
         if not path.exists():
             parser.error(f"{path} doesn't exist")
 
-    base = load(args.baseline)
+    selected = [pair.strip() for pair in args.base_params.split(",") if pair.strip()]
+    if any("=" not in pair for pair in selected):
+        parser.error("--base-params takes NAME=VALUE pairs separated by commas")
+    base = load(args.baseline, selected)
     new = load(args.candidate)
     keys = sorted(k for k in base.keys() & new.keys() if args.filter in k)
 
