@@ -52,7 +52,8 @@ public sealed record WhiteListFlatFileRefreshResult
     /// <summary>
     /// Gets the number of 4 KiB blocks of the day's lists and prefix indexes that don't match their checksums, when the day was
     /// imported from a damaged archive as a last resort (#553): a day more than 30 days back, which the ministry no longer keeps, whose
-    /// archive and previous archive both failed their checks, the archive (else the previous one) only on such blocks, imported into a
+    /// archive failed its check and <see cref="WhiteListFlatFileOptions.DamagedArchive"/>'s handling didn't replace it (there was no
+    /// previous archive, or it couldn't be opened or failed its check too), the archive (else the previous one) only on such blocks, imported into a
     /// <see cref="WhiteListFlatFileMemoryStore"/> or a <see cref="WhiteListFlatFileDiskStore"/>. The lookups that would read a damaged
     /// block then return <see cref="WhiteListFlatFileBlockDamagedError"/>, and the others answer. <see cref="Source"/> is then
     /// <see cref="WhiteListFlatFileRefreshSource.Archive"/> or <see cref="WhiteListFlatFileRefreshSource.PreviousArchive"/>. 0 for a day

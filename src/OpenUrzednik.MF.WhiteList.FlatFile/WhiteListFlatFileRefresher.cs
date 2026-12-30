@@ -39,8 +39,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// (<c>previous_archive</c>).
 /// </para>
 /// <para>
-/// A day more than 30 days back in Warsaw, which the ministry no longer keeps, has a last resort (#553): when its archive and the
-/// previous archive fail their checks and nothing replaced them, and the archive (else the previous one) is the library's binary day
+/// A day more than 30 days back in Warsaw, which the ministry no longer keeps, has a last resort (#553): when its archive fails its check
+/// and <see cref="WhiteListFlatFileOptions.DamagedArchive"/>'s handling doesn't replace it (there is no previous archive, or it can't be
+/// opened or fails its check too), and the archive (else the previous one) is the library's binary day
 /// file with damage only in 4 KiB blocks of its lists and prefix indexes, the day is imported with those blocks into a
 /// <see cref="WhiteListFlatFileMemoryStore"/> or a <see cref="WhiteListFlatFileDiskStore"/>, whose lookups that would read them return
 /// <see cref="WhiteListFlatFileBlockDamagedError"/>. A disk store whose <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> isn't

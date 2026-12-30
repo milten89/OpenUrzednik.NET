@@ -72,22 +72,46 @@ public sealed partial class BinaryDayValidatorTest
         result.Value.DamagedBlocks.ShouldBe([127L]);
     }
 
-    [Fact]
-    public async Task ValidateDamagedAsync_UnsortedListWithItsChecksums_ReturnsTheDay()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ValidateDamagedAsync_UnsortedListWithItsChecksums_IsNotSortedUnlessABlockIsDamaged(bool damagedBlock)
     {
-        // Arrange: the order of the lists and the indexes isn't checked; ValidateAsync rejects the same file.
+        // Arrange: the active list's second hash is a copy of its first, with new checksums; with a damaged block (100, in the exempt
+        // list) the order of the lists and the indexes isn't checked, without one the day is checked as ValidateAsync checks it.
         var faker = new Faker().WithConstantSeed();
         var file = await FileAsync(faker, active: 5_000, exempt: 4_200);
         file.AsSpan(BinaryDayFormat.ActiveListOffset, 64).CopyTo(file.AsSpan(BinaryDayFormat.ActiveListOffset + 64));
+        DayCorruptions.RewriteChecksum(file);
+        if (damagedBlock)
+            file[BlockTable.Offset(100) + 1_000] ^= 0x01;
+
+        // Act
+        var result = await ValidateDamagedAsync(file);
+
+        // Assert
+        if (damagedBlock)
+            result.Value.DamagedBlocks.ShouldBe([100L]);
+        else
+            result.Errors.Single().ShouldBeOfType<WhiteListFlatFileNotSortedError>().List.ShouldBe(WhiteListFlatFileList.Active);
+    }
+
+    [Theory]
+    [InlineData(BinaryDayFormat.ActiveIndexOffsetOffset, "activeIndex")]
+    [InlineData(BinaryDayFormat.ExemptIndexOffsetOffset, "exemptIndex")]
+    public async Task ValidateDamagedAsync_IndexNotOfTheListWithoutDamagedBlocks_IsHeaderInvalid(int offsetField, string field)
+    {
+        // Arrange: the last bucket start moved, with a new checksum, as in ValidateAsync's test.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+        file[(int)ReadInt64(file, offsetField) + 262_140] ^= 0x01;
         DayCorruptions.RewriteChecksum(file);
 
         // Act
         var result = await ValidateDamagedAsync(file);
 
         // Assert
-        result.IsSuccess.ShouldBeTrue();
-        result.Value.DamagedBlocks.ShouldBeEmpty();
-        (await ValidateAsync(file)).Errors.Single().ShouldBeOfType<WhiteListFlatFileNotSortedError>();
+        result.Errors.Single().ShouldBeOfType<WhiteListFlatFileHeaderInvalidError>().Field.ShouldBe(field);
     }
 
     [Theory]

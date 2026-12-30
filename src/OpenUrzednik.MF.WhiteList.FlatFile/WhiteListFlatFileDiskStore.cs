@@ -111,6 +111,9 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDispo
     /// <summary>The days' directory and files; tests reach its paths and its delete through it.</summary>
     internal DayDirectory Days => _days;
 
+    /// <summary>Whether the store refuses a day with damaged blocks (#553); the refresher then doesn't open the day again.</summary>
+    internal bool RefusesDamagedDays => _days.RefusesDamagedDays;
+
     /// <inheritdoc/>
     /// <remarks>
     /// The day's working file becomes the stored file; the day reads it from there and disposing the day leaves it. When the directory

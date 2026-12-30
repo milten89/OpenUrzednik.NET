@@ -66,8 +66,9 @@ internal static class BinaryDayValidator
     /// the day and the length as <see cref="ValidateAsync"/> does, then the block table, which it reads first, against the header's
     /// checksum, then every block against the table. A damaged block of a list or an index is recorded in
     /// <see cref="BinaryDayInfo.DamagedBlocks"/>; a damaged block that holds a mask or the zeros after the masks fails the day, as
-    /// invalid masks or padding do. The order of the lists and the prefix indexes aren't checked: their damaged blocks would fail
-    /// both, and the disk store's opening doesn't check them either.
+    /// invalid masks or padding do. The order of the lists and the prefix indexes are checked only when no block is damaged, which
+    /// leaves the day checked as <see cref="ValidateAsync"/> checks it: a damaged block would fail both, and the disk store's opening
+    /// doesn't check them either.
     /// </summary>
     /// <param name="file">The whole file, readable and seekable, positioned at its start.</param>
     /// <param name="expectedDate">The day the caller asked for.</param>
@@ -76,7 +77,8 @@ internal static class BinaryDayValidator
     /// <returns>The day's info with its damaged blocks, or a <see cref="WhiteListFlatFileHeaderInvalidError"/>,
     /// <see cref="WhiteListFlatFileDateMismatchError"/>, <see cref="WhiteListFlatFileCountMismatchError"/>,
     /// <see cref="WhiteListFlatFileChecksumMismatchError"/> (the header and the table) or <see cref="WhiteListFlatFileBlockDamagedError"/>
-    /// (the first damaged block of the masks and the zeros after them).</returns>
+    /// (the first damaged block of the masks and the zeros after them), or with no damaged block a
+    /// <see cref="WhiteListFlatFileNotSortedError"/>.</returns>
     /// <exception cref="IOException">The file can't be read.</exception>
     internal static async Task<OpenUrzednikResult<BinaryDayInfo>> ValidateDamagedAsync(Stream file, DateOnly expectedDate, bool secondThread,
         CancellationToken cancellationToken)
@@ -116,6 +118,10 @@ internal static class BinaryDayValidator
 
         if (!checks.PaddingValid)
             return Fail(PaddingInvalid());
+
+        var listError = damaged.Count == 0 ? CheckLists(checks) : null;
+        if (listError is not null)
+            return Fail(listError);
         if (checks.Masks is null)
             return Fail(MasksInvalid());
 

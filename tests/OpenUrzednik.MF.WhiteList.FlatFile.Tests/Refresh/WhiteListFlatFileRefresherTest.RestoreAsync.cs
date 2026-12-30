@@ -1,3 +1,5 @@
+using System.Net;
+
 using Microsoft.Extensions.Time.Testing;
 
 using NSubstitute;
@@ -6,6 +8,7 @@ using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
@@ -216,6 +219,66 @@ public sealed partial class WhiteListFlatFileRefresherTest
         _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.OpenPreviousAsync),
             nameof(IWhiteListFlatFileArchiveStore.OpenAsync)]);
         _work.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RestoreAsync_DamagedArchiveAfterMidnightInWarsawOnDay31_ImportsTheDayWithItsDamagedBlocks()
+    {
+        // Arrange: 23:30 UTC on day 30 is 00:30 on day 31 in Warsaw (CET), so the day is more than 30 days back there, though not in UTC.
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        Respond = static () => new HttpResponseMessage(HttpStatusCode.NotFound);
+        var clock = new FakeTimeProvider(new DateTimeOffset(2019, 12, 21, 23, 30, 0, TimeSpan.Zero));
+        var sut = new WhiteListFlatFileRefresher(ClientAt(clock), _hot, _cold, timeProvider: clock);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Archive, damagedBlockCount: 1);
+    }
+
+    [Theory]
+    [InlineData(WhiteListFlatFileDamagedDay.Remove)]
+    [InlineData(WhiteListFlatFileDamagedDay.Quarantine)]
+    public async Task RestoreAsync_DamagedArchiveOfAnExpiredDayForADiskStoreThatRefusesIt_ReturnsTheRefusalWithoutOpeningItAgain(
+        WhiteListFlatFileDamagedDay damagedDay)
+    {
+        // Arrange: the store would refuse the day after its decode and copy, so the refresher refuses it before them.
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        using var directory = new TempDirectory();
+        using var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = directory.FullPath, DamagedDay = damagedDay });
+        var sut = ExpiredSut(store: store);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>();
+        error.Offset.ShouldBe(BinaryDayFormat.ActiveListOffset);
+        error.Message.ShouldStartWith("A block of the day's file doesn't match its checksum, and the hot store removes or quarantines");
+        _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.OpenPreviousAsync)]);
+        directory.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RestoreAsync_HeaderDamagedArchiveOfAnExpiredDayForADiskStoreThatRefusesDamagedDays_ReturnsTheDamage()
+    {
+        // Arrange: nothing could be imported in part, so there is nothing to refuse.
+        _cold.Add(Day, await HeaderDamagedBinaryFileAsync());
+        using var directory = new TempDirectory();
+        using var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions
+        {
+            Directory = directory.FullPath,
+            DamagedDay = WhiteListFlatFileDamagedDay.Remove,
+        });
+        var sut = ExpiredSut(store: store);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert: the damage, then the download's failure.
+        result.Errors[0].ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
+        result.Errors.ShouldNotContain(error => error is WhiteListFlatFileBlockDamagedError);
     }
 
     [Fact]
