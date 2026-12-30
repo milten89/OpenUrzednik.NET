@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using Bogus;
 
 using OpenUrzednik.Core;
+using OpenUrzednik.TestCommon;
 using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;

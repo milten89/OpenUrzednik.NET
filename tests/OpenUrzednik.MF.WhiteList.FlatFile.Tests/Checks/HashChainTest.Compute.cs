@@ -1,9 +1,7 @@
 using System.Security.Cryptography;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Checks;
-#if NET
 using OpenUrzednik.TestCommon;
-#endif
 
 using Shouldly;
 

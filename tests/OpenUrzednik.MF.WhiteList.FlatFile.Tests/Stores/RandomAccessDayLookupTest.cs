@@ -1,6 +1,7 @@
 using System.Buffers;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
+using OpenUrzednik.TestCommon;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 

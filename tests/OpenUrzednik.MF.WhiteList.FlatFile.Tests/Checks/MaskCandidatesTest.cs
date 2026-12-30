@@ -1,6 +1,7 @@
 using System.Text;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Checks;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 

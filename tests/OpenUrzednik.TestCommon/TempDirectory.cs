@@ -1,7 +1,8 @@
-namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests;
+namespace OpenUrzednik.TestCommon;
 
-/// <summary>A new, empty directory under the temp folder, deleted with everything in it on dispose.</summary>
-internal sealed class TempDirectory : IDisposable
+/// <summary>A new, empty directory under the temp folder, deleted with everything in it on dispose. Shared by the flat-file package's
+/// tests and its dependency injection package's.</summary>
+public sealed class TempDirectory : IDisposable
 {
     public TempDirectory()
     {

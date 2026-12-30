@@ -3,8 +3,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Common;
 /// <summary>
 /// What each <see cref="WhiteListFlatFileProfile"/> sets (ADR-0027, Performance profiles): one method per option a profile presets,
 /// which returns the option's value when the app set it and the profile's default otherwise. The components read their settings
-/// here, so the presets live in one place; each issue that adds an option a profile sets (the disk store's read method, the
-/// validator's thread, the refresh pipeline) adds its method.
+/// here, so the presets live in one place; each issue that adds an option a profile sets (the validator's thread, the refresh
+/// pipeline) adds its method. The disk store takes no <see cref="WhiteListFlatFileOptions"/>, so the dependency injection package,
+/// which builds it, holds the preset of its read method (#360).
 /// </summary>
 internal static class ProfileDefaults
 {
@@ -44,24 +45,6 @@ internal static class ProfileDefaults
             return configured.GetValueOrDefault();
 
         return options.Profile != WhiteListFlatFileProfile.Memory && processorCount >= MinProcessorsForValidatorSecondThread;
-    }
-
-    /// <summary>
-    /// How the disk store reads a day file: <see cref="WhiteListFlatFileDiskStoreOptions.ReadMethod"/> when the app set it, else
-    /// <see cref="WhiteListFlatFileReadMethod.RandomAccess"/> with <see cref="WhiteListFlatFileProfile.Memory"/> and
-    /// <see cref="WhiteListFlatFileReadMethod.MemoryMapped"/> with the other profiles. Whoever builds the store from the flat-file
-    /// options passes the result as the store's read method: the store itself takes no <see cref="WhiteListFlatFileOptions"/>.
-    /// </summary>
-    /// <param name="options">Validated options.</param>
-    /// <param name="diskOptions">The store's validated options.</param>
-    internal static WhiteListFlatFileReadMethod ReadMethod(WhiteListFlatFileOptions options, WhiteListFlatFileDiskStoreOptions diskOptions)
-    {
-        // HasValue and GetValueOrDefault, not `??`: Stryker's mutant that drops the right side wouldn't compile (ADR-0028).
-        var configured = diskOptions.ReadMethod;
-        if (configured.HasValue)
-            return configured.GetValueOrDefault();
-
-        return options.Profile == WhiteListFlatFileProfile.Memory ? WhiteListFlatFileReadMethod.RandomAccess : WhiteListFlatFileReadMethod.MemoryMapped;
     }
 
     /// <summary>The fewest logical processors a profile-chosen pipelined decode needs: the producer, the decoder and the system's own work.</summary>
