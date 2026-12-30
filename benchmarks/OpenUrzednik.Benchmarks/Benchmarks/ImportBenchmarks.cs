@@ -7,6 +7,7 @@ using OpenUrzednik.Benchmarks.Columns;
 using OpenUrzednik.Benchmarks.Data;
 using OpenUrzednik.Benchmarks.Stores;
 using OpenUrzednik.Benchmarks.Verification;
+using OpenUrzednik.MF.WhiteList.FlatFile;
 
 namespace OpenUrzednik.Benchmarks.Benchmarks;
 
@@ -40,6 +41,13 @@ public enum ImportTarget
 
     /// <summary>The SQLite store: a bulk insert of both lists in one transaction, through the package's reader.</summary>
     Sqlite,
+
+    /// <summary>
+    /// The package's own <see cref="WhiteListFlatFileMemoryStore"/> (#541): <c>ImportAsync</c> of a day the download client's
+    /// <c>OpenBinaryAsync</c> opened before the iteration, so only the store's load is timed: both lists into managed arrays, and on
+    /// builds with #541 each list's prefix index. Only public API, so the same case runs on builds before #541.
+    /// </summary>
+    LibraryMemory,
 }
 
 /// <summary>
@@ -59,8 +67,12 @@ public class ImportBenchmarks : DataBenchmark
     private string _target = "";
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "BenchmarkDotNet's [IterationCleanup] (AfterImport) disposes it.")]
     private ManagedArrayStore? _loaded;
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "BenchmarkDotNet's [IterationCleanup] (AfterImport) disposes it.")]
+    private WhiteListFlatFileDay? _opened;
+    private WhiteListFlatFileMemoryStore? _memoryStore;
+    private string _libraryDirectory = "";
 
-    [Params(ImportTarget.DiskRename, ImportTarget.DiskCopy, ImportTarget.DiskRenameFlushed, ImportTarget.DiskCopyFlushed, ImportTarget.ManagedArray, ImportTarget.Sqlite)]
+    [Params(ImportTarget.DiskRename, ImportTarget.DiskCopy, ImportTarget.DiskRenameFlushed, ImportTarget.DiskCopyFlushed, ImportTarget.ManagedArray, ImportTarget.Sqlite, ImportTarget.LibraryMemory)]
     public ImportTarget Target { get; set; }
 
     [GlobalSetup]
@@ -90,6 +102,9 @@ public class ImportBenchmarks : DataBenchmark
             _source = NextWorkFile(".bin");
             File.Copy(Data.BinaryPath, _source);
         }
+
+        if (Target == ImportTarget.LibraryMemory)
+            OpenLibraryDay();
     }
 
     [Benchmark]
@@ -110,6 +125,9 @@ public class ImportBenchmarks : DataBenchmark
             case ImportTarget.DiskCopyFlushed:
                 File.Copy(Data.BinaryPath, _target);
                 FlushToDisk(_target);
+                break;
+            case ImportTarget.LibraryMemory:
+                (await _memoryStore!.ImportAsync(_opened!).ConfigureAwait(false)).EnsureSuccess();
                 break;
             case ImportTarget.ManagedArray:
 #pragma warning disable IDISP003 // AfterImport disposes the store and clears the field after each iteration; a Dispose here would be measured.
@@ -133,6 +151,9 @@ public class ImportBenchmarks : DataBenchmark
                 _loaded!.Dispose();
                 _loaded = null;
                 break;
+            case ImportTarget.LibraryMemory:
+                CheckLibraryMemory(queries);
+                break;
             case ImportTarget.Sqlite:
                 using (var store = new SqliteStore(_target))
                     Verifier.CheckStore(store, queries, "the imported SQLite store");
@@ -145,6 +166,35 @@ public class ImportBenchmarks : DataBenchmark
         Infrastructure.PathUtil.DeleteQuietly(_target);
         Infrastructure.PathUtil.DeleteQuietly(_source);
     }
+
+    // The day the library's memory store imports, opened through the public path as LibraryStore.Load opens it, and an empty store.
+    private void OpenLibraryDay()
+    {
+        _libraryDirectory = Path.Join(Data.WorkDirectory, "library-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_libraryDirectory);
+
+        // OpenBinaryAsync copies the file into the work directory, so the day outlives the file and the client.
+        using var httpClient = new HttpClient();
+        using var file = File.OpenRead(Data.BinaryPath);
+        var client = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = Path.Join(_libraryDirectory, "work") });
+        _opened?.Dispose();
+#pragma warning disable CA2025 // GetResult() blocks until the task has finished, so it doesn't outlive the file or the client.
+        _opened = client.OpenBinaryAsync(Day, file).GetAwaiter().GetResult().EnsureSuccess();
+#pragma warning restore CA2025
+        _memoryStore = new WhiteListFlatFileMemoryStore();
+    }
+
+    // Checks the imported day against the known answers, then frees the store, its folder and the day.
+    private void CheckLibraryMemory(QuerySet queries)
+    {
+        using (var store = LibraryStore.Wrap(_memoryStore!, _libraryDirectory, Day, Data.ListBytes))
+            Verifier.CheckStore(store, queries, "the imported library memory store");
+        _memoryStore = null;
+        _opened!.Dispose();
+        _opened = null;
+    }
+
+    private DateTime Day => new(Data.Day.Year, Data.Day.Month, Data.Day.Day);
 
     // What the package does to a finished day file before a store renames it into place (#498).
     private static void FlushToDisk(string path)
@@ -160,6 +210,7 @@ public class ImportBenchmarks : DataBenchmark
         {
             ImportTarget.Sqlite => DataSet.SizeOf(data.SqlitePath),
             ImportTarget.ManagedArray => data.ListBytes + (2L * 256 * 1024),
+            ImportTarget.LibraryMemory => data.ListBytes,
             _ => binary,
         };
         return new BenchmarkVolume(binary, data.Hashes, size);

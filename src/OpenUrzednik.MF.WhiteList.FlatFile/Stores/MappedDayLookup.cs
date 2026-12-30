@@ -33,9 +33,6 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// </remarks>
 internal sealed class MappedDayLookup : FileDayLookup
 {
-    // The bits of a key after the 16-bit prefix, the one the index is made of.
-    private const int KeyBitsAfterPrefix = 48;
-
     private readonly MappedView _view;
     private readonly BinaryDayLayout _layout;
 
@@ -174,10 +171,10 @@ internal sealed class MappedDayLookup : FileDayLookup
     }
 
     /// <summary>The lowest key (a hash's first eight bytes, big-endian) of the bucket of <paramref name="prefix"/>: the prefix, then zeros.</summary>
-    internal static ulong BucketLowKey(int prefix) => (ulong)prefix << KeyBitsAfterPrefix;
+    internal static ulong BucketLowKey(int prefix) => (ulong)prefix << PrefixIndex.KeyBitsAfterPrefix;
 
     /// <summary>The highest key of the bucket whose lowest key is <paramref name="lowKey"/>: the prefix, then ones.</summary>
-    internal static ulong BucketHighKey(ulong lowKey) => lowKey | ((1UL << KeyBitsAfterPrefix) - 1);
+    internal static ulong BucketHighKey(ulong lowKey) => lowKey | ((1UL << PrefixIndex.KeyBitsAfterPrefix) - 1);
 
     // The bucket's hashes, 64 bytes each, are sorted by their bytes. Interpolation on the first eight bytes finds the first hash whose
     // key isn't below the hash's; the hashes with that key, which their other bytes tell apart, follow it.

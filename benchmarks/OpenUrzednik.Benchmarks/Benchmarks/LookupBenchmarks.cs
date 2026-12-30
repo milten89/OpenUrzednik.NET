@@ -8,6 +8,7 @@ using OpenUrzednik.Benchmarks.Data;
 using OpenUrzednik.Benchmarks.Stores;
 using OpenUrzednik.Benchmarks.Verification;
 using OpenUrzednik.MF.WhiteList.FlatFile;
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 
 namespace OpenUrzednik.Benchmarks.Benchmarks;
 
@@ -99,7 +100,7 @@ public class LookupBenchmarks : DataBenchmark
         {
             StoreKind.Sqlite => DataSet.SizeOf(data.SqlitePath),
             StoreKind.ManagedArray => data.ListBytes + (2L * 256 * 1024),
-            StoreKind.LibraryMemory => data.ListBytes,
+            StoreKind.LibraryMemory => data.ListBytes + (2L * PrefixIndex.BoundsLength * sizeof(int)),
             _ => DataSet.SizeOf(data.BinaryPath),
         };
         return new BenchmarkVolume(0, 0, size);

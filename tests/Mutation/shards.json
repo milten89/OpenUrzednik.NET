@@ -151,6 +151,7 @@
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/DayDate.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/DayMasks.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/FlatFileLimits.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/PrefixIndex.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Binary/SortedHashScanner.cs"
       ],
       "break": 100
