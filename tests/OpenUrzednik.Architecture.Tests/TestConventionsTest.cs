@@ -25,8 +25,8 @@ namespace OpenUrzednik.Architecture.Tests;
 // and the integration tests outside WireMock/ (the real API) are explicit while those under it run in CI, a WireMock test that holds a
 // response (new HeldResponse(…) in its body) or whose <Response> part contains Cancel, Timeout or TimesOut creates a HeldResponse,
 // awaits the call through HeldResponse.WithoutTheResponse(…) and awaits ReceivedAsync() before every Advance, Cancel and CancelAsync
-// (and at all if it names a cancellation) (#475, #613), no WireMock response callback in an integration test source reads the real
-// clock (TimeProvider.System; WireMock's own delays are banned through RS0030, BannedSymbols.Time.txt: #613),
+// (and at all if it names a cancellation) (#475, #613), no WireMock response function (WithCallback, WithBody, WithBodyAsJson,
+// WithSseBody) in an integration test source reads the real clock (TimeProvider.System; WireMock's own delays are banned through RS0030, BannedSymbols.Time.txt: #613),
 // and only TestCommon's ThreadAllocations reads GC.GetAllocatedBytesForCurrentThread (#572: one measured call can read bytes a background GC adds).
 public class TestConventionsTest
 {
@@ -51,6 +51,9 @@ public class TestConventionsTest
     };
 
     private static readonly Regex NamePart = new("^[A-Za-z0-9]+$", RegexOptions.CultureInvariant);
+
+    // WireMock's response builders that take a function computing the response or its body (IResponseBuilder in WireMock.Net 2.38.0).
+    private static readonly HashSet<string> ResponseFunctionBuilders = new(StringComparer.Ordinal) { "WithCallback", "WithBody", "WithBodyAsJson", "WithSseBody" };
 
     // A section comment: // Arrange, // Act, // Assert, or // Act & Assert (// Act && Assert) for both; text may follow ("// Arrange: …").
     private static readonly Regex SectionComment = new(@"^//\s*(?<section>Act\s*&&?\s*Assert|Arrange|Act|Assert)\b", RegexOptions.CultureInvariant);
@@ -255,10 +258,7 @@ public class TestConventionsTest
         var tests = TestSources.Methods.Where(test => test.Source.IsWireMock && (HoldsResponse(test.Declaration) || IsTimeoutOrCancel(test.Name))).ToList();
 
         // Act
-        var violations = tests
-            .Where(test => !HoldsResponse(test.Declaration) || !Calls(test.Declaration, "WithoutTheResponse") || ActsBeforeTheServerHasTheRequest(test))
-            .Select(test => test.Describe())
-            .ToList();
+        var violations = tests.Where(BreaksTheHeldResponseShape).Select(test => test.Describe()).ToList();
 
         // Assert
         tests.ShouldNotBeEmpty("no WireMock timeout or cancel test found: the detection broke");
@@ -269,7 +269,7 @@ public class TestConventionsTest
     }
 
     [Fact]
-    public void IntegrationTestSource_Always_ReadsNoRealClockInAWireMockCallback()
+    public void IntegrationTestSource_Always_ReadsNoRealClockInAWireMockResponseFunction()
     {
         // Arrange
         var sources = TestSources.All.Where(source => source.Kind == TestKind.Integration).ToList();
@@ -283,7 +283,7 @@ public class TestConventionsTest
 
         // Assert
         sources.ShouldNotBeEmpty("no integration test source found: the detection broke");
-        violations.ShouldBeEmpty("hold the response with HeldResponse instead: the real clock in a response callback (a delay, a wait) runs as "
+        violations.ShouldBeEmpty("hold the response with HeldResponse instead: the real clock in a response function (a delay, a wait) runs as "
             + "WireMock's banned delays do (RS0030, BannedSymbols.Time.txt), so a test that relies on it can fail on a slow runner (#613)");
     }
 
@@ -294,7 +294,11 @@ public class TestConventionsTest
     [InlineData("r.WithCallback(Respond); } IResponseMessage Respond(IRequestMessage q) { _ = TimeProvider.System.GetTimestamp(); return m;", 1)]
     [InlineData("Func<IRequestMessage, IResponseMessage> respond = q => { _ = TimeProvider.System.GetUtcNow(); return m; }; r.WithCallback(respond);", 1)]
     [InlineData("r.WithCallback(Respond); IResponseMessage Respond(IRequestMessage q) { _ = TimeProvider.System.GetUtcNow(); return m; }", 1)]
+    [InlineData("r.WithBody(async q => { await Task.Delay(1, TimeProvider.System, default); return \"\"; });", 1)]
+    [InlineData("r.WithBodyAsJson(q => { _ = TimeProvider.System.GetUtcNow(); return new object(); });", 1)]
+    [InlineData("r.WithSseBody(async (q, queue) => await Task.Delay(1, TimeProvider.System, default));", 1)]
     [InlineData("r.WithCallback(q => m); _ = TimeProvider.System.GetUtcNow();", 0)]
+    [InlineData("var body = TimeProvider.System.GetUtcNow().ToString(); r.WithBody(body);", 0)]
     [InlineData("r.WithCallback(RespondAsync); } async Task<IResponseMessage> RespondAsync(IRequestMessage q) { await _released.Task; return m; } "
         + "Task ReceivedAsync() => _received.Task.WaitAsync(Limit, TimeProvider.System, CancellationToken.None);", 0)]
     public void RealClockInCallbacks_OnASnippet_FindsTheRealClockInEachKindOfCallback(string body, int expected)
@@ -329,6 +333,26 @@ public class TestConventionsTest
         acts.ShouldBe(expected);
     }
 
+    [Theory]
+    [InlineData("using var response = new HeldResponse(_server, P); var call = sut.Get(cts.Token); await response.ReceivedAsync(); "
+        + "await cts.CancelAsync(); await Should.ThrowAsync<OperationCanceledException>(HeldResponse.WithoutTheResponse(call));", false)]
+    [InlineData("using HeldResponse response = new(_server, P); var call = sut.Get(cts.Token); await response.ReceivedAsync(); "
+        + "await cts.CancelAsync(); await Should.ThrowAsync<OperationCanceledException>(HeldResponse.WithoutTheResponse(call));", false)]
+    [InlineData("using var response = new HeldResponse(_server, P); var call = sut.Get(cts.Token); await response.ReceivedAsync(); "
+        + "await cts.CancelAsync(); await Should.ThrowAsync<OperationCanceledException>(call);", true)]
+    [InlineData("var call = sut.Get(cts.Token); await cts.CancelAsync(); await Should.ThrowAsync<OperationCanceledException>(HeldResponse.WithoutTheResponse(call));", true)]
+    public void BreaksTheHeldResponseShape_OnASnippet_FlagsATestThatCanPassWithoutHoldingTheResponse(string body, bool expected)
+    {
+        // Arrange
+        var (tests, _) = TestSources.Snippet("class C { [Fact] public async Task Get_CancelledBeforeTimeout_Throws() { " + body + " } }");
+
+        // Act
+        var breaks = BreaksTheHeldResponseShape(tests.ShouldHaveSingleItem());
+
+        // Assert
+        breaks.ShouldBe(expected);
+    }
+
     [Fact]
     public void WireMockTest_Always_RunsInCi()
     {
@@ -343,9 +367,19 @@ public class TestConventionsTest
         violations.ShouldBeEmpty("a WireMock test runs in CI: [Fact] or [Theory]; a test against the real API goes outside WireMock/");
     }
 
-    // The body creates a HeldResponse (new HeldResponse(…)), the response the server holds back until the test ends.
-    private static bool HoldsResponse(MethodDeclarationSyntax method) => method.DescendantNodes().OfType<ObjectCreationExpressionSyntax>()
-        .Any(creation => creation.Type is IdentifierNameSyntax { Identifier.ValueText: "HeldResponse" });
+    // The body creates a HeldResponse (new HeldResponse(…), or new(…) for a HeldResponse variable), the response the server holds back until
+    // the test ends.
+    private static bool HoldsResponse(MethodDeclarationSyntax method) => method.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>()
+        .Any(creation => creation switch
+        {
+            ObjectCreationExpressionSyntax explicitType => explicitType.Type is IdentifierNameSyntax { Identifier.ValueText: "HeldResponse" },
+            _ => creation.FirstAncestorOrSelf<VariableDeclarationSyntax>()?.Type is IdentifierNameSyntax { Identifier.ValueText: "HeldResponse" },
+        });
+
+    // A test that can pass without holding the response: it creates no HeldResponse, awaits the call without WithoutTheResponse, or acts
+    // before the server has the request.
+    private static bool BreaksTheHeldResponseShape(TestMethod test)
+        => !HoldsResponse(test.Declaration) || !Calls(test.Declaration, "WithoutTheResponse") || ActsBeforeTheServerHasTheRequest(test);
 
     // The <Response> part (the second-to-last part of the name) of a test.
     private static string ResponsePart(string name)
@@ -379,12 +413,13 @@ public class TestConventionsTest
         => method.DescendantNodes().OfType<InvocationExpressionSyntax>()
             .Where(call => call.Expression is MemberAccessExpressionSyntax access && members.Contains(access.Name.Identifier.ValueText, StringComparer.Ordinal));
 
-    // TimeProvider.System (System.TimeProvider.System, global::System.TimeProvider.System) in a WireMock response callback: a lambda passed
-    // to WithCallback, or a method, local function or local variable of the file passed to it by name. A helper in another file isn't
-    // followed. WireMock's own delays are banned through RS0030 (BannedSymbols.Time.txt).
+    // TimeProvider.System (System.TimeProvider.System, global::System.TimeProvider.System) in a WireMock response function: a lambda passed
+    // to WithCallback, WithBody, WithBodyAsJson or WithSseBody, or a method, local function or lambda variable of the file passed to it by
+    // name. A helper in another file isn't followed, nor a custom IResponseProvider passed to RespondWith. WireMock's own delays are banned
+    // through RS0030 (BannedSymbols.Time.txt).
     private static IEnumerable<SyntaxNode> RealClockInCallbacks(CompilationUnitSyntax root)
         => root.DescendantNodes().OfType<InvocationExpressionSyntax>()
-            .Where(call => call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "WithCallback" })
+            .Where(call => call.Expression is MemberAccessExpressionSyntax access && ResponseFunctionBuilders.Contains(access.Name.Identifier.ValueText))
             .SelectMany(call => call.ArgumentList.Arguments)
             .SelectMany(argument => CallbackBodies(root, argument.Expression))
             .SelectMany(callback => callback.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>())
@@ -395,17 +430,21 @@ public class TestConventionsTest
                 _ => false,
             });
 
-    // A callback passed by name: the methods, local functions and variables of the file with that name; any other callback: itself.
-    private static IEnumerable<SyntaxNode> CallbackBodies(CompilationUnitSyntax root, ExpressionSyntax callback)
-        => callback is IdentifierNameSyntax name
-            ? root.DescendantNodes().Where(node => node switch
-            {
-                MethodDeclarationSyntax method => method.Identifier.ValueText == name.Identifier.ValueText,
-                LocalFunctionStatementSyntax function => function.Identifier.ValueText == name.Identifier.ValueText,
-                VariableDeclaratorSyntax variable => variable.Identifier.ValueText == name.Identifier.ValueText,
-                _ => false,
-            })
-            : [callback];
+    // A function passed by name: the methods, local functions and lambda variables of the file with that name; a lambda: itself; any other
+    // argument (a body's text or object): nothing.
+    private static IEnumerable<SyntaxNode> CallbackBodies(CompilationUnitSyntax root, ExpressionSyntax callback) => callback switch
+    {
+        IdentifierNameSyntax name => root.DescendantNodes().Where(node => node switch
+        {
+            MethodDeclarationSyntax method => method.Identifier.ValueText == name.Identifier.ValueText,
+            LocalFunctionStatementSyntax function => function.Identifier.ValueText == name.Identifier.ValueText,
+            VariableDeclaratorSyntax variable => variable.Identifier.ValueText == name.Identifier.ValueText
+                && variable.Initializer?.Value is AnonymousFunctionExpressionSyntax,
+            _ => false,
+        }),
+        AnonymousFunctionExpressionSyntax function => [function],
+        _ => [],
+    };
 
     // A call of GC.GetAllocatedBytesForCurrentThread, qualified or not (a using static).
     private static bool IsAllocationCountRead(InvocationExpressionSyntax invocation) => invocation.Expression switch

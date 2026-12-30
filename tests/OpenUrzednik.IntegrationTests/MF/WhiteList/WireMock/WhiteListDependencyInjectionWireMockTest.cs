@@ -31,9 +31,7 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
     private const string Scenario = "recovery";
     private const string Recovered = "recovered";
 
-    // The container's clock: the resilience handlers' timeouts, delays and circuit breaker run on it, so no handler timer runs on the real
-    // clock, and the client checks the date against it.
-    // Every call goes through HangGuard, so a handler that waits on this clock fails the test at the guard instead of hanging it.
+    // The fake clock's start.
     private static readonly DateTimeOffset Now = new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);
 
     // The day before Now. WireMock answers by path only.
@@ -43,6 +41,9 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
     private static readonly TimeSpan TotalRequestTimeout = new HttpStandardResilienceOptions().TotalRequestTimeout.Timeout;
 
     private readonly WireMockServer _server = LoopbackWireMockServer.StartHttps();
+    // The container's clock: the resilience handlers' timeouts, delays and circuit breaker run on it, so no handler timer runs on the real
+    // clock, and the client checks the date against it. Every call goes through HangGuard, so a handler that waits on this clock fails
+    // the test at the guard instead of hanging it.
     private readonly FakeTimeProvider _clock = new(Now);
     private ServiceProvider? _provider;
 
@@ -65,14 +66,13 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
     }
 
     // The standard handler with the README's filter; the retries don't wait, so the fake clock needs no advancing.
-    private static void AddStandardHandlerWithTheFilter(IHttpClientBuilder builder, Action<HttpStandardResilienceOptions>? configure = null)
+    private static void AddStandardHandlerWithTheFilter(IHttpClientBuilder builder)
         => builder.AddStandardResilienceHandler(options =>
         {
             options.Retry.Delay = TimeSpan.Zero;
             options.Retry.ShouldHandle = args => args.Outcome.Result is { } response
                 ? WhiteListRetry.ShouldRetryAsync(response, args.Context.CancellationToken)
                 : new ValueTask<bool>(HttpClientResiliencePredicates.IsTransient(args.Outcome));
-            configure?.Invoke(options);
         });
 
     // The first request gets the failure, the next ones the captured subject.

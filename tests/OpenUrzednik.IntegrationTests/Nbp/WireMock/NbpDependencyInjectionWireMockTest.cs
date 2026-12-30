@@ -31,9 +31,7 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
     private const string Scenario = "recovery";
     private const string Recovered = "recovered";
 
-    // The container's clock: the resilience handlers' timeouts, delays and circuit breaker run on it, so no handler timer runs on the real
-    // clock.
-    // Every call goes through HangGuard, so a handler that waits on this clock fails the test at the guard instead of hanging it.
+    // The fake clock's start.
     private static readonly DateTimeOffset Now = new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);
 
     // The standard handler's default total timeout (HttpStandardResilienceOptions.TotalRequestTimeout).
@@ -43,6 +41,8 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
     private static readonly TimeSpan AttemptTimeout = new HttpStandardResilienceOptions().AttemptTimeout.Timeout;
 
     private readonly WireMockServer _server = LoopbackWireMockServer.StartHttps();
+    // The container's clock: the resilience handlers' timeouts, delays and circuit breaker run on it, so no handler timer runs on the real
+    // clock. Every call goes through HangGuard, so a handler that waits on this clock fails the test at the guard instead of hanging it.
     private readonly FakeTimeProvider _clock = new(Now);
     private ServiceProvider? _provider;
 

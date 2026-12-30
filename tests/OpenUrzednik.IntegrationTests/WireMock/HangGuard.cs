@@ -16,16 +16,10 @@ internal static class HangGuard
     public static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
 
     /// <summary>Awaits <paramref name="task"/>, or fails with <see cref="TimeoutException"/> after <see cref="Limit"/>.</summary>
-    /// <param name="task">The wait to guard.</param>
-    /// <returns>A task that ends with <paramref name="task"/>.</returns>
-    // The real clock: a hang guard that fails the test instead of letting it hang. No test token: its cancellation would end the wait
-    // with an OperationCanceledException, which a cancel test expects from the client.
-    public static Task WaitAsync(Task task) => task.WaitAsync(Limit, TimeProvider.System, CancellationToken.None);
-
-    /// <summary>Awaits <paramref name="task"/>, or fails with <see cref="TimeoutException"/> after <see cref="Limit"/>.</summary>
     /// <typeparam name="T">The task's result.</typeparam>
     /// <param name="task">The wait to guard.</param>
     /// <returns>The task's result, or its exception.</returns>
-    // The real clock, without the test token: as in WaitAsync(Task).
+    // The real clock: a hang guard that fails the test instead of letting it hang. No test token: its cancellation would end the wait
+    // with an OperationCanceledException, which a cancel test expects from the client.
     public static Task<T> WaitAsync<T>(Task<T> task) => task.WaitAsync(Limit, TimeProvider.System, CancellationToken.None);
 }
