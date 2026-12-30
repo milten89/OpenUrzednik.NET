@@ -263,8 +263,8 @@ var repaired = await refresher.RefreshAsync(damagedDay, cancellationToken); // f
 
 ### With dependency injection or a host
 
-- The dependency injection package, `OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection` ([#360](https://github.com/milten89/OpenUrzednik.NET/issues/360), in progress), will register the verifier, the download client, the refresher and the disk stores in one line; its [README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection/README.md) will cover the resilience handler and replacing a store.
-- The hosting package, `OpenUrzednik.MF.WhiteList.FlatFile.Hosting` ([#361](https://github.com/milten89/OpenUrzednik.NET/issues/361), planned), will run the refresh every day as a hosted service; see its [README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.md).
+- The dependency injection package, `OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection` ([#360](https://github.com/milten89/OpenUrzednik.NET/issues/360), not published yet), registers the verifier, the download client, the refresher and the disk stores in one line; its [README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection/README.md) covers the resilience handler and replacing a store.
+- The hosting package, `OpenUrzednik.MF.WhiteList.FlatFile.Hosting` ([#361](https://github.com/milten89/OpenUrzednik.NET/issues/361), not published yet), runs the refresh every day as a hosted service and retries a day not published yet; see its [README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.md).
 
 Both links work once the packages are released. An app without a host (a cron job, a function) calls `RefreshAsync` itself, as above.
 
@@ -426,6 +426,10 @@ Every entry has an event id; `WhiteListFlatFileLogEvents` lists them as constant
 | 2004 | `StoreFailed` | Warning | The hot store returned an error to a check, or a day's info that doesn't fit it. Only the operation, the day and the error code are logged. |
 | 2005 | `StoredDayDamaged` | Warning | The disk store's check of a stored day file failed. Only the day, the error code and the `DamagedDay` handling are logged; for a damaged 4 KiB block, the day, the block's offset and the handling, once per block. |
 | 2006 | `ArchiveDamaged` | Warning | The refresher found a day's archive in the archive store damaged and replaced it with a checked download, or restored the day's previous archive (`WhiteListFlatFileOptions.DamagedArchive`). Only the day, the damaged archive's error code and where the day came from (`download`, `previous_archive`) are logged. |
+| 2007 | `RefreshSucceeded` | Information | The hosting package's daily refresh brought a day into the hot store or found it there. Only the day, the attempt, where the day came from (`hot_store`, `archive`, `download`, `previous_archive`), the day's numbers of active and exempt entries and the number of days the limits deleted are logged. |
+| 2008 | `RefreshAttemptFailed` | Warning | An attempt of the daily refresh returned an error; it tries again. Only the day, the attempt, the error code and the time of the next attempt (UTC) are logged. |
+| 2009 | `RefreshFileSystemFailed` | Warning | An attempt of the daily refresh failed on the local file system (`IOException`, `UnauthorizedAccessException`); it tries again. The exception, the day, the attempt and the time of the next attempt are logged. |
+| 2010 | `RefreshGaveUp` | Error | The daily refresh used up a day's attempts (`MaxRefreshAttempts`); it tries again at the next day's refresh time. Only the day, the number of attempts and the time of the next attempt are logged. |
 
 ## .NET Framework
 

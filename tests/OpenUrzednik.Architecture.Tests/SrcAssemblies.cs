@@ -25,6 +25,7 @@ internal static class SrcAssemblies
         typeof(global::Microsoft.Extensions.DependencyInjection.WhiteListServiceCollectionExtensions).Assembly,
         typeof(MF.WhiteList.FlatFile.WhiteListFlatFileTelemetry).Assembly,
         typeof(global::Microsoft.Extensions.DependencyInjection.WhiteListFlatFileServiceCollectionExtensions).Assembly,
+        typeof(global::Microsoft.Extensions.DependencyInjection.WhiteListFlatFileHostingServiceCollectionExtensions).Assembly,
         typeof(Nbp.NbpGoldPriceClient).Assembly,
         typeof(global::Microsoft.Extensions.DependencyInjection.NbpServiceCollectionExtensions).Assembly,
         typeof(Transport.Http.HttpNotFoundError).Assembly,
