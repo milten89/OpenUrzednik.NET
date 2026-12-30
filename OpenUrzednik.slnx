@@ -13,6 +13,7 @@
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/OpenUrzednik.Benchmarks/OpenUrzednik.Benchmarks.csproj" />
+    <Project Path="benchmarks/OpenUrzednik.Benchmarks.ThirdParty/OpenUrzednik.Benchmarks.ThirdParty.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/OpenUrzednik.Samples.Console/OpenUrzednik.Samples.Console.csproj" />

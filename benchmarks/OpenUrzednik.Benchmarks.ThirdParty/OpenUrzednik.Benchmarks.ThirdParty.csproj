@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The other side of the library comparison (#465, benchmarks/README.md): net10.0 only, the target the comparison measures; the
+         library's netstandard2.0 build on .NET Framework isn't part of it. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <!-- PolishOpenData.BialaLista.Offline (MIT) and nothing of ours: it needs SharpCompress >= 1.0.0, and NuGet resolves 1.0.0 (unlisted
+       on nuget.org), whose API the flat-file package's 0.50.x code doesn't build against. So this project references neither the
+       package nor OpenUrzednik.Benchmarks, and the 1.0.0 stays here: SharpCompress's central version (0.50.12) applies only to direct
+       references, since transitive pinning is off. -->
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+    <PackageReference Include="PolishOpenData.BialaLista.Offline" />
+  </ItemGroup>
+
+  <!-- The benchmarks' data set, runner and loopback server, and the comparison's cases, compiled in from OpenUrzednik.Benchmarks so
+       both sides read the same data set and the same pairs with the same code. -->
+  <ItemGroup>
+    <Compile Include="..\OpenUrzednik.Benchmarks\Benchmarks\DataBenchmark.cs" Link="Shared\DataBenchmark.cs" />
+    <Compile Include="..\OpenUrzednik.Benchmarks\Components\LocalFileServer.cs" Link="Shared\LocalFileServer.cs" />
+    <Compile Include="..\OpenUrzednik.Benchmarks\Comparison\ComparisonCase.cs" Link="Shared\ComparisonCase.cs" />
+    <Compile Include="..\OpenUrzednik.Benchmarks\Comparison\ComparisonSet.cs" Link="Shared\ComparisonSet.cs" />
+    <Compile Include="..\OpenUrzednik.Benchmarks\Comparison\FixedTimeProvider.cs" Link="Shared\FixedTimeProvider.cs" />
+    <Compile Include="..\OpenUrzednik.Benchmarks\Comparison\LoopbackHandler.cs" Link="Shared\LoopbackHandler.cs" />
+    <Compile Include="..\OpenUrzednik.Benchmarks\Data\DataSet.cs" Link="Shared\DataSet.cs" />
+    <Compile Include="..\OpenUrzednik.Benchmarks\Infrastructure\BenchmarkRunner.cs" Link="Shared\BenchmarkRunner.cs" />
+    <Compile Include="..\OpenUrzednik.Benchmarks\Infrastructure\CommandOptions.cs" Link="Shared\CommandOptions.cs" />
+    <Compile Include="..\OpenUrzednik.Benchmarks\Infrastructure\PathUtil.cs" Link="Shared\PathUtil.cs" />
+  </ItemGroup>
+
+</Project>
