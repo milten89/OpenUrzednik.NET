@@ -140,4 +140,13 @@ public static class WhiteListFlatFileLogEvents
     /// Error. Only the day, the number of attempts and the time of the next attempt (UTC) are logged.
     /// </summary>
     public const int RefreshGaveUp = 2010;
+
+    /// <summary>
+    /// <see cref="WhiteListFlatFileRefresher"/> imported a day with damaged blocks (#553): a day more than 30 days back, which the
+    /// ministry no longer keeps, whose archive and previous archive failed their checks, the archive (else the previous one) only on
+    /// blocks of its lists and prefix indexes, so the lookups that read them fail
+    /// (<see cref="WhiteListFlatFileRefreshResult.DamagedBlockCount"/>). Warning. Only the day, where the day came from (<c>archive</c>
+    /// or <c>previous_archive</c>) and the number of damaged blocks are logged.
+    /// </summary>
+    public const int DamagedDayImported = 2011;
 }

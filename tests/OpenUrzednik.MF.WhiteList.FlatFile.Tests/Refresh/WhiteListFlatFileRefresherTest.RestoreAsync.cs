@@ -4,6 +4,7 @@ using NSubstitute;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
+using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 
 using Shouldly;
@@ -176,14 +177,14 @@ public sealed partial class WhiteListFlatFileRefresherTest
     }
 
     [Fact]
-    public async Task RestoreAsync_DamagedArchiveOfAnExpiredDayWithoutPrevious_ReturnsTheDamageFirst()
+    public async Task RestoreAsync_DamagedArchiveOfAnExpiredDayInAnotherHotStore_ReturnsTheDamageFirst()
     {
-        // Arrange: 40 days later the ministry no longer has the day, so its download fails with a NotFoundError.
+        // Arrange: 40 days later the ministry no longer has the day, so its download fails; a hot store outside the library never gets
+        // a day with damaged blocks (#553).
         var damaged = await DamagedBinaryFileAsync();
         _cold.Add(Day, damaged);
-        Respond = static () => new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
-        var clock = new FakeTimeProvider(Now.AddDays(40));
-        var sut = new WhiteListFlatFileRefresher(ClientAt(clock), _hot, _cold, timeProvider: clock);
+        var store = HotStore(hasDay: false);
+        var sut = ExpiredSut(days: 40, store: store);
 
         // Act
         var result = await sut.RestoreAsync(Day, Token);
@@ -192,7 +193,197 @@ public sealed partial class WhiteListFlatFileRefresherTest
         result.Errors.Select(e => e.GetType()).ShouldBe([typeof(WhiteListFlatFileBlockDamagedError), typeof(WhiteListFlatFileExpiredError)]);
         result.Errors[0].ShouldNotBeAssignableTo<NotFoundError>();
         _cold[Day].ShouldBe(damaged);
+        await store.DidNotReceive().ImportAsync(Arg.Any<WhiteListFlatFileDay>(), Arg.Any<CancellationToken>());
+        _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.OpenPreviousAsync)]);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_DamagedArchiveOfAnExpiredDay_ImportsTheDayWithItsDamagedBlocks()
+    {
+        // Arrange: block 0 holds both lists of the fixtures' day; the download fails and there is no previous archive.
+        var damaged = await DamagedBinaryFileAsync();
+        _cold.Add(Day, damaged);
+        var sut = ExpiredSut();
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Archive, damagedBlockCount: 1);
+        var found = await _hot.FindAsync(Day, [WhiteListFlatFileHash.FromBytes(new byte[WhiteListFlatFileHash.Size])], Token);
+        found.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BinaryDayFormat.ActiveListOffset);
+        _cold[Day].ShouldBe(damaged);
+        _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.OpenPreviousAsync),
+            nameof(IWhiteListFlatFileArchiveStore.OpenAsync)]);
+        _work.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RestoreAsync_DamagedArchiveOfADay30DaysBack_ReturnsTheDamage()
+    {
+        // Arrange: the ministry still keeps a day 30 days back (WhiteListFlatFileExpiredError's rule), so nothing is imported in part.
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        var sut = ExpiredSut(days: 30);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        result.Errors[0].ShouldBeOfType<WhiteListFlatFileBlockDamagedError>();
         (await HotHasDayAsync()).ShouldBeFalse();
+        _cold.Calls.Count(call => call == nameof(IWhiteListFlatFileArchiveStore.OpenAsync)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_ArchiveAndPreviousOfAnExpiredDayBlockDamaged_ImportsTheArchive()
+    {
+        // Arrange
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        _cold.AddPrevious(Day, await DamagedBinaryFileAsync());
+        var sut = ExpiredSut(options: KeepPrevious);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Archive, damagedBlockCount: 1);
+        _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.OpenPreviousAsync),
+            nameof(IWhiteListFlatFileArchiveStore.OpenAsync)]);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_ArchiveHeaderDamagedAndPreviousBlockDamaged_ImportsThePrevious()
+    {
+        // Arrange: the archive's header no longer matches its checksum, so only the previous archive can be imported in part.
+        _cold.Add(Day, await HeaderDamagedBinaryFileAsync());
+        _cold.AddPrevious(Day, await DamagedBinaryFileAsync());
+        var sut = ExpiredSut(options: KeepPrevious);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.PreviousArchive, damagedBlockCount: 1);
+        _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.OpenPreviousAsync),
+            nameof(IWhiteListFlatFileArchiveStore.OpenPreviousAsync)]);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_ArchiveMasksDamagedAndPreviousBlockDamaged_ImportsThePrevious()
+    {
+        // Arrange: the archive fails on a damaged block, but of its masks, so it can't be imported in part either.
+        _cold.Add(Day, await MasksDamagedBinaryFileAsync());
+        _cold.AddPrevious(Day, await DamagedBinaryFileAsync());
+        var sut = ExpiredSut(options: KeepPrevious);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.PreviousArchive, damagedBlockCount: 1);
+        _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.OpenPreviousAsync),
+            nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.OpenPreviousAsync)]);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_ArchiveBlockDamagedAndPreviousHeaderDamaged_ReturnsBothErrorsWhenTheArchiveFailsAgain()
+    {
+        // Arrange: the archive's masks block and the previous archive's header are damaged.
+        _cold.Add(Day, await MasksDamagedBinaryFileAsync());
+        _cold.AddPrevious(Day, await HeaderDamagedBinaryFileAsync());
+        var sut = ExpiredSut(options: KeepPrevious);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert: the previous archive's own check didn't fail on a block, so it isn't opened a third time.
+        result.Errors.Select(e => e.GetType()).ShouldBe([typeof(WhiteListFlatFileBlockDamagedError), typeof(WhiteListFlatFileChecksumMismatchError)]);
+        (await HotHasDayAsync()).ShouldBeFalse();
+        _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.OpenPreviousAsync),
+            nameof(IWhiteListFlatFileArchiveStore.OpenAsync)]);
+        _work.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RestoreAsync_ArchiveHeaderDamagedWithoutPrevious_ReturnsTheDamageAndOpensNothingAgain()
+    {
+        // Arrange
+        _cold.Add(Day, await HeaderDamagedBinaryFileAsync());
+        var sut = ExpiredSut(options: KeepPrevious);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileChecksumMismatchError>();
+        (await HotHasDayAsync()).ShouldBeFalse();
+        _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.OpenPreviousAsync)]);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_ArchiveBlockDamagedAndPreviousFailsToOpen_ImportsTheArchive()
+    {
+        // Arrange: the previous archive's open fails with the store's own error, which follows the damage.
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        _cold.OpenPreviousError = new OpenUrzednik.TestCommon.TestError("Disk.");
+        var sut = ExpiredSut(options: KeepPrevious);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Archive, damagedBlockCount: 1);
+    }
+
+    [Theory]
+    [InlineData("fails")]
+    [InlineData("unknown")]
+    public async Task RestoreAsync_DamagedArchiveThatCantBeOpenedAgain_ReturnsTheDamage(string again)
+    {
+        // Arrange: the archive store fails the second open, or returns bytes no format reads.
+        var store = Substitute.For<IWhiteListFlatFileArchiveStore>();
+        var damaged = await DamagedBinaryFileAsync();
+        using var first = new MemoryStream(damaged);
+        using var unknown = new MemoryStream([1, 2, 3]);
+        var second = again == "fails"
+            ? OpenUrzednikResult.Failure<Stream>(new OpenUrzednik.TestCommon.TestError("Disk."))
+            : OpenUrzednikResult.Success<Stream>(unknown);
+        store.OpenAsync(Day, Arg.Any<CancellationToken>()).Returns(OpenUrzednikResult.Success<Stream>(first), second);
+        store.OpenPreviousAsync(Day, Arg.Any<CancellationToken>()).Returns(OpenUrzednikResult.Failure<Stream>(new NotFoundError("No archive.")));
+        var sut = ExpiredSut(archiveStore: store, options: KeepPrevious);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>();
+        (await HotHasDayAsync()).ShouldBeFalse();
+        await store.Received(2).OpenAsync(Day, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RestoreAsync_DamagedMinistryArchiveOfAnExpiredDay_ReturnsTheDamageWithoutOpeningItAsABinaryFile()
+    {
+        // Arrange: the ministry's .7z decodes into a file whose first block is then changed; a .7z can't be imported in part.
+        _cold.Add(Day, MinistryArchive());
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var client = ClientAt(new FakeTimeProvider(Now.AddDays(31)), afterDecoding: static path =>
+        {
+            var bytes = File.ReadAllBytes(path);
+            bytes[BinaryDayFormat.ActiveListOffset] ^= 0x01;
+            File.WriteAllBytes(path, bytes);
+        }, telemetry: new OpenUrzednikTelemetry { Logger = logger });
+        var sut = ExpiredSut(archiveFormat: new WhiteListFlatFileMinistryArchiveFormat(), options: KeepPrevious, client: client);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert: the client rejected only the archive, never a binary day file.
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>();
+        (await HotHasDayAsync()).ShouldBeFalse();
+        logger.ReceivedCalls().Where(call => call.GetMethodInfo().Name == nameof(IOpenUrzednikLogger.Log)).Select(call => call.GetArguments()[7])
+            .ShouldBe([nameof(WhiteListFlatFileDownloadClient.OpenArchiveAsync)]);
+        _work.Files().ShouldBeEmpty();
     }
 
     [Fact]

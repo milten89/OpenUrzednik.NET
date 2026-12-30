@@ -10,7 +10,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Download;
 public sealed partial class WhiteListFlatFileDateOnlyExtensionsTest
 {
     private static readonly WhiteListFlatFileRefreshResult Refreshed =
-        new(new WhiteListFlatFileDayInfo(new DateTime(2019, 11, 21), 5000, [], 1, 2), WhiteListFlatFileRefreshSource.HotStore, [], replacedDamagedArchive: false);
+        new(new WhiteListFlatFileDayInfo(new DateTime(2019, 11, 21), 5000, [], 1, 2), WhiteListFlatFileRefreshSource.HotStore, [], replacedDamagedArchive: false,
+            damagedBlockCount: 0);
 
     [Fact]
     public async Task RefreshAsync_Date_CallsTheDateTimeMethodWithMidnight()

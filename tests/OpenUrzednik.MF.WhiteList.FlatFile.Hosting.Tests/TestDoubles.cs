@@ -228,5 +228,5 @@ internal static class TestResults
 {
     public static WhiteListFlatFileRefreshResult Refreshed(DateTime date, WhiteListFlatFileRefreshSource source, int deletedDays)
         => new(new WhiteListFlatFileDayInfo(date, 5000, ["XXXXXXXXXXXXXXYYYYYYYYXXXXXX"], 1234, 56), source,
-            [.. Enumerable.Range(1, deletedDays).Select(days => date.AddDays(-days))], replacedDamagedArchive: false);
+            [.. Enumerable.Range(1, deletedDays).Select(days => date.AddDays(-days))], replacedDamagedArchive: false, damagedBlockCount: 0);
 }

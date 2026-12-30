@@ -1,11 +1,45 @@
 using Shouldly;
 
+using static System.FormattableString;
 using static OpenUrzednik.MF.WhiteList.FlatFile.Tests.FlatFileSamples;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 
 public abstract partial class WhiteListFlatFileStoreContractTest
 {
+    // The outcome of a lookup of one hash in the synthetic day: active, exempt, none, or damaged with the block's offset.
+    private static async Task<string> OutcomeAsync(IWhiteListFlatFileStore store, WhiteListFlatFileHash hash)
+    {
+        var result = await store.FindAsync(SyntheticDay, [hash], Token);
+        if (result.IsFailure)
+            return Invariant($"damaged {result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset}");
+        if (result.Value == WhiteListFlatFileMatch.None)
+            return "none";
+        return result.Value == WhiteListFlatFileMatch.Active(0) ? "active" : "exempt";
+    }
+
+    [Fact]
+    public async Task FindAsync_DayWithDamagedBlocks_FailsTheLookupsOfTheirHashesAndAnswersTheRest()
+    {
+        // Arrange: a day the refresher imports from a damaged archive (#553); block 1 holds active hashes 64 to 127, block 4 exempt
+        // hashes 56 to 99 and the start of the active index (BlockDays), so the disk store also fails a lookup of a hash with a low
+        // prefix, which reads that part of the index; the hashes looked up here have higher prefixes.
+        var (day, active, exempt) = await BlockDays.DamagedDayAsync(Work, 1, 4);
+        Disposables.Add(day);
+        var store = await StoreWithAsync(day);
+
+        // Act & Assert
+        (await OutcomeAsync(store, active[0])).ShouldBe("active");
+        (await OutcomeAsync(store, active[199])).ShouldBe("active");
+        (await OutcomeAsync(store, exempt[20])).ShouldBe("exempt");
+        (await OutcomeAsync(store, active[64])).ShouldBe(Invariant($"damaged {BlockDays.BlockOffset(1)}"));
+        (await OutcomeAsync(store, active[127])).ShouldBe(Invariant($"damaged {BlockDays.BlockOffset(1)}"));
+        (await OutcomeAsync(store, exempt[99])).ShouldBe(Invariant($"damaged {BlockDays.BlockOffset(4)}"));
+        var info = (await store.GetDayAsync(SyntheticDay, Token)).Value;
+        info.ActiveCount.ShouldBe(BlockDays.ActiveCount);
+        info.ExemptCount.ShouldBe(BlockDays.ExemptCount);
+    }
+
     [Fact]
     public async Task FindAsync_SeveralCandidates_ReturnsTheLowestThatMatches()
     {

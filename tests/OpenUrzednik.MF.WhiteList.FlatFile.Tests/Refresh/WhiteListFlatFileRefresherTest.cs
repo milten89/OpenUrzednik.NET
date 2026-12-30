@@ -42,7 +42,8 @@ public sealed partial class WhiteListFlatFileRefresherTest : IDisposable
 
     private WhiteListFlatFileDownloadClient Client() => ClientAt(new FakeTimeProvider(Now));
 
-    private WhiteListFlatFileDownloadClient ClientAt(TimeProvider timeProvider)
+    // A client on `timeProvider`'s clock; `afterDecoding` runs on each working file an archive was decoded into, before its check.
+    private WhiteListFlatFileDownloadClient ClientAt(TimeProvider timeProvider, Action<string>? afterDecoding = null, OpenUrzednikTelemetry? telemetry = null)
     {
         var handler = new DelegatingStubHttpMessageHandler((_, _) =>
         {
@@ -51,7 +52,40 @@ public sealed partial class WhiteListFlatFileRefresherTest : IDisposable
         });
         var httpClient = new HttpClient(handler);
         _httpClients.Add(httpClient);
-        return new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _work.FullPath }, timeProvider);
+        return new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _work.FullPath }, timeProvider, telemetry)
+        {
+            AfterDecoding = afterDecoding,
+        };
+    }
+
+    // A refresher whose clock and client's clock are `days` after Now: 31 and more, the fixtures' day is more than 30 days back, which
+    // the ministry no longer keeps (#553's last resort for a damaged archive); its downloads fail.
+    private WhiteListFlatFileRefresher ExpiredSut(int days = 31, IWhiteListFlatFileStore? store = null, IWhiteListFlatFileArchiveStore? archiveStore = null,
+        IWhiteListFlatFileArchiveFormat? archiveFormat = null, WhiteListFlatFileOptions? options = null, OpenUrzednikTelemetry? telemetry = null,
+        WhiteListFlatFileDownloadClient? client = null)
+    {
+        Respond = static () => new HttpResponseMessage(HttpStatusCode.NotFound);
+        var clock = new FakeTimeProvider(Now.AddDays(days));
+        return new WhiteListFlatFileRefresher(client ?? ClientAt(clock), store ?? _hot, archiveStore ?? _cold, archiveFormat, options: options, timeProvider: clock,
+            telemetry: telemetry);
+    }
+
+    // The fixtures' binary day file with a byte of the header's XXH128 changed: the header and the table no longer match it.
+    private static async Task<byte[]> HeaderDamagedBinaryFileAsync()
+    {
+        var bytes = await BinaryFileAsync();
+        bytes[FlatFile.Binary.BinaryDayFormat.ChecksumOffset] ^= 0xFF;
+        return bytes;
+    }
+
+    // The fixtures' binary day file with a byte of its masks changed: the block they lie in (block 128, with the end of the exempt
+    // index) no longer matches its block hash, and the day can't be imported in part.
+    private static async Task<byte[]> MasksDamagedBinaryFileAsync()
+    {
+        var bytes = await BinaryFileAsync();
+        var masks = System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(FlatFile.Binary.BinaryDayFormat.MasksOffsetOffset));
+        bytes[masks] ^= 0x01;
+        return bytes;
     }
 
     private WhiteListFlatFileRefresher CreateSut(IWhiteListFlatFileStore? store = null, IWhiteListFlatFileArchiveFormat? archiveFormat = null,
@@ -81,7 +115,7 @@ public sealed partial class WhiteListFlatFileRefresherTest : IDisposable
     }
 
     private static void ShouldBeTheTestDay(OpenUrzednikResult<WhiteListFlatFileRefreshResult> result, WhiteListFlatFileRefreshSource source,
-        bool replacedDamagedArchive = false, DateTime[]? deletedDays = null)
+        bool replacedDamagedArchive = false, DateTime[]? deletedDays = null, long damagedBlockCount = 0)
     {
         result.IsSuccess.ShouldBeTrue(string.Join("; ", result.Errors.Select(e => e.Message)));
         var day = result.Value.Day;
@@ -93,6 +127,7 @@ public sealed partial class WhiteListFlatFileRefresherTest : IDisposable
         result.Value.Source.ShouldBe(source);
         result.Value.ReplacedDamagedArchive.ShouldBe(replacedDamagedArchive);
         result.Value.DeletedDays.ShouldBe(deletedDays ?? []);
+        result.Value.DamagedBlockCount.ShouldBe(damagedBlockCount);
     }
 
     private async Task<bool> HotHasDayAsync() => (await _hot.GetDayAsync(Day, Token)).IsSuccess;

@@ -185,6 +185,10 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
                 return OpenUrzednikResult.Success();
             }
 
+            var refusal = Refusal(day);
+            if (refusal is not null)
+                return OpenUrzednikResult.Failure(refusal);
+
             var temporary = HiddenPath(ImportPrefix);
             var original = day.CurrentPath;
             try
@@ -223,6 +227,19 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
         {
             _writes.Release();
         }
+    }
+
+    // A day the refresher opened with damaged blocks (#553) is stored only to be kept as it is: the first lookup that read a damaged
+    // block would remove or quarantine it, and the next refresh would import it again. Null when the store takes the day.
+    private WhiteListFlatFileBlockDamagedError? Refusal(WhiteListFlatFileDay day)
+    {
+        var damagedBlocks = day.DamagedBlocks;
+        if (damagedBlocks.Length == 0 || damagedDay == WhiteListFlatFileDamagedDay.Keep)
+            return null;
+
+        return new WhiteListFlatFileBlockDamagedError(
+            "A block of the day's file doesn't match its checksum, and the hot store removes or quarantines a damaged day, so it doesn't import it.",
+            BlockTable.Offset(damagedBlocks[0]));
     }
 
     internal async Task<OpenUrzednikResult<IReadOnlyList<DateTime>>> ListDaysAsync(CancellationToken cancellationToken)

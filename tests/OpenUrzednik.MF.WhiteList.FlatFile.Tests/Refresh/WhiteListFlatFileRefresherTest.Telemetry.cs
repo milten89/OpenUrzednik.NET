@@ -140,6 +140,84 @@ public sealed partial class WhiteListFlatFileRefresherTest
         logger.ReceivedCalls().Count().ShouldBe(1);
     }
 
+    private const string DamagedDayImportedTemplate =
+        "MF White List flat file of {date} imported from {source} with {damagedBlocks} damaged blocks; the lookups that read them fail";
+
+    [Fact]
+    public async Task RestoreAsync_DamagedArchiveOfAnExpiredDayImported_LogsDamagedDayImportedAndTagsTheBlocks()
+    {
+        // Arrange
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var (tracer, _, restore, _) = Spans();
+        var sut = ExpiredSut(options: KeepPrevious, telemetry: new OpenUrzednikTelemetry { Logger = logger, TraceSource = tracer });
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert: the source tags follow the steps, the last one the day's.
+        result.Value.DamagedBlockCount.ShouldBe(1);
+        logger.Received(1).Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.DamagedDayImported, null, DamagedDayImportedTemplate,
+            "date", "2019-11-21", "source", "archive", "damagedBlocks", 1L);
+        logger.ReceivedCalls().Count().ShouldBe(1);
+        restore.Received(1).SetTag("mf_white_list_flat_file.damaged_blocks", 1L);
+        SourceTags(restore).ShouldBe(["archive", "previous_archive", "archive"]);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_DamagedPreviousArchiveImported_LogsThePreviousArchiveAsTheSource()
+    {
+        // Arrange
+        _cold.Add(Day, await HeaderDamagedBinaryFileAsync());
+        _cold.AddPrevious(Day, await DamagedBinaryFileAsync());
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var (tracer, _, restore, _) = Spans();
+        var sut = ExpiredSut(options: KeepPrevious, telemetry: new OpenUrzednikTelemetry { Logger = logger, TraceSource = tracer });
+
+        // Act
+        await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        logger.Received(1).Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.DamagedDayImported, null, DamagedDayImportedTemplate,
+            "date", "2019-11-21", "source", "previous_archive", "damagedBlocks", 1L);
+        logger.ReceivedCalls().Count().ShouldBe(1);
+        restore.Received(1).SetTag("mf_white_list_flat_file.damaged_blocks", 1L);
+        SourceTags(restore).ShouldBe(["archive", "previous_archive", "previous_archive"]);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_DamagedDayRefusedByTheHotStore_LogsNothingAndReturnsTheRefusal()
+    {
+        // Arrange: a disk store that removes damaged days doesn't import one with damaged blocks.
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        using var directory = new OpenUrzednik.TestCommon.TempDirectory();
+        using var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions
+        {
+            Directory = directory.FullPath,
+            DamagedDay = WhiteListFlatFileDamagedDay.Remove,
+        });
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var (tracer, _, restore, _) = Spans();
+        var sut = ExpiredSut(store: store, options: KeepPrevious, telemetry: new OpenUrzednikTelemetry { Logger = logger, TraceSource = tracer });
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Message.ShouldStartWith("A block of the day's file");
+        logger.ReceivedCalls().ShouldBeEmpty();
+        restore.DidNotReceive().SetTag("mf_white_list_flat_file.damaged_blocks", Arg.Any<long>());
+        (await store.ListDaysAsync(Token)).Value.ShouldBeEmpty();
+        _work.Files().ShouldBeEmpty();
+    }
+
+    // The values of the span's source tags, in order.
+    private static List<string?> SourceTags(IOpenUrzednikSpan span)
+        => span.ReceivedCalls()
+            .Where(call => call.GetMethodInfo().Name == nameof(IOpenUrzednikSpan.SetTag) && Equals(call.GetArguments()[0], "mf_white_list_flat_file.source"))
+            .Select(call => call.GetArguments()[1] as string)
+            .ToList();
+
     [Fact]
     public async Task RefreshAsync_DamagedArchiveReplaceFails_LogsNothing()
     {
