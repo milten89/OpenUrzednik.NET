@@ -51,7 +51,7 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
-        handler.Request.ShouldNotBeNull().RequestUri.ShouldBe(new Uri("https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/3245174504?date=2026-11-02"));
+        handler.Request.ShouldNotBeNull().RequestUri.ShouldBe(new Uri($"https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/3245174504?date={Day}"));
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
         await provider.GetRequiredService<IWhiteListClient>().SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
 
         // Assert
-        handler.Request.ShouldNotBeNull().RequestUri.ShouldBe(new Uri("https://proxy.example.com/api/search/nip/3245174504?date=2026-11-02"));
+        handler.Request.ShouldNotBeNull().RequestUri.ShouldBe(new Uri($"https://proxy.example.com/api/search/nip/3245174504?date={Day}"));
     }
 
     [Fact]

@@ -31,8 +31,8 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
     private const string Scenario = "recovery";
     private const string Recovered = "recovered";
 
-    // Yesterday on the real clock, so the date passes the client's check against today. The container gets no fake TimeProvider:
-    // the resilience handler would take it too, and its timeouts and delays would never run out. WireMock answers by path only.
+    // Yesterday on the real clock: the container has no TimeProvider (the server's delays and the handler's timeouts run on the real
+    // clock), so the client checks the date against the real today. WireMock answers by path only.
     private static readonly DateTime Date = TimeProvider.System.GetUtcNow().UtcDateTime.Date.AddDays(-1);
 
     private readonly WireMockServer _server = LoopbackWireMockServer.StartHttps();
