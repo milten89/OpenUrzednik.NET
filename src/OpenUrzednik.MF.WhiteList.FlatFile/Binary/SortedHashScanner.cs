@@ -60,15 +60,14 @@ internal sealed class SortedHashScanner
 
     /// <summary>
     /// Writes the list's prefix index: for each prefix, the position of the first hash with that prefix or a greater one, as a
-    /// little-endian <see cref="uint"/> (a list holds at most 2^26 hashes).
+    /// little-endian <see cref="uint"/> (a list holds at most 2^26 hashes), as <see cref="PrefixIndex"/> builds it.
     /// </summary>
-    internal void WriteIndex(Span<byte> destination)
+    internal void WriteIndex(Span<byte> destination) => PrefixIndex.Write(default(FileEntries), PrefixCounts, destination);
+
+    // The binary day file's entries: a little-endian uint per prefix.
+    private readonly struct FileEntries : IPrefixIndexEntries<byte>
     {
-        uint start = 0;
-        for (var prefix = 0; prefix < BinaryDayFormat.IndexEntries; prefix++)
-        {
-            BinaryPrimitives.WriteUInt32LittleEndian(destination.Slice(prefix * sizeof(uint)), start);
-            start += (uint)PrefixCounts[prefix];
-        }
+        public void Write(Span<byte> index, int prefix, int start)
+            => BinaryPrimitives.WriteUInt32LittleEndian(index.Slice(prefix * sizeof(uint)), (uint)start);
     }
 }
