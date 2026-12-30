@@ -249,15 +249,14 @@ jobs:
   shard-windows:
     # The Windows leg (#503, ADR-0028): each listed shard on its own windows-latest runner, as on Linux. Nothing needs it, so the
     # required "mutation" check stays the Linux verdict; a failure fails the run, which is reported as a failed weekly Linux shard
-    # is: the job's summary and GitHub's notification of the failed scheduled run. A mutant that only one system kills is never
-    # disabled (a // Stryker disable comment acts on both): /stryker, section 4.
+    # is: the job's summary and GitHub's notification of the failed scheduled run. Every mutant must be detected on both systems, by a
+    # test both run, never by a // Stryker disable comment (it acts on both): /stryker, section 4, item 6.
     name: shard (${{ matrix.shard }}, windows)
     needs: windows-shards
     if: ${{ github.event_name != 'pull_request' }}
     runs-on: windows-latest
-    # The 10-minute target holds here too (ADR-0028). From CI's Linux times and #573's local Windows runs, the Windows jobs are
-    # estimated at about 1.6 times the Linux ones, up to about 21 minutes for -json (#503); 30 leaves room for that and still fails
-    # a hung shard. The first runs' job times replace the estimate.
+    # The first manual run (52768892042, #503) took 4m45s to 16m03s per job, the longest -json and -refresh (15m21s). 30 is about
+    # twice the longest, the margin the Linux jobs' 20 leaves over their 10-minute limit, and still fails a hung shard.
     timeout-minutes: 30
     defaults:
       run:
