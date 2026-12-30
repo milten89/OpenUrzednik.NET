@@ -23,7 +23,9 @@ that changes during the run isn't recorded.
 Tiers:
   --fast   build OpenUrzednik.slnx for net10.0 with TreatWarningsAsErrors (every analyzer: CA, IDE, IDISP, Sonar, Meziantou,
            StyleCop), run its tests (the unit and architecture tests; explicit tests against real APIs don't run), then
-           dotnet format whitespace and dotnet format style with --verify-no-changes.
+           dotnet format whitespace and dotnet format style with --verify-no-changes. Every test run (net472 too) takes a hang
+           dump as CI does: 10 minutes without a finished test write a heap dump into <output>/test-results (artifacts/check
+           unless CHECK_PY_OUTPUT is set) and kill the test host, so the step fails.
            It also runs stale_names.py: no README, doc or XML doc names a public type or member the branch removed from a PublicAPI.*.txt.
   default  everything in --fast, plus package_guard.py, analyzer_globalconfig.py --check (the root .globalconfig lists exactly
            the rules of the pinned opt-in analyzers), the agent-config checker (agent_config_check.py), the pack of
@@ -91,6 +93,12 @@ FAILED_LOG_LINES = 30
 # The one pin of zizmor's version: the scripts job's env (a second copy here would drift).
 SCRIPTS_WORKFLOW = ".github/workflows/scripts.yml"
 BENCHMARKS_PROJECT = "benchmarks/OpenUrzednik.Benchmarks/OpenUrzednik.Benchmarks.csproj"
+# The test runs' hang dump, as in CI (#586, Microsoft.Testing.Extensions.HangDump): after 10 minutes in which no test of a test app
+# finishes, a heap dump of its test host goes into <output>/test-results and the host is killed, so the step fails instead of
+# hanging for good. The timer restarts with every finished test, and the slowest test app takes 22 s as a whole in a local net10.0
+# run (OpenUrzednik.MF.WhiteList.FlatFile.Tests, 30.12.2026) and the net472 test step 1.9 min at most on CI (#586): a slow laptop
+# stays far from 10 minutes without a finished test.
+HANG_DUMP = ["--results-directory", str(CHECK_OUTPUT / "test-results"), "--hangdump", "--hangdump-timeout", "10m", "--hangdump-type", "Heap"]
 
 
 @dataclass
@@ -128,7 +136,7 @@ def net472_commands() -> list[list[str]]:
     # The benchmarks' .NET Framework target (#362) is built, not run, as in the CI job: nothing else compiles it.
     commands.append(["dotnet", "build", BENCHMARKS_PROJECT, "--framework", "net472", "-p:TreatWarningsAsErrors=true"])
     # dotnet test expands the glob itself, after the builds above have produced the modules.
-    commands.append(["dotnet", "test", "--test-modules", "tests/*/bin/Debug/net472/OpenUrzednik.*Tests.exe"])
+    commands.append(["dotnet", "test", "--test-modules", "tests/*/bin/Debug/net472/OpenUrzednik.*Tests.exe", *HANG_DUMP])
     return commands
 
 
@@ -150,7 +158,7 @@ def build_steps(base: str) -> list[Step]:
     aot_binary = "artifacts/aot/OpenUrzednik.AotSmoke" + (".exe" if platform() == "win32" else "")
     return [
         Step("build net10.0", "fast", [["dotnet", "build", "OpenUrzednik.slnx", "--framework", "net10.0", "-p:TreatWarningsAsErrors=true"]]),
-        Step("test net10.0", "fast", [["dotnet", "test", "OpenUrzednik.slnx", "--framework", "net10.0", "--no-build"]], needs="build net10.0", runtime="10"),
+        Step("test net10.0", "fast", [["dotnet", "test", "OpenUrzednik.slnx", "--framework", "net10.0", "--no-build", *HANG_DUMP]], needs="build net10.0", runtime="10"),
         # Whitespace and code style only: the build above ran every analyzer with TreatWarningsAsErrors (ADR-0030).
         Step("format", "fast", [["dotnet", "format", "whitespace", "OpenUrzednik.slnx", "--verify-no-changes"],
                                 ["dotnet", "format", "style", "OpenUrzednik.slnx", "--verify-no-changes"]], needs="build net10.0"),

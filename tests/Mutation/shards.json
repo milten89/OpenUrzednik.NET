@@ -237,6 +237,14 @@
       ],
       "break": 100
     },
+    "mf-white-list-flat-file-day-opening": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-day-opening.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/DayDirectory.Opening.cs"
+      ],
+      "break": 100
+    },
     "mf-white-list-flat-file-lookups": {
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-lookups.json",

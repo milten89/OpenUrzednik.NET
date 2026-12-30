@@ -193,11 +193,12 @@ public sealed partial class WhiteListFlatFileVerifierTest
     [Fact]
     public async Task AnyCheck_SpanRecordingWithoutMetrics_MarksAThrowingCheckFailed()
     {
-        // Arrange
+        // Arrange: metrics passed as disabled; left out, the check would get the process-wide meter on .NET, enabled until a first
+        // measurement creates its instrument and then only while a listener is (#544), so the path would depend on the other tests run.
         var (_, span, tracer) = TelemetrySubstitutes();
         var store = Substitute.For<IWhiteListFlatFileStore>();
         store.GetDayAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns<Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>>>(_ => throw new IOException("Disk."));
-        var sut = CreateSut(store, traceSource: tracer);
+        var sut = CreateSut(store, traceSource: tracer, metrics: NullOpenUrzednikMetrics.Instance);
 
         // Act & Assert
         await Should.ThrowAsync<IOException>(() => sut.CheckNipAsync("1810004094", Day, Token));
@@ -207,12 +208,13 @@ public sealed partial class WhiteListFlatFileVerifierTest
     [Fact]
     public async Task AnyCheck_SpanNotRecordingWithoutMetrics_DoesNotMarkAThrowingCheck()
     {
-        // Arrange: nobody records the span or the metric, so the check doesn't track its completion.
+        // Arrange: nobody records the span or the metric, so the check doesn't track its completion. Metrics passed as disabled,
+        // as in AnyCheck_SpanRecordingWithoutMetrics_MarksAThrowingCheckFailed: the process-wide meter would fail it when run alone (#544).
         var (_, span, tracer) = TelemetrySubstitutes();
         span.IsRecording.Returns(false);
         var store = Substitute.For<IWhiteListFlatFileStore>();
         store.GetDayAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns<Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>>>(_ => throw new IOException("Disk."));
-        var sut = CreateSut(store, traceSource: tracer);
+        var sut = CreateSut(store, traceSource: tracer, metrics: NullOpenUrzednikMetrics.Instance);
 
         // Act & Assert
         await Should.ThrowAsync<IOException>(() => sut.CheckNipAsync("1810004094", Day, Token));

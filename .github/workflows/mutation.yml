@@ -39,7 +39,7 @@ jobs:
       # stryker-net #3832), so parallel runners are the speed-up. Small shards share a runner (core also runs transport-http); a
       # project whose job would exceed 10 minutes is split into shards along its folders (the flat-file package: Archive/
       # with its pipelined decode and its block pipeline apart, Binary/ with its validator and its writer apart, Json/ and its
-      # tokenizer, Checks/, five groups of Stores/, the hash and its reader, the cold cache, the refresher, the rest), each on its
+      # tokenizer, Checks/, six groups of Stores/, the hash and its reader, the cold cache, the refresher, the rest), each on its
       # own runner; a shard whose mutants only some test folders or classes kill runs only those (its config's test-case-filter).
       # Shared source (src/Identifiers, src/Privacy, src/Dates, src/Http) is mutated in its test-only host's shard, by its own tests,
       # and its netstandard2.0 branches in the -netstandard shard; a provider's shards mutate only the provider's code (!**/Http/**).
@@ -79,6 +79,8 @@ jobs:
             shards: mf-white-list-flat-file-multi-buffer
           - name: flat-file-day-directory
             shards: mf-white-list-flat-file-day-directory
+          - name: flat-file-day-opening
+            shards: mf-white-list-flat-file-day-opening
           - name: flat-file-disk-store
             shards: mf-white-list-flat-file-disk-store
           - name: flat-file-lookups
@@ -251,3 +253,15 @@ jobs:
         --filter-method "*.DecodeAsync_RandomDocuments_MatchTheReference"
         --filter-method "*.TryDecode_RandomTexts_AgreeWithTheReference"
         --filter-method "*.TryDecodeTable_RandomTexts_AgreeWithTheReference"
+        --results-directory ./TestResults --hangdump --hangdump-timeout 10m --hangdump-type Heap
+
+    # The hang dump as in build.yml's test runs (#586): 10 minutes without a finished property, well below the job's 20, which
+    # leaves time to write the dump and upload it. cancelled() too, as there: a job that hits timeout-minutes is cancelled.
+    - name: Upload hang dumps
+      if: ${{ failure() || cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: hang-dump-property
+        path: ./TestResults/**/*.dmp
+        if-no-files-found: ignore
+        retention-days: 14
