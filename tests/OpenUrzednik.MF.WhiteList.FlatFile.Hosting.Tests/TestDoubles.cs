@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core;
@@ -131,6 +132,44 @@ internal sealed class DisposableRefresher(ScriptedRefresher inner, Action dispos
         => inner.RestoreAsync(date, cancellationToken);
 
     public void Dispose() => disposed();
+}
+
+/// <summary>
+/// A refresher resolved per scope that answers at once, so the attempt reaches the scope's disposal on the thread that started it, and
+/// whose disposal is asynchronous and stays open until the test completes <paramref name="disposal"/>.
+/// </summary>
+internal sealed class AsyncDisposedRefresher(Task disposal) : IWhiteListFlatFileRefresher, IAsyncDisposable
+{
+    public Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RefreshAsync(CancellationToken cancellationToken = default)
+        => throw new NotSupportedException("The daily refresh asks for its own date.");
+
+    public Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RefreshAsync(DateTime date, CancellationToken cancellationToken = default)
+        => Task.FromResult(OpenUrzednikResult.Success(TestResults.Refreshed(date, WhiteListFlatFileRefreshSource.Download, deletedDays: 0)));
+
+    public Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RestoreAsync(DateTime date, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException("The daily refresh never restores.");
+
+    public ValueTask DisposeAsync() => new(disposal);
+}
+
+/// <summary>
+/// A scope factory over a service provider that implements only <see cref="IServiceProvider"/>, as a container without keyed services
+/// does: it hands out <paramref name="refresher"/> for the unkeyed <see cref="IWhiteListFlatFileRefresher"/> and nothing else.
+/// </summary>
+internal sealed class UnkeyedScopeFactory(IWhiteListFlatFileRefresher refresher) : IServiceScopeFactory
+{
+    public IServiceScope CreateScope() => new Scope(refresher);
+
+    private sealed class Scope(IWhiteListFlatFileRefresher refresher) : IServiceScope, IServiceProvider
+    {
+        public IServiceProvider ServiceProvider => this;
+
+        public object? GetService(Type serviceType) => serviceType == typeof(IWhiteListFlatFileRefresher) ? refresher : null;
+
+        public void Dispose()
+        {
+        }
+    }
 }
 
 /// <summary>One entry of <see cref="RecordingLogger"/>, with its values by name.</summary>

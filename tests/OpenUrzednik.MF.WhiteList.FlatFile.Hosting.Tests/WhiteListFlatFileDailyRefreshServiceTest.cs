@@ -1,4 +1,9 @@
+using System.Reflection;
+
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+using OpenUrzednik.TestCommon;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Hosting.Tests;
 
@@ -16,6 +21,8 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest : IAsyncDis
     private readonly RecordingLogger _logger = new();
     private ServiceProvider? _provider;
     private WhiteListFlatFileDailyRefreshService? _service;
+    private readonly CancellationTokenSource _stop = new();
+    private Task? _executeTask;
     private TimerRecordingTimeProvider _clock = new(Noon);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -32,11 +39,14 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest : IAsyncDis
 
         if (_provider is not null)
             await _provider.DisposeAsync();
+
+        _stop.Dispose();
     }
 
     // Starts the service of the default setup (or of a key's) at the given time, with the scripted refresher as the setup's refresher.
     private async Task StartAsync(DateTimeOffset now, Action<WhiteListFlatFileDailyRefreshOptions>? configure = null, string? serviceKey = null,
-        Action<IServiceCollection>? configureServices = null, Func<TimeSpan, TimeSpan>? shortenTimers = null)
+        Action<IServiceCollection>? configureServices = null, Func<TimeSpan, TimeSpan>? shortenTimers = null,
+        IServiceScopeFactory? scopeFactory = null, bool startExecute = true)
     {
         // Set before the start: the service may create its first timer before StartAsync returns.
         _clock = new TimerRecordingTimeProvider(now) { ShortenTimers = shortenTimers };
@@ -56,8 +66,41 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest : IAsyncDis
         var options = new WhiteListFlatFileDailyRefreshOptions();
         configure?.Invoke(options);
         _service?.Dispose();
-        _service = new WhiteListFlatFileDailyRefreshService(_provider.GetRequiredService<IServiceScopeFactory>(), serviceKey, options, _clock, _logger);
-        await _service.StartAsync(Token);
+        _service = new WhiteListFlatFileDailyRefreshService(scopeFactory ?? _provider.GetRequiredService<IServiceScopeFactory>(), serviceKey, options, _clock,
+            _logger);
+        if (startExecute)
+            await _service.StartAsync(Token);
+    }
+
+    // Starts the service the way a host before .NET 10 does: ExecuteAsync runs on the caller's thread up to its first await that isn't
+    // complete, and that thread has a SynchronizationContext that counts posts, as a UI or classic ASP.NET one would. BackgroundService
+    // .StartAsync of .NET 10 runs ExecuteAsync on a thread-pool thread, where no context reaches it, so this calls ExecuteAsync itself.
+    // Stop it with StopOnContextAsync.
+    private async Task<CountingSynchronizationContext> StartOnContextAsync(DateTimeOffset now, Action<IServiceCollection>? configureServices = null)
+    {
+        await StartAsync(now, configureServices: configureServices, startExecute: false);
+        var execute = typeof(BackgroundService).GetMethod("ExecuteAsync", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("BackgroundService has no ExecuteAsync.");
+        var context = new CountingSynchronizationContext();
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            _executeTask = (Task)execute.Invoke(Service, [_stop.Token])!;
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        return context;
+    }
+
+    // Stops the service started by StartOnContextAsync and waits for it to end.
+    private async Task StopOnContextAsync()
+    {
+        await _stop.CancelAsync();
+        await (_executeTask ?? throw new InvalidOperationException("The service hasn't started."));
     }
 
     // The next refresher call, or the service's own exception when it ends first.
@@ -105,7 +148,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest : IAsyncDis
         var take = queue.TakeAsync();
         var cancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var registration = Token.Register(() => cancelled.TrySetCanceled(Token));
-        var executeTask = Service.ExecuteTask ?? throw new InvalidOperationException("The service hasn't started.");
+        var executeTask = _executeTask ?? Service.ExecuteTask ?? throw new InvalidOperationException("The service hasn't started.");
         var first = await Task.WhenAny(take, executeTask, cancelled.Task);
         if (first == take)
             return await take;

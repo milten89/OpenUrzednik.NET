@@ -521,6 +521,19 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
     }
 
     [Fact]
+    public async Task ExecuteAsync_DefaultSetupOnAContainerWithoutKeyedServices_RefreshesTheUnkeyedRefresher()
+    {
+        // Arrange: a container that can't resolve by key fails any keyed lookup, even one for a null key.
+        await StartAsync(Noon, scopeFactory: new UnkeyedScopeFactory(_refresher));
+
+        // Act
+        var call = await NextCallAsync();
+
+        // Assert
+        call.Date.ShouldBe(Day);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_EachAttempt_ResolvesTheRefresherInAScopeItDisposes()
     {
         // Arrange
