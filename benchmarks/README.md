@@ -99,10 +99,11 @@ Quote the filter in bash, so the shell doesn't expand `*`. Without `--filter`, B
 | `ProfileLookupAlternatives` | #464 | One warm lookup in each profile's store: `RandomAccess` reads (Memory), the mapped file with and without #461's random-access hint (Balanced), the mapped file prefetched with the index in memory, and managed arrays (Speed). |
 | `BlockHashAlternatives` | #505 | One block's checksum from memory by block size (4, 16, 64 KiB): XXH3-64, CRC-32 (`System.IO.Hashing`), CRC-32C (`BitOperations.Crc32C`, .NET only; and `System.IO.Hashing` 11.0's `Crc32ParameterSet.Crc32C`, `Crc32CLibrary`, #506) and XXH128 for scale. |
 | `ProfileRefreshAlternatives` | #464 | Each profile's refresh, `.7z` to a day file: the package (Balanced), the same stream with 16 KiB buffers (Memory), and the pipelined chain with large buffers (Speed). Peak memory: `scenario profiles`; whole checks, full-core throughput and memory caps: `scenario checks`. |
+| `WriteStallBenchmarks` | #548 | The diagnosis of the multi-second stalls in the cases that write the day file: the JSON decode at the default buffer and the binary day file's restore (`Source`), each with one change around the write (`Mode`), every iteration logged with its phases and the system's counters. See [Write stalls](#write-stalls). |
 
 The integrity prototypes (a block table in the day file, in a sidecar, in two levels, full blocks; the SHA-256, SHA-512 and XXH128 validators of #464) and their benchmarks and scenario were removed after #506 put the block table in the format: their numbers stay in #464's and #505's reports under `docs/benchmarks/`.
 
-Every class has `[MemoryDiagnoser]` (allocated bytes and GC counts per operation) and the 95th percentile; the I/O classes add `MB/s`, `Mhash/s` and `Size MB` from the data set's sizes. The import, restore, decoder, writer and 7z classes take seconds per operation: `--job short` gives quick numbers, `--job medium` the ones to publish.
+Every class has `[MemoryDiagnoser]` (allocated bytes and GC counts per operation), the median and the 95th percentile; the I/O classes add `MB/s`, `Mhash/s` and `Size MB` from the data set's sizes. The import, restore, decoder, writer and 7z classes take seconds per operation: `--job short` gives quick numbers, `--job medium` the ones to publish.
 
 `ImportBenchmarks` `DiskCopy` and `DiskCopyFlushed` copy the day file inside the cache folder by default: the same volume as the data set, and on ReFS, a Dev Drive or btrfs a copy can be a block clone, and the page cache holds both files, so the time is a lower bound. `DiskRenameFlushed` makes its source file with the same copy, so on those file systems its flush can have little to write, a lower bound too. Set `OUN_BENCH_COPY_DIR` to a folder on another physical disk to time a real cross-volume copy; the benchmark makes the folder and removes its copies after each iteration.
 
@@ -147,7 +148,76 @@ uv run benchmarks/compare.py docs/benchmarks/2026-12-14-flat-file-storage/ artif
 uv run benchmarks/compare.py base.json new.json --filter LookupBenchmarks --metrics mean,alloc
 ```
 
-It matches benchmarks by class, method, parameters and runtime, prints the mean, the allocated bytes and the 99th percentile of each with the change in percent, and exits with 1 when a chosen metric grew by more than the threshold (default 10%). The 99th percentile comes from the actual workload iterations in the export, since BenchmarkDotNet's own statistics stop at P95. To show a change helps, run the same classes on the same machine before and after it, or against a stored run in `docs/benchmarks/`. Numbers from different machines don't compare.
+It matches benchmarks by class, method, parameters and runtime, prints the mean, the median, the allocated bytes and the 99th percentile of each with the change in percent, and exits with 1 when a chosen metric grew by more than the threshold (default 10%; `--metrics` picks from `mean`, `median`, `p99` and `alloc`, default `mean,p99,alloc`). The 99th percentile comes from the actual workload iterations in the export, since BenchmarkDotNet's own statistics stop at P95. To show a change helps, run the same classes on the same machine before and after it, or against a stored run in `docs/benchmarks/`. Numbers from different machines don't compare.
+
+## Write stalls
+
+In the overnight run of 27.12.2026 ([#546](../docs/benchmarks/2026-12-27-overnight/README.md)), most cases that write the 237 MB day file (`JsonDecoderBenchmarks`, the binary, GZip and Brotli restores of `ColdFormatBenchmarks`) had iterations that took several seconds more than the rest, up to 10 s, mostly several in a row ([#548](https://github.com/milten89/OpenUrzednik.NET/issues/548)). On .NET 10, the cases that write the file more slowly had none: the 16 KiB JSON decode (about 1.6 s per iteration) and the `.7z` restore (14 s), in that run's exports. Both affected classes already write to a new path in every iteration and delete the file in `[IterationCleanup]`, outside the measured time; the flush to the disk the package adds since #498 is inside it, as in the package. The tables now always show the median next to the mean (`FlatFileConfig`), and `compare.py` compares medians too, since a stall moves the mean and not the median.
+
+`WriteStallBenchmarks` looks for the cause. It repeats the two writes that stalled most (`Source`): `JsonDecode`, `JsonDayDecoder` at its default buffer (as `JsonDecoderBenchmarks` with `BufferKiB=256`), and `BinaryRestore`, `OpenBinaryAsync` from `day.bin` (as `ColdFormatBenchmarks` with `Format=Binary`; the client's internal hook makes its work file a `FileStream` subclass that times the flush and the close, opened as the client opens it). Each case changes one thing around the write (`Mode`):
+
+| Mode | What changes | A stall that stays or goes says |
+|---|---|---|
+| `Package` | Nothing: the control. | It should stall as in #546. |
+| `NoDiskFlush` (restore only) | The flush to the disk (`FlushFileBuffers`) empties only the stream's buffer; the lazy writer writes the file later. | Gone from the measured time: the flush waits for the device. Moved into the writes: the file cache throttles the writer. |
+| `WriteThrough` (restore only) | The work file is opened with `FileOptions.WriteThrough`, so each write goes to the device. | Stays, in the writes: the device itself slows down, without the file cache. |
+| `KeepFiles` | No file is deleted until the launch ends (each launch of the overnight job below keeps 42 files, 10 GB; the case stops before the volume gets under 10 GB free). | Gone: the delete (the file system freeing and trimming the clusters) slows the next write. |
+| `Cooldown` | 5 s with nothing from the benchmark after each iteration, outside the measured time. | Gone: a backlog that drains when the disk idles (the device's own write cache, or the lazy writer). |
+
+The JSON decoder's writer flushes and opens its file itself, so `NoDiskFlush` and `WriteThrough` run with the restore only (`FlatFileConfig` filters the other two out). `KeepFiles` and `Cooldown` run with both.
+
+Every iteration goes to a CSV in `artifacts/benchmarks/stalls/`, one per case and launch (`<Source>-<Mode>-<runtime>-<time>-<pid>.csv`), written as the run goes:
+
+- **The write's phases** (`total_ms` is the benchmark method's body, which BenchmarkDotNet measures): the writes, the flush to the disk, the restore's check of the file before the close, the close, and the untimed check, delete and cooldown after it. The JSON decoder's flush is the time from its last write to the close, the only work between the two (inferred from `BinaryDayWriter`).
+- **Windows performance counters** over the timed write, read through PDH with English counter names: Defender's engine (`MsMpEng`) CPU in seconds, the bytes written to the physical disks, their average write latency and queue, the file cache's dirty pages at the start and the end, the processors' busy time and clock against the nominal one (lower: power or thermal throttling). The `gap_*` columns hold Defender's CPU and the disk writes between the previous write and this one. A counter the machine doesn't have stays empty and is listed in the file's header; on another OS all of them are empty.
+
+`uv run benchmarks/stalls.py [folder]` summarizes them: per case the iterations, the stalls (more than twice the case's 25th percentile, `--factor`), and the median of every column over the normal and over the stalled iterations.
+
+`OUN_BENCH_STALL_DIR=<folder>` writes the files to `<folder>/oun-bench-stalls` instead of the class's work folder (another volume, a Dev Drive, a folder Defender skips); the case names in the logs then end with `-StallDir`.
+
+### Overnight diagnosis
+
+On an idle machine, from the repository root with the real data set prepared (the [#546 run](../docs/benchmarks/2026-12-27-overnight/README.md) used 2026-12-14), .NET 10 only: the cause is the operating system's or the disk's, which both runtimes share.
+
+```bash
+cd benchmarks
+dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- run --data real --job medium --iterationCount 30 \
+  --exporters json markdown --filter '*WriteStallBenchmarks*'
+cd ..
+uv run benchmarks/stalls.py artifacts/benchmarks/stalls > artifacts/benchmarks/stalls-summary.md
+```
+
+`--job medium --iterationCount 30` is 2 launches of 30 iterations after 10 warm-ups: 84 writes per case with the jitting and the memory diagnoser's one in each launch, and the logs keep the warm-ups too (`stalls.py` leaves out each launch's first, cold write). In #546, `--job medium` (about 50 writes per case) showed bursts in almost every case that writes the file fast, so 84 should show them in each mode that keeps them. Eight cases run in this order: `JsonDecode` with `Package`, `KeepFiles`, `Cooldown`, then `BinaryRestore` with `Package`, `NoDiskFlush`, `WriteThrough`, `KeepFiles`, `Cooldown`.
+
+- **Duration**: about 30 to 50 minutes, an estimate, not measured. The sanity runs of #548's preparation on 30.12.2026 (one case each, `--job short`, not published) took 0.4 to 1.1 s per write without a stall and 3.4 to 8.3 s with one, so 1 to 3 minutes per case depending on its stalls; each `Cooldown` case adds 7 minutes (84 × 5 s), and BenchmarkDotNet's build takes about 30 s.
+- **Disk**: the night writes about 160 GB to the disk (672 writes of 237.7 MB), wear worth knowing on an SSD. `KeepFiles` needs about 20 GB free on the cache folder's volume (42 files and the 10 GB it leaves).
+
+One of those sanity runs (`BinaryRestore` with `Package`, while other builds ran on the machine) stalled in 5 of 8 writes, 3.4 to 8.3 s, all in the flush, with a disk write latency of 11 to 33 ms against 0.2 to 1 ms, and Defender's engine used 0.8 to 3.9 s of CPU during each. That's indicative only; the night's modes separate the causes:
+
+| Cause | What the logs show |
+|---|---|
+| The device (its own write cache filling, or folding it back) | `Package`: the stalls are in the flush, with a high disk write latency. `WriteThrough` stalls in the writes. `Cooldown` loses its stalls; `KeepFiles` keeps them. |
+| The Windows file cache | `NoDiskFlush` stalls in the writes while the dirty pages are high; `WriteThrough` doesn't stall. |
+| The file system's delete | `KeepFiles` loses its stalls; `Cooldown` may too. |
+| Defender scanning the new file | Defender's CPU (in the write or the gap before it) rises in the stalled writes in every mode, the disk latency stays low, and the close or the flush takes the time. |
+| The processor (power or thermal) | The writes stretch with a low CPU clock and a low disk latency. |
+
+Optional, the same night: a control with Defender out of the way. A Defender exclusion is a change to the system that only the maintainer makes, as administrator, and removes afterwards; no agent sets one. Copy `artifacts/benchmarks/results/` aside first, since BenchmarkDotNet writes the class's reports under the same names:
+
+```powershell
+# As administrator: a folder Defender skips.
+New-Item -ItemType Directory C:\oun-stalls
+Add-MpPreference -ExclusionPath C:\oun-stalls
+# As the normal user, from benchmarks/: the control case only (about 1 to 3 minutes).
+$env:OUN_BENCH_STALL_DIR = 'C:\oun-stalls'
+dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- run --data real --job medium --iterationCount 30 `
+  --exporters json markdown --filter '*WriteStallBenchmarks.Write(Source: BinaryRestore, Mode: Package)*'
+Remove-Item Env:OUN_BENCH_STALL_DIR
+# As administrator, afterwards.
+Remove-MpPreference -ExclusionPath C:\oun-stalls
+```
+
+A Dev Drive is the other way to the same answer, also a change to the system for the maintainer: Defender scans a trusted one in performance mode, after the file operation instead of during it ([Microsoft Learn](https://learn.microsoft.com/defender-endpoint/microsoft-defender-endpoint-antivirus-performance-mode)). `OUN_BENCH_STALL_DIR` on it also changes the file system (ReFS), which the log's header names, so read it against the excluded folder's run.
 
 ## Adding a store
 
