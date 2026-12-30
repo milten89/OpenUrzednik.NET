@@ -23,7 +23,9 @@ namespace OpenUrzednik.Architecture.Tests;
 // with an upper-case letter.
 // Also: a Faker<T> subclass is seeded or linked to a seeded faker where it's created, every test marks its Act and Assert sections,
 // and the integration tests outside WireMock/ (the real API) are explicit while those under it run in CI, a WireMock test with a slow
-// response or a Timeout or Cancelled… response checks that the call gave up within GaveUpWithin (#475), and only TestCommon's
+// response (GivenSlowResponse or SlowResponseDelay in its body) or whose <Response> part starts with Cancel or contains Timeout or
+// TimesOut calls TimeProvider.System.GetTimestamp() and TimeProvider.System.GetElapsedTime(…) and passes GaveUpWithin to a
+// ShouldBeLessThan call (#475), and only TestCommon's
 // ThreadAllocations reads GC.GetAllocatedBytesForCurrentThread (#572: one measured call can read bytes a background GC adds).
 public class TestConventionsTest
 {
@@ -248,16 +250,19 @@ public class TestConventionsTest
     [Fact]
     public void WireMockTimeoutOrCancelTest_Always_ChecksTheCallGaveUpAtOnce()
     {
-        // Arrange: the WireMock tests that set up a slow response, or whose <Response> part is Timeout or Cancelled….
+        // Arrange: the WireMock tests that set up a slow response, or whose <Response> part names a timeout or a cancellation.
         var tests = TestSources.Methods.Where(test => test.Source.IsWireMock && (SetsUpSlowResponse(test.Declaration) || IsTimeoutOrCancel(test.Name))).ToList();
 
         // Act
-        var violations = tests.Where(test => !ChecksGaveUpWithin(test.Declaration)).Select(test => test.Describe()).ToList();
+        var violations = tests
+            .Where(test => !CallsTheRealClock(test.Declaration, "GetTimestamp") || !CallsTheRealClock(test.Declaration, "GetElapsedTime") || !ChecksGaveUpWithin(test.Declaration))
+            .Select(test => test.Describe())
+            .ToList();
 
         // Assert
         tests.ShouldNotBeEmpty("no WireMock timeout or cancel test found: the detection broke");
-        violations.ShouldBeEmpty("time only the client call on the real clock and assert elapsed.ShouldBeLessThan(<Provider>WireMockServerExtensions.GaveUpWithin): "
-            + "without it the test also passes for a client that waits for the slow response and only then gives up (#475)");
+        violations.ShouldBeEmpty("time only the client call on the real clock (TimeProvider.System.GetTimestamp() and TimeProvider.System.GetElapsedTime(started)) "
+            + "and assert elapsed.ShouldBeLessThan(<Provider>WireMockServerExtensions.GaveUpWithin): without it the test also passes for a client that waits for the slow response and only then gives up (#475)");
     }
 
     [Fact]
@@ -279,15 +284,23 @@ public class TestConventionsTest
     private static bool SetsUpSlowResponse(MethodDeclarationSyntax method) => method.DescendantNodes().OfType<IdentifierNameSyntax>()
         .Any(name => name.Identifier.ValueText is "GivenSlowResponse" or "SlowResponseDelay");
 
-    // The <Response> part (the second-to-last part of the name) is Timeout or starts with Cancelled (CancelledBeforeTimeout).
+    // The <Response> part (the second-to-last part of the name) starts with Cancel (CancelledBeforeTimeout, Canceled…) or contains
+    // Timeout or TimesOut (StandardHandlerTimesOut).
     private static bool IsTimeoutOrCancel(string name)
     {
         var parts = name.Split('_');
         if (parts.Length < 3)
             return false;
         var response = parts[parts.Length - 2];
-        return response == "Timeout" || response.StartsWith("Cancelled", StringComparison.Ordinal);
+        return response.StartsWith("Cancel", StringComparison.Ordinal) || response.Contains("Timeout", StringComparison.Ordinal)
+            || response.Contains("TimesOut", StringComparison.Ordinal);
     }
+
+    // A call of TimeProvider.System.<method>: the real clock, on which the server's delay runs (a FakeTimeProvider would hide a client
+    // that waits for the slow response).
+    private static bool CallsTheRealClock(MethodDeclarationSyntax method, string clockMethod) => method.DescendantNodes().OfType<InvocationExpressionSyntax>()
+        .Any(call => call.Expression is MemberAccessExpressionSyntax access && access.Name.Identifier.ValueText == clockMethod
+            && access.Expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "TimeProvider" }, Name.Identifier.ValueText: "System" });
 
     // A call of ShouldBeLessThan whose argument names GaveUpWithin (elapsed.ShouldBeLessThan(…WireMockServerExtensions.GaveUpWithin)).
     private static bool ChecksGaveUpWithin(MethodDeclarationSyntax method) => method.DescendantNodes().OfType<InvocationExpressionSyntax>()
