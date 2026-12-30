@@ -56,12 +56,12 @@ uv run tests/Mutation/run.py --changed-since origin/develop --all   # only the s
 
 ```bash
 cd src/OpenUrzednik.Nbp
-TEMP=<scratch>/tmp TMP=<scratch>/tmp TMPDIR=<scratch>/tmp dotnet stryker --config-file ../../tests/Mutation/stryker-nbp.json \
+OPEN_URZEDNIK_MUTATION_RUN=true TEMP=<scratch>/tmp TMP=<scratch>/tmp TMPDIR=<scratch>/tmp dotnet stryker --config-file ../../tests/Mutation/stryker-nbp.json \
   -m "**/NbpOptions.cs" --output <scratch>/nbp-options -r json --verbosity warning --skip-version-check
 uv run ../../.claude/skills/stryker/references/mutants.py list <scratch>/nbp-options/reports/mutation-report.json
 ```
 
-One file of the core shard took 41 s this way (2026-11-07); other files' mutants show as `Ignored` (`Removed by mutate filter`), and compile-error collateral is the same as in a full run.
+`OPEN_URZEDNIK_MUTATION_RUN=true` keeps the hang-dump extension out of the builds Stryker starts, as `run.py` and `scoped.py` do (`run.stryker_env`): on Linux, with it and a deep `TMPDIR`, every test app throws at startup ([known-issues.md](references/known-issues.md), #586). One file of the core shard took 41 s this way (2026-11-07); other files' mutants show as `Ignored` (`Removed by mutate filter`), and compile-error collateral is the same as in a full run.
 
 - A CLI option **replaces** the config's value. With `-m` the config's exclusions are gone, so keep the pattern narrow or repeat them; once you pass one `-r`, pass `-r json` too, or the JSON report isn't written. Details: [debugging.md](references/debugging.md).
 - A scoped run is for iterating. The gate is `run.py` on the whole shard, which CI runs after the push (`.claude/rules/testing.md`).
