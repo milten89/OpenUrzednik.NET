@@ -79,6 +79,21 @@ TOOLING = [
 DETECTED = {"Killed", "Timeout"}
 UNDETECTED = {"Survived", "NoCoverage"}
 
+# Set to "true" for every Stryker run (this script's and scoped.py's). MSBuild reads environment variables as properties, so the
+# builds Stryker starts see it, and tests/Directory.Build.props leaves Microsoft.Testing.Extensions.HangDump out of them: on Linux
+# the extension resolves its pipe's socket path in TMPDIR at every start, and under the shard's own TMPDIR below that path passes the
+# 103-byte limit, so every test app throws at startup (#586, .claude/skills/stryker/references/known-issues.md).
+MUTATION_RUN_VARIABLE = "OPEN_URZEDNIK_MUTATION_RUN"
+
+
+def stryker_env(temp: Path) -> dict[str, str]:
+    """The environment of a Stryker run: its own temp folder, and MUTATION_RUN_VARIABLE.
+
+    Stryker 5's MTP runner passes the active mutant through a fixed file in the temp folder (stryker-mutant-0.txt, sn#3818), so two
+    runs sharing one temp folder corrupt each other's results: each run gets its own.
+    """
+    return {**os.environ, "TEMP": str(temp), "TMP": str(temp), "TMPDIR": str(temp), MUTATION_RUN_VARIABLE: "true"}
+
 
 @dataclass
 class Shard:
@@ -450,11 +465,9 @@ def run_stryker(shard: Shard, output: Path, tools: ModuleType | None = None, hea
     """Runs Stryker on the shard: through check.py's runner into stryker.log when `tools` (check.py) is given, else streaming."""
     config = os.path.relpath(shard.config, shard.workdir)
     command = ["dotnet", "stryker", "--config-file", config, "--output", str(output)]
-    # Stryker 5's MTP runner passes the active mutant through a fixed file in the temp folder (stryker-mutant-0.txt), so two runs
-    # sharing one temp folder corrupt each other's results. Each shard gets its own.
     temp = output / "tmp"
     temp.mkdir(parents=True, exist_ok=True)
-    env = {**os.environ, "TEMP": str(temp), "TMP": str(temp), "TMPDIR": str(temp)}
+    env = stryker_env(temp)
     if tools is not None:
         log = output / "stryker.log"
         log.unlink(missing_ok=True)
