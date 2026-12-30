@@ -77,8 +77,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
     public async Task ExecuteAsync_TimerFiresEarly_WaitsForTheRest()
     {
         // Arrange: 00:00 in Warsaw; the first timer fires after a minute instead of five.
-        await StartAsync(new DateTimeOffset(2019, 11, 20, 23, 0, 0, TimeSpan.Zero));
-        _clock.ShortenTimers = static _ => TimeSpan.FromMinutes(1);
+        await StartAsync(new DateTimeOffset(2019, 11, 20, 23, 0, 0, TimeSpan.Zero), shortenTimers: static _ => TimeSpan.FromMinutes(1));
         var first = await NextTimerAsync();
 
         // Act

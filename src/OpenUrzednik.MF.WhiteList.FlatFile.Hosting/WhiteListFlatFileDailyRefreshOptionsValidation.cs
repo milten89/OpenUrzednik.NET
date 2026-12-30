@@ -1,5 +1,3 @@
-using System.Globalization;
-
 using Microsoft.Extensions.Options;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Hosting;
@@ -25,24 +23,23 @@ internal sealed class WhiteListFlatFileDailyRefreshOptionsValidation : IValidate
     {
         var refreshTime = options.RefreshTime;
         if (refreshTime < TimeSpan.Zero || refreshTime >= OneDay)
-            return $"Invalid MF White List flat file daily refresh time: {Format(refreshTime)}. It must be at least 00:00:00 and less than 1.00:00:00.";
+            return FormattableString.Invariant($"Invalid MF White List flat file daily refresh time: {refreshTime}. It must be at least 00:00:00 and less than 1.00:00:00.");
 
         var maxRetryDelay = options.MaxRetryDelay;
         if (maxRetryDelay > OneDay)
-            return $"Invalid MF White List flat file daily refresh maximum retry delay: {Format(maxRetryDelay)}. It must be at most 1.00:00:00.";
+            return FormattableString.Invariant($"Invalid MF White List flat file daily refresh maximum retry delay: {maxRetryDelay}. It must be at most 1.00:00:00.");
 
         var retryDelay = options.RetryDelay;
         if (retryDelay < MinRetryDelay || retryDelay > maxRetryDelay)
         {
-            return $"Invalid MF White List flat file daily refresh retry delay: {Format(retryDelay)}. It must be at least 00:01:00 and at most the maximum retry delay ({Format(maxRetryDelay)}).";
+            return FormattableString.Invariant(
+                $"Invalid MF White List flat file daily refresh retry delay: {retryDelay}. It must be at least 00:01:00 and at most the maximum retry delay ({maxRetryDelay}).");
         }
 
         var maxRefreshAttempts = options.MaxRefreshAttempts;
         if (maxRefreshAttempts < 1)
-            return $"Invalid MF White List flat file daily refresh attempts: {maxRefreshAttempts.ToString(CultureInfo.InvariantCulture)}. It must be at least 1.";
+            return FormattableString.Invariant($"Invalid MF White List flat file daily refresh attempts: {maxRefreshAttempts}. It must be at least 1.");
 
         return null;
     }
-
-    private static string Format(TimeSpan value) => value.ToString("c", CultureInfo.InvariantCulture);
 }

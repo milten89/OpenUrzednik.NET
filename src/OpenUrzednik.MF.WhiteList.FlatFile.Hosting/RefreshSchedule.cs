@@ -47,9 +47,10 @@ internal static class RefreshSchedule
     /// <param name="nextDayInstant">The next day's first attempt.</param>
     internal static DateTimeOffset RetryInstant(DateTimeOffset now, TimeSpan delay, TimeSpan? retryAfter, DateTimeOffset nextDayInstant)
     {
-        var wait = retryAfter > delay ? retryAfter.GetValueOrDefault() : delay;
+        // No Retry-After counts as zero, shorter than any delay.
+        var wait = Math.Max(delay.Ticks, retryAfter.GetValueOrDefault().Ticks);
 
-        // Compared as durations, so a huge Retry-After can't overflow the instant.
-        return wait < nextDayInstant - now ? now + wait : nextDayInstant;
+        // The shorter of the two durations is added, so a huge Retry-After can't overflow the instant.
+        return now + TimeSpan.FromTicks(Math.Min(wait, (nextDayInstant - now).Ticks));
     }
 }

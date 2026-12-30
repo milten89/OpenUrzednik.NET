@@ -35,9 +35,10 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest : IAsyncDis
 
     // Starts the service of the default setup (or of a key's) at the given time, with the scripted refresher as the setup's refresher.
     private async Task StartAsync(DateTimeOffset now, Action<WhiteListFlatFileDailyRefreshOptions>? configure = null, string? serviceKey = null,
-        Action<IServiceCollection>? configureServices = null)
+        Action<IServiceCollection>? configureServices = null, Func<TimeSpan, TimeSpan>? shortenTimers = null)
     {
-        _clock = new TimerRecordingTimeProvider(now);
+        // Set before the start: the service may create its first timer before StartAsync returns.
+        _clock = new TimerRecordingTimeProvider(now) { ShortenTimers = shortenTimers };
         var services = new ServiceCollection();
         if (configureServices is not null)
             configureServices(services);
