@@ -252,10 +252,12 @@ public sealed partial class WhiteListFlatFileRefresherTest
         // Act
         var result = await sut.RestoreAsync(Day, Token);
 
-        // Assert
-        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>();
+        // Assert: the refusal, then the errors so far (the archive's damage, the download's failure).
+        var error = result.Errors[0].ShouldBeOfType<WhiteListFlatFileBlockDamagedError>();
         error.Offset.ShouldBe(BinaryDayFormat.ActiveListOffset);
-        error.Message.ShouldStartWith("A block of the day's file doesn't match its checksum, and the hot store removes or quarantines");
+        error.Message.ShouldBe(DamagedDayNotTried);
+        result.Errors[1].ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Message.ShouldNotBe(DamagedDayNotTried);
+        result.Errors.Count.ShouldBe(3);
         _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.OpenPreviousAsync)]);
         directory.Files().ShouldBeEmpty();
     }
@@ -281,8 +283,66 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RestoreAsync(Day, Token);
 
         // Assert
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BinaryDayFormat.ActiveListOffset);
+        result.Errors.Select(error => ((WhiteListFlatFileBlockDamagedError)error).Offset)
+            .ShouldBe([BinaryDayFormat.ActiveListOffset, BinaryDayFormat.ActiveListOffset, BinaryDayFormat.ActiveListOffset + 4096]);
+        result.Errors[0].Message.ShouldBe(DamagedDayNotTried);
     }
+
+    [Fact]
+    public async Task RestoreAsync_ArchiveMasksDamagedForADiskStoreThatRefusesDamagedDays_RefusesWithTheMasksBlockBeforeTheDamage()
+    {
+        // Arrange: a damaged masks block can't be imported in part either, and the refresher doesn't read the archive again to find out.
+        var masksDamaged = await MasksDamagedBinaryFileAsync();
+        _cold.Add(Day, masksDamaged);
+        using var directory = new TempDirectory();
+        using var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions
+        {
+            Directory = directory.FullPath,
+            DamagedDay = WhiteListFlatFileDamagedDay.Quarantine,
+        });
+        var sut = ExpiredSut(store: store, options: KeepPrevious);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        var masksBlock = MasksBlockOffset(masksDamaged);
+        result.Errors.Select(error => ((WhiteListFlatFileBlockDamagedError)error).Offset).ShouldBe([masksBlock, masksBlock]);
+        result.Errors[0].Message.ShouldBe(DamagedDayNotTried);
+        result.Errors[1].Message.ShouldNotBe(DamagedDayNotTried);
+        _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.OpenPreviousAsync)]);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_ArchiveMasksAndPreviousListDamagedForADiskStoreThatRefusesDamagedDays_RefusesWithTheArchivesMasksBlock()
+    {
+        // Arrange: the refusal names the block of the first archive whose check failed on a block, the archive's.
+        var masksDamaged = await MasksDamagedBinaryFileAsync();
+        _cold.Add(Day, masksDamaged);
+        _cold.AddPrevious(Day, await DamagedBinaryFileAsync());
+        using var directory = new TempDirectory();
+        using var store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions
+        {
+            Directory = directory.FullPath,
+            DamagedDay = WhiteListFlatFileDamagedDay.Remove,
+        });
+        var sut = ExpiredSut(store: store, options: KeepPrevious);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        var masksBlock = MasksBlockOffset(masksDamaged);
+        result.Errors.Select(error => ((WhiteListFlatFileBlockDamagedError)error).Offset).ShouldBe([masksBlock, masksBlock, BinaryDayFormat.ActiveListOffset]);
+        result.Errors[0].Message.ShouldBe(DamagedDayNotTried);
+    }
+
+    private const string DamagedDayNotTried =
+        "A block of the day's archive doesn't match its checksum, and the hot store doesn't take a day with damaged blocks (its DamagedDay isn't Keep), so the refresher didn't try to import the day in part.";
+
+    // The offset of the block a binary day file's masks start in.
+    private static long MasksBlockOffset(byte[] file)
+        => BlockTable.Offset(BlockTable.Of(System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(file.AsSpan(BinaryDayFormat.MasksOffsetOffset))));
 
     [Fact]
     public async Task RestoreAsync_HeaderDamagedArchiveOfAnExpiredDayForADiskStoreThatRefusesDamagedDays_ReturnsTheDamage()

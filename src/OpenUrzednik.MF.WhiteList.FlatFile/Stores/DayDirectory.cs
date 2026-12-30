@@ -234,18 +234,17 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
     private WhiteListFlatFileBlockDamagedError? Refusal(WhiteListFlatFileDay day)
     {
         var damagedBlocks = day.DamagedBlocks;
-        return damagedBlocks.Length == 0 || !RefusesDamagedDays ? null : DamagedDayRefusal(BlockTable.Offset(damagedBlocks[0]));
+        if (damagedBlocks.Length == 0 || damagedDay == WhiteListFlatFileDamagedDay.Keep)
+            return null;
+
+        return new WhiteListFlatFileBlockDamagedError(
+            "A block of the day's file doesn't match its checksum, and the hot store removes or quarantines a damaged day, so it doesn't import it.",
+            BlockTable.Offset(damagedBlocks[0]));
     }
 
     /// <summary>Whether the store refuses a day with damaged blocks (#553): <see cref="WhiteListFlatFileDamagedDay"/> isn't
     /// <see cref="WhiteListFlatFileDamagedDay.Keep"/>.</summary>
     internal bool RefusesDamagedDays => damagedDay != WhiteListFlatFileDamagedDay.Keep;
-
-    /// <summary>The error of a refused day with damaged blocks; the refresher returns it before it opens the day again.</summary>
-    /// <param name="offset">The offset of the day's first damaged block.</param>
-    internal static WhiteListFlatFileBlockDamagedError DamagedDayRefusal(long offset)
-        => new("A block of the day's file doesn't match its checksum, and the hot store removes or quarantines a damaged day, so it doesn't import it.",
-            offset);
 
     internal async Task<OpenUrzednikResult<IReadOnlyList<DateTime>>> ListDaysAsync(CancellationToken cancellationToken)
     {

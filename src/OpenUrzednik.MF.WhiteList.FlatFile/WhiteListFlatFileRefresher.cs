@@ -45,10 +45,15 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// file with damage only in 4 KiB blocks of its lists and prefix indexes, the day is imported with those blocks into a
 /// <see cref="WhiteListFlatFileMemoryStore"/> or a <see cref="WhiteListFlatFileDiskStore"/>, whose lookups that would read them return
 /// <see cref="WhiteListFlatFileBlockDamagedError"/>. A disk store whose <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> isn't
-/// <see cref="WhiteListFlatFileDamagedDay.Keep"/> refuses such a day with that error. The result's
+/// <see cref="WhiteListFlatFileDamagedDay.Keep"/> doesn't take such a day, so the refresher doesn't try: when either archive failed on
+/// a block (also one of the masks), it returns a <see cref="WhiteListFlatFileBlockDamagedError"/> that says so, followed by the errors
+/// above, without reading the archive again, so a failure that a second read wouldn't find is refused too (the next attempt's check
+/// still recovers from it). The result's
 /// <see cref="WhiteListFlatFileRefreshResult.DamagedBlockCount"/> and the span's <c>mf_white_list_flat_file.damaged_blocks</c> tag count
-/// the blocks, and <see cref="WhiteListFlatFileLogEvents.DamagedDayImported"/> is logged. A ministry's <c>.7z</c>, a damaged header, block
-/// table or masks, a day the ministry still keeps and another hot store keep the errors above.
+/// the blocks, and <see cref="WhiteListFlatFileLogEvents.DamagedDayImported"/> is logged. When the archive's second read finds no damaged
+/// block, the day is restored as usual (from the previous archive, logged as <see cref="WhiteListFlatFileLogEvents.ArchiveDamaged"/>). A
+/// ministry's <c>.7z</c>, a damaged header, block table or masks, a day the ministry still keeps and another hot store keep the errors
+/// above (behind the refusal above when a block failed).
 /// </para>
 /// <para>
 /// A failure (a returned error or an exception) keeps everything the stores had: a save that succeeded before it stays, and the next

@@ -3,7 +3,6 @@ using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Http.Infrastructure;
 using OpenUrzednik.MF.WhiteList.FlatFile.Common;
-using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
@@ -12,6 +11,10 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 // file); the class's description is in WhiteListFlatFileRefresher.cs.
 public sealed partial class WhiteListFlatFileRefresher
 {
+    // The refusal ImportDamagedAsync returns for a disk store that doesn't take a day with damaged blocks.
+    private const string DamagedDayNotTriedMessage =
+        "A block of the day's archive doesn't match its checksum, and the hot store doesn't take a day with damaged blocks (its DamagedDay isn't Keep), so the refresher didn't try to import the day in part.";
+
     // Restores the day from the archive the store opened, or as DamagedArchive says when the archive fails its check. The caller
     // disposes the stored stream after this returns, so after the decoded content, which may read from it until then
     // (IWhiteListFlatFileArchiveFormat); a replace renames the stored file meanwhile, which the built-in store's sharing allows.
@@ -74,10 +77,7 @@ public sealed partial class WhiteListFlatFileRefresher
             return await ImportDamagedAsync(day, store, [.. errors, .. restored.Errors], previousDamage, span, cancellationToken).ConfigureAwait(false);
         }
 
-        // The damage, which stays the first error, is logged once the previous archive passed its check, inside the call's span (ADR-0015).
-        _operations.Telemetry.Logger.Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.ArchiveDamaged, null,
-            "MF White List flat file archive of {date} in the archive store is damaged: {code}; the day came from {source}",
-            "date", day.ToIso8601String(), "code", errors[0].Code, "source", "previous_archive");
+        LogRestoredFromPrevious(day, errors[0]);
         using var restoredDay = restored.Value;
         return Fetched.From(await ImportAsync(restoredDay, cancellationToken).ConfigureAwait(false), WhiteListFlatFileRefreshSource.PreviousArchive);
     }
@@ -85,8 +85,10 @@ public sealed partial class WhiteListFlatFileRefresher
     // The last resort after DamagedArchive's handling failed (#553, maintainer's decisions of 30.12.2026): a day the ministry no longer
     // keeps whose archive fails only on damaged blocks of its lists and indexes is imported with them into a built-in hot store, which
     // fails the lookups that would read them. The current archive first, else the previous one when its own check failed on a damaged
-    // block (`previousDamage`); anything else, or a day the ministry still keeps, returns the errors so far. A disk store that would
-    // refuse the day gets its refusal without the archive's second decode and copy (its own refusal stays as the safety net).
+    // block (`previousDamage`); anything else, or a day the ministry still keeps, returns the errors so far. A disk store that doesn't
+    // take a day with damaged blocks gets no attempt: any block error of either archive returns a refusal followed by the errors so far,
+    // without the second decode and copy, so a damaged masks block and a failure that a second read wouldn't find are refused too (the
+    // next attempt's strict read still recovers from the latter); the store's own refusal stays as the safety net.
     private async Task<OpenUrzednikResult<Fetched>> ImportDamagedAsync(DateOnly day, IWhiteListFlatFileArchiveStore store,
         IReadOnlyList<OpenUrzednikError> errors, WhiteListFlatFileBlockDamagedError? previousDamage, IOpenUrzednikSpan span,
         CancellationToken cancellationToken)
@@ -96,13 +98,14 @@ public sealed partial class WhiteListFlatFileRefresher
         if (!expired || damage is null || _store is not (WhiteListFlatFileMemoryStore or WhiteListFlatFileDiskStore))
             return OpenUrzednikResult.Failure<Fetched>(errors);
         if (_store is WhiteListFlatFileDiskStore { RefusesDamagedDays: true })
-            return OpenUrzednikResult.Failure<Fetched>(DayDirectory.DamagedDayRefusal(damage.Offset));
+            return OpenUrzednikResult.Failure<Fetched>([new WhiteListFlatFileBlockDamagedError(DamagedDayNotTriedMessage, damage.Offset), .. errors]);
 
         var date = day.ToPublicDate();
         if (errors[0] is WhiteListFlatFileBlockDamagedError)
         {
             var current = await store.OpenAsync(date, cancellationToken).ConfigureAwait(false);
-            var imported = await ImportDamagedFromAsync(day, current, WhiteListFlatFileRefreshSource.Archive, span, cancellationToken).ConfigureAwait(false);
+            var imported = await ImportDamagedFromAsync(day, current, WhiteListFlatFileRefreshSource.Archive, errors[0], span, cancellationToken)
+                .ConfigureAwait(false);
             if (imported.HasValue)
                 return imported.GetValueOrDefault();
         }
@@ -110,7 +113,7 @@ public sealed partial class WhiteListFlatFileRefresher
         if (previousDamage is not null)
         {
             var previous = await store.OpenPreviousAsync(date, cancellationToken).ConfigureAwait(false);
-            var imported = await ImportDamagedFromAsync(day, previous, WhiteListFlatFileRefreshSource.PreviousArchive, span, cancellationToken)
+            var imported = await ImportDamagedFromAsync(day, previous, WhiteListFlatFileRefreshSource.PreviousArchive, errors[0], span, cancellationToken)
                 .ConfigureAwait(false);
             if (imported.HasValue)
                 return imported.GetValueOrDefault();
@@ -122,9 +125,10 @@ public sealed partial class WhiteListFlatFileRefresher
     // Opens a stored archive again with its damaged blocks and imports the day: the import's outcome, or null when the store can't open
     // the archive, the format doesn't decode it, it holds the ministry's .7z (which can't be imported in part) or its binary day file is
     // damaged beyond the blocks of its lists and indexes. When this read finds no damaged block (the first read's failure didn't come
-    // back), the open checked the day as the strict open does, and the day is imported as a restore: no log, no tag, no damaged blocks.
+    // back), the open checked the day as the strict open does, and the day is imported as a restore: no tag, no damaged blocks, and from
+    // the previous archive the log of the archive's damage (`damage`, the first error) that RestorePreviousAsync writes.
     private async Task<OpenUrzednikResult<Fetched>?> ImportDamagedFromAsync(DateOnly day, OpenUrzednikResult<Stream> opened,
-        WhiteListFlatFileRefreshSource source, IOpenUrzednikSpan span, CancellationToken cancellationToken)
+        WhiteListFlatFileRefreshSource source, OpenUrzednikError damage, IOpenUrzednikSpan span, CancellationToken cancellationToken)
     {
         if (opened.IsFailure)
             return null;
@@ -156,9 +160,20 @@ public sealed partial class WhiteListFlatFileRefresher
                 "MF White List flat file of {date} imported from {source} with {damagedBlocks} damaged blocks; the lookups that read them fail",
                 "date", day.ToIso8601String(), "source", sourceName, "damagedBlocks", damagedBlockCount);
         }
+        else if (imported.IsSuccess && source == WhiteListFlatFileRefreshSource.PreviousArchive)
+        {
+            LogRestoredFromPrevious(day, damage);
+        }
 
         return Fetched.From(imported, source, damagedBlockCount: damagedBlockCount);
     }
+
+    // The archive's damage (the first error) once the day came from the previous archive, which passed its check: logged inside the
+    // call's span (ADR-0015).
+    private void LogRestoredFromPrevious(DateOnly day, OpenUrzednikError damage)
+        => _operations.Telemetry.Logger.Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.ArchiveDamaged, null,
+            "MF White List flat file archive of {date} in the archive store is damaged: {code}; the day came from {source}",
+            "date", day.ToIso8601String(), "code", damage.Code, "source", "previous_archive");
 
     // Decodes a stored archive and opens it through the download client, which checks it and copies it to a work file.
     private async Task<OpenUrzednikResult<WhiteListFlatFileDay>> OpenStoredAsync(DateOnly day, Stream stored, CancellationToken cancellationToken)

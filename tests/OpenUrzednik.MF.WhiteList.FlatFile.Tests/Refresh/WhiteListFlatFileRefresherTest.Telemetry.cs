@@ -205,7 +205,8 @@ public sealed partial class WhiteListFlatFileRefresherTest
         var result = await sut.RestoreAsync(Day, Token);
 
         // Assert
-        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Message.ShouldStartWith("A block of the day's file");
+        result.Errors.Count.ShouldBe(2);
+        result.Errors[0].ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Message.ShouldStartWith("A block of the day's archive");
         logger.ReceivedCalls().ShouldBeEmpty();
         restore.DidNotReceive().SetTag("mf_white_list_flat_file.damaged_blocks", Arg.Any<long>());
         (await store.ListDaysAsync(Token)).Value.ShouldBeEmpty();
@@ -232,6 +233,29 @@ public sealed partial class WhiteListFlatFileRefresherTest
         ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Archive);
         logger.ReceivedCalls().ShouldBeEmpty();
         restore.DidNotReceive().SetTag("mf_white_list_flat_file.damaged_blocks", Arg.Any<long>());
+    }
+
+    [Fact]
+    public async Task RestoreAsync_PreviousArchiveUndamagedWhenOpenedAgain_LogsTheArchivesDamageAsARestoreFromThePrevious()
+    {
+        // Arrange: the archive's header is damaged, the previous archive's first read failed on a block and its second finds none.
+        var store = Substitute.For<IWhiteListFlatFileArchiveStore>();
+        using var archive = new MemoryStream(await HeaderDamagedBinaryFileAsync());
+        using var first = new MemoryStream(await DamagedBinaryFileAsync());
+        using var second = new MemoryStream(await BinaryFileAsync());
+        store.OpenAsync(Day, Arg.Any<CancellationToken>()).Returns(OpenUrzednikResult.Success<Stream>(archive));
+        store.OpenPreviousAsync(Day, Arg.Any<CancellationToken>()).Returns(OpenUrzednikResult.Success<Stream>(first), OpenUrzednikResult.Success<Stream>(second));
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var sut = ExpiredSut(archiveStore: store, options: KeepPrevious, telemetry: new OpenUrzednikTelemetry { Logger = logger });
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.PreviousArchive);
+        logger.Received(1).Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.ArchiveDamaged, null, ArchiveDamagedTemplate,
+            "date", "2019-11-21", "code", IntegrityCheckFailedError.ErrorCode, "source", "previous_archive");
+        logger.ReceivedCalls().Count().ShouldBe(1);
     }
 
     [Fact]
