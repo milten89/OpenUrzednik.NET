@@ -5,6 +5,8 @@ using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
+using static System.FormattableString;
+
 namespace OpenUrzednik.MF.WhiteList.Tests;
 
 public sealed partial class WhiteListClientTest
@@ -88,6 +90,21 @@ public sealed partial class WhiteListClientTest
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(30)]
+    public async Task SearchByRegonsAsync_CountAtTheBounds_SendsEveryRegon(int count)
+    {
+        // Arrange
+        var sut = CreateSut(Fixture("search-regons.json"), out var handler);
+
+        // Act
+        await sut.SearchByRegonsAsync(Batch(count, Regon, Regon2), Date, TestContext.Current.CancellationToken);
+
+        // Assert
+        handler.Request.ShouldNotBeNull().RequestUri!.AbsolutePath.ShouldBe($"/api/search/regons/{string.Join(",", Batch(count, Regon, Regon2))}");
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(31)]
     public async Task SearchByRegonsAsync_CountOutOfRange_ReturnsCountValidationErrorAndSendsNothing(int count)
@@ -122,6 +139,23 @@ public sealed partial class WhiteListClientTest
     }
 
     [Fact]
+    public async Task SearchByRegonsAsync_TooManyWithAnInvalidOneAndAnInvalidDate_ReturnsEveryError()
+    {
+        // Arrange: the 31st identifier is invalid, past the names the client keeps ready
+        var sut = CreateSut(Fixture("search-regons.json"), out var handler);
+        var identifiers = Batch(31, Regon, Regon2);
+        identifiers[30] = "593728163";
+
+        // Act
+        var result = await sut.SearchByRegonsAsync(identifiers, Today.AddDays(1), TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Errors.Select(e => ((ValidationError)e).Name).ShouldBe(["regons", "regons[30]", "date"]);
+        result.Errors.Select(e => e.GetType()).ShouldBe([typeof(ValidationError<int>), typeof(ValidationError<string>), typeof(ValidationError<DateTime>)]);
+        handler.Request.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task SearchByRegonsAsync_DateOutOfRange_ReturnsValidationErrorAndSendsNothing()
     {
         // Arrange
@@ -133,6 +167,21 @@ public sealed partial class WhiteListClientTest
         // Assert
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ValidationError<DateTime>>().Name.ShouldBe("date");
         handler.Request.ShouldBeNull();
+    }
+
+    [Theory]
+    [MemberData(nameof(DatesInRange))]
+    public async Task SearchByRegonsAsync_DateAtTheBounds_SendsTheRequest(DateTime date)
+    {
+        // Arrange
+        var sut = CreateSut(Fixture("search-regons.json"), out var handler);
+
+        // Act
+        var result = await sut.SearchByRegonsAsync(ThreeRegons, date, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        handler.Request.ShouldNotBeNull().RequestUri!.Query.ShouldBe(Invariant($"?date={date:yyyy-MM-dd}"));
     }
 
     [Fact]
