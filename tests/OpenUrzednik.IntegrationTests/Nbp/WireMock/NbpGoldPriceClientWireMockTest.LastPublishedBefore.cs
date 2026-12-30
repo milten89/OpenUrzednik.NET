@@ -4,6 +4,7 @@ using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Nbp;
+using OpenUrzednik.TestCommon;
 using OpenUrzednik.Transport.Http;
 
 using Shouldly;
@@ -163,6 +164,25 @@ public sealed partial class NbpGoldPriceClientWireMockTest
         // Assert
         elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(TimeSpan.FromSeconds(0.1));
+    }
+
+    [Fact]
+    public async Task GetLastPublishedBeforeAsync_CancelledBeforeTimeout_ThrowsOperationCanceledException()
+    {
+        // Arrange
+        _server.GivenSlowResponse(LastBeforePath);
+        // The real clock: the caller gives up before the server's real delay ends.
+        using var cts = TimeProviderCancellation.CreateSource(TimeProvider.System, TimeSpan.FromMilliseconds(100));
+        var sut = CreateSut();
+
+        // Act
+        // The real clock: the server answers on it.
+        var started = TimeProvider.System.GetTimestamp();
+        await Should.ThrowAsync<OperationCanceledException>(async () => await sut.GetLastPublishedBeforeAsync(LastBeforeDate, cts.Token));
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
+
+        // Assert
+        elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
     }
 
     [Fact]

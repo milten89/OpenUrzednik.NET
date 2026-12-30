@@ -17,7 +17,9 @@ namespace OpenUrzednik.MF.WhiteList.DependencyInjection.Tests;
 public sealed class WhiteListRetryResilienceTest
 {
     private const string Nip = "3245174504";
-    private static readonly DateTime Date = new(2026, 11, 2);
+    // Yesterday on the real clock: the container has no TimeProvider, so the client checks the date against the real today, and a fixed
+    // day would fall out of the list's five-year range one day.
+    private static readonly DateTime Date = TimeProvider.System.GetUtcNow().UtcDateTime.Date.AddDays(-1);
     private static readonly string SearchNipJson = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "search-nip.json"));
 
     private static HttpResponseMessage Response(HttpStatusCode statusCode, string body)
