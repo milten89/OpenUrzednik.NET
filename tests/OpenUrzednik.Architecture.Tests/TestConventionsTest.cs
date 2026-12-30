@@ -22,10 +22,11 @@ namespace OpenUrzednik.Architecture.Tests;
 // A test is a method with [Fact], [Theory], [ManualFact] or [ManualTheory]; a name part is letters and digits, the first starting
 // with an upper-case letter.
 // Also: a Faker<T> subclass is seeded or linked to a seeded faker where it's created, every test marks its Act and Assert sections,
-// and the integration tests outside WireMock/ (the real API) are explicit while those under it run in CI, a WireMock test with a slow
-// response (GivenSlowResponse or SlowResponseDelay in its body) or whose <Response> part starts with Cancel or contains Timeout or
-// TimesOut calls TimeProvider.System.GetTimestamp() and TimeProvider.System.GetElapsedTime(…) and passes GaveUpWithin to a
-// ShouldBeLessThan call (#475), and only TestCommon's
+// and the integration tests outside WireMock/ (the real API) are explicit while those under it run in CI, a WireMock test that holds a
+// response (new HeldResponse(…) in its body) or whose <Response> part starts with Cancel or contains Timeout or TimesOut creates a
+// HeldResponse and awaits the call through HeldResponse.WithoutTheResponse(…), after awaiting ReceivedAsync() if it advances a clock or
+// cancels (CancelAsync) (#475, #613), no WireMock source
+// delays a response on the real clock (WithDelay, WithRandomDelay: #613), and only TestCommon's
 // ThreadAllocations reads GC.GetAllocatedBytesForCurrentThread (#572: one measured call can read bytes a background GC adds).
 public class TestConventionsTest
 {
@@ -248,21 +249,42 @@ public class TestConventionsTest
     }
 
     [Fact]
-    public void WireMockTimeoutOrCancelTest_Always_ChecksTheCallGaveUpAtOnce()
+    public void WireMockTimeoutOrCancelTest_Always_HoldsTheResponseUntilTheCallEnds()
     {
-        // Arrange: the WireMock tests that set up a slow response, or whose <Response> part names a timeout or a cancellation.
-        var tests = TestSources.Methods.Where(test => test.Source.IsWireMock && (SetsUpSlowResponse(test.Declaration) || IsTimeoutOrCancel(test.Name))).ToList();
+        // Arrange: the WireMock tests that hold a response, or whose <Response> part names a timeout or a cancellation.
+        var tests = TestSources.Methods.Where(test => test.Source.IsWireMock && (HoldsResponse(test.Declaration) || IsTimeoutOrCancel(test.Name))).ToList();
 
         // Act
         var violations = tests
-            .Where(test => !CallsTheRealClock(test.Declaration, "GetTimestamp") || !CallsTheRealClock(test.Declaration, "GetElapsedTime") || !ChecksGaveUpWithin(test.Declaration))
+            .Where(test => !HoldsResponse(test.Declaration) || !Calls(test.Declaration, "WithoutTheResponse") || ActsBeforeTheServerHasTheRequest(test.Declaration))
             .Select(test => test.Describe())
             .ToList();
 
         // Assert
         tests.ShouldNotBeEmpty("no WireMock timeout or cancel test found: the detection broke");
-        violations.ShouldBeEmpty("time only the client call on the real clock (TimeProvider.System.GetTimestamp() and TimeProvider.System.GetElapsedTime(started)) "
-            + "and assert elapsed.ShouldBeLessThan(<Provider>WireMockServerExtensions.GaveUpWithin): without it the test also passes for a client that waits for the slow response and only then gives up (#475)");
+        violations.ShouldBeEmpty("hold the response (using var response = new HeldResponse(_server, path)), advance the client's clock or cancel only "
+            + "after await response.ReceivedAsync(), and await the call through HeldResponse.WithoutTheResponse(call): the test then fails for a client that "
+            + "waits for the response (#475), and no clock bound can fail it on a slow runner (#613)");
+    }
+
+    [Fact]
+    public void WireMockSource_Always_DelaysNoResponseOnTheRealClock()
+    {
+        // Arrange
+        var sources = TestSources.All.Where(source => source.IsWireMock).ToList();
+
+        // Act
+        var violations = sources
+            .SelectMany(source => source.Roots.SelectMany(root => root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+                .Where(call => call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "WithDelay" or "WithRandomDelay" })
+                .Select(call => Invariant($"{source.Path}:{call.GetLocation().GetLineSpan().StartLinePosition.Line + 1}")))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        // Assert
+        sources.ShouldNotBeEmpty("no WireMock source found: the detection broke");
+        violations.ShouldBeEmpty("hold the response with HeldResponse instead: WireMock's delay runs on the real clock, so a test that relies on it can "
+            + "fail on a slow runner (#613)");
     }
 
     [Fact]
@@ -279,10 +301,9 @@ public class TestConventionsTest
         violations.ShouldBeEmpty("a WireMock test runs in CI: [Fact] or [Theory]; a test against the real API goes outside WireMock/");
     }
 
-    // The body names a member of the <Provider>WireMockServerExtensions that answer slowly: GivenSlowResponse, or SlowResponseDelay for
-    // a test that builds its own slow response.
-    private static bool SetsUpSlowResponse(MethodDeclarationSyntax method) => method.DescendantNodes().OfType<IdentifierNameSyntax>()
-        .Any(name => name.Identifier.ValueText is "GivenSlowResponse" or "SlowResponseDelay");
+    // The body creates a HeldResponse (new HeldResponse(…)), the response the server holds back until the test ends.
+    private static bool HoldsResponse(MethodDeclarationSyntax method) => method.DescendantNodes().OfType<ObjectCreationExpressionSyntax>()
+        .Any(creation => creation.Type is IdentifierNameSyntax { Identifier.ValueText: "HeldResponse" });
 
     // The <Response> part (the second-to-last part of the name) starts with Cancel (CancelledBeforeTimeout, Canceled…) or contains
     // Timeout or TimesOut (StandardHandlerTimesOut).
@@ -296,16 +317,14 @@ public class TestConventionsTest
             || response.Contains("TimesOut", StringComparison.Ordinal);
     }
 
-    // A call of TimeProvider.System.<method>: the real clock, on which the server's delay runs (a FakeTimeProvider would hide a client
-    // that waits for the slow response).
-    private static bool CallsTheRealClock(MethodDeclarationSyntax method, string clockMethod) => method.DescendantNodes().OfType<InvocationExpressionSyntax>()
-        .Any(call => call.Expression is MemberAccessExpressionSyntax access && access.Name.Identifier.ValueText == clockMethod
-            && access.Expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "TimeProvider" }, Name.Identifier.ValueText: "System" });
+    // The body advances a clock or cancels (clock.Advance(…), cts.CancelAsync()) without awaiting response.ReceivedAsync() first, so the
+    // client may give up before it sends the request instead of while it waits for the response.
+    private static bool ActsBeforeTheServerHasTheRequest(MethodDeclarationSyntax method)
+        => (Calls(method, "Advance") || Calls(method, "CancelAsync")) && !Calls(method, "ReceivedAsync");
 
-    // A call of ShouldBeLessThan whose argument names GaveUpWithin (elapsed.ShouldBeLessThan(…WireMockServerExtensions.GaveUpWithin)).
-    private static bool ChecksGaveUpWithin(MethodDeclarationSyntax method) => method.DescendantNodes().OfType<InvocationExpressionSyntax>()
-        .Any(call => call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "ShouldBeLessThan" }
-            && call.ArgumentList.DescendantNodes().OfType<IdentifierNameSyntax>().Any(name => name.Identifier.ValueText == "GaveUpWithin"));
+    // A call of <receiver>.<member>(…) in the body (response.ReceivedAsync(), HeldResponse.WithoutTheResponse(call), clock.Advance(…)).
+    private static bool Calls(MethodDeclarationSyntax method, string member) => method.DescendantNodes().OfType<InvocationExpressionSyntax>()
+        .Any(call => call.Expression is MemberAccessExpressionSyntax access && access.Name.Identifier.ValueText == member);
 
     // A call of GC.GetAllocatedBytesForCurrentThread, qualified or not (a using static).
     private static bool IsAllocationCountRead(InvocationExpressionSyntax invocation) => invocation.Expression switch

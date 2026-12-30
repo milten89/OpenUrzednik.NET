@@ -4,7 +4,6 @@ using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Nbp;
-using OpenUrzednik.TestCommon;
 using OpenUrzednik.Transport.Http;
 
 using Shouldly;
@@ -150,19 +149,17 @@ public sealed partial class NbpGoldPriceClientWireMockTest
     public async Task GetLastPublishedBeforeAsync_Timeout_ReturnsRequestTimeoutError()
     {
         // Arrange
-        _server.GivenSlowResponse(LastBeforePath);
+        using var response = new HeldResponse(_server, LastBeforePath);
         var clock = new FakeTimeProvider(Now);
         var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1), clock);
 
-        // Act: the deadline runs on the client's clock, the server's delay on the real one
-        var started = TimeProvider.System.GetTimestamp();
+        // Act: the deadline passes on the client's clock once the server holds the request
         var call = sut.GetLastPublishedBeforeAsync(LastBeforeDate, TestContext.Current.CancellationToken);
+        await response.ReceivedAsync();
         clock.Advance(TimeSpan.FromSeconds(0.1));
-        var result = await call;
-        var elapsed = TimeProvider.System.GetElapsedTime(started);
+        var result = await HeldResponse.WithoutTheResponse(call);
 
         // Assert
-        elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(TimeSpan.FromSeconds(0.1));
     }
 
@@ -170,19 +167,17 @@ public sealed partial class NbpGoldPriceClientWireMockTest
     public async Task GetLastPublishedBeforeAsync_CancelledBeforeTimeout_ThrowsOperationCanceledException()
     {
         // Arrange
-        _server.GivenSlowResponse(LastBeforePath);
-        // The real clock: the caller gives up before the server's real delay ends.
-        using var cts = TimeProviderCancellation.CreateSource(TimeProvider.System, TimeSpan.FromMilliseconds(100));
+        using var response = new HeldResponse(_server, LastBeforePath);
+        using var cts = new CancellationTokenSource();
         var sut = CreateSut();
 
-        // Act
-        // The real clock: the server answers on it.
-        var started = TimeProvider.System.GetTimestamp();
-        await Should.ThrowAsync<OperationCanceledException>(async () => await sut.GetLastPublishedBeforeAsync(LastBeforeDate, cts.Token));
-        var elapsed = TimeProvider.System.GetElapsedTime(started);
+        // Act: the caller cancels once the server holds the request
+        var call = sut.GetLastPublishedBeforeAsync(LastBeforeDate, cts.Token);
+        await response.ReceivedAsync();
+        await cts.CancelAsync();
 
-        // Assert
-        elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
+        // Assert: the call ends while the server still holds the response
+        await Should.ThrowAsync<OperationCanceledException>(HeldResponse.WithoutTheResponse(call));
     }
 
     [Fact]

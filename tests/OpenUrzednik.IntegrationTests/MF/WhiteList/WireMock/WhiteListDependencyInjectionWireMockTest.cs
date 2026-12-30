@@ -7,7 +7,6 @@ using Microsoft.Extensions.Http.Resilience;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.IntegrationTests.Nbp.WireMock;
 using OpenUrzednik.MF.WhiteList;
-using OpenUrzednik.TestCommon;
 using OpenUrzednik.Transport.Http;
 
 using Polly;
@@ -168,21 +167,19 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
     public async Task SearchByNipAsync_StandardHandlerTimesOut_ReturnsRequestTimeoutError()
     {
         // Arrange
-        _server.GivenSlowResponse(NipPath);
+        using var response = new HeldResponse(_server, NipPath);
         var sut = CreateSut(builder => AddStandardHandlerWithTheFilter(builder, options =>
         {
             options.AttemptTimeout.Timeout = TimeSpan.FromMilliseconds(200);
             options.TotalRequestTimeout.Timeout = TimeSpan.FromMilliseconds(500);
         }));
 
-        // Act
-        // The real clock: the server answers on it.
-        var started = TimeProvider.System.GetTimestamp();
-        var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
-        var elapsed = TimeProvider.System.GetElapsedTime(started);
+        // Act: the handler's timeouts run on the real clock (the container has no TimeProvider), so the test doesn't wait for the
+        // request: the client may give up before the server has it
+        var call = sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+        var result = await HeldResponse.WithoutTheResponse(call);
 
         // Assert
-        elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
         var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>();
         // The handler's limit isn't HttpClient.Timeout or the request deadline, so the error doesn't name one.
         error.Timeout.ShouldBeNull();
@@ -199,19 +196,17 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
     public async Task SearchByNipAsync_StandardHandlerAndCancelledBeforeTimeout_ThrowsOperationCanceledException()
     {
         // Arrange
-        _server.GivenSlowResponse(NipPath);
+        using var response = new HeldResponse(_server, NipPath);
         var sut = CreateSut(builder => AddStandardHandlerWithTheFilter(builder));
-        // The real clock: the caller gives up before the server's real delay ends.
-        using var cts = TimeProviderCancellation.CreateSource(TimeProvider.System, TimeSpan.FromMilliseconds(100));
+        using var cts = new CancellationTokenSource();
 
-        // Act
-        // The real clock: the server answers on it.
-        var started = TimeProvider.System.GetTimestamp();
-        await Should.ThrowAsync<OperationCanceledException>(async () => await sut.SearchByNipAsync(Nip, Date, cts.Token));
-        var elapsed = TimeProvider.System.GetElapsedTime(started);
+        // Act: the caller cancels once the server holds the request
+        var call = sut.SearchByNipAsync(Nip, Date, cts.Token);
+        await response.ReceivedAsync();
+        await cts.CancelAsync();
 
-        // Assert
-        elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
+        // Assert: the call ends while the server still holds the response
+        await Should.ThrowAsync<OperationCanceledException>(HeldResponse.WithoutTheResponse(call));
     }
 
     private static void AddCircuitBreaker(IHttpClientBuilder builder)
