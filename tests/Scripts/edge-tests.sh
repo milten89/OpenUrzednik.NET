@@ -452,6 +452,23 @@ else
   echo "edge-tests: no dotnet on PATH, so the Roslyn comparison cases (J15-J18) don't run" >&2
 fi
 
+# Stryker.NET 5.2.0's MTP runner can't start a test app that references the hang-dump extension (#586): every Stryker run sets
+# OPEN_URZEDNIK_MUTATION_RUN=true, and tests/Directory.Build.props leaves the extension out of the builds that see it.
+expect "J36 mutation: a Stryker run's environment sets OPEN_URZEDNIK_MUTATION_RUN=true and its own temp folder" 0 "" python3 -I -B -c 'import importlib.util, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("run", sys.argv[1]); run = importlib.util.module_from_spec(spec); sys.modules["run"] = run; spec.loader.exec_module(run)
+env = run.stryker_env(Path("/x/tmp"))
+sys.exit(0 if env["OPEN_URZEDNIK_MUTATION_RUN"] == "true" and env["TEMP"] == env["TMP"] == env["TMPDIR"] == str(Path("/x/tmp")) else 1)' "$repo/tests/Mutation/run.py"
+if command -v dotnet >/dev/null 2>&1; then
+  # Evaluation only (-getItem runs no target): nothing is restored or written in the checkout.
+  jproj="$repo/tests/OpenUrzednik.Core.Tests/OpenUrzednik.Core.Tests.csproj"
+  expect "J36b mutation: with OPEN_URZEDNIK_MUTATION_RUN=true a test project leaves out Microsoft.Testing.Extensions.HangDump, without it keeps it" 0 "" bash -c "
+    kept=\$(env -u OPEN_URZEDNIK_MUTATION_RUN dotnet msbuild '$jproj' -getItem:PackageReference) && left=\$(OPEN_URZEDNIK_MUTATION_RUN=true dotnet msbuild '$jproj' -getItem:PackageReference) &&
+    grep -q '\"Microsoft.Testing.Extensions.HangDump\"' <<< \"\$kept\" && grep -q '\"xunit.v3\"' <<< \"\$left\" && ! grep -q HangDump <<< \"\$left\""
+else
+  echo "edge-tests: no dotnet on PATH, so J36b (the hang-dump extension left out of Stryker's builds) doesn't run" >&2
+fi
+
 # ---------- K: .github/scripts/package_guard.py, on generated repositories ----------
 pg="$repo/.github/scripts/package_guard.py"
 kgit() { git -C "$1" -c user.name=t -c user.email=t@t "${@:2}"; }
@@ -1406,7 +1423,7 @@ expect "U5b stale_names: an unknown option is a usage error" 2 "unrecognized arg
 
 # ---------- V: tests/Mutation/scoped.py (the mutation-tester's scoped Stryker run), with a stub dotnet ----------
 # A repo with run.py, scoped.py, check.py and one shard `demo` (src/Demo; its config leaves out Polyfills/). The stub dotnet logs each
-# `stryker` call's arguments to vcalls, writes $V_REPORT (unless empty) as the run's report, sleeps $V_SLEEP and exits $V_EXIT; any
+# `stryker` call's arguments to vcalls (and its OPEN_URZEDNIK_MUTATION_RUN to vcalls.env), writes $V_REPORT (unless empty) as the run's report, sleeps $V_SLEEP and exits $V_EXIT; any
 # other call (run.py's Roslyn comparison) fails, so every changed file counts.
 v() { # v <name> -> the repo
   local d="$work/v $1"; rm -rf "$d"; mkdir -p "$d/tests/Mutation" "$d/.github/scripts" "$d/src/Demo/Polyfills" "$d/src/Other" "$d/vbin"
@@ -1419,12 +1436,13 @@ v() { # v <name> -> the repo
 #!/usr/bin/env bash
 [ "$1" = stryker ] || exit 1
 echo "$*" >> "$V_CALLS"
+echo "${OPEN_URZEDNIK_MUTATION_RUN:-unset}" >> "$V_CALLS.env"
 out=""; prev=""; for a in "$@"; do [ "$prev" = --output ] && out="$a"; prev="$a"; done
 if [ -n "${V_REPORT:-}" ]; then mkdir -p "$out/reports"; printf '%s' "$V_REPORT" > "$out/reports/mutation-report.json"; fi
 sleep "${V_SLEEP:-0}"
 exit "${V_EXIT:-0}"
 STUB
-  chmod +x "$d/vbin/dotnet"; printf 'artifacts/\nvbin/\nvcalls\n' > "$d/.gitignore"
+  chmod +x "$d/vbin/dotnet"; printf 'artifacts/\nvbin/\nvcalls\nvcalls.env\n' > "$d/.gitignore"
   git -C "$d" init -q -b develop && git -C "$d" -c user.name=t -c user.email=t@t add -A && git -C "$d" -c user.name=t -c user.email=t@t commit -qm base
   echo "$d"
 }
@@ -1438,6 +1456,7 @@ vreport() { # vreport <status>…: a report of one mutant per status in src/Demo
 d=$(v plain)
 expect "V1 scoped: a killed mutant passes, with the shard's config, -m for the file plus the config's exclusions, and -r json" 0 "" bash -c "$(declare -f vrun); out=\$(V_REPORT='$(vreport Killed)' vrun '$d' demo src/Demo/A.cs) && grep -q 'demo: Killed 1, Timeout 0, Survived 0' <<< \"\$out\" && grep -q -- '--config-file ../../tests/Mutation/stryker-demo.json .*-r json .*-m \*\*/Demo/A.cs -m !\*\*/Polyfills/\*\*' '$d/vcalls'"
 expect "V1b scoped: -m names the file's folder too, so a same-named file in another folder of the shard stays out" 0 "" bash -c "$(declare -f vrun); mkdir -p '$d/src/Demo/Sub'; echo 'class A3 {}' > '$d/src/Demo/Sub/A.cs'; rm -f '$d/vcalls'; V_REPORT='$(vreport Killed)' vrun '$d' demo src/Demo/Sub/A.cs >/dev/null && grep -q -- '-m \*\*/Sub/A.cs -m' '$d/vcalls' && python3 -I -B -c 'import importlib.util, sys; spec = importlib.util.spec_from_file_location(\"run\", sys.argv[1]); run = importlib.util.module_from_spec(spec); sys.modules[\"run\"] = run; spec.loader.exec_module(run); g = run.glob_to_regex(\"**/Demo/A.cs\"); sys.exit(0 if g.match(\"src/Demo/A.cs\") and not g.match(\"src/Demo/Sub/A.cs\") else 1)' '$d/tests/Mutation/run.py'; code=\$?; rm -rf '$d/src/Demo/Sub'; exit \$code"
+expect "V1c scoped: Stryker runs with OPEN_URZEDNIK_MUTATION_RUN=true, which keeps the hang-dump extension out of its builds (#586)" 0 "" bash -c "$(declare -f vrun); unset OPEN_URZEDNIK_MUTATION_RUN; rm -f '$d/vcalls.env'; V_REPORT='$(vreport Killed)' vrun '$d' demo src/Demo/A.cs >/dev/null && [ \"\$(cat '$d/vcalls.env')\" = true ]"
 expect "V2 scoped: a survivor and a NoCoverage mutant fail it (exit 1), each listed with file and line" 1 "src/Demo/A.cs:4 Survived Equality.*" bash -c "$(declare -f vrun); out=\$(V_REPORT='$(vreport Killed Survived NoCoverage)' vrun '$d' demo src/Demo/A.cs); code=\$?; echo \"\$out\"; grep -q 'src/Demo/A.cs:5 NoCoverage' <<< \"\$out\" && exit \$code"
 expect "V3 scoped: the report before a run (V2's) is kept as previous-mutation-report.json" 0 "" bash -c "$(declare -f vrun); V_REPORT='$(vreport Killed)' vrun '$d' demo src/Demo/A.cs >/dev/null && grep -q NoCoverage '$d/artifacts/mutation/scoped/demo/previous-mutation-report.json'"
 expect "V4 scoped: a file the shard doesn't mutate (excluded by its config, or another project's) is refused before Stryker runs" 2 "demo doesn't mutate: src/Demo/Polyfills/P.cs, src/Other/B.cs" bash -c "$(declare -f vrun); rm -f '$d/vcalls'; vrun '$d' demo src/Demo/Polyfills/P.cs src/Other/B.cs; code=\$?; [ ! -e '$d/vcalls' ] && exit \$code"
