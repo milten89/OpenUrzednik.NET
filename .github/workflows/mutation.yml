@@ -39,7 +39,7 @@ jobs:
       # stryker-net #3832), so parallel runners are the speed-up. Small shards share a runner (core also runs transport-http); a
       # project whose job would exceed 10 minutes is split into shards along its folders (the flat-file package: Archive/
       # with its pipelined decode and its block pipeline apart, Binary/ with its validator and its writer apart, Json/ and its
-      # tokenizer, Checks/, six groups of Stores/, the hash and its reader, the cold cache, the refresher and its store operations,
+      # tokenizer, Checks/, six groups of Stores/, the hash and its reader, SHA-512, the multi-buffer hashing, the cold cache, the refresher and its store operations,
       # the rest), each on its own runner; a shard whose mutants only some test folders or classes kill runs only those (its
       # config's test-case-filter).
       # Shared source (src/Identifiers, src/Privacy, src/Dates, src/Http) is mutated in its test-only host's shard, by its own tests,
