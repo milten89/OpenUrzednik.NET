@@ -1,10 +1,15 @@
+using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 
 /// <summary>
 /// A day of <see cref="WhiteListFlatFileMemoryStore"/>: both lists as sorted <see cref="WhiteListFlatFileHash"/> arrays on the managed
-/// heap, searched by interpolation on the first eight bytes (<see cref="InterpolationSearch"/>), then by binary search.
+/// heap, each with a 16-bit prefix index (<see cref="PrefixIndex"/>, #541) built in the pass that reads it. A lookup reads the bucket of
+/// the hash's prefix from the index and searches it by interpolation on the first eight bytes (<see cref="InterpolationSearch"/>), as
+/// the disk store does.
 /// </summary>
-internal sealed class ArrayDayLookup(WhiteListFlatFileDayInfo info, WhiteListFlatFileHash[] active, WhiteListFlatFileHash[] exempt) : DayLookup(info)
+internal sealed class ArrayDayLookup(WhiteListFlatFileDayInfo info, WhiteListFlatFileHash[] active, int[] activeIndex, WhiteListFlatFileHash[] exempt,
+    int[] exemptIndex) : DayLookup(info)
 {
     // Hashes read per call: 4 MB, so cancellation is checked between reads.
     private const int ReadBatch = 65_536;
@@ -29,9 +34,11 @@ internal sealed class ArrayDayLookup(WhiteListFlatFileDayInfo info, WhiteListFla
     {
         using var activeReader = openActive();
         using var exemptReader = openExempt();
-        var active = await ReadAllAsync(activeReader, info.ActiveCount, cancellationToken).ConfigureAwait(false);
-        var exempt = await ReadAllAsync(exemptReader, info.ExemptCount, cancellationToken).ConfigureAwait(false);
-        return new ArrayDayLookup(info, active, exempt);
+        var activeIndex = new int[PrefixIndex.BoundsLength];
+        var active = await ReadAllAsync(activeReader, info.ActiveCount, activeIndex, cancellationToken).ConfigureAwait(false);
+        var exemptIndex = new int[PrefixIndex.BoundsLength];
+        var exempt = await ReadAllAsync(exemptReader, info.ExemptCount, exemptIndex, cancellationToken).ConfigureAwait(false);
+        return new ArrayDayLookup(info, active, activeIndex, exempt, exemptIndex);
     }
 
     /// <summary>Reads <paramref name="info"/>'s counts of hashes from the two readers, which it disposes.</summary>
@@ -51,11 +58,14 @@ internal sealed class ArrayDayLookup(WhiteListFlatFileDayInfo info, WhiteListFla
     {
         // Managed arrays read from a checked day: no block can be damaged.
         damagedOffset = 0;
-        return Search(list == WhiteListFlatFileList.Active ? active : exempt, hash) ? Found : Missing;
+        var found = list == WhiteListFlatFileList.Active ? Search(active, activeIndex, hash) : Search(exempt, exemptIndex, hash);
+        return found ? Found : Missing;
     }
 
-    // The whole list; a day's counts are at most FlatFileLimits.MaxListCount (2^26), so they fit an array.
-    private static async Task<WhiteListFlatFileHash[]> ReadAllAsync(WhiteListFlatFileHashReader reader, long count, CancellationToken cancellationToken)
+    // The whole list and its prefix index (PrefixIndex.WriteBounds), in one pass: each batch's prefixes are counted right after the
+    // batch is read. A day's counts are at most FlatFileLimits.MaxListCount (2^26), so they fit an array.
+    private static async Task<WhiteListFlatFileHash[]> ReadAllAsync(WhiteListFlatFileHashReader reader, long count, int[] index,
+        CancellationToken cancellationToken)
     {
         var hashes = new WhiteListFlatFileHash[count];
         var position = 0;
@@ -65,22 +75,29 @@ internal sealed class ArrayDayLookup(WhiteListFlatFileDayInfo info, WhiteListFla
                 .ConfigureAwait(false);
             if (read == 0)
                 throw new EndOfStreamException("The day's working file ended before its list.");
+            PrefixIndex.Count(hashes.AsSpan(position, read), index);
             position += read;
         }
 
+        PrefixIndex.WriteBounds(index, hashes.Length);
         return hashes;
     }
 
-    // Interpolation on the key (the first eight bytes) finds the first hash whose key isn't below the hash's, with bounds of the whole
-    // range of a ulong: the list has no prefix index. The hashes with that key, which their other bytes tell apart, follow it.
-    private static bool Search(WhiteListFlatFileHash[] hashes, in WhiteListFlatFileHash hash)
+    // The bucket of the hash's prefix runs from its index entry to the next one (the last entry is the list's count). Interpolation on
+    // the key (the first eight bytes), with the bucket's bounds, finds the first hash whose key isn't below the hash's; the hashes with
+    // that key, which their other bytes tell apart, follow it.
+    private static bool Search(WhiteListFlatFileHash[] hashes, int[] index, in WhiteListFlatFileHash hash)
     {
         var key = hash.Key;
-        for (var i = InterpolationSearch.LowerBound(default(Keys), hashes, hashes.Length, ulong.MinValue, ulong.MaxValue, key);
-            i < hashes.Length && hashes[i].Key == key;
+        var prefix = PrefixIndex.Of(key);
+        var start = index[prefix];
+        var bucket = new ReadOnlySpan<WhiteListFlatFileHash>(hashes, start, index[prefix + 1] - start);
+        var lowKey = MappedDayLookup.BucketLowKey(prefix);
+        for (var i = InterpolationSearch.LowerBound(default(Keys), bucket, bucket.Length, lowKey, MappedDayLookup.BucketHighKey(lowKey), key);
+            i < bucket.Length && bucket[i].Key == key;
             i++)
         {
-            if (hashes[i].Equals(hash))
+            if (bucket[i].Equals(hash))
                 return true;
         }
 

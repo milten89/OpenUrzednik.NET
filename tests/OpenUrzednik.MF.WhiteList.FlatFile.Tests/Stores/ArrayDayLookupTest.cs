@@ -104,6 +104,36 @@ public sealed class ArrayDayLookupTest
         lookup.Find([WhiteListFlatFileHash.FromBytes(active[1])]).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
     }
 
+#if NET
+    // The memory store's lookup allocates nothing per call: the prefix index's bucket is a span of the array (performance.md, #541).
+    [Fact]
+    public async Task Find_ActiveExemptAndMissingHashes_AllocatesNothing()
+    {
+        // Arrange
+        Assert.SkipWhen(ThreadAllocations.UnderStryker, ThreadAllocations.SkippedUnderStryker);
+        var faker = new Faker().WithConstantSeed();
+        var active = SortedHashes(faker, 300);
+        var exempt = SortedHashes(faker, 30);
+        using var activeReader = Reader(active);
+        using var exemptReader = Reader(exempt);
+        using var lookup = await ArrayDayLookup.ReadAsync(Info(active.Length, exempt.Length), activeReader, exemptReader, TestContext.Current.CancellationToken);
+        WhiteListFlatFileHash[] activeHashes = [StoreDays.Hash(active[150])];
+        WhiteListFlatFileHash[] exemptHashes = [StoreDays.Hash(exempt[15])];
+        WhiteListFlatFileHash[] missingHashes = [StoreDays.Hash(Neighbour(active[150], 1))];
+
+        // Act
+        var allocated = ThreadAllocations.Measure(() =>
+        {
+            lookup.Find(activeHashes);
+            lookup.Find(exemptHashes);
+            lookup.Find(missingHashes);
+        });
+
+        // Assert
+        allocated.ShouldBe(0, "a lookup allocates nothing per call: no result object, no enumerator, no array copy (performance.md)");
+    }
+#endif
+
     private static WhiteListFlatFileDayInfo Info(long activeCount, long exemptCount) => new(SampleDay.ToPublicDate(), 5000, [], activeCount, exemptCount);
 
     // A reader of the hashes, one after another from the stream's start, its reads late as `schedule` says.
