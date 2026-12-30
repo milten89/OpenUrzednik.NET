@@ -799,6 +799,12 @@ expect "N4c check: --full on Windows also builds the benchmarks for net472, befo
 expect "N4d check: --full on Windows builds every net472 project with TreatWarningsAsErrors, as CI does" 0 "" bash -c "out=\$(CHECK_PY_PLATFORM=win32 python3 -I -B '$chk' --list --full) &&
   [ \"\$(grep -c 'dotnet build .* --framework net472' <<< \"\$out\")\" -gt 1 ] &&
   ! grep 'dotnet build .* --framework net472' <<< \"\$out\" | grep -qv -- '-p:TreatWarningsAsErrors=true'"
+expect "N4e check: the net10.0 test run takes a hang dump after 10 minutes, into the output folder (#586)" 0 \
+  "^        dotnet test OpenUrzednik.slnx --framework net10.0 --no-build --results-directory $work/check-output/test-results --hangdump --hangdump-timeout 10m --hangdump-type Heap$" \
+  nlist linux --fast
+expect "N4f check: --full on Windows: the net472 test run takes the same hang dump" 0 \
+  "^        dotnet test --test-modules tests/\*/bin/Debug/net472/OpenUrzednik\.\*Tests\.exe --results-directory $work/check-output/test-results --hangdump --hangdump-timeout 10m --hangdump-type Heap$" \
+  nlist win32 --full
 expect "N4b check: --full on Windows skips the edge tests with a pointer to WSL 2" 0 "^SKIP  edge tests  \(needs Linux or macOS.*WSL 2" nlist win32 --full
 expect "N5 check: --base reaches the mutation selection" 0 "run.py --changed-since upstream/develop --all" nlist linux --full --base upstream/develop
 expect "N5b check: an empty --base is a usage error" 2 "needs a ref" nlist linux --full --base ""
@@ -810,6 +816,7 @@ printf '#!/usr/bin/env bash\nif [ "$1" = build ] && [ -n "${NTOUCH:-}" ]; then e
 nrun() { rm -f "$work/n-calls"; PATH="$work/nbin:$PATH" NFAIL="${1:-}" NRUNTIMES="${2-10.0.0}" python3 -I -B "$chk" --fast --base HEAD; }   # nrun [fail] [runtimes]
 expect "N7 check: every step passes" 0 "4 passed, 0 failed, 0 skipped" nrun
 expect "N7b check: a re-run gives the same result" 0 "4 passed, 0 failed, 0 skipped" nrun
+expect "N7c check: ... and the test run's dotnet call carries the hang-dump options" 0 "" bash -c "grep -qx -- 'test OpenUrzednik.slnx --framework net10.0 --no-build --results-directory $work/check-output/test-results --hangdump --hangdump-timeout 10m --hangdump-type Heap' '$work/n-calls'"
 expect "N8 check: a failed build skips the tests and the format check that need it" 1 "SKIP  test net10.0 +needs a passing 'build net10.0'" nrun build
 expect "N8b check: ... and the summary counts it" 1 "1 passed, 1 failed, 2 skipped" nrun build
 expect "N9 check: a failed test run still runs the format check" 1 "PASS  format" nrun test
