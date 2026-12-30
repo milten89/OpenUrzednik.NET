@@ -88,7 +88,7 @@ public class NamespacesTest
         foreach (var suffix in IntegrationSuffixes)
         {
             if (assemblyName.EndsWith(suffix, StringComparison.Ordinal))
-                return assemblyName[..^suffix.Length];
+                return assemblyName.Substring(0, assemblyName.Length - suffix.Length);
         }
 
         return null;
