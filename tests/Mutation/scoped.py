@@ -127,8 +127,8 @@ def run_shard(shard, files: list[str]) -> tuple[object, float]:
         command += ["-m", glob]
     log = output / "stryker.log"
     log.unlink(missing_ok=True)
-    # Each run gets its own TEMP, as in run.py (the MTP runner's mutant file, sn#3818).
-    env = {**os.environ, "TEMP": str(temp), "TMP": str(temp), "TMPDIR": str(temp)}
+    # Its own TEMP and the mutation-run variable, as in run.py (the MTP runner's mutant file, sn#3818; the hang-dump extension, #586).
+    env = run.stryker_env(temp)
     started = time.time()
     print(f"{shard.name} · {len(files)} file(s) · started {tools.clock(started)} · log {tools.shown(log)}", flush=True)
 
