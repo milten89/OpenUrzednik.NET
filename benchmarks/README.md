@@ -6,9 +6,9 @@
 2. whether a SQLite store earns a package of its own;
 3. the cold-cache format: the ministry's `.7z` or the library's binary day file.
 
-It also measures the package's real pipeline through `InternalsVisibleTo`: the JSON decoder, the binary day writer and validator, the hash reader, `WhiteListFlatFileHash`, hex decoding, the 7z path, the archive checksum and the download. Published runs are indexed in [`docs/benchmarks/`](../docs/benchmarks/README.md).
+It also measures the package's real pipeline through `InternalsVisibleTo`: the JSON decoder, the binary day writer and validator, the hash reader, `WhiteListFlatFileHash`, hex decoding, the 7z path, the archive checksum and the download. With `OpenUrzednik.Benchmarks.ThirdParty` it compares the package with another offline White List library ([library comparison](#library-comparison), #465). Published runs are indexed in [`docs/benchmarks/`](../docs/benchmarks/README.md).
 
-The project is a console app in the solution: CI builds it for net10.0 and net472 and never runs it, and it is never packed. `BenchmarkDotNet`, `Microsoft.Data.Sqlite` and `System.IO.Hashing` (#464's XXH128) are referenced here and nowhere else.
+The project is a console app in the solution: CI builds it for net10.0 and net472 and never runs it, and it is never packed. `Microsoft.Data.Sqlite` and `System.IO.Hashing` (#464's XXH128) are referenced here and nowhere else; `BenchmarkDotNet` here and in `OpenUrzednik.Benchmarks.ThirdParty`, which CI builds for net10.0 and never runs either.
 
 ## Requirements
 
@@ -74,6 +74,7 @@ Quote the filter in bash, so the shell doesn't expand `*`. Without `--filter`, B
 | Class | Question | What one operation is |
 |---|---|---|
 | `LookupBenchmarks` | 1, 2 | One lookup in each store (`Store`), warm: an exact hit of each list, a miss, and 24 candidates (all misses) one by one and in one batch (SQLite's batch is one `IN (…)` query per list). `LibraryDisk`, `LibraryDiskRandomAccess` (the same store with `ReadMethod = RandomAccess`, #480) and `LibraryMemory` are the package's own `WhiteListFlatFileDiskStore` and `WhiteListFlatFileMemoryStore` (#322), through their public `FindAsync`. |
+| `CheckComparisonBenchmarks`, `PrepareComparisonBenchmarks` | #465 | The package's side of the [library comparison](#library-comparison): whole checks on the pairs `pairs` picked, and the day from download to a ready store. |
 | `VerifierBenchmarks` | #322 | One check by the package's `WhiteListFlatFileVerifier` on each built-in store (`Store`): a NIP and an account at a bank without masks (one chain), at the bank with the most masks (one chain, then one per mask), and a NIP alone. |
 | `ImportBenchmarks` | 1, 2 | A verified binary day file into each store (`Target`): a rename, a copy, each with the flush to the disk the package adds since #498 (`DiskRenameFlushed`: the just-written file flushed, then renamed; `DiskCopyFlushed`: the copy, then flushed), loading the managed arrays through the reader, a SQLite bulk insert in one transaction (journal and `synchronous` off, as the prototype store builds its image, so the insert time excludes durability), and the package's own `WhiteListFlatFileMemoryStore.ImportAsync` (`LibraryMemory`, #541: a day `OpenBinaryAsync` opened before the iteration, so only the store's load is timed, and `Allocated` is what the load allocates: the day's arrays (with #541, also its prefix indexes) and the reader's buffers; it uses only public API, so it runs on builds before #541 too). |
 | `ColdFormatBenchmarks` | 3 | A restore through the public API (`Format`): `OpenArchiveAsync` from the `.7z`, `OpenBinaryAsync` from the binary day file, and from its GZip and Brotli images (ideas; Brotli on .NET only). |
@@ -149,6 +150,45 @@ uv run benchmarks/compare.py base.json new.json --filter LookupBenchmarks --metr
 
 It matches benchmarks by class, method, parameters and runtime, prints the mean, the allocated bytes and the 99th percentile of each with the change in percent, and exits with 1 when a chosen metric grew by more than the threshold (default 10%). The 99th percentile comes from the actual workload iterations in the export, since BenchmarkDotNet's own statistics stop at P95. To show a change helps, run the same classes on the same machine before and after it, or against a stored run in `docs/benchmarks/`. Numbers from different machines don't compare.
 
+## Library comparison
+
+[#465](https://github.com/milten89/OpenUrzednik.NET/issues/465) compares the package with [PolishOpenData.BialaLista.Offline](https://www.nuget.org/packages/PolishOpenData.BialaLista.Offline/1.12.0) 1.12.0 (MIT licence), the only other offline White List library #465 found on nuget.org (29.12.2026); #595 checked that it works and that its answers match the API's. Its public API is check-level only (`PrepareAsync`, `CheckAsync`, `CheckManyAsync`), so the comparison measures whole checks and the preparation of a day, not lookups behind `IHashStore`.
+
+The library depends on SharpCompress 1.0.0 (unlisted on nuget.org), which replaces the package's 0.50.12 in any project that references both, and the package's 7z code doesn't build against it. So its side has a project of its own, `OpenUrzednik.Benchmarks.ThirdParty` (net10.0 only), which references the library and BenchmarkDotNet and nothing of ours, and compiles in this project's data set, runner, loopback server and comparison files (`Comparison/`). `Directory.Packages.props` pins the library's version, and Dependabot leaves it alone: a new version goes with a new run.
+
+Both sides have a class of the same name with the same methods, so [`compare.py`](compare.py) pairs their results:
+
+| Class | What one operation is |
+|---|---|
+| `CheckComparisonBenchmarks` | One whole check of a NIP and an account: a listed pair (`CheckListed`), a made-up account at the bank with the most masks (`CheckMissAtMaskedBank`: one chain, then one per mask, nothing found), and a pair found through a virtual-account mask (`CheckVirtualHit`). `CheckMany` checks 1,024 pairs (every pair of `comparison.txt`, repeated) spread over the cores and reports the time per check: the library's `CheckManyAsync`, which uses `Parallel.For`, and `Parallel.For` over the package's verifier, which has no batch method. The package runs with its default options (the Balanced profile) on its default disk store (the day file mapped). The library uses its index of the day, built by the first run from the data set's `.7z` and kept in `<data set>/thirdparty/PolishOpenData.BialaLista.Offline-<version>/`. |
+| `PrepareComparisonBenchmarks` | The day from download to a ready store, in an empty folder: the package's `WhiteListFlatFileRefresher.RefreshAsync` (download, decode and check, import into the default disk store; no archive store) and the library's `PrepareAsync` (download, check and decode, write its index). Both download the data set's `.7z` from the loopback server of `DownloadBenchmarks`, through a handler that refuses every other request, so the network stays out of the numbers and the ministry's host is never asked. `Allocated` is what one preparation allocates; the peak working set isn't measured. |
+
+Both sides run on a clock fixed on the data set's day: the library refuses a day more than 30 days before its today, and the package's verifier and download client check the day too, so a kept data set stays usable.
+
+### Pairs
+
+The day's file holds only hashes, so a listed pair can't come from it. `pairs` reads a candidate file with one `[label;]nip;account` per line (digits only, `#` for a comment): `--candidates <file>`, else `OUN_BENCH_CHECK_PAIRS`, else `check-pairs.txt` in the cache folder. Keep it there with the data, never in the repository. The package's verifier checks every pair on the data set's day. The first pair on the active list without a mask becomes the listed pair, the first found through a mask the virtual-account hit, and the miss is a made-up NIP with a made-up account at the bank with the most masks, as in `VerifierBenchmarks`. `pairs` writes these three, then every other candidate the package can check, with the package's answers, to `comparison.txt` in the data set's folder. Nothing calls the White List API: each side checks every pair of the file in its global setup and stops when an answer differs. The candidates must be on the list on the data set's day. The pairs #595 checked against the API on 30.12.2026 (large companies' published accounts and two banks' virtual-account masks) give the same answers on the real data set's day, 14.12.2026.
+
+```bash
+dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- pairs --data real [--candidates <file>]
+```
+
+### Overnight run
+
+Run both sides on an idle machine from `benchmarks/` (the .NET 11 SDK, as `run` needs), one after the other, with the same job and runtime:
+
+```bash
+cd benchmarks
+dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- prepare --real --date 2026-12-14     # reuses a prepared day
+dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- pairs --data real
+dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- run --data real --filter '*Comparison*' --job medium --runtimes net10.0 --exporters json markdown
+dotnet run -c Release --project OpenUrzednik.Benchmarks.ThirdParty -- run --data real --filter '*' --job medium --runtimes net10.0 --exporters json markdown
+uv run compare.py ../artifacts/benchmarks/results/OpenUrzednik.Benchmarks.Comparison.CheckComparisonBenchmarks-report-full-compressed.json \
+  ../artifacts/benchmarks/results/OpenUrzednik.Benchmarks.ThirdParty.CheckComparisonBenchmarks-report-full-compressed.json --threshold 0
+```
+
+`compare.py` then shows the library's numbers against the package's (the same for `PrepareComparisonBenchmarks`); its exit code means nothing here. The library's first check run builds its index (about a minute), and its index stays for later runs. The package's side also runs on .NET Framework (`--runtimes net10.0 net472`); the library's side doesn't, since this comparison builds only its net10.0 side.
+
 ## Adding a store
 
-The prototype stores implement one internal interface, `Stores/IHashStore.cs`: `Find` (the list holding a hash, the active list first) and `FindFirst` (the first of the candidates found, in one call). Another library's lookup becomes one more `StoreKind` and one case in `HashStores.Open`. Give it an image in `prepare` if it needs one, and `verify`, the lookup benchmarks and the scenarios pick it up. Reference its package from this project only.
+The prototype stores implement one internal interface, `Stores/IHashStore.cs`: `Find` (the list holding a hash, the active list first) and `FindFirst` (the first of the candidates found, in one call). Another library's lookup becomes one more `StoreKind` and one case in `HashStores.Open`; a library that keeps its lookup internal gets a comparison of whole checks instead ([library comparison](#library-comparison)). Give it an image in `prepare` if it needs one, and `verify`, the lookup benchmarks and the scenarios pick it up. Reference its package from this project only.
