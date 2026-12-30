@@ -6,6 +6,7 @@ using FsCheck;
 using FsCheck.Fluent;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.TestCommon;
 using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;

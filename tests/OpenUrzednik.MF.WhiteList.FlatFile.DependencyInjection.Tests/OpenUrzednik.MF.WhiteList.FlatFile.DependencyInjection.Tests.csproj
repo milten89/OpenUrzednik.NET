@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection\OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection.csproj" />
+    <ProjectReference Include="..\OpenUrzednik.TestCommon\OpenUrzednik.TestCommon.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Polly.RateLimiting, for its rejection type; the package itself only references Polly.Core. -->
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
+  </ItemGroup>
+
+  <!-- The flat-file tests' 7z fixture of the ministry's test day (its provenance is in Fixtures/PROVENANCE.md there), embedded under
+       its file name. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\OpenUrzednik.MF.WhiteList.FlatFile.Tests\Fixtures\valid.7z" LogicalName="valid.7z" Link="Fixtures\valid.7z" />
+  </ItemGroup>
+
+</Project>

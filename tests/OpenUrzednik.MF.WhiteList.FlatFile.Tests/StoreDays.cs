@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 

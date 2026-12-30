@@ -88,7 +88,7 @@ public sealed class WhiteListFlatFileOptions
     /// <see cref="WhiteListFlatFileProfile.Memory"/> or <see cref="WhiteListFlatFileProfile.Speed"/>. It sets the defaults of the
     /// options where speed costs memory or threads, today <see cref="MaxMaskCandidateThreads"/>, <see cref="ValidatorSecondThread"/>,
     /// <see cref="DecodeMethod"/> and the disk store's <see cref="WhiteListFlatFileDiskStoreOptions.ReadMethod"/> (which the store takes
-    /// from whoever builds it, not from these options); an option set on its own wins over the profile.
+    /// from the dependency injection package that builds it, not from these options); an option set on its own wins over the profile.
     /// </summary>
     public WhiteListFlatFileProfile Profile { get; set; }
 

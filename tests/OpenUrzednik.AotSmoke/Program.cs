@@ -309,6 +309,63 @@ using (var provider = whiteListServices.BuildServiceProvider())
     Check("di: mf white list keyed client", keyedSearch.IsSuccess, Describe(keyedSearch));
 }
 
+// The same for the White List flat file: a default setup on the disk stores with the ministry's archive format (Use…ArchiveFormat),
+// a ministry archive store (Use…MinistryArchiveStore) and a retention policy of the app's own (Use…RetentionPolicy), and a keyed one
+// on the memory store, so ActivatorUtilities builds the format, the stores and the policy as native code.
+var flatFileDiRoot = Path.Join(Path.GetTempPath(), "oun-aot-flat-file-di-" + Guid.NewGuid().ToString("N"));
+try
+{
+    var flatFileServices = new ServiceCollection();
+    flatFileServices.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Debug));
+    var retentionCalls = new SmokeRetentionCalls();
+    flatFileServices.AddSingleton(retentionCalls);
+    flatFileServices.AddOpenUrzednikMFWhiteListFlatFile(options => options.WorkDirectory = Path.Join(flatFileDiRoot, "work"))
+        .ConfigurePrimaryHttpMessageHandler(() => new FixtureHandler())
+        .UseOpenUrzednikMFWhiteListFlatFileStore<WhiteListFlatFileDiskStore, WhiteListFlatFileDiskStoreOptions>(options => options.Directory = Path.Join(flatFileDiRoot, "hot"))
+        .UseOpenUrzednikMFWhiteListFlatFileArchiveStore<WhiteListFlatFileDiskArchiveStore, WhiteListFlatFileDiskArchiveStoreOptions>(
+            options => options.Directory = Path.Join(flatFileDiRoot, "cold"))
+        .UseOpenUrzednikMFWhiteListFlatFileArchiveFormat<WhiteListFlatFileMinistryArchiveFormat>()
+        .UseOpenUrzednikMFWhiteListFlatFileMinistryArchiveStore<WhiteListFlatFileDiskArchiveStore, WhiteListFlatFileDiskArchiveStoreOptions>(
+            options => options.Directory = Path.Join(flatFileDiRoot, "originals"))
+        .UseOpenUrzednikMFWhiteListFlatFileRetentionPolicy<SmokeRetentionPolicy>();
+    flatFileServices.AddKeyedOpenUrzednikMFWhiteListFlatFile("tenant", options => options.WorkDirectory = Path.Join(flatFileDiRoot, "tenant-work"))
+        .ConfigurePrimaryHttpMessageHandler(() => new FixtureHandler())
+        .UseOpenUrzednikMFWhiteListFlatFileStore<WhiteListFlatFileMemoryStore>()
+        .UseOpenUrzednikMFWhiteListFlatFileArchiveStore<WhiteListFlatFileDiskArchiveStore, WhiteListFlatFileDiskArchiveStoreOptions>(
+            options => options.Directory = Path.Join(flatFileDiRoot, "tenant-cold"));
+    using (var provider = flatFileServices.BuildServiceProvider())
+    {
+        foreach (var key in new[] { "", "tenant" })
+        {
+            var refresher = key.Length == 0 ? provider.GetRequiredService<IWhiteListFlatFileRefresher>() : provider.GetRequiredKeyedService<IWhiteListFlatFileRefresher>(key);
+            var verifier = key.Length == 0 ? provider.GetRequiredService<IWhiteListFlatFileVerifier>() : provider.GetRequiredKeyedService<IWhiteListFlatFileVerifier>(key);
+            var refreshed = await refresher.RefreshAsync(new DateTime(2019, 11, 21));
+            var checkedPair = await verifier.CheckNipBankAccountAsync("1120000411", "33144010558221640315760086", new DateTime(2019, 11, 21));
+            Check($"di: mf white list flat file {(key.Length == 0 ? "default" : "keyed")} setup refreshes the test day and finds a test pair exempt",
+                refreshed.IsSuccess && checkedPair.IsSuccess && checkedPair.Value.VatStatus == VatStatus.Exempt, Describe(refreshed) + " " + Describe(checkedPair));
+        }
+    }
+
+    // The ministry's archive format keeps the .7z itself: its signature starts the cold cache's file.
+    var coldArchive = Path.Join(flatFileDiRoot, "cold", "20191121.archive");
+    var signature = File.Exists(coldArchive) ? (await File.ReadAllBytesAsync(coldArchive)).Take(6).ToArray() : [];
+    Check("di: mf white list flat file Use…ArchiveFormat keeps the ministry's archive in the cold cache",
+        signature is [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C], Convert.ToHexString(signature));
+
+    // The ministry archive store keeps the .7z of the download, and the default setup's refresh asked the app's own policy.
+    var original = Path.Join(flatFileDiRoot, "originals", "20191121.archive");
+    var originalSignature = File.Exists(original) ? (await File.ReadAllBytesAsync(original)).Take(6).ToArray() : [];
+    Check("di: mf white list flat file Use…MinistryArchiveStore keeps the ministry's archive",
+        originalSignature is [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C], Convert.ToHexString(originalSignature));
+    Check("di: mf white list flat file Use…RetentionPolicy builds the app's policy and the refresh asks it",
+        retentionCalls.Count == 1, Invariant($"{retentionCalls.Count} call(s)"));
+}
+finally
+{
+    if (Directory.Exists(flatFileDiRoot))
+        Directory.Delete(flatFileDiRoot, recursive: true);
+}
+
 // 4. Metrics: MeterMetrics creates an instrument from a measurement and records its value and tags.
 var measurements = new List<(string Instrument, double Value, int Tags)>();
 using (var meterListener = new System.Diagnostics.Metrics.MeterListener())
@@ -412,6 +469,29 @@ internal sealed class FixtureHandler(HttpStatusCode? status = null, string? reso
 }
 
 // A measurement as the library creates them (theirs are internal to each provider).
+// A retention policy of the app's own, which the DI package builds with ActivatorUtilities from a service of the container; it keeps
+// the newest two days, as the default policy does, and counts its calls.
+[SuppressMessage("Performance", "CA1812:Avoid uninstantiated internal classes", Justification = "The DI package creates it with ActivatorUtilities.")]
+internal sealed class SmokeRetentionPolicy(SmokeRetentionCalls calls) : IWhiteListFlatFileRetentionPolicy
+{
+    private readonly WhiteListFlatFileNewestDaysRetentionPolicy _newest = new(2);
+
+    public IReadOnlyList<DateTime> SelectDaysToDelete(WhiteListFlatFileRetentionContext context)
+    {
+        calls.Add();
+        return _newest.SelectDaysToDelete(context);
+    }
+}
+
+internal sealed class SmokeRetentionCalls
+{
+    private int _count;
+
+    public int Count => Volatile.Read(ref _count);
+
+    public void Add() => Interlocked.Increment(ref _count);
+}
+
 internal sealed class SmokeMeasurement : OpenUrzednik.Core.Telemetry.IOpenUrzednikHistogramMeasurement
 {
     public string Name => "openurzednik.smoke.duration";

@@ -31,7 +31,7 @@ public sealed class WhiteListFlatFileDiskStoreOptions
     /// How the store reads a day file for lookups: <see cref="WhiteListFlatFileReadMethod.MemoryMapped"/> maps it,
     /// <see cref="WhiteListFlatFileReadMethod.RandomAccess"/> reads it with file reads and keeps the prefix indexes in memory. When
     /// <see langword="null"/> (the default), the store maps the file. With a profile, <see langword="null"/> means the read method of the
-    /// app's profile, set by whoever builds the store (the dependency injection package from the flat-file options): the
+    /// app's profile, which the dependency injection package sets when it builds the store from the flat-file options: the
     /// <see cref="WhiteListFlatFileProfile.Memory"/> profile reads with file reads and the others map. A value set here wins over the
     /// profile (ADR-0027).
     /// </summary>

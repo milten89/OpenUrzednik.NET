@@ -68,6 +68,35 @@ public sealed partial class MappedDayLookupTest
         exemptMatch.Value.ShouldBe(WhiteListFlatFileMatch.Exempt(0));
     }
 
+    [Fact]
+    public async Task Find_HashNotInItsNonEmptyBuckets_ReturnsNone()
+    {
+        // Arrange: active hash 10 and exempt hash 50 with another last byte: each prefix's bucket holds a hash, so the lookup searches a
+        // bucket and doesn't find it, where an empty bucket answers before any search.
+        var (path, active, exempt) = await BlockDays.CreateAsync(_directory);
+        var absentActive = WithOtherLastByte(active[10]);
+        var absentExempt = WithOtherLastByte(exempt[50]);
+        active.ShouldNotContain(absentActive);
+        exempt.ShouldNotContain(absentExempt);
+        using var lookup = MappedDayLookup.Open(path, FlatFileSamples.SampleDay).Value;
+
+        // Act
+        var activeResult = lookup.Find([absentActive]);
+        var exemptResult = lookup.Find([absentExempt]);
+
+        // Assert
+        activeResult.Value.ShouldBe(WhiteListFlatFileMatch.None);
+        exemptResult.Value.ShouldBe(WhiteListFlatFileMatch.None);
+    }
+
+    private static WhiteListFlatFileHash WithOtherLastByte(WhiteListFlatFileHash hash)
+    {
+        var bytes = new byte[WhiteListFlatFileHash.Size];
+        hash.CopyTo(bytes);
+        bytes[WhiteListFlatFileHash.Size - 1] ^= 0x01;
+        return StoreDays.Hash(bytes);
+    }
+
     private Task<(string Path, List<WhiteListFlatFileHash> Active, List<WhiteListFlatFileHash> Exempt)> MinistryCopyAsync() => StoreDays.MinistryCopyAsync(_directory);
 
     private static BinaryDayLayout Layout(string path)

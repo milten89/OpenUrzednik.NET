@@ -308,7 +308,7 @@ var client = new WhiteListFlatFileDownloadClient(httpClient, options); // the pr
 | Profile | For | A check's mask candidates | Disk store | Check of a day file | Decode of an archive (every refresh) |
 |---|---|---|---|---|---|
 | `Balanced` (the default) | A server that runs many checks at once | On the calling thread | Maps the day file | Structural checks on a second thread | One stream |
-| `Memory` | A small container or a low memory limit | On the calling thread | Meant to read the day file with file reads (`RandomAccess`, the prefix indexes in memory); set `ReadMethod` yourself for now, as [below](#options-a-profile-sets) says | One thread | One stream |
+| `Memory` | A small container or a low memory limit | On the calling thread | Reads the day file with file reads (`RandomAccess`, the prefix indexes in memory) when the dependency injection package builds the store; a store you build yourself needs `ReadMethod` set, as [below](#options-a-profile-sets) says | One thread | One stream |
 | `Speed` | An app that waits on one check at a time | Spread over the cores | Maps the day file | Structural checks on a second thread | A pipeline: a thread of its own decompresses while the calling flow decodes the JSON and writes the day file; one stream with fewer than 3 logical processors |
 
 Resource use, which differs between the profiles in the threads, the private memory of a refresh and the working set; the disk is the same in every profile:
@@ -346,7 +346,7 @@ var storeOptions = new WhiteListFlatFileDiskStoreOptions
 };
 ```
 
-The disk store takes no `WhiteListFlatFileOptions`, so it doesn't see the profile: its `ReadMethod` is `null` (it maps the day file) unless you set it. `Profile = Memory` doesn't switch the disk store yet: nothing in this package applies the profile to the store, so an app that builds the store sets `ReadMethod = RandomAccess` itself, until a builder of the store (#360) uses the profile.
+The disk store takes no `WhiteListFlatFileOptions`, so it doesn't see the profile: built with `new`, its `ReadMethod` is `null` (it maps the day file) unless you set it, so with `Profile = Memory` set `ReadMethod = RandomAccess` yourself. The [dependency injection package](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection/README.md) applies the profile when it builds the store: a `ReadMethod` left `null` becomes `RandomAccess` with `Memory` and `MemoryMapped` with the others, and one you set through its `UseOpenUrzednikMFWhiteListFlatFileStore` wins.
 
 | Option | `Balanced` | `Memory` | `Speed` | What it changes |
 |---|---|---|---|---|

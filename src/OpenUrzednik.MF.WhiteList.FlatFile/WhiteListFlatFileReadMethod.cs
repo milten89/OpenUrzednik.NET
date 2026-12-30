@@ -16,8 +16,8 @@ public enum WhiteListFlatFileReadMethod
     MemoryMapped = 0,
 
     /// <summary>
-    /// The day file is read with file reads (what the <see cref="WhiteListFlatFileProfile.Memory"/> profile is meant to use, once the
-    /// store is built from the profile): the two prefix indexes (512 KiB) are read into memory once, and a lookup reads the one bucket
+    /// The day file is read with file reads (the default of the <see cref="WhiteListFlatFileProfile.Memory"/> profile when the dependency
+    /// injection package builds the store): the two prefix indexes (512 KiB) are read into memory once, and a lookup reads the one bucket
     /// of each list it searches (about 3 KB in today's active list) with one positioned read. Nothing is mapped, so the process holds
     /// far less memory (a prototype of this design measured about 73 MB of working set against about 300 MB mapped, .NET 10, Windows;
     /// #464), and a container's memory limit can't stall it. A lookup takes about 4 to 7 µs (.NET 10, Windows) instead of about

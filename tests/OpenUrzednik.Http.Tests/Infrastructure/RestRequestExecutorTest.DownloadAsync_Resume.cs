@@ -662,7 +662,7 @@ public partial class RestRequestExecutorTest
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task DownloadAsync_Resume_NegativeMaxResumes_ThrowsArgumentOutOfRangeExceptionAndSendsNothing(bool displayPath)
+    public async Task DownloadAsync_Resume_NegativeMaxResumes_ThrowsArgumentOutOfRangeExceptionFromTheCallAndSendsNothing(bool displayPath)
     {
         // Arrange
         using var httpClient = CreateResumeClient(out var handler, new HttpResponseMessage(HttpStatusCode.OK));
@@ -670,9 +670,7 @@ public partial class RestRequestExecutorTest
         var sut = CreateConnection(httpClient, _telemetryProvider, _timeProvider);
 
         // Act
-        var exception = await Should.ThrowAsync<ArgumentOutOfRangeException>(() => displayPath
-            ? sut.DownloadAsync(ArchivePath, ArchivePath, destination, 10, maxResumes: -1, cancellationToken: TestContext.Current.CancellationToken)
-            : sut.DownloadAsync(ArchivePath, destination, 10, maxResumes: -1, cancellationToken: TestContext.Current.CancellationToken));
+        var exception = await ShouldThrowFromTheCallAsync<ArgumentOutOfRangeException>(() => CallDownloadAsync(sut, ArchivePath, displayPath, destination, 10, maxResumes: -1));
 
         // Assert
         exception.ParamName.ShouldBe("maxResumes");
