@@ -12,11 +12,14 @@ using Microsoft.Extensions.Time.Testing;
 
 using NSubstitute;
 
+using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Http.Infrastructure;
 using OpenUrzednik.TestCommon;
 using OpenUrzednik.TestCommon.Extensions;
+
+using Shouldly;
 
 namespace OpenUrzednik.Http.Tests.Infrastructure;
 
@@ -48,6 +51,52 @@ public partial class RestRequestExecutorTest
         handler = stub.Sent;
         return new HttpClient(stub) { BaseAddress = new Uri(baseAddress) };
     }
+
+    // Returns the exception the call throws itself, before a task exists (#452). A call that returns a task, even a faulted one,
+    // fails the test once that task has finished, so the task never runs on against a stream the test has disposed.
+    private static async Task<TException> ShouldThrowFromTheCallAsync<TException>(Func<Task> call)
+        where TException : Exception
+    {
+        Task? returned = null;
+        try
+        {
+            return Should.Throw<TException>(() => { returned = call(); });
+        }
+        finally
+        {
+            if (returned is not null)
+                await Task.WhenAny(returned);
+        }
+    }
+
+    // Checks that the call returns a task that is already cancelled, and throws nothing itself: for a token cancelled before the
+    // call (#452). Like ShouldThrowFromTheCallAsync, it waits for a task the call returned before the test disposes anything.
+    private static async Task ShouldReturnACancelledTaskFromTheCallAsync(Func<Task> call)
+    {
+        Task? returned = null;
+        try
+        {
+            Should.NotThrow(() => { returned = call(); });
+            returned.ShouldNotBeNull().IsCanceled.ShouldBeTrue();
+        }
+        finally
+        {
+            if (returned is not null)
+                await Task.WhenAny(returned);
+        }
+    }
+
+    // Calls the GetAsync overload with a display path, or the one without: for the checks both overloads make.
+    private static Task<OpenUrzednikResult<TDto>> CallGetAsync<TDto>(RestRequestExecutor sut, string relativePath, bool displayPath, JsonTypeInfo<TDto> typeInfo)
+        => displayPath
+            ? sut.GetAsync(relativePath, DisplayPath, typeInfo, TestContext.Current.CancellationToken)
+            : sut.GetAsync(relativePath, typeInfo, TestContext.Current.CancellationToken);
+
+    // Calls the DownloadAsync overload with a display path, or the one without: for the checks both overloads make.
+    private static Task<OpenUrzednikResult<RestDownload>> CallDownloadAsync(RestRequestExecutor sut, string relativePath, bool displayPath, Stream destination, long maxLength, int maxResumes = 0)
+        => displayPath
+            ? sut.DownloadAsync(relativePath, DisplayPath, destination, maxLength, maxResumes, TestContext.Current.CancellationToken)
+            : sut.DownloadAsync(relativePath, destination, maxLength, maxResumes, TestContext.Current.CancellationToken);
 
     private static HttpResponseMessage CreateJsonResponse(HttpStatusCode statusCode, TestDto dto)
         => new(statusCode) { Content = JsonContent.Create(dto, TypeInfo) };
