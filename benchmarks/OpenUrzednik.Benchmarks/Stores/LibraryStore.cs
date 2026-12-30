@@ -37,7 +37,7 @@ internal sealed class LibraryStore : IHashStore
     /// work folder.</summary>
     internal static LibraryStore Load(StoreKind kind, DataSet data)
     {
-        var directory = Path.Join(data.WorkDirectory, "library-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Join(data.WorkDirectory, DataSet.LibraryStoreFolderPrefix + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var day = new DateTime(data.Day.Year, data.Day.Month, data.Day.Day);
         var onDisk = kind != StoreKind.LibraryMemory;

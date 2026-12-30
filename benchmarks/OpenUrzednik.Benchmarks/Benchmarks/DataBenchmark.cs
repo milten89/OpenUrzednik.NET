@@ -24,11 +24,17 @@ public abstract class DataBenchmark
 
     private protected static string MethodName(BenchmarkCase benchmarkCase) => benchmarkCase.Descriptor.WorkloadMethod.Name;
 
-    /// <summary>Opens the data set and the class's work folder.</summary>
+    /// <summary>
+    /// Opens the data set and the class's work folder, named after the benchmark class: BenchmarkDotNet's child process runs a generated
+    /// subclass (<c>Runnable_N</c>, N changing from run to run), so its name would leave each run's folder behind.
+    /// </summary>
     private protected void OpenData()
     {
         _data = DataSet.OpenCurrent();
-        _work = _data.PrepareWorkDirectory(GetType().Name);
+        var type = GetType();
+        while (type.Assembly != typeof(DataBenchmark).Assembly && type.BaseType is { } baseType)
+            type = baseType;
+        _work = _data.PrepareWorkDirectory(type.Name);
     }
 
     private protected void CloseData()

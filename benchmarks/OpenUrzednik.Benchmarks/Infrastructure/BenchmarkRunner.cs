@@ -54,7 +54,11 @@ internal static class BenchmarkRunner
         foreach (var moniker in newRuntimes)
             config = config.AddJob(NewRuntimeJob(job, moniker));
 
-        Console.WriteLine("Data set: " + (DataSet.TryOpenCurrent()?.Describe() ?? DataSet.CurrentName + " (not prepared: run prepare first)"));
+        var data = DataSet.TryOpenCurrent();
+        Console.WriteLine("Data set: " + (data?.Describe() ?? DataSet.CurrentName + " (not prepared: run prepare first)"));
+
+        // A killed run's library stores, and the work folders runs before #465 named after BenchmarkDotNet's generated classes.
+        data?.DeleteLeftoverWorkFolders(DataSet.LibraryStoreFolderPrefix, "Runnable_");
         var summaries = BenchmarkSwitcher.FromAssembly(typeof(BenchmarkRunner).Assembly).Run(arguments, config);
         return summaries.Any(summary => summary.HasCriticalValidationErrors || summary.Reports.Any(report => !report.Success)) ? 1 : 0;
     }
