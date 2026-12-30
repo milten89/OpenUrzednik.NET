@@ -265,7 +265,7 @@ public class TestConventionsTest
         violations.ShouldBeEmpty("hold the response (using var response = new HeldResponse(_server, path)), await response.ReceivedAsync() before you "
             + "advance a clock or cancel (and in every cancel test, so a token cancelled before the request can't pass it), and await the call through "
             + "HeldResponse.WithoutTheResponse(call): the test then fails for a client that waits for the response (#475), and the only real-clock bound is "
-            + "HeldResponse's 30 s hang guard, which a passing test never reaches (#613)");
+            + "HeldResponse's 60 s hang guard, which a passing test never reaches (#613)");
     }
 
     [Fact]

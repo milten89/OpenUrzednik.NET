@@ -14,7 +14,7 @@ namespace OpenUrzednik.IntegrationTests.WireMock;
 /// up ends the call while the server still holds the response, and one that waits for the response never gets it during the test.
 /// </summary>
 /// <remarks>
-/// The only real-clock bound is <see cref="HangGuard"/> (30 s), which a passing test never reaches. A response delayed on the real clock
+/// The only real-clock bound is <see cref="HangGuard"/> (60 s), which a passing test never reaches. A response delayed on the real clock
 /// (WireMock's <c>WithDelay</c>, which has no TimeProvider) with an 8 s bound on the call failed on .NET Framework in CI: two cancelled
 /// calls took 9.7 s and 11.9 s against a 10 s delay (#613). The cause is inferred, not reproduced at that scale: under CI-like load (4
 /// CPUs, the thread pool's minimum at 4) a 100 ms cancellation fired up to about 1 s late, with the pool's busy threads at its minimum.
@@ -24,9 +24,10 @@ internal sealed class HeldResponse : IDisposable
     /// <summary>
     /// How long <see cref="ReceivedAsync"/> and <see cref="WithoutTheResponse{T}"/> wait before the test fails instead of hanging.
     /// Only a client that waits for the held response, or never sends the request, reaches it: a passing test's waits end as soon as
-    /// the request arrives or the client gives up, so the length is no bound on its speed.
+    /// the request arrives or the client gives up, so the length is no bound on its speed. 60 s leaves room for a slow first request:
+    /// under CI-like load (#613) a test took up to 23 s, its WireMock server's start included.
     /// </summary>
-    private static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(60);
 
     private readonly TaskCompletionSource<bool> _received = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<bool> _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
