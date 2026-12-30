@@ -22,7 +22,8 @@ namespace OpenUrzednik.Architecture.Tests;
 // A test is a method with [Fact], [Theory], [ManualFact] or [ManualTheory]; a name part is letters and digits, the first starting
 // with an upper-case letter.
 // Also: a Faker<T> subclass is seeded or linked to a seeded faker where it's created, every test marks its Act and Assert sections,
-// and the integration tests outside WireMock/ (the real API) are explicit while those under it run in CI, and only TestCommon's
+// and the integration tests outside WireMock/ (the real API) are explicit while those under it run in CI, a WireMock test with a slow
+// response or a Timeout or Cancelled… response checks that the call gave up within GaveUpWithin (#475), and only TestCommon's
 // ThreadAllocations reads GC.GetAllocatedBytesForCurrentThread (#572: one measured call can read bytes a background GC adds).
 public class TestConventionsTest
 {
@@ -245,6 +246,21 @@ public class TestConventionsTest
     }
 
     [Fact]
+    public void WireMockTimeoutOrCancelTest_Always_ChecksTheCallGaveUpAtOnce()
+    {
+        // Arrange: the WireMock tests that set up a slow response, or whose <Response> part is Timeout or Cancelled….
+        var tests = TestSources.Methods.Where(test => test.Source.IsWireMock && (SetsUpSlowResponse(test.Declaration) || IsTimeoutOrCancel(test.Name))).ToList();
+
+        // Act
+        var violations = tests.Where(test => !ChecksGaveUpWithin(test.Declaration)).Select(test => test.Describe()).ToList();
+
+        // Assert
+        tests.ShouldNotBeEmpty("no WireMock timeout or cancel test found: the detection broke");
+        violations.ShouldBeEmpty("time only the client call on the real clock and assert elapsed.ShouldBeLessThan(<Provider>WireMockServerExtensions.GaveUpWithin): "
+            + "without it the test also passes for a client that waits for the slow response and only then gives up (#475)");
+    }
+
+    [Fact]
     public void WireMockTest_Always_RunsInCi()
     {
         // Arrange
@@ -257,6 +273,26 @@ public class TestConventionsTest
         tests.ShouldNotBeEmpty("no WireMock test found: the detection broke");
         violations.ShouldBeEmpty("a WireMock test runs in CI: [Fact] or [Theory]; a test against the real API goes outside WireMock/");
     }
+
+    // The body names a member of the <Provider>WireMockServerExtensions that answer slowly: GivenSlowResponse, or SlowResponseDelay for
+    // a test that builds its own slow response.
+    private static bool SetsUpSlowResponse(MethodDeclarationSyntax method) => method.DescendantNodes().OfType<IdentifierNameSyntax>()
+        .Any(name => name.Identifier.ValueText is "GivenSlowResponse" or "SlowResponseDelay");
+
+    // The <Response> part (the second-to-last part of the name) is Timeout or starts with Cancelled (CancelledBeforeTimeout).
+    private static bool IsTimeoutOrCancel(string name)
+    {
+        var parts = name.Split('_');
+        if (parts.Length < 3)
+            return false;
+        var response = parts[parts.Length - 2];
+        return response == "Timeout" || response.StartsWith("Cancelled", StringComparison.Ordinal);
+    }
+
+    // A call of ShouldBeLessThan whose argument names GaveUpWithin (elapsed.ShouldBeLessThan(…WireMockServerExtensions.GaveUpWithin)).
+    private static bool ChecksGaveUpWithin(MethodDeclarationSyntax method) => method.DescendantNodes().OfType<InvocationExpressionSyntax>()
+        .Any(call => call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "ShouldBeLessThan" }
+            && call.ArgumentList.DescendantNodes().OfType<IdentifierNameSyntax>().Any(name => name.Identifier.ValueText == "GaveUpWithin"));
 
     // A call of GC.GetAllocatedBytesForCurrentThread, qualified or not (a using static).
     private static bool IsAllocationCountRead(InvocationExpressionSyntax invocation) => invocation.Expression switch
