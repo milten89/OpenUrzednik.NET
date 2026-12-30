@@ -23,6 +23,7 @@
       "!**/Checks/**",
       "!**/Stores/ArrayDayLookup.cs",
       "!**/Stores/DayDirectory.cs",
+      "!**/Stores/DayDirectory.Opening.cs",
       "!**/Stores/DayLease.cs",
       "!**/Stores/DayLookup.cs",
       "!**/Stores/BlockChecks.cs",
