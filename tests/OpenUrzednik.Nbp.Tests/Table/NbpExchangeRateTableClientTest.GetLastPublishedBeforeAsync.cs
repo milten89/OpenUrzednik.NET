@@ -81,6 +81,20 @@ public partial class NbpExchangeRateTableClientTest
     }
 
     [Fact]
+    public void GetLastPublishedBeforeAsync_UndefinedTableAndDateOnMinDate_ThrowsBeforeValidating()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK), out var handler);
+        var sut = CreateApiClient(httpClient, NbpTable.A, Substitute.For<INbpUrlBuilder>());
+
+        // Act && Assert
+        Should.Throw<ArgumentOutOfRangeException>(() => { _ = sut.GetLastPublishedBeforeAsync((TableType)42, new DateOnly(2002, 1, 2), TestContext.Current.CancellationToken); })
+            .ParamName.ShouldBe("table");
+        handler.Request.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task GetLastPublishedBeforeAsync_DayAfterMinDate_SendsRequestEndingOnMinDate()
     {
         // Arrange

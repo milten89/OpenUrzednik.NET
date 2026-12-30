@@ -42,6 +42,23 @@ public partial class NbpExchangeRateTableClientTest
     }
 
     [Fact]
+    public void GetAsync_DateRange_UndefinedTableAndToDateBeforeMinDate_ThrowsBeforeValidating()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        var to = faker.Date.BeforeCurrencyMinDate();
+        var from = to.AddDays(-faker.Random.Int(1, DateRangeValidator.MaxTablesDateRange));
+        var urlBuilder = Substitute.For<INbpUrlBuilder>();
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK), out var handler);
+        var sut = CreateApiClient(httpClient, NbpTable.A, urlBuilder);
+
+        // Act && Assert
+        Should.Throw<ArgumentOutOfRangeException>(() => { _ = sut.GetAsync((TableType)99, from, to, TestContext.Current.CancellationToken); })
+            .ParamName.ShouldBe("table");
+        handler.Request.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task GetAsync_DateRange_ToDateBeforeMinDate_ReturnsFailureWithoutSendingRequest()
     {
         // Arrange

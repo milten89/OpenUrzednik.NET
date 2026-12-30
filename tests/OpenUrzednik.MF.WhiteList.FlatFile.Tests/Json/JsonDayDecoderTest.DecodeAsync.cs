@@ -63,6 +63,26 @@ public sealed partial class JsonDayDecoderTest
     }
 
     [Fact]
+    public async Task DecodeAsync_BothListsInOnePass_WritesEachHashToItsList()
+    {
+        // Arrange: a buffer that holds the whole document, so one pass stages the active hashes and the exempt ones after them, and
+        // the exempt list starts in the middle of the stage (the small buffer of the other tests holds one hash a pass).
+        var faker = new Faker().WithConstantSeed();
+        var active = SortedHashes(faker, 2);
+        var exempt = SortedHashes(faker, 3);
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(MinistryJson(active, exempt), directory, bufferLength: 4096);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue(result.IsSuccess ? "" : result.Errors[0].Message);
+        var (_, readActive, readExempt) = await ReadBackAsync(directory);
+        readActive.ShouldBe(active);
+        readExempt.ShouldBe(exempt);
+    }
+
+    [Fact]
     public async Task DecodeAsync_ExemptBeforeActiveAndHeaderLast_PutsTheListsInFileOrder()
     {
         // Arrange

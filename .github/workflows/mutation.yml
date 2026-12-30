@@ -6,7 +6,8 @@ name: Mutation tests
 # strict file, or a score below the shard's break value. The same schedule and a manual run also run the flat file's properties
 # with a random seed (the job property: the binary day file, #500, the managed SHA-512, #477, the lookups' interpolation search, #481,
 # the Speed profile's parallel mask candidates and the multi-buffer SHA-512, #479, the hex digit decoders, the JSON tokenizer and
-# decoder, #483, and the day file's block table, #506).
+# decoder, #483, and the day file's block table, #506), and the flat-file shards again on Windows (the jobs windows-shards and
+# shard-windows, #503: file-system behaviour differs there, so a mutant can be killed on one system and survive on the other).
 
 on:
   pull_request:
@@ -39,8 +40,9 @@ jobs:
       # stryker-net #3832), so parallel runners are the speed-up. Small shards share a runner (core also runs transport-http); a
       # project whose job would exceed 10 minutes is split into shards along its folders (the flat-file package: Archive/
       # with its pipelined decode and its block pipeline apart, Binary/ with its validator and its writer apart, Json/ and its
-      # tokenizer, Checks/, six groups of Stores/, the hash and its reader, the cold cache, the refresher, the rest), each on its
-      # own runner; a shard whose mutants only some test folders or classes kill runs only those (its config's test-case-filter).
+      # tokenizer, Checks/, six groups of Stores/, the hash and its reader, SHA-512, the multi-buffer hashing, the cold cache, the
+      # refresher, its restore and its saves with the limits, the rest), each on its own runner; a shard whose mutants only some
+      # test folders or classes kill runs only those (its config's test-case-filter).
       # Shared source (src/Identifiers, src/Privacy, src/Dates, src/Http) is mutated in its test-only host's shard, by its own tests,
       # and its netstandard2.0 branches in the -netstandard shard; a provider's shards mutate only the provider's code (!**/Http/**).
       matrix:
@@ -93,6 +95,10 @@ jobs:
             shards: mf-white-list-flat-file-cold-cache
           - name: flat-file-refresh
             shards: mf-white-list-flat-file-refresh
+          - name: flat-file-refresh-stores
+            shards: mf-white-list-flat-file-refresh-stores
+          - name: flat-file-refresh-restore
+            shards: mf-white-list-flat-file-refresh-restore
           - name: flat-file-di
             shards: mf-white-list-flat-file-di
           - name: flat-file-hosting
@@ -211,6 +217,123 @@ jobs:
           echo "::error::At least one mutation shard didn't pass ($RESULT). See the shard jobs' summaries and reports."
           exit 1
         fi
+
+  windows-shards:
+    # The shards the Windows leg runs (#503): every shard of tests/Mutation/shards.json whose name matches WINDOWS_SHARDS, so a new
+    # flat-file shard joins it without a workflow change. Only the weekly and manual runs: never on a PR, and not a required check.
+    name: windows shards
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.list.outputs.shards }}
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    # The flat-file shards: their code reads, writes, maps, renames and deletes files, where Windows differs (a file opened with
+    # FileShare.None can't be deleted or renamed, mapped files lock). No other shard mutates file-system code.
+    - name: List the Windows shards
+      id: list
+      env:
+        WINDOWS_SHARDS: 'mf-white-list-flat-file*'
+      run: |
+        all=$(python3 tests/Mutation/run.py --list --all)
+        selected=()
+        for shard in $all; do
+          # The pattern is a glob, unquoted on purpose.
+          case "$shard" in $WINDOWS_SHARDS) selected+=("$shard") ;; esac
+        done
+        if [ ${#selected[@]} -eq 0 ]; then
+          echo "::error::No shard of tests/Mutation/shards.json matches '$WINDOWS_SHARDS'."
+          exit 1
+        fi
+        json=$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "${selected[@]}")
+        echo "shards=$json" >> "$GITHUB_OUTPUT"
+        echo "Windows shards: ${selected[*]}"
+
+  shard-windows:
+    # The Windows leg (#503, ADR-0028): each listed shard on its own windows-latest runner, as on Linux. Nothing needs it, so the
+    # required "mutation" check stays the Linux verdict; a failure fails the run, which is reported as a failed weekly Linux shard
+    # is: the job's summary and GitHub's notification of the failed scheduled run. Every mutant must be detected on both systems, by a
+    # test both run, never by a // Stryker disable comment (it acts on both): /stryker, section 4, item 6.
+    name: shard (${{ matrix.shard }}, windows)
+    needs: windows-shards
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: windows-latest
+    # Exempt from the 10-minute target (ADR-0028, the maintainer's decision of 30.12.2026): no PR waits on this leg, so the timeout is
+    # its only bound. The first manual run (52768892042, #503) took 4m45s to 16m03s per job, the longest -json and -refresh
+    # (15m21s). 30 is about twice the longest, the margin the Linux jobs' 20 leaves over their 10-minute limit, and still fails a
+    # hung shard.
+    timeout-minutes: 30
+    defaults:
+      run:
+        # Git Bash: the same scripts as on Linux.
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.windows-shards.outputs.shards) }}
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # Full history: NBGV computes versions during Stryker's build.
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Setup .NET SDKs
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: |
+          10.0.x
+
+    # The key of build.yml's test (net472) job, which runs on Windows too.
+    - name: Cache NuGet packages
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ runner.os }}-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj', '**/packages.lock.json') }}
+        restore-keys: |
+          nuget-${{ runner.os }}-
+
+    - name: Restore the tools
+      run: dotnet tool restore
+
+    - name: Restore dependencies
+      run: dotnet restore OpenUrzednik.slnx
+
+    # `python`, the command of the Windows image's default Python (3.12, by the runner image's readme); its readme names no python3.
+    - name: Run the mutation shard
+      env:
+        SHARD: ${{ matrix.shard }}
+      run: python tests/Mutation/run.py "$SHARD"
+
+    # A Windows job always runs its shard, so a missing summary means the job stopped before run.py wrote one.
+    - name: Add the summary
+      if: ${{ !cancelled() }}
+      env:
+        SHARD: ${{ matrix.shard }}
+      run: |
+        if [ -f artifacts/mutation/summary.md ]; then
+          cat artifacts/mutation/summary.md >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "No mutation summary for $SHARD on Windows: the job stopped before run.py wrote one. See the job's log." >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Upload the reports
+      # always(), as on Linux: a job that hits timeout-minutes is cancelled, and what it wrote shows where it hung.
+      if: ${{ always() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: mutation-windows-${{ matrix.shard }}
+        path: |
+          artifacts/mutation
+          !artifacts/mutation/*/tmp
+        if-no-files-found: ignore
+        retention-days: 30
 
   property:
     # The flat file's FsCheck properties (testing.md: the binary day file's round trip, #500, the block writer against the sequential
