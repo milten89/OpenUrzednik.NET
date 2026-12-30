@@ -54,7 +54,7 @@ internal static class SelfProcess
 
     /// <summary>
     /// The line a child waits for on its input before it does any work, so the parent can put it under a memory cap first
-    /// (<see cref="MemoryCap"/>; a Job Object doesn't count what a process committed before it joined).
+    /// (<c>MemoryCap</c>; a Job Object doesn't count what a process committed before it joined).
     /// </summary>
     internal const string GoLine = "go";
 

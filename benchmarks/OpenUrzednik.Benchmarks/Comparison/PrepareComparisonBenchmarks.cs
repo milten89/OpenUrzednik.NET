@@ -11,18 +11,17 @@ using OpenUrzednik.MF.WhiteList.FlatFile;
 namespace OpenUrzednik.Benchmarks.Comparison;
 
 /// <summary>
-/// The package's side of the library comparison's prepare (#465): <see cref="WhiteListFlatFileRefresher.RefreshAsync(DateTime, CancellationToken)"/>
-/// of the data set's day into an empty default disk store, with the default options (the Balanced profile) and no archive store, so it
-/// downloads the <c>.7z</c>, decodes and checks it, and imports the day file: what the other library's <c>PrepareAsync</c> does from
-/// download to index. The download comes from <see cref="LocalFileServer"/> over loopback (<see cref="LoopbackHandler"/>), never the
-/// ministry's host. One prepare per iteration, each into a new folder, which the iteration's cleanup checks and deletes.
+/// The package's side of the library comparison's prepare (#465), per profile (<see cref="Profile"/>, <see cref="PackageSide"/>):
+/// <see cref="WhiteListFlatFileRefresher.RefreshAsync(DateTime, CancellationToken)"/> of the data set's day into an empty disk store, with
+/// no archive store, so it downloads the <c>.7z</c>, decodes and checks it, and imports the day file: what the other library's
+/// <c>PrepareAsync</c> does from download to index. The download comes from <see cref="LocalFileServer"/> over loopback
+/// (<see cref="LoopbackHandler"/>), never the ministry's host. One prepare per iteration, each into a new folder, which the iteration's
+/// cleanup checks and deletes.
 /// </summary>
 [MemoryDiagnoser]
 [Config(typeof(FlatFileConfig))]
 public class PrepareComparisonBenchmarks : DataBenchmark, IDisposable
 {
-    private static readonly WhiteListFlatFileOptions Options = new() { MaxArchiveDays = 0 };
-
     private LocalFileServer? _server;
     private HttpClient? _http;
     private TimeProvider _clock = TimeProvider.System;
@@ -30,6 +29,11 @@ public class PrepareComparisonBenchmarks : DataBenchmark, IDisposable
     private int _iteration;
     private WhiteListFlatFileDiskStore? _store;
     private WhiteListFlatFileRefresher? _refresher;
+
+    [ParamsSource(nameof(Profiles))]
+    public WhiteListFlatFileProfile Profile { get; set; }
+
+    public static IEnumerable<WhiteListFlatFileProfile> Profiles => PackageSide.Profiles;
 
     [GlobalSetup]
     public void Setup()
@@ -42,7 +46,7 @@ public class PrepareComparisonBenchmarks : DataBenchmark, IDisposable
         _server?.Dispose();
         _server = new LocalFileServer(File.ReadAllBytes(Data.ArchivePath));
         _http?.Dispose();
-        _http = new HttpClient(new LoopbackHandler(_server.PayloadAddress, Data.Day), disposeHandler: true);
+        _http = LoopbackHandler.CreateClient(_server.PayloadAddress, Data.Day);
         _clock = new FixedTimeProvider(Data.Day);
     }
 
@@ -58,9 +62,8 @@ public class PrepareComparisonBenchmarks : DataBenchmark, IDisposable
     {
         _folder = Path.Join(Work, "prepare-" + (++_iteration).ToString(CultureInfo.InvariantCulture));
         _store?.Dispose();
-        _store = new WhiteListFlatFileDiskStore(new WhiteListFlatFileDiskStoreOptions { Directory = Path.Join(_folder, "hot") });
-        var client = new WhiteListFlatFileDownloadClient(_http!, new WhiteListFlatFileOptions { WorkDirectory = Path.Join(_folder, "work") }, _clock);
-        _refresher = new WhiteListFlatFileRefresher(client, _store, archiveStore: null, options: Options, timeProvider: _clock);
+        _store = PackageSide.OpenStore(_folder, Profile);
+        _refresher = PackageSide.Refresher(_http!, _store, _folder, Profile, _clock);
     }
 
     [Benchmark]

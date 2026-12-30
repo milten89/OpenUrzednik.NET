@@ -23,6 +23,17 @@ internal sealed class LoopbackHandler : DelegatingHandler
         _archivePath = "/" + day.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + ".7z";
     }
 
+    /// <summary>
+    /// An <see cref="HttpClient"/> over a new handler that serves the day's archive from <paramref name="payload"/> (null: refuses every
+    /// request), without a timeout of its own, as the other library asks of the client it's given; the package's download client has its
+    /// own deadline.
+    /// </summary>
+    internal static HttpClient CreateClient(Uri? payload, DateOnly day)
+    {
+        var handler = new LoopbackHandler(payload, day);
+        return new HttpClient(handler, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
+    }
+
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var uri = request.RequestUri;

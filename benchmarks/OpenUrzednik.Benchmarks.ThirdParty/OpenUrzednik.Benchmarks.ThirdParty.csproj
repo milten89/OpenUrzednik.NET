@@ -18,12 +18,13 @@
     <PackageReference Include="PolishOpenData.BialaLista.Offline" />
   </ItemGroup>
 
-  <!-- The benchmarks' data set, runner and loopback server, and the comparison's cases, compiled in from OpenUrzednik.Benchmarks so
+  <!-- The benchmarks' data set, runner, child processes and loopback server, and the comparison's cases and memory command, compiled in from OpenUrzednik.Benchmarks so
        both sides read the same data set and the same pairs with the same code. -->
   <ItemGroup>
     <Compile Include="..\OpenUrzednik.Benchmarks\Benchmarks\DataBenchmark.cs" Link="Shared\DataBenchmark.cs" />
     <Compile Include="..\OpenUrzednik.Benchmarks\Components\LocalFileServer.cs" Link="Shared\LocalFileServer.cs" />
     <Compile Include="..\OpenUrzednik.Benchmarks\Comparison\ComparisonCase.cs" Link="Shared\ComparisonCase.cs" />
+    <Compile Include="..\OpenUrzednik.Benchmarks\Comparison\ComparisonMemory.cs" Link="Shared\ComparisonMemory.cs" />
     <Compile Include="..\OpenUrzednik.Benchmarks\Comparison\ComparisonSet.cs" Link="Shared\ComparisonSet.cs" />
     <Compile Include="..\OpenUrzednik.Benchmarks\Comparison\FixedTimeProvider.cs" Link="Shared\FixedTimeProvider.cs" />
     <Compile Include="..\OpenUrzednik.Benchmarks\Comparison\LoopbackHandler.cs" Link="Shared\LoopbackHandler.cs" />
@@ -31,6 +32,8 @@
     <Compile Include="..\OpenUrzednik.Benchmarks\Infrastructure\BenchmarkRunner.cs" Link="Shared\BenchmarkRunner.cs" />
     <Compile Include="..\OpenUrzednik.Benchmarks\Infrastructure\CommandOptions.cs" Link="Shared\CommandOptions.cs" />
     <Compile Include="..\OpenUrzednik.Benchmarks\Infrastructure\PathUtil.cs" Link="Shared\PathUtil.cs" />
+    <Compile Include="..\OpenUrzednik.Benchmarks\Infrastructure\ProcessMemory.cs" Link="Shared\ProcessMemory.cs" />
+    <Compile Include="..\OpenUrzednik.Benchmarks\Infrastructure\SelfProcess.cs" Link="Shared\SelfProcess.cs" />
   </ItemGroup>
 
 </Project>
