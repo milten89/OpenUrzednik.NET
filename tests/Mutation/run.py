@@ -81,7 +81,7 @@ UNDETECTED = {"Survived", "NoCoverage"}
 
 # Set to "true" for every Stryker run (this script's and scoped.py's). MSBuild reads environment variables as properties, so the
 # builds Stryker starts see it, and tests/Directory.Build.props leaves Microsoft.Testing.Extensions.HangDump out of them: on Linux
-# the extension puts its pipe's socket file in TMPDIR at every start, and under the shard's own TMPDIR below that path passes the
+# the extension resolves its pipe's socket path in TMPDIR at every start, and under the shard's own TMPDIR below that path passes the
 # 103-byte limit, so every test app throws at startup (#586, .claude/skills/stryker/references/known-issues.md).
 MUTATION_RUN_VARIABLE = "OPEN_URZEDNIK_MUTATION_RUN"
 
