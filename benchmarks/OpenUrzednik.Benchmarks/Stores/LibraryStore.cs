@@ -62,6 +62,13 @@ internal sealed class LibraryStore : IHashStore
         return new LibraryStore(store, directory, day, size);
     }
 
+    /// <summary>
+    /// Wraps a library store that already holds <paramref name="day"/>, for the verifier's checks; it takes over the store and the folder
+    /// <paramref name="directory"/>, which its <see cref="Dispose"/> deletes.
+    /// </summary>
+    internal static LibraryStore Wrap(IWhiteListFlatFileStore store, string directory, DateTime day, long sizeInBytes)
+        => new(store, directory, day, sizeInBytes);
+
     public WhiteListFlatFileList Find(in WhiteListFlatFileHash hash)
     {
         _one[0] = hash;
