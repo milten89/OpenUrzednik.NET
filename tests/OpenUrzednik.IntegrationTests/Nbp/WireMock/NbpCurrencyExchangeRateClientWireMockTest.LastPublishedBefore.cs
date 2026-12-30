@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core.Errors;
+using OpenUrzednik.IntegrationTests.WireMock;
 using OpenUrzednik.Nbp;
 using OpenUrzednik.Transport.Http;
 

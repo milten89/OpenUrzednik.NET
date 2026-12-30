@@ -23,11 +23,11 @@ namespace OpenUrzednik.Architecture.Tests;
 // with an upper-case letter.
 // Also: a Faker<T> subclass is seeded or linked to a seeded faker where it's created, every test marks its Act and Assert sections,
 // and the integration tests outside WireMock/ (the real API) are explicit while those under it run in CI, a WireMock test that holds a
-// response (new HeldResponse(…) in its body) or whose <Response> part starts with Cancel or contains Timeout or TimesOut creates a
-// HeldResponse and awaits the call through HeldResponse.WithoutTheResponse(…), after awaiting ReceivedAsync() if it advances a clock or
-// cancels (CancelAsync) (#475, #613), no WireMock source
-// delays a response on the real clock (WithDelay, WithRandomDelay: #613), and only TestCommon's
-// ThreadAllocations reads GC.GetAllocatedBytesForCurrentThread (#572: one measured call can read bytes a background GC adds).
+// response (new HeldResponse(…) in its body) or whose <Response> part contains Cancel, Timeout or TimesOut creates a HeldResponse,
+// awaits the call through HeldResponse.WithoutTheResponse(…) and awaits ReceivedAsync() before every Advance, Cancel and CancelAsync
+// (and at all if it names a cancellation) (#475, #613), no integration test source delays a WireMock response on the real clock
+// (WithDelay, WithRandomDelay, AddGlobalProcessingDelay, GlobalProcessingDelay, TimeProvider.System in a WithCallback callback: #613),
+// and only TestCommon's ThreadAllocations reads GC.GetAllocatedBytesForCurrentThread (#572: one measured call can read bytes a background GC adds).
 public class TestConventionsTest
 {
     // The one file that may read the thread's allocation count: ThreadAllocations.Measure, the fewest bytes of several calls.
@@ -256,35 +256,35 @@ public class TestConventionsTest
 
         // Act
         var violations = tests
-            .Where(test => !HoldsResponse(test.Declaration) || !Calls(test.Declaration, "WithoutTheResponse") || ActsBeforeTheServerHasTheRequest(test.Declaration))
+            .Where(test => !HoldsResponse(test.Declaration) || !Calls(test.Declaration, "WithoutTheResponse") || ActsBeforeTheServerHasTheRequest(test))
             .Select(test => test.Describe())
             .ToList();
 
         // Assert
         tests.ShouldNotBeEmpty("no WireMock timeout or cancel test found: the detection broke");
-        violations.ShouldBeEmpty("hold the response (using var response = new HeldResponse(_server, path)), advance the client's clock or cancel only "
-            + "after await response.ReceivedAsync(), and await the call through HeldResponse.WithoutTheResponse(call): the test then fails for a client that "
-            + "waits for the response (#475), and no clock bound can fail it on a slow runner (#613)");
+        violations.ShouldBeEmpty("hold the response (using var response = new HeldResponse(_server, path)), await response.ReceivedAsync() before you "
+            + "advance a clock or cancel (and in every cancel test, so a token cancelled before the request can't pass it), and await the call through "
+            + "HeldResponse.WithoutTheResponse(call): the test then fails for a client that waits for the response (#475), and the only real-clock bound is "
+            + "HeldResponse's 30 s hang guard, which a passing test never reaches (#613)");
     }
 
     [Fact]
-    public void WireMockSource_Always_DelaysNoResponseOnTheRealClock()
+    public void IntegrationTestSource_Always_DelaysNoWireMockResponseOnTheRealClock()
     {
         // Arrange
-        var sources = TestSources.All.Where(source => source.IsWireMock).ToList();
+        var sources = TestSources.All.Where(source => source.Kind == TestKind.Integration).ToList();
 
         // Act
         var violations = sources
-            .SelectMany(source => source.Roots.SelectMany(root => root.DescendantNodes().OfType<InvocationExpressionSyntax>())
-                .Where(call => call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "WithDelay" or "WithRandomDelay" })
-                .Select(call => Invariant($"{source.Path}:{call.GetLocation().GetLineSpan().StartLinePosition.Line + 1}")))
+            .SelectMany(source => source.Roots.SelectMany(root => RealClockResponseDelays(root))
+                .Select(node => Invariant($"{source.Path}:{node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}")))
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
         // Assert
-        sources.ShouldNotBeEmpty("no WireMock source found: the detection broke");
-        violations.ShouldBeEmpty("hold the response with HeldResponse instead: WireMock's delay runs on the real clock, so a test that relies on it can "
-            + "fail on a slow runner (#613)");
+        sources.ShouldNotBeEmpty("no integration test source found: the detection broke");
+        violations.ShouldBeEmpty("hold the response with HeldResponse instead: WireMock's delays (WithDelay, WithRandomDelay, AddGlobalProcessingDelay, "
+            + "GlobalProcessingDelay) and the real clock in a response callback run on the real clock, so a test that relies on them can fail on a slow runner (#613)");
     }
 
     [Fact]
@@ -305,26 +305,59 @@ public class TestConventionsTest
     private static bool HoldsResponse(MethodDeclarationSyntax method) => method.DescendantNodes().OfType<ObjectCreationExpressionSyntax>()
         .Any(creation => creation.Type is IdentifierNameSyntax { Identifier.ValueText: "HeldResponse" });
 
-    // The <Response> part (the second-to-last part of the name) starts with Cancel (CancelledBeforeTimeout, Canceled…) or contains
-    // Timeout or TimesOut (StandardHandlerTimesOut).
-    private static bool IsTimeoutOrCancel(string name)
+    // The <Response> part (the second-to-last part of the name) of a test.
+    private static string ResponsePart(string name)
     {
         var parts = name.Split('_');
-        if (parts.Length < 3)
-            return false;
-        var response = parts[parts.Length - 2];
-        return response.StartsWith("Cancel", StringComparison.Ordinal) || response.Contains("Timeout", StringComparison.Ordinal)
-            || response.Contains("TimesOut", StringComparison.Ordinal);
+        return parts.Length < 3 ? string.Empty : parts[parts.Length - 2];
     }
 
-    // The body advances a clock or cancels (clock.Advance(…), cts.CancelAsync()) without awaiting response.ReceivedAsync() first, so the
-    // client may give up before it sends the request instead of while it waits for the response.
-    private static bool ActsBeforeTheServerHasTheRequest(MethodDeclarationSyntax method)
-        => (Calls(method, "Advance") || Calls(method, "CancelAsync")) && !Calls(method, "ReceivedAsync");
+    // The <Response> part names a cancellation (CancelledBeforeTimeout, Canceled…, TokenCancelled, Cancellation…).
+    private static bool IsCancel(string name) => ResponsePart(name).Contains("Cancel", StringComparison.Ordinal);
+
+    // The <Response> part names a cancellation, or a timeout (Timeout, StandardHandlerTimesOut).
+    private static bool IsTimeoutOrCancel(string name) => IsCancel(name)
+        || ResponsePart(name).Contains("Timeout", StringComparison.Ordinal) || ResponsePart(name).Contains("TimesOut", StringComparison.Ordinal);
+
+    // The test acts (clock.Advance(…), cts.Cancel(), cts.CancelAsync()) before its first response.ReceivedAsync(), or doesn't await
+    // ReceivedAsync at all while it acts or names a cancellation: the client may then give up before it sends the request (a token cancelled
+    // before the call) instead of while it waits for the response.
+    private static bool ActsBeforeTheServerHasTheRequest(TestMethod test)
+    {
+        var acts = MemberCalls(test.Declaration, "Advance", "Cancel", "CancelAsync").Select(call => call.SpanStart).ToList();
+        var received = MemberCalls(test.Declaration, "ReceivedAsync").Select(call => call.SpanStart).DefaultIfEmpty(int.MaxValue).Min();
+        return (received == int.MaxValue && (acts.Count > 0 || IsCancel(test.Name))) || acts.Any(act => act < received);
+    }
 
     // A call of <receiver>.<member>(…) in the body (response.ReceivedAsync(), HeldResponse.WithoutTheResponse(call), clock.Advance(…)).
-    private static bool Calls(MethodDeclarationSyntax method, string member) => method.DescendantNodes().OfType<InvocationExpressionSyntax>()
-        .Any(call => call.Expression is MemberAccessExpressionSyntax access && access.Name.Identifier.ValueText == member);
+    private static bool Calls(MethodDeclarationSyntax method, string member) => MemberCalls(method, member).Any();
+
+    // The calls of <receiver>.<one of members>(…) in the body.
+    private static IEnumerable<InvocationExpressionSyntax> MemberCalls(MethodDeclarationSyntax method, params string[] members)
+        => method.DescendantNodes().OfType<InvocationExpressionSyntax>()
+            .Where(call => call.Expression is MemberAccessExpressionSyntax access && members.Contains(access.Name.Identifier.ValueText, StringComparer.Ordinal));
+
+    // WireMock's real-clock delays (a call of WithDelay, WithRandomDelay or AddGlobalProcessingDelay, the GlobalProcessingDelay setting),
+    // and TimeProvider.System in a response callback: a lambda passed to WithCallback, or a method of the file passed to it by name.
+    private static IEnumerable<SyntaxNode> RealClockResponseDelays(CompilationUnitSyntax root)
+    {
+        var delays = root.DescendantNodes().Where(node => node switch
+        {
+            InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } =>
+                access.Name.Identifier.ValueText is "WithDelay" or "WithRandomDelay" or "AddGlobalProcessingDelay",
+            IdentifierNameSyntax name => name.Identifier.ValueText == "GlobalProcessingDelay",
+            _ => false,
+        });
+        var callbacks = root.DescendantNodes().OfType<InvocationExpressionSyntax>()
+            .Where(call => call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "WithCallback" })
+            .SelectMany(call => call.ArgumentList.Arguments)
+            .SelectMany<ArgumentSyntax, SyntaxNode>(argument => argument.Expression is IdentifierNameSyntax methodGroup
+                ? root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(method => method.Identifier.ValueText == methodGroup.Identifier.ValueText)
+                : [argument.Expression]);
+        var realClock = callbacks.SelectMany(callback => callback.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>())
+            .Where(access => access is { Expression: IdentifierNameSyntax { Identifier.ValueText: "TimeProvider" }, Name.Identifier.ValueText: "System" });
+        return delays.Concat(realClock);
+    }
 
     // A call of GC.GetAllocatedBytesForCurrentThread, qualified or not (a using static).
     private static bool IsAllocationCountRead(InvocationExpressionSyntax invocation) => invocation.Expression switch

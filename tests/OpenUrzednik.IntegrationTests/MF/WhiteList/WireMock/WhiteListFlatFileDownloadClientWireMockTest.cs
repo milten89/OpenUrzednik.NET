@@ -6,7 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Exceptions;
-using OpenUrzednik.IntegrationTests.Nbp.WireMock;
+using OpenUrzednik.IntegrationTests.WireMock;
 using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.Transport.Http;
 
