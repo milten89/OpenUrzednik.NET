@@ -31,23 +31,26 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
     private const string Scenario = "recovery";
     private const string Recovered = "recovered";
 
-    // Yesterday on the real clock: only the timeout test registers a TimeProvider, so the other tests' client checks the date against
-    // the real today. WireMock answers by path only.
-    private static readonly DateTime Date = TimeProvider.System.GetUtcNow().UtcDateTime.Date.AddDays(-1);
-
-    // The container's clock in the timeout test.
+    // The container's clock: the resilience handlers' timeouts, delays and circuit breaker run on it, so no handler timer runs on the real
+    // clock, and the client checks the date against it.
     private static readonly DateTimeOffset Now = new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);
+
+    // The day before Now. WireMock answers by path only.
+    private static readonly DateTime Date = Now.UtcDateTime.Date.AddDays(-1);
 
     // The standard handler's default total timeout (HttpStandardResilienceOptions.TotalRequestTimeout).
     private static readonly TimeSpan TotalRequestTimeout = new HttpStandardResilienceOptions().TotalRequestTimeout.Timeout;
 
     private readonly WireMockServer _server = LoopbackWireMockServer.StartHttps();
+    private readonly FakeTimeProvider _clock = new(Now);
     private ServiceProvider? _provider;
 
-    // configureServices runs before AddOpenUrzednikMFWhiteList(), configureHttpClient on the builder it returns.
+    // The container gets the fake clock. configureServices runs before AddOpenUrzednikMFWhiteList(), configureHttpClient on the builder
+    // it returns.
     private IWhiteListClient CreateSut(Action<IHttpClientBuilder>? configureHttpClient = null, Action<IServiceCollection>? configureServices = null)
     {
         var services = new ServiceCollection();
+        services.AddSingleton<TimeProvider>(_clock);
         configureServices?.Invoke(services);
         var builder = services.AddOpenUrzednikMFWhiteList(options => options.ApiUrl = _server.Urls[0] + "/")
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
@@ -60,11 +63,11 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
         return _provider.GetRequiredService<IWhiteListClient>();
     }
 
-    // The standard handler with the README's filter; the retries wait 10 ms.
+    // The standard handler with the README's filter; the retries don't wait, so the fake clock needs no advancing.
     private static void AddStandardHandlerWithTheFilter(IHttpClientBuilder builder, Action<HttpStandardResilienceOptions>? configure = null)
         => builder.AddStandardResilienceHandler(options =>
         {
-            options.Retry.Delay = TimeSpan.FromMilliseconds(10);
+            options.Retry.Delay = TimeSpan.Zero;
             options.Retry.ShouldHandle = args => args.Outcome.Result is { } response
                 ? WhiteListRetry.ShouldRetryAsync(response, args.Context.CancellationToken)
                 : new ValueTask<bool>(HttpClientResiliencePredicates.IsTransient(args.Outcome));
@@ -173,16 +176,14 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
     [Fact]
     public async Task SearchByNipAsync_StandardHandlerTimesOut_ReturnsRequestTimeoutError()
     {
-        // Arrange: the handler's default timeouts (10 s per attempt, 30 s in total) on the container's clock, which the client's
-        // check of the date also reads
+        // Arrange: the handler's default timeouts (10 s per attempt, 30 s in total) on the container's clock
         using var response = new HeldResponse(_server, NipPath);
-        var clock = new FakeTimeProvider(Now);
-        var sut = CreateSut(builder => AddStandardHandlerWithTheFilter(builder), services => services.AddSingleton<TimeProvider>(clock));
+        var sut = CreateSut(builder => AddStandardHandlerWithTheFilter(builder));
 
         // Act: the total timeout passes on the container's clock once the server holds the request
-        var call = sut.SearchByNipAsync(Nip, Now.UtcDateTime.Date.AddDays(-1), TestContext.Current.CancellationToken);
+        var call = sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
         await response.ReceivedAsync();
-        clock.Advance(TotalRequestTimeout);
+        _clock.Advance(TotalRequestTimeout);
         var result = await HeldResponse.WithoutTheResponse(call);
 
         // Assert
@@ -201,7 +202,7 @@ public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
     [Fact]
     public async Task SearchByNipAsync_StandardHandlerAndCancelledBeforeTimeout_ThrowsOperationCanceledException()
     {
-        // Arrange
+        // Arrange: the handler's default timeouts on the container's clock, which the test doesn't advance
         using var response = new HeldResponse(_server, NipPath);
         var sut = CreateSut(builder => AddStandardHandlerWithTheFilter(builder));
         using var cts = new CancellationTokenSource();

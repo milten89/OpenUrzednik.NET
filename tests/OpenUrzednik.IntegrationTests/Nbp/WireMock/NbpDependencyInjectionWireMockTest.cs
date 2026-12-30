@@ -29,19 +29,23 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
     private const string Scenario = "recovery";
     private const string Recovered = "recovered";
 
-    // The container's clock in the timeout test.
+    // The container's clock: the resilience handlers' timeouts, delays and circuit breaker run on it, so no handler timer runs on the real
+    // clock, except in the Retry-After test, which replaces it.
     private static readonly DateTimeOffset Now = new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);
 
     // The standard handler's default total timeout (HttpStandardResilienceOptions.TotalRequestTimeout).
     private static readonly TimeSpan TotalRequestTimeout = new HttpStandardResilienceOptions().TotalRequestTimeout.Timeout;
 
     private readonly WireMockServer _server = LoopbackWireMockServer.StartHttps();
+    private readonly FakeTimeProvider _clock = new(Now);
     private ServiceProvider? _provider;
 
-    // configureServices runs before AddOpenUrzednikNbp(), configureHttpClient on the builder it returns.
+    // The container gets the fake clock first, so configureServices can replace it. configureServices runs before AddOpenUrzednikNbp(),
+    // configureHttpClient on the builder it returns.
     private INbpGoldPriceClient CreateSut(Action<IHttpClientBuilder>? configureHttpClient = null, Action<IServiceCollection>? configureServices = null)
     {
         var services = new ServiceCollection();
+        services.AddSingleton<TimeProvider>(_clock);
         configureServices?.Invoke(services);
         var builder = services.AddOpenUrzednikNbp(options => options.ApiUrl = _server.Urls[0])
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
@@ -85,7 +89,8 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
     {
         // Arrange
         GivenFailureThenGoldPrice(Response.Create().WithStatusCode(HttpStatusCode.ServiceUnavailable));
-        var sut = CreateSut(builder => builder.AddStandardResilienceHandler(options => options.Retry.Delay = TimeSpan.FromMilliseconds(10)));
+        // The retry doesn't wait, so the fake clock needs no advancing.
+        var sut = CreateSut(builder => builder.AddStandardResilienceHandler(options => options.Retry.Delay = TimeSpan.Zero));
 
         // Act
         var result = await sut.GetLatestAsync(TestContext.Current.CancellationToken);
@@ -101,8 +106,11 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
     {
         // Arrange
         GivenFailureThenGoldPrice(Response.Create().WithStatusCode(HttpStatusCode.TooManyRequests).WithHeader("Retry-After", "1"));
-        var sut = CreateSut(builder => builder.AddStandardResilienceHandler(options => options.Retry.Delay = TimeSpan.FromMilliseconds(10)));
-        // The real clock: the resilience handler waits out Retry-After on it.
+        // The real clock: the resilience handler waits out Retry-After on the container's clock, and a fake one would have to be advanced
+        // after that wait starts, which nothing here signals.
+        var sut = CreateSut(
+            builder => builder.AddStandardResilienceHandler(options => options.Retry.Delay = TimeSpan.FromMilliseconds(10)),
+            services => services.AddSingleton(TimeProvider.System));
         var started = TimeProvider.System.GetTimestamp();
 
         // Act
@@ -119,13 +127,12 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
     {
         // Arrange: the handler's default timeouts (10 s per attempt, 30 s in total) on the container's clock
         using var response = new HeldResponse(_server, Path);
-        var clock = new FakeTimeProvider(Now);
-        var sut = CreateSut(builder => builder.AddStandardResilienceHandler(), services => services.AddSingleton<TimeProvider>(clock));
+        var sut = CreateSut(builder => builder.AddStandardResilienceHandler());
 
         // Act: the total timeout passes on the container's clock once the server holds the request
         var call = sut.GetLatestAsync(TestContext.Current.CancellationToken);
         await response.ReceivedAsync();
-        clock.Advance(TotalRequestTimeout);
+        _clock.Advance(TotalRequestTimeout);
         var result = await HeldResponse.WithoutTheResponse(call);
 
         // Assert
@@ -144,9 +151,9 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
     [Fact]
     public async Task GetLatestAsync_StandardHandlerAndCancelledBeforeTimeout_ThrowsOperationCanceledException()
     {
-        // Arrange
+        // Arrange: the handler's default timeouts on the container's clock, which the test doesn't advance
         using var response = new HeldResponse(_server, Path);
-        var sut = CreateSut(builder => builder.AddStandardResilienceHandler(options => options.Retry.Delay = TimeSpan.FromMilliseconds(10)));
+        var sut = CreateSut(builder => builder.AddStandardResilienceHandler());
         using var cts = new CancellationTokenSource();
 
         // Act: the caller cancels once the server holds the request
