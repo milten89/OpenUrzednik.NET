@@ -1,0 +1,238 @@
+using System.Net;
+using System.Net.Mime;
+
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
+
+using OpenUrzednik.Core.Errors;
+using OpenUrzednik.IntegrationTests.Nbp.WireMock;
+using OpenUrzednik.MF.WhiteList;
+using OpenUrzednik.TestCommon;
+using OpenUrzednik.Transport.Http;
+
+using Polly;
+using Polly.CircuitBreaker;
+
+using Shouldly;
+
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
+using WireMock.Server;
+
+namespace OpenUrzednik.IntegrationTests.MF.WhiteList.WireMock;
+
+// AddOpenUrzednikMFWhiteList() with Microsoft's resilience handlers and the filter its README shows (WhiteListRetry): retries work over
+// the network, the filter keeps 429 from being retried, and rejections come back as errors.
+// End-to-end through the DI registration, so not split into one file per method.
+public sealed class WhiteListDependencyInjectionWireMockTest : IDisposable
+{
+    private const string Nip = "7368125416";
+    private const string NipPath = "/api/search/nip/" + Nip;
+    private const string Scenario = "recovery";
+    private const string Recovered = "recovered";
+
+    // Yesterday on the real clock, so the date passes the client's check against today. The container gets no fake TimeProvider:
+    // the resilience handler would take it too, and its timeouts and delays would never run out. WireMock answers by path only.
+    private static readonly DateTime Date = TimeProvider.System.GetUtcNow().UtcDateTime.Date.AddDays(-1);
+
+    private readonly WireMockServer _server = LoopbackWireMockServer.StartHttps();
+    private ServiceProvider? _provider;
+
+    // configureServices runs before AddOpenUrzednikMFWhiteList(), configureHttpClient on the builder it returns.
+    private IWhiteListClient CreateSut(Action<IHttpClientBuilder>? configureHttpClient = null, Action<IServiceCollection>? configureServices = null)
+    {
+        var services = new ServiceCollection();
+        configureServices?.Invoke(services);
+        var builder = services.AddOpenUrzednikMFWhiteList(options => options.ApiUrl = _server.Urls[0] + "/")
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+            });
+        configureHttpClient?.Invoke(builder);
+        _provider?.Dispose();
+        _provider = services.BuildServiceProvider();
+        return _provider.GetRequiredService<IWhiteListClient>();
+    }
+
+    // The standard handler with the README's filter; the retries wait 10 ms.
+    private static void AddStandardHandlerWithTheFilter(IHttpClientBuilder builder, Action<HttpStandardResilienceOptions>? configure = null)
+        => builder.AddStandardResilienceHandler(options =>
+        {
+            options.Retry.Delay = TimeSpan.FromMilliseconds(10);
+            options.Retry.ShouldHandle = args => args.Outcome.Result is { } response
+                ? WhiteListRetry.ShouldRetryAsync(response, args.Context.CancellationToken)
+                : new ValueTask<bool>(HttpClientResiliencePredicates.IsTransient(args.Outcome));
+            configure?.Invoke(options);
+        });
+
+    // The first request gets the failure, the next ones the captured subject.
+    private void GivenFailureThenSubject(IResponseBuilder failure)
+    {
+        _server.Given(Request.Create().WithPath(NipPath).UsingGet()).InScenario(Scenario).WillSetStateTo(Recovered).RespondWith(failure);
+        _server.Given(Request.Create().WithPath(NipPath).UsingGet()).InScenario(Scenario).WhenStateIs(Recovered)
+            .RespondWith(Response.Create()
+                .WithStatusCode(HttpStatusCode.OK)
+                .WithHeader("Content-Type", MediaTypeNames.Application.Json)
+                .WithBody(WhiteListFixtures.Load("search-nip.json")));
+    }
+
+    [Fact]
+    public async Task SearchByNipAsync_NoResilienceHandler_ReturnsTheFirstFailure()
+    {
+        // Arrange
+        _server.GivenStatus(NipPath, HttpStatusCode.ServiceUnavailable);
+
+        // Act
+        var result = await CreateSut().SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListServiceUnavailableError>()
+            .Metadata[HttpStatusExtensions.StatusCodeMetadataKey].ShouldBe(503);
+        _server.LogEntries.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task SearchByNipAsync_StandardHandlerAndOne503_RetriesAndSucceeds()
+    {
+        // Arrange
+        GivenFailureThenSubject(Response.Create().WithStatusCode(HttpStatusCode.ServiceUnavailable));
+        var sut = CreateSut(builder => AddStandardHandlerWithTheFilter(builder));
+
+        // Act
+        var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Subject.Nip.ShouldBe("3245174504");
+        _server.LogEntries.Count.ShouldBe(2);
+    }
+
+    // The filter reads the code from the body the network delivers and puts it back.
+    [Fact]
+    public async Task SearchByNipAsync_StandardHandlerAndOne400Wl195_RetriesAndSucceeds()
+    {
+        // Arrange: the body is built from the error table (WL-195, "repeat the query"), not captured
+        GivenFailureThenSubject(Response.Create()
+            .WithStatusCode(HttpStatusCode.BadRequest)
+            .WithHeader("Content-Type", MediaTypeNames.Application.Json)
+            .WithBody(WhiteListFixtures.Load("error-400-wl-195.from-error-table.json")));
+        var sut = CreateSut(builder => AddStandardHandlerWithTheFilter(builder));
+
+        // Act
+        var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        _server.LogEntries.Count.ShouldBe(2);
+    }
+
+    // The filter doesn't retry a 429 (the IP may be blocked until midnight), so the client gets the server's answer at once.
+    [Fact]
+    public async Task SearchByNipAsync_StandardHandlerAnd429WithRetryAfter_ReturnsRateLimitErrorAfterOneRequest()
+    {
+        // Arrange
+        _server.GivenRetryAfter(NipPath, "1");
+        var sut = CreateSut(builder => AddStandardHandlerWithTheFilter(builder));
+
+        // Act
+        var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListRateLimitExceededError>();
+        error.WhiteListCode.ShouldBe("WL-191");
+        error.RetryAfter.ShouldBe(TimeSpan.FromSeconds(1));
+        _server.LogEntries.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task SearchByNipAsync_StandardHandlerTimesOut_ReturnsRequestTimeoutError()
+    {
+        // Arrange
+        _server.GivenSlowResponse(NipPath);
+        var sut = CreateSut(builder => AddStandardHandlerWithTheFilter(builder, options =>
+        {
+            options.AttemptTimeout.Timeout = TimeSpan.FromMilliseconds(200);
+            options.TotalRequestTimeout.Timeout = TimeSpan.FromMilliseconds(500);
+        }));
+
+        // Act
+        // The real clock: the server answers on it.
+        var started = TimeProvider.System.GetTimestamp();
+        var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
+
+        // Assert
+        elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>();
+        // The handler's limit isn't HttpClient.Timeout or the request deadline, so the error doesn't name one.
+        error.Timeout.ShouldBeNull();
+        var cancelled = error.Exception.ShouldBeAssignableTo<OperationCanceledException>();
+        cancelled.ShouldNotBeNull();
+#if NET
+        // .NET Framework's HttpClient replaces a cancellation with a new exception, so the rejection is only kept on .NET.
+        cancelled.InnerException.ShouldBeOfType<Polly.Timeout.TimeoutRejectedException>();
+#endif
+    }
+
+    // The rejection handler turns the handler's timeouts into errors, but the caller's own cancellation still throws.
+    [Fact]
+    public async Task SearchByNipAsync_StandardHandlerAndCancelledBeforeTimeout_ThrowsOperationCanceledException()
+    {
+        // Arrange
+        _server.GivenSlowResponse(NipPath);
+        var sut = CreateSut(builder => AddStandardHandlerWithTheFilter(builder));
+        // The real clock: the caller gives up before the server's real delay ends.
+        using var cts = TimeProviderCancellation.CreateSource(TimeProvider.System, TimeSpan.FromMilliseconds(100));
+
+        // Act
+        // The real clock: the server answers on it.
+        var started = TimeProvider.System.GetTimestamp();
+        await Should.ThrowAsync<OperationCanceledException>(async () => await sut.SearchByNipAsync(Nip, Date, cts.Token));
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
+
+        // Assert
+        elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
+    }
+
+    private static void AddCircuitBreaker(IHttpClientBuilder builder)
+        => builder.AddResilienceHandler("circuit-breaker", pipeline => pipeline.AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
+        {
+            MinimumThroughput = 2,
+            FailureRatio = 0.5,
+            SamplingDuration = TimeSpan.FromSeconds(30),
+            BreakDuration = TimeSpan.FromSeconds(30),
+        }));
+
+    public static TheoryData<string> CircuitBreakerPlacements => ["returned builder", "client defaults", "before registration"];
+
+    // The rejection handler must stay outermost wherever the app adds resilience.
+    [Theory]
+    [MemberData(nameof(CircuitBreakerPlacements))]
+    public async Task SearchByNipAsync_CircuitBreakerOpen_ReturnsServiceUnavailableErrorWithoutRequest(string placement)
+    {
+        // Arrange
+        _server.GivenStatus(NipPath, HttpStatusCode.ServiceUnavailable);
+        var sut = placement switch
+        {
+            "returned builder" => CreateSut(AddCircuitBreaker),
+            "client defaults" => CreateSut(configureServices: services => services.ConfigureHttpClientDefaults(AddCircuitBreaker)),
+            _ => CreateSut(configureServices: services => AddCircuitBreaker(services.AddHttpClient(WhiteListServiceCollectionExtensions.HttpClientName))),
+        };
+        await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+        await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await sut.SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<ServiceUnavailableError>();
+        error.Exception.ShouldBeOfType<HttpRequestException>().InnerException.ShouldBeAssignableTo<BrokenCircuitException>();
+        _server.LogEntries.Count.ShouldBe(2);
+    }
+
+    public void Dispose()
+    {
+        _provider?.Dispose();
+        _server.Dispose();
+    }
+}
