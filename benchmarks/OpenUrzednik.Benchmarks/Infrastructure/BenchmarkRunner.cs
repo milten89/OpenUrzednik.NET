@@ -60,6 +60,29 @@ internal static class BenchmarkRunner
     }
 
     /// <summary>
+    /// Applies <c>--cache</c> and <c>--data</c> to the environment, so BenchmarkDotNet's child processes inherit them, and returns the rest
+    /// for BenchmarkDotNet.
+    /// </summary>
+    internal static string[] ApplyDataOptions(string[] args)
+    {
+        var rest = new List<string>();
+        var index = 0;
+        while (index < args.Length)
+        {
+            if ((args[index] == "--cache" || args[index] == "--data") && index + 1 < args.Length)
+            {
+                DataSet.ApplyOptions(CommandOptions.Parse([args[index], args[index + 1]]));
+                index += 2;
+                continue;
+            }
+
+            rest.Add(args[index++]);
+        }
+
+        return rest.ToArray();
+    }
+
+    /// <summary>
     /// Splits the arguments: .NET 11 or later out of <c>--runtimes</c> (a <c>--runtimes</c> left empty goes too), and the
     /// <c>--job</c> preset kept for the jobs added for them.
     /// </summary>

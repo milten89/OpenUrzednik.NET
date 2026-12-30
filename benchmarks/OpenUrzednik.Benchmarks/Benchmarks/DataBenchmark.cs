@@ -37,6 +37,13 @@ public abstract class DataBenchmark
             PathUtil.EmptyDirectory(_work);
     }
 
+    /// <summary>Deletes the folders an earlier run left in the class's work folder (one stopped in the middle of an iteration).</summary>
+    private protected void DeleteWorkFolders()
+    {
+        foreach (var directory in Directory.GetDirectories(Work))
+            Directory.Delete(directory, recursive: true);
+    }
+
     /// <summary>A file name in the work folder not used yet in this process.</summary>
     private protected string NextWorkFile(string extension) => Path.Join(Work, "f" + (++_sequence).ToString(System.Globalization.CultureInfo.InvariantCulture) + extension);
 }

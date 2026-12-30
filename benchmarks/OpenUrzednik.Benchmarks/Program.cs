@@ -1,3 +1,4 @@
+using OpenUrzednik.Benchmarks.Comparison;
 using OpenUrzednik.Benchmarks.Data;
 using OpenUrzednik.Benchmarks.Infrastructure;
 using OpenUrzednik.Benchmarks.Prepare;
@@ -7,8 +8,8 @@ using OpenUrzednik.Benchmarks.Verification;
 namespace OpenUrzednik.Benchmarks;
 
 /// <summary>
-/// The benchmarks of the flat file's storage and lookup (#362). One executable, four commands (benchmarks/README.md):
-/// <c>prepare</c>, <c>verify</c>, <c>run</c> (the default: BenchmarkDotNet) and <c>scenario</c>.
+/// The benchmarks of the flat file's storage and lookup (#362). One executable, five commands (benchmarks/README.md):
+/// <c>prepare</c>, <c>verify</c>, <c>pairs</c> (#465), <c>run</c> (the default: BenchmarkDotNet) and <c>scenario</c>.
 /// </summary>
 internal static class Program
 {
@@ -17,6 +18,7 @@ internal static class Program
           prepare --synthetic [--seed N] [--scale 1.0]       build the synthetic day in the cache folder
           prepare --real [--date yyyy-MM-dd] [--refresh]     download the ministry's day and build it (default: today in Warsaw)
           verify [--alternatives]                            check every store and component (or only the prototypes of #464 and #505) against the known answers
+          pairs [--candidates <file>]                        pick the library comparison's check pairs from the day (#465; OUN_BENCH_CHECK_PAIRS)
           run [BenchmarkDotNet arguments]                    run benchmarks: --filter *Lookup* --job short --runtimes net10.0 net472
           scenario end-to-end|readers|cold|profiles|checks|all   what BenchmarkDotNet can't measure (see benchmarks/README.md)
         Every command takes --cache <dir> (or OUN_BENCH_CACHE) and --data synthetic|real (or OUN_BENCH_DATA).
@@ -48,11 +50,13 @@ internal static class Program
                 case "-h":
                     Console.WriteLine(Usage);
                     return 0;
+                case "pairs":
+                    return await PairsCommand.RunAsync(Options(args)).ConfigureAwait(false);
                 case "run":
-                    return BenchmarkRunner.Run(BenchmarkArguments(args.Skip(1).ToArray()));
+                    return BenchmarkRunner.Run(BenchmarkRunner.ApplyDataOptions(args.Skip(1).ToArray()));
                 default:
                     // BenchmarkDotNet's own arguments without the command, and its child processes' (--anonymousPipes ...).
-                    return BenchmarkRunner.Run(BenchmarkArguments(args));
+                    return BenchmarkRunner.Run(BenchmarkRunner.ApplyDataOptions(args));
             }
         }
         catch (UsageException exception)
@@ -73,25 +77,5 @@ internal static class Program
         var options = CommandOptions.Parse(args.Skip(1).ToArray(), Flags);
         DataSet.ApplyOptions(options);
         return options;
-    }
-
-    // --cache and --data apply to the environment, so BenchmarkDotNet's child processes inherit them; the rest goes to BenchmarkDotNet.
-    private static string[] BenchmarkArguments(string[] args)
-    {
-        var rest = new List<string>();
-        var index = 0;
-        while (index < args.Length)
-        {
-            if ((args[index] == "--cache" || args[index] == "--data") && index + 1 < args.Length)
-            {
-                DataSet.ApplyOptions(CommandOptions.Parse([args[index], args[index + 1]]));
-                index += 2;
-                continue;
-            }
-
-            rest.Add(args[index++]);
-        }
-
-        return rest.ToArray();
     }
 }

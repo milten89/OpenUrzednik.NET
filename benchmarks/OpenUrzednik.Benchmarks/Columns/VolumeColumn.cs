@@ -145,7 +145,8 @@ public sealed class FlatFileConfig : ManualConfig
             return format != ColdFormat.SevenZip || HasArchive();
         }
 
-        if (type == typeof(SevenZipBenchmarks) || type == typeof(SevenZipTuningBenchmarks) || type == typeof(PipelinedRefreshBenchmarks))
+        if (type == typeof(SevenZipBenchmarks) || type == typeof(SevenZipTuningBenchmarks) || type == typeof(PipelinedRefreshBenchmarks)
+            || type == typeof(Comparison.PrepareComparisonBenchmarks))
             return HasArchive();
         if (type == typeof(ChecksumBenchmarks))
             return (ChecksumInput)benchmarkCase.Parameters[nameof(ChecksumBenchmarks.Input)] != ChecksumInput.Archive || HasArchive();
