@@ -58,6 +58,8 @@ public sealed class FlatFileRefresh(IServiceScopeFactory scopes) : BackgroundSer
 }
 ```
 
+For a daily refresh with retries in a host, use [OpenUrzednik.MF.WhiteList.FlatFile.Hosting](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.md) instead (not published yet): `AddOpenUrzednikMFWhiteListFlatFileDailyRefresh()` adds a hosted service that does this every night.
+
 The method registers:
 
 | Service | Lifetime | What it is |
