@@ -255,8 +255,10 @@ jobs:
     needs: windows-shards
     if: ${{ github.event_name != 'pull_request' }}
     runs-on: windows-latest
-    # The first manual run (52768892042, #503) took 4m45s to 16m03s per job, the longest -json and -refresh (15m21s). 30 is about
-    # twice the longest, the margin the Linux jobs' 20 leaves over their 10-minute limit, and still fails a hung shard.
+    # Exempt from the 10-minute target (ADR-0028, the maintainer's decision of 30.12.2026): no PR waits on this leg, so the timeout is
+    # its only bound. The first manual run (52768892042, #503) took 4m45s to 16m03s per job, the longest -json and -refresh
+    # (15m21s). 30 is about twice the longest, the margin the Linux jobs' 20 leaves over their 10-minute limit, and still fails a
+    # hung shard.
     timeout-minutes: 30
     defaults:
       run:
