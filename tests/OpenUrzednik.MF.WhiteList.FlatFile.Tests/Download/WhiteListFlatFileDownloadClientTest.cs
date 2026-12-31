@@ -19,6 +19,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Download;
 // every client works in its own temporary directory, so a test sees exactly the files its call left behind.
 public sealed partial class WhiteListFlatFileDownloadClientTest : IDisposable
 {
+    // The template of ArchiveLayoutAccepted (2012, #576).
+    private const string LayoutAcceptedTemplate = "MF White List flat file of {date} accepted by {operation} in another archive layout: {refusal}";
+
     // 12:00 on 2019-11-21 in Warsaw (CET): "today" is the fixtures' day, and midnight is 12 hours away.
     private static readonly DateTimeOffset Now = new(2019, 11, 21, 11, 0, 0, TimeSpan.Zero);
     private static readonly DateTime Day = new(2019, 11, 21);
@@ -84,6 +87,17 @@ public sealed partial class WhiteListFlatFileDownloadClientTest : IDisposable
         {
             CreateWorkFileStream = createWorkFile,
         };
+    }
+
+    // A client of the given option that serves the response, if given.
+    private WhiteListFlatFileDownloadClient CreateLayoutSut(bool acceptOtherArchiveLayouts, IOpenUrzednikLogger logger, IOpenUrzednikTraceSource traceSource,
+        HttpResponseMessage? response = null)
+    {
+        var httpClient = new HttpClient(new StubHttpMessageHandler(response ?? new HttpResponseMessage(HttpStatusCode.NotImplemented)));
+        _httpClients.Add(httpClient);
+        var options = new WhiteListFlatFileOptions { WorkDirectory = _directory.FullPath, AcceptOtherArchiveLayouts = acceptOtherArchiveLayouts };
+        return new WhiteListFlatFileDownloadClient(httpClient, options, new FakeTimeProvider(Now),
+            new OpenUrzednikTelemetry { Logger = logger, TraceSource = traceSource });
     }
 
     // Flips the first byte of the active list of a written day file: the checksum no longer matches.

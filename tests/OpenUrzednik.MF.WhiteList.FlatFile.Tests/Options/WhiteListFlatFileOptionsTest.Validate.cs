@@ -368,4 +368,14 @@ public sealed partial class WhiteListFlatFileOptionsTest
         exception.ActualValue.ShouldBe((WhiteListFlatFileDecodeMethod)value);
         exception.Message.ShouldStartWith("Invalid MF White List flat file decode method.");
     }
+
+    [Fact]
+    public void Validate_OtherArchiveLayoutsAccepted_Passes()
+    {
+        // Arrange
+        var options = new WhiteListFlatFileOptions { AcceptOtherArchiveLayouts = true };
+
+        // Act & Assert
+        Should.NotThrow(options.Validate);
+    }
 }

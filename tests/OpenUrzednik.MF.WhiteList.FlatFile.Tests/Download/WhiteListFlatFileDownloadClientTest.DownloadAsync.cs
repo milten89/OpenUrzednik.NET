@@ -5,6 +5,10 @@ using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Transport.Http;
 
 using Shouldly;
+using NSubstitute;
+using OpenUrzednik.Core.Telemetry;
+using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
+using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Download;
 
@@ -295,5 +299,22 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
 
         // Assert
         Directory.GetFiles(workDirectory).ShouldHaveSingleItem().ShouldEndWith(".bin");
+    }
+
+    [Fact]
+    public async Task DownloadAsync_OtherLayoutAccepted_LogsLayoutAcceptedForTheDownload()
+    {
+        // Arrange
+        var (logger, span, _, tracer) = CreateTelemetrySubstitutes();
+        var sut = CreateLayoutSut(acceptOtherArchiveLayouts: true, logger, tracer, Archive("plain-header.7z"));
+
+        // Act
+        var result = await sut.DownloadAsync(Day, TestContext.Current.CancellationToken);
+
+        // Assert
+        ShouldBeTheTestDay(result);
+        logger.Received(1).Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.ArchiveLayoutAccepted, null, LayoutAcceptedTemplate,
+            "date", "2019-11-21", "operation", "DownloadAsync", "refusal", SevenZipPackedHeader.PlainMessage);
+        span.Received(1).SetTag("mf_white_list_flat_file.layout_accepted", true);
     }
 }

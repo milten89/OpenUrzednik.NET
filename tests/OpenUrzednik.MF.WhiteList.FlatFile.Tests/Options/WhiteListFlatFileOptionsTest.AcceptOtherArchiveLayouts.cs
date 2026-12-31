@@ -10,14 +10,4 @@ public sealed partial class WhiteListFlatFileOptionsTest
         // Act & Assert
         new WhiteListFlatFileOptions().AcceptOtherArchiveLayouts.ShouldBeFalse();
     }
-
-    [Fact]
-    public void Validate_OtherArchiveLayoutsAccepted_Passes()
-    {
-        // Arrange
-        var options = new WhiteListFlatFileOptions { AcceptOtherArchiveLayouts = true };
-
-        // Act & Assert
-        Should.NotThrow(options.Validate);
-    }
 }
