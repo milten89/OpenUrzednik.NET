@@ -19,9 +19,9 @@ Besides the stalls, the flush has a second, slower state: about 670 ms per write
 
 The maintainer's hypothesis (31.12.2026), not proven: the drive causes the stalls.
 
-- The logs' headers name the disk `CT500P3PSSD8`. By its name that is a Crucial P3 Plus 500 GB, which reviews describe as a DRAM-less QLC drive with a pSLC write cache: part of its QLC memory works as fast single-bit cells, and writes beyond that cache go to the QLC memory at a much lower speed ([StorageReview](https://www.storagereview.com/review/crucial-p3-plus-ssd-review), [Tom's Hardware](https://www.tomshardware.com/reviews/crucial-p3-ssd-review)). Those sources don't confirm the 500 GB model's cache size or its speed after the cache.
-- The volume was about 73 % full: 136 GB free of 498.8 GB in the logs' headers during the run, and 127 GB free of 465 GB in binary units when read on 31.12.2026 after the run. If the cache is sized from the free space, as dynamic pSLC caches are, a fuller drive has less of it.
-- When the cache is full, the 238 MB a write leaves in the file cache goes to the slow memory, and `FlushFileBuffers` waits until it is there.
+- The logs' headers name the disk `CT500P3PSSD8`; by its name a Crucial P3 Plus 500 GB. [StorageReview's review of the 4 TB P3 Plus](https://www.storagereview.com/review/crucial-p3-plus-ssd-review) says the P3 Plus line uses QLC NAND (Crucial doesn't say so) and a Phison E21T controller, and mentions "dynamic write acceleration". It says nothing about the size of a write cache or the speed after it, and no source read for this write-up does: the 500 GB model's cache size and post-cache speed are unknown.
+- The volume was about 73 % full: 136 GB free of 498.8 GB in the logs' headers during the run, and 127 GB free of 465 GB in binary units when read on 31.12.2026 after the run. If the cache is sized from the free space, a fuller drive has less of it; that is part of the assumption below.
+- The hypothesis assumes, and no source read confirms for this model, a fast write cache that fills and is followed by writes at QLC speed: once it is full, the 238 MB a write leaves in the file cache goes to the slow memory, and `FlushFileBuffers` waits until it is there.
 
 What in this run fits it:
 
