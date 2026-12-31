@@ -163,6 +163,34 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
         (await exemptFound).Value.ShouldBe(WhiteListFlatFileMatch.Exempt(0));
     }
 
+#if NET
+    [Fact]
+    public async Task FindAsync_DayMappedUsualAnswers_AllocatesNothing()
+    {
+        // Arrange: a match of the first candidates or none completes in the day's shared tasks (#547); each answer is warmed up first.
+        Assert.SkipWhen(ThreadAllocations.UnderStryker, ThreadAllocations.SkippedUnderStryker);
+        var (active, exempt) = await MinistryHashesAsync();
+        var (store, _) = await DiskStoreWithAsync(await MinistryAsync());
+        WhiteListFlatFileHash[] activeHashes = [active[0]];
+        WhiteListFlatFileHash[] exemptHashes = [exempt[0]];
+        WhiteListFlatFileHash[] missingHashes = [default];
+        (await store.FindAsync(MinistryDay, activeHashes, Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (await store.FindAsync(MinistryDay, exemptHashes, Token)).Value.ShouldBe(WhiteListFlatFileMatch.Exempt(0));
+        (await store.FindAsync(MinistryDay, missingHashes, Token)).Value.ShouldBe(WhiteListFlatFileMatch.None);
+
+        // Act
+        var allocated = ThreadAllocations.Measure(() =>
+        {
+            _ = store.FindAsync(MinistryDay, activeHashes, Token);
+            _ = store.FindAsync(MinistryDay, exemptHashes, Token);
+            _ = store.FindAsync(MinistryDay, missingHashes, Token);
+        });
+
+        // Assert
+        allocated.ShouldBe(0, "a lookup of a mapped day allocates no task for the usual answers (#547)");
+    }
+#endif
+
     [Fact]
     public async Task FindAsync_DayMapped_AnswersWithoutCheckingTheFileAgain()
     {

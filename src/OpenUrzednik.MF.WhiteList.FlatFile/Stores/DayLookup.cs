@@ -52,14 +52,15 @@ internal abstract class DayLookup(WhiteListFlatFileDayInfo info) : IDisposable
         if (match.CandidateIndex >= CachedCandidates)
             return Task.FromResult(found);
 
-        // The volatile write publishes the whole task to the lookups that read the slot; two lookups that fill it at once each store an
-        // equal completed task, and either answers.
-        ref var slot = ref _completed[(match.CandidateIndex * Lists) + (int)match.List];
-        var task = slot;
+        // A plain read of the slot, and a ref to it only for the write, which would type-check the array's covariance on every call. The
+        // volatile write publishes the whole task to the lookups that read the slot; two lookups that fill it at once each store an equal
+        // completed task, and either answers.
+        var index = (match.CandidateIndex * Lists) + (int)match.List;
+        var task = _completed[index];
         if (task is null)
         {
             task = Task.FromResult(found);
-            Volatile.Write(ref slot, task);
+            Volatile.Write(ref _completed[index], task);
         }
 
         return task;

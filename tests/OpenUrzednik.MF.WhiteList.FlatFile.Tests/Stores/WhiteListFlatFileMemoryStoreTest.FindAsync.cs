@@ -37,4 +37,32 @@ public sealed partial class WhiteListFlatFileMemoryStoreTest
         (await found).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
         (await none).Value.ShouldBe(WhiteListFlatFileMatch.None);
     }
+
+#if NET
+    [Fact]
+    public async Task FindAsync_UsualAnswers_AllocatesNothing()
+    {
+        // Arrange: a match of the first candidates or none completes in the day's shared tasks (#547); each answer is warmed up first.
+        Assert.SkipWhen(OpenUrzednik.TestCommon.ThreadAllocations.UnderStryker, OpenUrzednik.TestCommon.ThreadAllocations.SkippedUnderStryker);
+        var hashes = Hashes(NewFaker(), 3);
+        var store = await StoreWithAsync(await SyntheticAsync([hashes[0]], [hashes[1]]));
+        WhiteListFlatFileHash[] activeHashes = [StoreDays.Hash(hashes[0])];
+        WhiteListFlatFileHash[] exemptHashes = [StoreDays.Hash(hashes[1])];
+        WhiteListFlatFileHash[] missingHashes = [StoreDays.Hash(hashes[2])];
+        (await store.FindAsync(SyntheticDay, activeHashes, Token)).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (await store.FindAsync(SyntheticDay, exemptHashes, Token)).Value.ShouldBe(WhiteListFlatFileMatch.Exempt(0));
+        (await store.FindAsync(SyntheticDay, missingHashes, Token)).Value.ShouldBe(WhiteListFlatFileMatch.None);
+
+        // Act
+        var allocated = OpenUrzednik.TestCommon.ThreadAllocations.Measure(() =>
+        {
+            _ = store.FindAsync(SyntheticDay, activeHashes, Token);
+            _ = store.FindAsync(SyntheticDay, exemptHashes, Token);
+            _ = store.FindAsync(SyntheticDay, missingHashes, Token);
+        });
+
+        // Assert
+        allocated.ShouldBe(0, "a lookup allocates no task for the usual answers (#547)");
+    }
+#endif
 }
