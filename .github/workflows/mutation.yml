@@ -40,8 +40,8 @@ jobs:
       # stryker-net #3832), so parallel runners are the speed-up. Small shards share a runner (core also runs transport-http); a
       # project whose job would exceed 10 minutes is split into shards along its folders (the flat-file package: Archive/
       # with its pipelined decode and its block pipeline apart, Binary/ with its validator and its writer apart, Json/ and its
-      # tokenizer, Checks/, six groups of Stores/, the hash and its reader, SHA-512, the multi-buffer hashing, the cold cache, the
-      # refresher, its restore and its saves with the limits, the rest), each on its own runner; a shard whose mutants only some
+      # tokenizer, Checks/, seven groups of Stores/, the hash and its reader, SHA-512, the multi-buffer hashing, the download client,
+      # the cold cache, the refresher, its restore and its saves with the limits, the rest), each on its own runner; a shard whose mutants only some
       # test folders or classes kill runs only those (its config's test-case-filter).
       # Shared source (src/Identifiers, src/Privacy, src/Dates, src/Http) is mutated in its test-only host's shard, by its own tests,
       # and its netstandard2.0 branches in the -netstandard shard; a provider's shards mutate only the provider's code (!**/Http/**).
@@ -87,10 +87,14 @@ jobs:
             shards: mf-white-list-flat-file-disk-store
           - name: flat-file-lookups
             shards: mf-white-list-flat-file-lookups
+          - name: flat-file-memory-store
+            shards: mf-white-list-flat-file-memory-store
           - name: flat-file-mapped-lookups
             shards: mf-white-list-flat-file-mapped-lookups
           - name: flat-file-random-access
             shards: mf-white-list-flat-file-random-access
+          - name: flat-file-download-client
+            shards: mf-white-list-flat-file-download-client
           - name: flat-file-cold-cache
             shards: mf-white-list-flat-file-cold-cache
           - name: flat-file-refresh

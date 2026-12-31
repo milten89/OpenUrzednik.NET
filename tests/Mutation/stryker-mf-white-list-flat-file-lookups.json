@@ -11,10 +11,8 @@
     "coverage-analysis": "perTest",
     "mutation-level": "Standard",
     "mutate": [
-      "**/Stores/ArrayDayLookup.cs",
       "**/Stores/DayLookup.cs",
       "**/Stores/InterpolationSearch.cs",
-      "**/WhiteListFlatFileMemoryStore.cs",
       "**/WhiteListFlatFileDayInfo.cs",
       "**/WhiteListFlatFileMatch.cs",
       "!**/Polyfills/**",

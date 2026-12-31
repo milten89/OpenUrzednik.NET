@@ -84,7 +84,6 @@
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDateOnlyExtensions.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDay.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDecodeMethod.cs",
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDownloadClient.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileList.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileLogEvents.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileOptions.cs",
@@ -249,10 +248,8 @@
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-lookups.json",
       "strict": [
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/ArrayDayLookup.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/DayLookup.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/InterpolationSearch.cs",
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileMemoryStore.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDayInfo.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileMatch.cs"
       ],
@@ -310,6 +307,23 @@
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-refresh-restore.json",
       "strict": [
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefresher.Restore.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-download-client": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-download-client.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDownloadClient.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-memory-store": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-memory-store.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/ArrayDayLookup.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileMemoryStore.cs"
       ],
       "break": 100
     },
