@@ -74,8 +74,9 @@ internal sealed class YieldingStream : Stream
         base.Dispose(disposing);
     }
 
-    // The late call waits for the schedule's release, which comes once the caller has awaited it (YieldSchedule.CountPostsAsync), so its
-    // task is never complete when the caller awaits it; every other call completes at once.
+    // The late call waits for the schedule's release, which comes once the call under test has returned its task
+    // (YieldSchedule.CountPostsAsync), so a late call made on the caller's context is never complete when it is awaited; every other
+    // call completes at once.
     private Task<T> Later<T>(Func<T> operation, CancellationToken cancellationToken)
     {
         if (!_schedule.Next())
