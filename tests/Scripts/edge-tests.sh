@@ -1798,7 +1798,15 @@ ylog "$y/cut/cut/BinaryRestore-KeepFiles-net10-20261231-054523-42520.csv" 9999 1
 printf '4,2026-12-31T06:0' >> "$y/cut/cut/BinaryRestore-KeepFiles-net10-20261231-054523-42520.csv"
 expect "Y5 stalls.py on launches that died before a timed row: the run's machine, no case, exit 0" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/crashed') || exit 1; echo \"\$out\"; grep -qxF -- '- **crashed**: volume: C:\\ NTFS, 136.2 GB free of 498.8 GB; disk: CT500P3PSSD8, NVMe, 500.1 GB; defender: real-time protection on; folder excluded: no' <<< \"\$out\" && grep -qxF '| Case | Iterations | Stalls | Typical (ms) | Median (ms) | Worst (ms) | Time in stalls |' <<< \"\$out\" && ! grep -qE '^(\| crashed|### )' <<< \"\$out\""
 expect "Y5b stalls.py: a row cut before its total is left out (2 iterations)" 0 "^\| cut / BinaryRestore-KeepFiles-net10 \| 2 \| 0 \| 100 \| 105 \| 110 \| 0 % \|$" python3 -I -B "$stl" "$y/cut"
-expect "Y5c stalls.py: a value that isn't a number fails, not a summary" nonzero "abc" bash -c "sed 's/^2,\(.*\),600,40,/2,\1,abc,40,/' '$y/runs/run1/BinaryRestore-Package-net10-20261231-053457-38064.csv' > '$work/y-abc.csv' && grep -q ',abc,' '$work/y-abc.csv' && python3 -I -B '$stl' '$work/y-abc.csv'"
+# A value that isn't a number: in the total of the second row (line 11), in a counter the summary reads (disk_queue, line 13),
+# and in a column it doesn't read (check_ms).
+ysrc="$y/runs/run1/BinaryRestore-Package-net10-20261231-053457-38064.csv"
+sed 's/^2,\([^,]*\),600,/2,\1,abc,/' "$ysrc" > "$work/y-total.csv"
+sed 's/^\(3\(,[^,]*\)\{7\}\),0.004,/\1,x,/' "$ysrc" > "$work/y-check.csv"
+sed 's/^\(4\(,[^,]*\)\{14\}\),0.4,/\1,n\/a,/' "$work/y-check.csv" > "$work/y-queue.csv"
+expect "Y5c stalls.py: a total that isn't a number is a data error (exit 2) naming the file, the line and the value" 2 "^error: .*/y-total.csv:11: total_ms is 'abc', not a number$" python3 -I -B "$stl" "$work/y-total.csv"
+expect "Y5g stalls.py: ... in any column it reads too (exit 2)" 2 "^error: .*/y-queue.csv:13: disk_queue is 'n/a', not a number$" python3 -I -B "$stl" "$work/y-queue.csv"
+expect "Y5h stalls.py: ... but not in a column it doesn't read (check_ms): the summary is unchanged" 0 "/ y-check \| 8 \| 4 \| 110 \| 225 \| 700 \| 79 % \|$" bash -c "grep -q '^3,[^,]*,100,40,40,15.5,0.15,0.01,x,' '$work/y-check.csv' && grep -q '^4,.*,237.9,0.25,n/a,' '$work/y-queue.csv' && grep -q '^2,[^,]*,abc,' '$work/y-total.csv' && python3 -I -B '$stl' '$work/y-check.csv'"
 mkdir -p "$y/empty/run"
 expect "Y5d stalls.py: a folder without a CSV is a usage error (exit 2)" 2 "^error: no CSV under .*/y/empty$" python3 -I -B "$stl" "$y/empty"
 expect "Y5e stalls.py: a path that doesn't exist is a usage error (exit 2)" 2 "^error: .*/y/missing doesn't exist$" python3 -I -B "$stl" "$y/missing"
