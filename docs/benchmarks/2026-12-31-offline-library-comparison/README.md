@@ -2,7 +2,7 @@
 
 The measurement behind [#465](https://github.com/milten89/OpenUrzednik.NET/issues/465). It compares `OpenUrzednik.MF.WhiteList.FlatFile` in each profile (Memory, Balanced, Speed; [ADR-0027](../../adr/0027-white-list-flat-file-storage-and-lookup.md)) with [PolishOpenData.BialaLista.Offline](https://www.nuget.org/packages/PolishOpenData.BialaLista.Offline/1.12.0) 1.12.0, the only other offline White List library on nuget.org (29.12.2026). The library's public API works on whole checks, so the run measures whole checks and the preparation of a day, from download to a ready store, not lookups behind `IHashStore`. [`benchmarks/README.md`](../../../benchmarks/README.md#library-comparison) describes the two benchmark projects and why the library's side builds apart from ours.
 
-Licence: the library and the package it depends on, PolishOpenData.Core 1.12.0, are MIT-licensed (the licence expression in both nuspecs), with no clause against benchmarking or publishing results. `Directory.Packages.props` pins version 1.12.0; a new version needs a new run.
+Licence: the library and the package it depends on, PolishOpenData.Core 1.12.0, are MIT-licensed (the licence expression in both nuspecs), with no clause against benchmarking or publishing results. This run measured version 1.12.0. A Dependabot update of the library changes what this comparison measures (its code, and the SharpCompress version it brings): after it merges, open an issue to rerun the comparison (the `benchmarker` agent).
 
 ## Environment
 
