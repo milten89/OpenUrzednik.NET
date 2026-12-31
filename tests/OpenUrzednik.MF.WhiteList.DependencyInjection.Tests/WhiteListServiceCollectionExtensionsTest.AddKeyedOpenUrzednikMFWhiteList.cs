@@ -67,9 +67,9 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
         await provider.GetRequiredService<IWhiteListClient>().SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
 
         // Assert
-        first.Request.ShouldNotBeNull().RequestUri.ShouldBe(new Uri("https://first.example.com/api/search/nip/3245174504?date=2026-11-02"));
-        second.Request.ShouldNotBeNull().RequestUri.ShouldBe(new Uri("https://second.example.com/api/search/nip/3245174504?date=2026-11-02"));
-        unkeyed.Request.ShouldNotBeNull().RequestUri.ShouldBe(new Uri("https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/3245174504?date=2026-11-02"));
+        first.Request.ShouldNotBeNull().RequestUri.ShouldBe(new Uri($"https://first.example.com/api/search/nip/3245174504?date={Day}"));
+        second.Request.ShouldNotBeNull().RequestUri.ShouldBe(new Uri($"https://second.example.com/api/search/nip/3245174504?date={Day}"));
+        unkeyed.Request.ShouldNotBeNull().RequestUri.ShouldBe(new Uri($"https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/3245174504?date={Day}"));
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
         await provider.GetRequiredKeyedService<IWhiteListClient>("gateway").SearchByNipAsync(Nip, Date, TestContext.Current.CancellationToken);
 
         // Assert
-        lastRequest.ShouldBe(new Uri("https://first.example.com/api/search/nip/3245174504?date=2026-11-02"));
+        lastRequest.ShouldBe(new Uri($"https://first.example.com/api/search/nip/3245174504?date={Day}"));
     }
 
     [Fact]
