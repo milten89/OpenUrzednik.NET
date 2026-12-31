@@ -15,8 +15,8 @@ public enum WhiteListFlatFileDamagedArchive
     /// previous archive of the day that passes its check is restored instead. Without one, the day's original <c>.7z</c> in the
     /// refresher's ministry archive store, checked in full, restores the day of any date, and its encoding replaces the damaged archive,
     /// which the store keeps as the previous one (#628). Without either, the refresh returns the damaged archive's error followed by the
-    /// errors of the download, the previous archive and the original, unless <see cref="WhiteListFlatFileRefresher"/>'s last resort for a
-    /// day more than 30 days back applies (its remarks, #553). The next refresh tries again.
+    /// download's errors and those of a previous archive or an original that failed, unless <see cref="WhiteListFlatFileRefresher"/>'s
+    /// last resort for a day more than 30 days back applies (its remarks, #553). The next refresh tries again.
     /// </summary>
     Redownload = 0,
 

@@ -64,8 +64,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// refresh goes on from there. A failed save to the ministry archive store fails the refresh before the cold cache and the hot store
 /// change, so the next refresh downloads the day again and saves the original then. A delete that fails after a successful import
 /// doesn't undo the import: the refresh returns the store's error, and the next refresh tries again. Restores read the archive store;
-/// they read the ministry archive store only for the original of a day whose archives both failed their check (above), and a restore
-/// from the original doesn't write it.
+/// they read the ministry archive store only for the original of a day whose archive failed its check and that neither a download nor
+/// its previous archive restored (above), and a restore from the original doesn't write it.
 /// </para>
 /// <para>
 /// The refresher is thread-safe, but two refreshes of one day at once both download it; the stores keep one copy. Local file-system
@@ -123,7 +123,8 @@ public sealed partial class WhiteListFlatFileRefresher : IWhiteListFlatFileRefre
     /// another store than <paramref name="archiveStore"/>, with a directory of its own: a default
     /// <see cref="WhiteListFlatFileDiskArchiveStore"/> uses the cold cache's default directory, so give it another one, e.g. an
     /// <c>originals</c> folder next to the cold cache's (<see cref="WhiteListFlatFileDiskArchiveStoreOptions.Directory"/>). The refresher
-    /// reads it only to restore a day whose archives both failed their check (see the remarks).</param>
+    /// reads it only to restore a day whose archive failed its check and that neither a download nor its previous archive restored (see
+    /// the remarks).</param>
     /// <param name="options">The caches' limits and <see cref="WhiteListFlatFileOptions.DamagedArchive"/>, validated here (<see cref="WhiteListFlatFileOptions.Validate"/>) and read once;
     /// <see langword="null"/> uses the defaults.</param>
     /// <param name="timeProvider">Clock for "today" (Europe/Warsaw date) of <see cref="RefreshAsync(CancellationToken)"/> and for the

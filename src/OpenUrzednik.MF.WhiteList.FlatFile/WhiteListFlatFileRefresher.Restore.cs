@@ -83,8 +83,8 @@ public sealed partial class WhiteListFlatFileRefresher
         return Fetched.From(await ImportAsync(restoredDay, cancellationToken).ConfigureAwait(false), WhiteListFlatFileRefreshSource.PreviousArchive);
     }
 
-    // The day's original .7z in the ministry archive store, after both binary archives failed (#628, maintainer's decisions of
-    // 31.12.2026): any day, checked in full. With Redownload the original's encoding replaces the damaged archive, which the store keeps
+    // The day's original .7z in the ministry archive store, once neither a download nor the previous archive restored the day (#628,
+    // maintainer's decisions of 31.12.2026): any day, checked in full. With Redownload the original's encoding replaces the damaged archive, which the store keeps
     // as the previous one (the failed previous goes), as a download's does; with KeepPrevious no store changes. No ministry archive store,
     // or none of the day, skips it; another failure of the store or the original's check adds its errors after the errors so far (the
     // archive's damage stays first), and #553's last resort follows as without the step. A failed replace returns the store's error.
