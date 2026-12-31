@@ -20,7 +20,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
 // again for every mutant of the refresher.
 public sealed partial class WhiteListFlatFileRefresherTest
 {
-    public static TheoryData<string> Paths => ["download", "binary", "restore", "redownload", "previous"];
+    public static TheoryData<string> Paths => ["download", "binary", "restore", "redownload", "previous", "original", "healed"];
 
     [Theory]
     [MemberData(nameof(Paths))]
@@ -68,13 +68,18 @@ public sealed partial class WhiteListFlatFileRefresherTest
 
     // The download path saves the original and the cold cache's archive and trims all three stores; the binary path restores the day
     // from the cold cache's binary day file; the restore path restores it from the archive store's ministry archive; the redownload
-    // path replaces an unknown archive with a download, and the previous path restores the previous archive of a damaged one instead.
+    // path replaces an unknown archive with a download, and the previous path restores the previous archive of a damaged one instead;
+    // the original path restores a damaged archive's day from the ministry archive store's original (#628), and the healed path does
+    // too after a failed download, replacing the damaged archive with the original's encoding.
     private async Task<(int Posts, OpenUrzednikResult<WhiteListFlatFileRefreshResult> Result)> RefreshOnContextAsync(string path, byte[] binary,
         byte[] damaged, YieldSchedule schedule, YieldSchedule clientSchedule, bool secondThread = false)
     {
         var cancellationToken = Token;
         using var served = new YieldingStream(new MemoryStream(MinistryArchive()), clientSchedule);
-        var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(served) }));
+        var response = path == "healed"
+            ? new HttpResponseMessage(HttpStatusCode.NotFound)
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(served) };
+        var httpClient = new HttpClient(new StubHttpMessageHandler(response));
         _httpClients.Add(httpClient);
         // The validator checks on one thread unless the test asks for a second: with a second thread, a read after the first wait for a check starts on the thread pool,
         // not on the caller's context, which the late-call test asserts (the second-thread case asserts only that nothing is posted).
@@ -93,7 +98,26 @@ public sealed partial class WhiteListFlatFileRefresherTest
             ministry.Add(older, MinistryArchive());
         }
 
-        IWhiteListFlatFileArchiveFormat format = new WhiteListFlatFileBinaryArchiveFormat();
+        var format = ArrangeDay(path, cold, ministry, binary, damaged);
+        var store = new Late.Store(HotStore(hasDay: false, D(17), D(18)), schedule);
+        var sut = new WhiteListFlatFileRefresher(client, store, cold, new Late.Format(format, schedule), new RecordingPolicy(static _ => [D(17)]),
+            ministry, new WhiteListFlatFileOptions
+            {
+                MaxArchiveDays = 2,
+                MaxMinistryArchiveDays = 2,
+                DamagedArchive = path is "previous" or "original" ? WhiteListFlatFileDamagedArchive.KeepPrevious : WhiteListFlatFileDamagedArchive.Redownload,
+            },
+            new FakeTimeProvider(Now));
+
+        Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>>? refresh = null;
+        var posts = await CountingSynchronizationContext.CountPostsAsync(
+            () => refresh = path == "restore" ? sut.RestoreAsync(Day, cancellationToken) : sut.RefreshAsync(Day, cancellationToken));
+        return (posts, await refresh!);
+    }
+
+    // Puts the path's archives of the day into the stores; returns the cold cache's archive format.
+    private static IWhiteListFlatFileArchiveFormat ArrangeDay(string path, FakeArchiveStore cold, FakeArchiveStore ministry, byte[] binary, byte[] damaged)
+    {
         if (path == "binary")
         {
             cold.Add(Day, binary);
@@ -108,31 +132,25 @@ public sealed partial class WhiteListFlatFileRefresherTest
             cold.Add(Day, damaged);
             cold.AddPrevious(Day, binary);
         }
+        else if (path is "original" or "healed")
+        {
+            cold.Add(Day, damaged);
+            ministry.Add(Day, MinistryArchive());
+        }
         else if (path == "restore")
         {
-            format = new WhiteListFlatFileMinistryArchiveFormat();
             cold.Add(Day, MinistryArchive());
+            return new WhiteListFlatFileMinistryArchiveFormat();
         }
 
-        var store = new Late.Store(HotStore(hasDay: false, D(17), D(18)), schedule);
-        var sut = new WhiteListFlatFileRefresher(client, store, cold, new Late.Format(format, schedule), new RecordingPolicy(static _ => [D(17)]),
-            ministry, new WhiteListFlatFileOptions
-            {
-                MaxArchiveDays = 2,
-                MaxMinistryArchiveDays = 2,
-                DamagedArchive = path == "previous" ? WhiteListFlatFileDamagedArchive.KeepPrevious : WhiteListFlatFileDamagedArchive.Redownload,
-            },
-            new FakeTimeProvider(Now));
-
-        Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>>? refresh = null;
-        var posts = await CountingSynchronizationContext.CountPostsAsync(
-            () => refresh = path == "restore" ? sut.RestoreAsync(Day, cancellationToken) : sut.RefreshAsync(Day, cancellationToken));
-        return (posts, await refresh!);
+        return new WhiteListFlatFileBinaryArchiveFormat();
     }
 
     [Theory]
     [InlineData("archive")]
     [InlineData("previous")]
+    [InlineData("no-original")]
+    [InlineData("damaged-original")]
     public async Task RestoreAsync_DamagedArchiveOfAnExpiredDayInASynchronizationContext_NeverResumesOnIt(string path)
     {
         // Arrange: #553's last resort, from the archive or the previous archive. Each run makes one call of the refresher (to the
@@ -161,7 +179,8 @@ public sealed partial class WhiteListFlatFileRefresherTest
     }
 
     // A restore of the fixtures' day 31 days later into a memory store: the archive is damaged in block 0 ("archive"), or in its header
-    // with a previous archive damaged in block 0 ("previous").
+    // with a previous archive damaged in block 0 ("previous"); with a ministry archive store that doesn't have the day ("no-original")
+    // or whose original fails its check ("damaged-original", an empty file), the archive damaged in block 0 too (#628).
     private async Task<(int Posts, OpenUrzednikResult<WhiteListFlatFileRefreshResult> Result)> ImportDamagedOnContextAsync(string path,
         YieldSchedule schedule, YieldSchedule clientSchedule)
     {
@@ -175,15 +194,20 @@ public sealed partial class WhiteListFlatFileRefresherTest
             WrapWorkFile = file => new YieldingStream(file, clientSchedule),
         };
         var cold = new FakeArchiveStore { Schedule = schedule };
-        if (path == "archive")
-        {
-            cold.Add(Day, await DamagedBinaryFileAsync());
-        }
-        else
+        if (path == "previous")
         {
             cold.Add(Day, await HeaderDamagedBinaryFileAsync());
             cold.AddPrevious(Day, await DamagedBinaryFileAsync());
         }
+        else
+        {
+            cold.Add(Day, await DamagedBinaryFileAsync());
+        }
+
+        var ministry = path is "no-original" or "damaged-original" ? new FakeArchiveStore { Schedule = schedule } : null;
+        // An empty original fails in the decoder at once, so the client's last call (the last resort's open) still starts on the context.
+        if (path == "damaged-original")
+            ministry!.Add(Day, []);
 
         var hot = new WhiteListFlatFileMemoryStore();
         var read = hot.Read;
@@ -192,8 +216,8 @@ public sealed partial class WhiteListFlatFileRefresherTest
             await Late.Call(schedule, cancellationToken).ConfigureAwait(false);
             return await read(day, cancellationToken).ConfigureAwait(false);
         };
-        var sut = new WhiteListFlatFileRefresher(client, hot, cold, new Late.Format(new WhiteListFlatFileBinaryArchiveFormat(), schedule), options: KeepPrevious,
-            timeProvider: clock);
+        var sut = new WhiteListFlatFileRefresher(client, hot, cold, new Late.Format(new WhiteListFlatFileBinaryArchiveFormat(), schedule),
+            ministryArchiveStore: ministry, options: KeepPrevious, timeProvider: clock);
 
         Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>>? restore = null;
         var posts = await CountingSynchronizationContext.CountPostsAsync(() => restore = sut.RestoreAsync(Day, Token));
