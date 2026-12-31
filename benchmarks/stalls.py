@@ -12,7 +12,8 @@ one file in its folder, named <Source>-<Mode>-<runtime>-<time>-<pid>.csv; the fi
 together, and runs are never merged. A stalled
 iteration is one whose total time is more than --factor times the case's typical time (default 2): its 25th percentile, not its
 median, since a short run can stall in more than half of its iterations. Each file's first row is left out: BenchmarkDotNet's
-jitting iteration, whose code runs cold.
+jitting iteration, whose code runs cold. A value that isn't a number in a column it reads stops it with the file and line
+(exit 2).
 
 It prints each run's machine (the disk, the volume, Defender and whether the folder was excluded, from the files' headers), an
 overview (iterations, stalls, median and worst time per case), then per case the median of every column over the normal and over
@@ -92,9 +93,25 @@ def read(paths: list[Path]) -> tuple[dict[str, list[dict[str, str]]], dict[str, 
             seen_volume = any(f.startswith("volume:") for f in facts[run])
             if line.startswith(HEADER_FACTS) and fact not in facts[run] and not (fact.startswith("volume:") and seen_volume):
                 facts[run].append(fact)
-        lines = [line for line in text_lines if line and not line.startswith("#")]
-        cases[f"{run} / {case_of(file)}"].extend(row for row in csv.DictReader(lines) if row.get("sequence") != "1")
+        # The data lines with their line numbers in the file: the first is the column row, then one row per line.
+        lines = [(index, line) for index, line in enumerate(text_lines, 1) if line and not line.startswith("#")]
+        rows = list(zip((index for index, _ in lines[1:]), csv.DictReader(line for _, line in lines)))
+        for index, row in rows:
+            check_numbers(file, index, row)
+        cases[f"{run} / {case_of(file)}"].extend(row for _, row in rows if row.get("sequence") != "1")
     return cases, facts
+
+
+def check_numbers(file: Path, index: int, row: dict[str, str]) -> None:
+    """Stops with the file and line (exit 2) when a column the summary reads holds something other than a number."""
+    for column, _ in COLUMNS:
+        value = row.get(column)
+        if value:
+            try:
+                float(value)
+            except ValueError:
+                print(f"error: {file}:{index}: {column} is {value!r}, not a number", file=sys.stderr)
+                raise SystemExit(2) from None
 
 
 def number(row: dict[str, str], column: str) -> float | None:
