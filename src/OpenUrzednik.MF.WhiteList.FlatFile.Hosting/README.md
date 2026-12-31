@@ -4,7 +4,7 @@
 
 > ⚠️ **Unofficial:** OpenUrzednik.NET is a community project. It is not affiliated with, authorized or endorsed by the Polish Ministry of Finance, the National Revenue Administration (KAS) or any other Polish public institution.
 
-Work in progress, planned for 2.0.0, not published yet. This package keeps the MF White List flat file of [OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection/README.md) up to date in a .NET generic host: a hosted service brings each day into the hot store after the ministry publishes it (after midnight, Warsaw time), retries with backoff while it isn't there yet, and logs each attempt.
+Keeps the MF White List flat file of [OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection) up to date in a .NET generic host: a hosted service brings each day into the hot store after the ministry publishes it (after midnight, Warsaw time), retries with backoff while it isn't there yet, and logs each attempt.
 
 > Part of [OpenUrzednik.NET](https://github.com/milten89/OpenUrzednik.NET). See the [main README](https://github.com/milten89/OpenUrzednik.NET#readme) for an overview of the project.
 
@@ -20,7 +20,7 @@ dotnet add package OpenUrzednik.MF.WhiteList.FlatFile.Hosting
 |---|---|
 | `Microsoft.Extensions.Hosting.Abstractions` | 10.0.0 or later |
 
-The package also depends on [OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection/README.md), which brings its own dependencies.
+The package also depends on [OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection), which brings its own dependencies.
 
 ## Trimming and Native AOT
 

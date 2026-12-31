@@ -4,7 +4,7 @@
 
 > ⚠️ **Unofficial:** OpenUrzednik.NET is a community project. It is not affiliated with, authorized or endorsed by the Polish Ministry of Finance, the National Revenue Administration (KAS) or any other Polish public institution.
 
-Work in progress, planned for 2.0.0, not published yet. This package registers the MF White List flat file from [OpenUrzednik.MF.WhiteList.FlatFile](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md) in Microsoft.Extensions.DependencyInjection: the verifier, the download client on a named `HttpClient`, the refresher and the disk stores, with validated options, logging, tracing and metrics. Each store, the archive format and the retention policy can be replaced with one call.
+Registers the MF White List flat file from [OpenUrzednik.MF.WhiteList.FlatFile](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile) in Microsoft.Extensions.DependencyInjection: the verifier, the download client on a named `HttpClient`, the refresher and the disk stores, with validated options, logging, tracing and metrics. Each store, the archive format and the retention policy can be replaced with one call.
 
 > Part of [OpenUrzednik.NET](https://github.com/milten89/OpenUrzednik.NET). See the [main README](https://github.com/milten89/OpenUrzednik.NET#readme) for an overview of the project.
 
@@ -22,7 +22,7 @@ dotnet add package OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection
 | `Microsoft.Extensions.Options` | 10.0.x or later |
 | `Polly.Core` | 8.x |
 
-`Polly.Core` is there for the exception types the package recognises when a resilience handler rejects a request. The package also depends on [OpenUrzednik.MF.WhiteList.FlatFile](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md), [OpenUrzednik.Extensions.Logging](https://www.nuget.org/packages/OpenUrzednik.Extensions.Logging) and [OpenUrzednik.Diagnostics](https://www.nuget.org/packages/OpenUrzednik.Diagnostics), which bring their own dependencies.
+`Polly.Core` is there for the exception types the package recognises when a resilience handler rejects a request. The package also depends on [OpenUrzednik.MF.WhiteList.FlatFile](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile), [OpenUrzednik.Extensions.Logging](https://www.nuget.org/packages/OpenUrzednik.Extensions.Logging) and [OpenUrzednik.Diagnostics](https://www.nuget.org/packages/OpenUrzednik.Diagnostics), which bring their own dependencies.
 
 ## Trimming and Native AOT
 
@@ -58,7 +58,7 @@ public sealed class FlatFileRefresh(IServiceScopeFactory scopes) : BackgroundSer
 }
 ```
 
-For a daily refresh with retries in a host, use [OpenUrzednik.MF.WhiteList.FlatFile.Hosting](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.md) instead (not published yet): `AddOpenUrzednikMFWhiteListFlatFileDailyRefresh()` adds a hosted service that does this every night.
+For a daily refresh with retries in a host, use [OpenUrzednik.MF.WhiteList.FlatFile.Hosting](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile.Hosting) instead: `AddOpenUrzednikMFWhiteListFlatFileDailyRefresh()` adds a hosted service that does this every night.
 
 `AddOpenUrzednikMFWhiteListFlatFile` registers:
 

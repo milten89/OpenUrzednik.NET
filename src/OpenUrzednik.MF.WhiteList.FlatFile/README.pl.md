@@ -4,11 +4,19 @@
 
 > ⚠️ **Projekt nieoficjalny:** OpenUrzednik.NET to projekt społecznościowy. Nie jest powiązany z Ministerstwem Finansów, Krajową Administracją Skarbową (KAS) ani z żadną inną polską instytucją publiczną i nie działa z ich upoważnienia.
 
-Pakiet jest w przygotowaniu i nie trafił jeszcze do NuGet; planujemy go na wersję 2.0.0. Sprawdzi NIP i numer rachunku bankowego w dziennym [pliku płaskim](https://www.gov.pl/web/kas/plik-plaski) **Białej Listy VAT** (Wykaz podatników VAT Ministerstwa Finansów, archiwum 7z) bez wywoływania API. Do odczytu archiwum używa biblioteki [SharpCompress](https://github.com/adamhathcock/sharpcompress), a modele bierze z pakietu [OpenUrzednik.MF.WhiteList](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList).
+Sprawdza NIP i numer rachunku bankowego w dziennym [pliku płaskim](https://www.gov.pl/web/kas/plik-plaski) **Białej Listy VAT** (Wykaz podatników VAT Ministerstwa Finansów, archiwum 7z) bez wywoływania API. Do odczytu archiwum używa biblioteki [SharpCompress](https://github.com/adamhathcock/sharpcompress), a modele bierze z pakietu [OpenUrzednik.MF.WhiteList](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList).
 
 Sprawdzenie w pliku płaskim nie daje identyfikatora zapytania (`requestId`), który zwraca API. Co potwierdza plik, co warto przechowywać i kiedy lepiej użyć API, opisuje angielski README: [What a check proves](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#what-a-check-proves).
 
 > Część zestawu [OpenUrzednik.NET](https://github.com/milten89/OpenUrzednik.NET). Przegląd projektu po polsku znajdziesz w [głównym README](https://github.com/milten89/OpenUrzednik.NET/blob/main/README.pl.md).
+
+## Instalacja
+
+```bash
+dotnet add package OpenUrzednik.MF.WhiteList.FlatFile
+```
+
+Z kontenerem DI zainstaluj zamiast niego pakiet [OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection), a do codziennego odświeżania w hoście pakiet [OpenUrzednik.MF.WhiteList.FlatFile.Hosting](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile.Hosting). Oba instalują ten pakiet jako zależność.
 
 ## Użycie
 
@@ -58,4 +66,5 @@ Błędy, takie jak plik jeszcze nieopublikowany, limit pobierania albo uszkodzon
 - [Logowanie i śledzenie](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#logging-and-tracing)
 - [Telemetria: spany, metryki i identyfikatory zdarzeń logów](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#telemetry-reference)
 - [.NET Framework](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#net-framework)
+- [Zgodność wersji, trimming i Native AOT](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#compatibility)
 - [Źródła](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#sources)

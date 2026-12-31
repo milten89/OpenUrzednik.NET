@@ -4,7 +4,7 @@
 
 > ⚠️ **Projekt nieoficjalny:** OpenUrzednik.NET to projekt społecznościowy. Nie jest powiązany z Ministerstwem Finansów, Krajową Administracją Skarbową (KAS) ani z żadną inną polską instytucją publiczną i nie działa z ich upoważnienia.
 
-Pakiet jest w przygotowaniu (planowany na wersję 2.0.0) i nie został jeszcze opublikowany. Rejestruje **plik płaski Białej Listy VAT** z pakietu [OpenUrzednik.MF.WhiteList.FlatFile](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md) w Microsoft.Extensions.DependencyInjection: weryfikator, klienta pobierania na nazwanym `HttpClient`, odświeżanie i magazyny na dysku, ze sprawdzanymi opcjami, logowaniem, śledzeniem i metrykami. Każdy magazyn, format archiwum i politykę przechowywania dni podmienisz jednym wywołaniem.
+Rejestruje **plik płaski Białej Listy VAT** z pakietu [OpenUrzednik.MF.WhiteList.FlatFile](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile) w Microsoft.Extensions.DependencyInjection: weryfikator, klienta pobierania na nazwanym `HttpClient`, odświeżanie i magazyny na dysku, ze sprawdzanymi opcjami, logowaniem, śledzeniem i metrykami. Każdy magazyn, format archiwum i politykę przechowywania dni podmienisz jednym wywołaniem.
 
 > Część zestawu [OpenUrzednik.NET](https://github.com/milten89/OpenUrzednik.NET). Przegląd projektu po polsku znajdziesz w [głównym README](https://github.com/milten89/OpenUrzednik.NET/blob/main/README.pl.md).
 
@@ -28,7 +28,7 @@ public sealed class PaymentCheck(IWhiteListFlatFileVerifier verifier)
 }
 ```
 
-Weryfikator sprawdza dni zapisane w magazynie. Dzień, którego tam nie ma, kończy się błędem `WhiteListFlatFileDayNotFoundError`, więc najpierw pobierz go przez `IWhiteListFlatFileRefresher`, np. raz na noc, gdy ministerstwo opublikuje plik (po północy czasu polskiego). Pakiet nie dodaje ponawiania zapytań ani limitów czasu. Codzienne odświeżanie z ponawianiem prób w hoście da pakiet [OpenUrzednik.MF.WhiteList.FlatFile.Hosting](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.pl.md) (jeszcze nieopublikowany).
+Weryfikator sprawdza dni zapisane w magazynie. Dzień, którego tam nie ma, kończy się błędem `WhiteListFlatFileDayNotFoundError`, więc najpierw pobierz go przez `IWhiteListFlatFileRefresher`, np. raz na noc, gdy ministerstwo opublikuje plik (po północy czasu polskiego). Pakiet nie dodaje ponawiania zapytań ani limitów czasu. Codzienne odświeżanie z ponawianiem prób w hoście da pakiet [OpenUrzednik.MF.WhiteList.FlatFile.Hosting](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.pl.md).
 
 ## Więcej po angielsku
 

@@ -1,10 +1,20 @@
 # OpenUrzednik.MF.WhiteList.FlatFile
 
+🇵🇱 [Wersja polska (skrócona)](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.pl.md)
+
 > ⚠️ **Unofficial:** OpenUrzednik.NET is a community project. It is not affiliated with, authorized or endorsed by the Polish Ministry of Finance, the National Revenue Administration (KAS) or any other Polish public institution.
 
-Work in progress, planned for 2.0.0, not published yet. This package will check a NIP and a bank account against the daily [flat file](https://www.gov.pl/web/kas/plik-plaski) of the Ministry of Finance's VAT taxpayers list (Wykaz podatników VAT), a 7z archive, without calling the White List API. It reads the archive with [SharpCompress](https://github.com/adamhathcock/sharpcompress) and reuses the models of [OpenUrzednik.MF.WhiteList](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList).
+Checks a NIP and a bank account against the daily [flat file](https://www.gov.pl/web/kas/plik-plaski) of the Ministry of Finance's VAT taxpayers list (Wykaz podatników VAT), a 7z archive, without calling the White List API. It reads the archive with [SharpCompress](https://github.com/adamhathcock/sharpcompress) and reuses the models of [OpenUrzednik.MF.WhiteList](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList).
 
 > Part of [OpenUrzednik.NET](https://github.com/milten89/OpenUrzednik.NET). See the [main README](https://github.com/milten89/OpenUrzednik.NET#readme) for an overview of the project.
+
+## Installation
+
+```bash
+dotnet add package OpenUrzednik.MF.WhiteList.FlatFile
+```
+
+Requires [OpenUrzednik.MF.WhiteList](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList), [SharpCompress](https://www.nuget.org/packages/SharpCompress) and [System.IO.Hashing](https://www.nuget.org/packages/System.IO.Hashing) (NuGet installs them as dependencies, with [OpenUrzednik.Core](https://www.nuget.org/packages/OpenUrzednik.Core) and [OpenUrzednik.Transport.Http](https://www.nuget.org/packages/OpenUrzednik.Transport.Http)). With a DI container, install [OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection) instead; for a daily refresh in a host, [OpenUrzednik.MF.WhiteList.FlatFile.Hosting](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile.Hosting). Both bring this package with them.
 
 ## Getting a day
 
@@ -270,10 +280,10 @@ var repaired = await refresher.RefreshAsync(damagedDay, cancellationToken); // f
 
 ### With dependency injection or a host
 
-- The dependency injection package, `OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection` ([#360](https://github.com/milten89/OpenUrzednik.NET/issues/360), not published yet), registers the verifier, the download client, the refresher and the disk stores in one line; its [README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection/README.md) covers the resilience handler and replacing a store.
-- The hosting package, `OpenUrzednik.MF.WhiteList.FlatFile.Hosting` ([#361](https://github.com/milten89/OpenUrzednik.NET/issues/361), not published yet), runs the refresh every day as a hosted service and retries a day not published yet; see its [README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.md).
+- The dependency injection package, [OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection), registers the verifier, the download client, the refresher and the disk stores in one line; its [README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection/README.md) covers the resilience handler and replacing a store.
+- The hosting package, [OpenUrzednik.MF.WhiteList.FlatFile.Hosting](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile.Hosting), runs the refresh every day as a hosted service and retries a day not published yet; see its [README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.md).
 
-Both links work once the packages are released. An app without a host (a cron job, a function) calls `RefreshAsync` itself, as above.
+An app without a host (a cron job, a function) calls `RefreshAsync` itself, as above.
 
 ## Costs
 
@@ -442,6 +452,12 @@ Every entry has an event id; `WhiteListFlatFileLogEvents` lists them as constant
 ## .NET Framework
 
 SharpCompress's assembly version changes with every release. An app on .NET Framework that resolves a newer SharpCompress than the one this package was built against needs a binding redirect. Automatic binding redirects are on by default for desktop apps on .NET Framework 4.5.1 and later (`<AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>` in the project file; web apps need the redirect added to `web.config`). A test or library project that runs on .NET Framework also needs `<GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>`. See [Redirect assembly versions](https://learn.microsoft.com/dotnet/framework/configure-apps/redirect-assembly-versions) on Microsoft Learn.
+
+## Compatibility
+
+Minor versions may add methods to `IWhiteListFlatFileVerifier` and `IWhiteListFlatFileRefresher`, the interfaces apps call or mock, and options to `WhiteListFlatFileOptions` ([ADR-0029](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0029-compatibility-policy-with-marked-caller-only-interfaces.md)). The contracts apps implement, `IWhiteListFlatFileStore`, `IWhiteListFlatFileArchiveStore`, `IWhiteListFlatFileArchiveFormat` and `IWhiteListFlatFileRetentionPolicy`, don't change within a major version: a new capability comes as a new interface, which the library uses when your type implements it ([ADR-0027](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0027-white-list-flat-file-storage-and-lookup.md)).
+
+The .NET build (`net10.0`) is trimming- and Native AOT-compatible: publishing an app with trimming or Native AOT gives no warning from this package. CI checks it on every change, with a day downloaded and decoded offline ([ADR-0014](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0014-trimming-and-native-aot.md)). The `netstandard2.0` build (.NET Framework) isn't covered.
 
 ## Sources
 
