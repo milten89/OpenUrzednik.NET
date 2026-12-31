@@ -1,4 +1,5 @@
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
+using OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
 using OpenUrzednik.TestCommon;
 
 using Shouldly;
@@ -12,21 +13,23 @@ public sealed partial class WhiteListFlatFileMemoryStoreTest
     public async Task ImportAsync_InASynchronizationContext_NeverResumesOnIt()
     {
         // Arrange: the read completes on the thread pool, after the import awaits it.
+        var schedule = new YieldSchedule(1);
         var store = new WhiteListFlatFileMemoryStore
         {
-            Read = (day, cancellationToken) => Task.Run(async () =>
+            Read = async (day, cancellationToken) =>
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(20), TimeProvider.System, cancellationToken).ConfigureAwait(false);
+                await Late.Call(schedule, cancellationToken).ConfigureAwait(false);
                 return await ArrayDayLookup.ReadAsync(day, cancellationToken).ConfigureAwait(false);
-            }),
+            },
         };
         using var day = await MinistryAsync();
         Task<Core.OpenUrzednikResult>? import = null;
 
         // Act
-        var posts = await CountingSynchronizationContext.CountPostsAsync(() => import = store.ImportAsync(day, Token));
+        var posts = await YieldSchedule.CountPostsAsync(() => import = store.ImportAsync(day, Token), schedule);
 
         // Assert
+        schedule.ContextAtYield.ShouldBeOfType<CountingSynchronizationContext>();
         posts.ShouldBe(0);
         (await import!).IsSuccess.ShouldBeTrue();
         (await store.ListDaysAsync(Token)).Value.ShouldBe([MinistryDay]);

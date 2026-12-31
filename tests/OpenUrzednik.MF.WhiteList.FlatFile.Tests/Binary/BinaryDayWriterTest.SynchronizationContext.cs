@@ -42,14 +42,14 @@ public partial class BinaryDayWriterTest
         var faker = new Faker().WithConstantSeed();
         var active = SortedHashes(faker, activeCount).SelectMany(h => h).ToArray();
         var exempt = SortedHashes(faker, exemptCount).SelectMany(h => h).ToArray();
-        var counted = await WriteOnContextAsync(active, exempt, exemptFirst, new YieldSchedule(0, held: true));
+        var counted = await WriteOnContextAsync(active, exempt, exemptFirst, new YieldSchedule(0));
         counted.Directory.Dispose();
         var calls = counted.Schedule.Calls;
 
         for (var yieldAt = 1; yieldAt <= calls; yieldAt++)
         {
             // Act
-            var (posts, info, _, directory) = await WriteOnContextAsync(active, exempt, exemptFirst, new YieldSchedule(yieldAt, held: true));
+            var (posts, info, _, directory) = await WriteOnContextAsync(active, exempt, exemptFirst, new YieldSchedule(yieldAt));
             using var scope = directory;
 
             // Assert
@@ -71,17 +71,7 @@ public partial class BinaryDayWriterTest
 
         // The call returns when the writer awaits the late one, so the awaits before it ran on the context and the continuation is
         // registered: only then does the late call finish, with no timer, and the same on every run.
-        var posts = await CountingSynchronizationContext.CountPostsAsync(() =>
-        {
-            try
-            {
-                return write = WriteDayAsync(writer, active, exempt, exemptFirst);
-            }
-            finally
-            {
-                schedule.Release();
-            }
-        });
+        var posts = await YieldSchedule.CountPostsAsync(() => write = WriteDayAsync(writer, active, exempt, exemptFirst), schedule);
         return (posts, await write!, schedule, directory);
     }
 

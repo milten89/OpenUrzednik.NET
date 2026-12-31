@@ -110,8 +110,8 @@ public sealed partial class WhiteListFlatFileRefresherTest
             new FakeTimeProvider(Now));
 
         Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>>? refresh = null;
-        var posts = await CountingSynchronizationContext.CountPostsAsync(
-            () => refresh = path == "restore" ? sut.RestoreAsync(Day, cancellationToken) : sut.RefreshAsync(Day, cancellationToken));
+        var posts = await YieldSchedule.CountPostsAsync(
+            () => refresh = path == "restore" ? sut.RestoreAsync(Day, cancellationToken) : sut.RefreshAsync(Day, cancellationToken), schedule, clientSchedule);
         return (posts, await refresh!);
     }
 
@@ -226,7 +226,7 @@ public sealed partial class WhiteListFlatFileRefresherTest
             ministryArchiveStore: ministry, options: KeepPrevious, timeProvider: clock);
 
         Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>>? restore = null;
-        var posts = await CountingSynchronizationContext.CountPostsAsync(() => restore = sut.RestoreAsync(Day, Token));
+        var posts = await YieldSchedule.CountPostsAsync(() => restore = sut.RestoreAsync(Day, Token), schedule, clientSchedule);
         return (posts, await restore!);
     }
 }

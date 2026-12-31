@@ -80,8 +80,8 @@ public sealed partial class JsonDayDecoderTest
         using var stream = new YieldingStream(source, schedule);
         var settings = new DecoderSettings { BufferLength = 400, WrapFile = file => new YieldingStream(file, schedule) };
         Task<OpenUrzednikResult<BinaryDayInfo>>? decode = null;
-        var posts = await CountingSynchronizationContext.CountPostsAsync(
-            () => decode = JsonDayDecoder.DecodeAsync(stream, directory.File("day.bin"), SampleDay, settings, TestContext.Current.CancellationToken));
+        var posts = await YieldSchedule.CountPostsAsync(
+            () => decode = JsonDayDecoder.DecodeAsync(stream, directory.File("day.bin"), SampleDay, settings, TestContext.Current.CancellationToken), schedule);
         return (posts, await decode!, schedule, directory);
     }
 }
