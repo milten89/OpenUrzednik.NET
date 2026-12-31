@@ -1,6 +1,5 @@
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
-using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
@@ -35,9 +34,7 @@ public sealed partial class WhiteListFlatFileRefresher
         if (damage is not null)
         {
             // Logged once the checked download replaced the damaged archive, inside the call's span (ADR-0015).
-            _operations.Telemetry.Logger.Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.ArchiveDamaged, null,
-                "MF White List flat file archive of {date} in the archive store is damaged: {code}; the day came from {source}",
-                "date", DateOnly.FromDateTime(day.Date).ToIso8601String(), "code", damage.Code, "source", "download");
+            LogArchiveDamaged(DateOnly.FromDateTime(day.Date), damage, "download");
         }
 
         return await ImportAsync(day, cancellationToken).ConfigureAwait(false);

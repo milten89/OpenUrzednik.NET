@@ -192,9 +192,10 @@ public sealed class WhiteListFlatFileDownloadClient
     /// <summary>
     /// Opens an archive as <see cref="OpenArchiveAsync(DateTime, Stream, CancellationToken)"/> does and, when it passes, hands its copy
     /// in the work directory over to <paramref name="kept"/> instead of deleting it, so the refresher can encode the day from the ministry
-    /// archive store's original for the archive store (#628, ADR-0027).
+    /// archive store's original for the archive store (#628, ADR-0027); with <paramref name="kept"/> <see langword="null"/> the copy is
+    /// deleted once the archive is decoded, as the public overload does.
     /// </summary>
-    internal Task<OpenUrzednikResult<WhiteListFlatFileDay>> OpenArchiveAsync(DateTime date, Stream archive, KeptArchive kept, CancellationToken cancellationToken)
+    internal Task<OpenUrzednikResult<WhiteListFlatFileDay>> OpenArchiveAsync(DateTime date, Stream archive, KeptArchive? kept, CancellationToken cancellationToken)
         => OpenArchiveCoreAsync(date, archive, kept, cancellationToken);
 
     /// <summary>

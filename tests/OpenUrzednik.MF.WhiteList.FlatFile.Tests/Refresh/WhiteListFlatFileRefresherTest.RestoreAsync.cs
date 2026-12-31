@@ -627,6 +627,28 @@ public sealed partial class WhiteListFlatFileRefresherTest
     }
 
     [Fact]
+    public async Task RestoreAsync_ArchiveDamagedWithAnOriginalAndKeepPrevious_DeletesTheOriginalsCopyBeforeTheImport()
+    {
+        // Arrange: nothing is encoded from the original, so its copy in the work directory goes once it is decoded.
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        var store = HotStore(hasDay: false);
+        var workFiles = -1;
+        store.ImportAsync(Arg.Any<WhiteListFlatFileDay>(), Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            workFiles = _work.Files().Length;
+            return OpenUrzednikResult.Success();
+        });
+        var sut = CreateSut(store, ministryArchiveStore: MinistryStoreWithTheOriginal(), options: KeepPrevious);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert: only the day's file is left while the hot store imports it.
+        result.Value.Source.ShouldBe(WhiteListFlatFileRefreshSource.MinistryArchive);
+        workFiles.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task RestoreAsync_ArchiveOfAnExpiredDayDamagedWithAnOriginal_RestoresTheOriginalBeforeTheLastResort()
     {
         // Arrange: #553's last resort would import the day with its damaged block; the checked original comes first.

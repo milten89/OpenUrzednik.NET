@@ -102,7 +102,9 @@ public sealed partial class WhiteListFlatFileRefresher
             return await ImportDamagedAsync(day, store, WithOpenFailure(errors, opened.Errors), previousDamage, span, cancellationToken).ConfigureAwait(false);
 
         span.SetTag("mf_white_list_flat_file.source", "ministry_archive");
-        using var kept = new KeptArchive();
+        // Only a replace encodes from the original's copy (about 250 MB); otherwise the client deletes the copy once it is decoded.
+        var replace = _damagedArchive == WhiteListFlatFileDamagedArchive.Redownload;
+        using var kept = replace ? new KeptArchive() : null;
         OpenUrzednikResult<WhiteListFlatFileDay> restored;
         using (var original = opened.Value)
             restored = await _downloadClient.OpenArchiveAsync(date, original, kept, cancellationToken).ConfigureAwait(false);
@@ -113,10 +115,9 @@ public sealed partial class WhiteListFlatFileRefresher
         }
 
         using var restoredDay = restored.Value;
-        var replace = _damagedArchive == WhiteListFlatFileDamagedArchive.Redownload;
         if (replace)
         {
-            var replaced = await SaveEncodedAsync(restoredDay, kept.Archive!, store, replace: true, cancellationToken).ConfigureAwait(false);
+            var replaced = await SaveEncodedAsync(restoredDay, kept!.Archive!, store, replace: true, cancellationToken).ConfigureAwait(false);
             if (replaced.IsFailure)
                 return OpenUrzednikResult.Failure<Fetched>(replaced.Errors);
         }
