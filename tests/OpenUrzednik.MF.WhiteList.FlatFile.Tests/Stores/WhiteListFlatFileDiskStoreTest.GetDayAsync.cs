@@ -46,6 +46,50 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Fact]
+    public async Task GetDayAsync_DayDeletedByASecondStore_ReturnsDayNotFound()
+    {
+        // Arrange: the day is mapped and checked once more through its lease (#630), then a second store of the directory, as another
+        // process has, deletes it.
+        var (active, _) = await MinistryHashesAsync();
+        var (store, directory) = await DiskStoreWithAsync(await MinistryAsync());
+        (await store.FindAsync(MinistryDay, [active[0]], Token)).IsSuccess.ShouldBeTrue();
+        (await store.GetDayAsync(MinistryDay, Token)).IsSuccess.ShouldBeTrue();
+        using var second = CreateDiskStore(directory);
+        (await second.DeleteDayAsync(MinistryDay, Token)).IsSuccess.ShouldBeTrue();
+
+        // Act
+        var result = await store.GetDayAsync(MinistryDay, Token);
+
+        // Assert
+        ShouldBeDayNotFound(result, MinistryDay);
+        ShouldBeDayNotFound(await store.FindAsync(MinistryDay, [active[0]], Token), MinistryDay);
+    }
+
+    [Fact]
+    public async Task GetDayAsync_DayReplacedByASecondStore_ReadsTheNewDay()
+    {
+        // Arrange: the day is mapped and checked once more through its lease (#630), then a second store of the directory, as another
+        // process has, deletes it and imports a day of other counts.
+        var faker = NewFaker();
+        var first = Hashes(faker, 1);
+        var second = Hashes(faker, 3);
+        var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(first, []));
+        (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (await store.GetDayAsync(SyntheticDay, Token)).Value.ActiveCount.ShouldBe(1);
+        using var other = CreateDiskStore(directory);
+        (await other.DeleteDayAsync(SyntheticDay, Token)).IsSuccess.ShouldBeTrue();
+        (await other.ImportAsync(await SyntheticAsync(second, []), Token)).IsSuccess.ShouldBeTrue();
+
+        // Act
+        var result = await store.GetDayAsync(SyntheticDay, Token);
+
+        // Assert: the next GetDayAsync switches to the new day, and so do the lookups after it.
+        result.Value.ActiveCount.ShouldBe(3);
+        (await FindAsync(store, SyntheticDay, second[2])).ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.None);
+    }
+
+    [Fact]
     public async Task GetDayAsync_FileShorterThanItsHeader_ReturnsHeaderInvalid()
     {
         // Arrange
