@@ -202,8 +202,9 @@ public sealed partial class WhiteListFlatFileRefresher : IWhiteListFlatFileRefre
     /// download client's (e.g. a <see cref="WhiteListFlatFileNotPublishedError"/> before the day is published, a
     /// <see cref="WhiteListFlatFileRateLimitExceededError"/>, an <see cref="IntegrityCheckFailedError"/> of a damaged file); for a
     /// damaged stored archive that nothing replaced, the archive's <see cref="IntegrityCheckFailedError"/> or
-    /// <see cref="SerializationError"/>, followed by the download's errors (by default); or a store's error from a delete after the import,
-    /// which the import outlives.
+    /// <see cref="SerializationError"/>, followed by the download's errors (by default), and behind the refresher's
+    /// <see cref="WhiteListFlatFileBlockDamagedError"/> when a disk store doesn't take a day with damaged blocks (see the remarks); or a
+    /// store's error from a delete after the import, which the import outlives.
     /// </returns>
     /// <exception cref="IOException">The download client's work directory or a built-in store's files can't be written or read (e.g. a
     /// full disk).</exception>
@@ -229,7 +230,9 @@ public sealed partial class WhiteListFlatFileRefresher : IWhiteListFlatFileRefre
     /// first other error: the stores', the archive format's (a <see cref="SerializationError"/> for an archive it doesn't recognize) or
     /// the download client's check of the archive (an <see cref="IntegrityCheckFailedError"/>). When the default download of a damaged
     /// archive fails too, the archive's error stays first and the download's errors follow it (an expired or unpublished day's are
-    /// <see cref="NotFoundError"/>s too, so only the first error says whether the archive store has the day).</returns>
+    /// <see cref="NotFoundError"/>s too, so only the first error says whether the archive store has the day), except that the
+    /// refresher's <see cref="WhiteListFlatFileBlockDamagedError"/> comes before them when a disk store doesn't take a day with damaged
+    /// blocks (see the remarks).</returns>
     /// <exception cref="InvalidOperationException">The refresher was created without an archive store, or the retention policy returned
     /// <see langword="null"/>.</exception>
     /// <exception cref="IOException">The download client's work directory or a built-in store's files can't be written or read (e.g. a
