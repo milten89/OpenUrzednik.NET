@@ -206,6 +206,21 @@ public sealed partial class InterpolationSearchTest
     }
 
     [Fact]
+    public void LowerBound_SkewedKeysWithTheKeyInTheMiddle_KeepsTheMiddleAsTheHighBound()
+    {
+        // Arrange: the skewed list above, with the key of the hash the binary search reads first (the middle of [8, 1000)).
+        var keys = Evenly(999).Append(Highest).ToArray();
+
+        // Act
+        var (index, reads) = Search(keys, Lowest, Highest, 504);
+
+        // Assert: eight probes at the bottom; the middle holds the key, so it becomes the high bound ([8, 504)) and stays the answer;
+        // six halvings down to a window ([498, 504)), and its scan.
+        index.ShouldBe(504);
+        reads.ShouldBe([.. Enumerable.Range(0, InterpolationSearch.MaxProbes), 504, 256, 380, 442, 473, 489, 497, 498, 499, 500, 501, 502, 503]);
+    }
+
+    [Fact]
     public void LowerBound_KeyBetweenTwoKeys_IsTheIndexOfTheNextKey()
     {
         // Arrange: even keys, an odd key between two of them.
