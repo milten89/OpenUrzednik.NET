@@ -16,6 +16,19 @@ public class ProjectListsTest
 
     private static readonly Lazy<List<string>> SrcProjects = new(() => RepositoryFiles.Projects("src").Select(Name).OrderBy(n => n, StringComparer.Ordinal).ToList());
 
+    // The projects of OpenUrzednik.Packages.slnf that pack: every one without IsPackable=false.
+    private static readonly Lazy<List<string>> PackableProjects = new(() =>
+    {
+        using var filter = JsonDocument.Parse(RepositoryFiles.Read("OpenUrzednik.Packages.slnf"));
+        using var projects = filter.RootElement.GetProperty("solution").GetProperty("projects").EnumerateArray();
+        return projects
+            .Select(project => project.GetString()!)
+            .Where(path => !Regex.IsMatch(RepositoryFiles.Read(path), @"<IsPackable>\s*false\s*</IsPackable>", RegexOptions.IgnoreCase, RegexTimeouts.Default))
+            .Select(Name)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+    });
+
     [Fact]
     public void SrcProject_Always_IsInThePackagesSolutionFilter()
     {
@@ -66,6 +79,57 @@ public class ProjectListsTest
 
         // Act & Assert
         Missing(Includes(tests, "ProjectReference").Select(Name)).ShouldBeEmpty("add a ProjectReference here and a type of it to SrcAssemblies.All");
+    }
+
+    // The lists that name the published packages (/new-provider, section 5 and 6) hold exactly the packable projects of the solution
+    // filter: a package missing from one isn't checked after a release, can't be picked in an issue, or has no documented icon; an
+    // extra entry names a package that isn't published.
+    [Fact]
+    public void PackableProject_Always_IsInTheReleaseCheckPackages()
+    {
+        // Arrange: the PACKAGES list of check_nuget.py, which /prepare-release after checks on nuget.org.
+        var script = RepositoryFiles.Read(".claude/skills/prepare-release/scripts/check_nuget.py");
+        var list = Regex.Match(script, @"^PACKAGES = \[(?<body>[^\]]*)\]", RegexOptions.Multiline, RegexTimeouts.Default);
+        var listed = Regex.Matches(list.Groups["body"].Value, "\"(?<id>[^\"]+)\"", RegexOptions.None, RegexTimeouts.Default)
+            .Select(match => match.Groups["id"].Value);
+
+        // Act & Assert
+        list.Success.ShouldBeTrue("no PACKAGES list found in check_nuget.py");
+        Difference(listed).ShouldBeEmpty("list exactly the packable projects of OpenUrzednik.Packages.slnf in PACKAGES of check_nuget.py");
+    }
+
+    [Theory]
+    [InlineData(".github/ISSUE_TEMPLATE/bug_report.yml")]
+    [InlineData(".github/ISSUE_TEMPLATE/feature_request.yml")]
+    [InlineData(".github/ISSUE_TEMPLATE/0-question.yml")]
+    public void PackableProject_Always_IsInTheIssueFormPackageDropdown(string form)
+    {
+        // Act
+        var listed = PackageDropdown(RepositoryFiles.Read(form)).Where(option => option.StartsWith("OpenUrzednik.", StringComparison.Ordinal)).ToList();
+
+        // Assert
+        listed.ShouldNotBeEmpty($"no package dropdown (id: package) found in {form}");
+        Difference(listed).ShouldBeEmpty($"list exactly the packable projects of OpenUrzednik.Packages.slnf in the package dropdown of {form}");
+    }
+
+    [Fact]
+    public void PackableProject_Always_IsInTheBrandingIconTable()
+    {
+        // Arrange: the first cell of each row of the "Package → icon" table; `.X` after a full name stands for OpenUrzednik.X.
+        var lines = RepositoryFiles.Read("assets/branding/BRANDING.md").Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+        var heading = lines.FindIndex(line => line.StartsWith("### Package → icon", StringComparison.Ordinal));
+        var listed = lines.Skip(heading + 1)
+            .SkipWhile(line => !line.StartsWith('|'))
+            .TakeWhile(line => line.StartsWith('|'))
+            .Skip(2)
+            .SelectMany(row => Regex.Matches(row.Split('|')[1], "`(?<name>[^`]+)`", RegexOptions.None, RegexTimeouts.Default))
+            .Select(match => match.Groups["name"].Value)
+            .Select(name => name.StartsWith('.') ? "OpenUrzednik" + name : name)
+            .ToList();
+
+        // Assert
+        heading.ShouldBeGreaterThanOrEqualTo(0, "no \"Package → icon\" heading found in BRANDING.md");
+        Difference(listed).ShouldBeEmpty("list exactly the packable projects of OpenUrzednik.Packages.slnf in the Package → icon table of BRANDING.md");
     }
 
     [Fact]
@@ -221,6 +285,32 @@ public class ProjectListsTest
     }
 
     private static int Indent(string line) => line.Length - line.TrimStart(' ', '\t').Length;
+
+    // The options of the issue form's `id: package` dropdown: the list items after its `options:` line.
+    private static IEnumerable<string> PackageDropdown(string form)
+    {
+        var lines = form.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+        var id = lines.FindIndex(line => Regex.IsMatch(line, @"^[ \t]*id:[ \t]*package[ \t]*$", RegexOptions.None, RegexTimeouts.Default));
+        var options = id < 0 ? -1 : lines.FindIndex(id, line => Regex.IsMatch(line, @"^[ \t]*options:[ \t]*$", RegexOptions.None, RegexTimeouts.Default));
+        if (options < 0)
+            yield break;
+        foreach (var line in lines.Skip(options + 1))
+        {
+            var match = Regex.Match(line, @"^[ \t]*-[ \t]+(?<option>.+?)[ \t]*$", RegexOptions.None, RegexTimeouts.Default);
+            if (!match.Success)
+                yield break;
+            yield return match.Groups["option"].Value;
+        }
+    }
+
+    // The packable projects a list lacks and the entries it has that aren't one, each with a reason.
+    private static List<string> Difference(IEnumerable<string> listed)
+    {
+        var names = listed.ToHashSet(StringComparer.Ordinal);
+        return PackableProjects.Value.Where(project => !names.Contains(project)).Select(project => project + ": missing")
+            .Concat(names.Where(name => !PackableProjects.Value.Contains(name, StringComparer.Ordinal)).OrderBy(name => name, StringComparer.Ordinal).Select(name => name + ": not a packable project"))
+            .ToList();
+    }
 
     private static List<string> Missing(IEnumerable<string> listed)
     {
