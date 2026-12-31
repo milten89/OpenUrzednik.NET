@@ -3,7 +3,6 @@ using System.IO.Hashing;
 
 using SharpCompress.Archives;
 using SharpCompress.Archives.SevenZip;
-using SharpCompress.Readers;
 
 using static OpenUrzednik.MF.WhiteList.FlatFile.Archive.SevenZipPackedHeader;
 
@@ -117,6 +116,8 @@ internal static class PackedFileList
     /// Writes a 7z number of less than 2^21 (one to three bytes: the first byte's leading 1 bits count the bytes that follow, low
     /// bytes first, and its other bits hold the value's highest ones); returns the number of bytes written.
     /// </summary>
+    /// <remarks>It divides where a shift would do (the JIT makes one of it for an unsigned value): the shift's <c>&gt;&gt;&gt;</c> mutant
+    /// is equivalent for an unsigned value (ADR-0028).</remarks>
     internal static int WriteNumber(Span<byte> destination, uint value)
     {
         if (value < 0x80)
@@ -127,27 +128,39 @@ internal static class PackedFileList
 
         if (value < 0x4000)
         {
-            destination[0] = (byte)(0x80 | (value >> 8));
+            destination[0] = (byte)(0x80 | (value / 0x100));
             destination[1] = (byte)value;
             return 2;
         }
 
-        destination[0] = (byte)(0xC0 | (value >> 16));
+        destination[0] = (byte)(0xC0 | (value / 0x10000));
         destination[1] = (byte)value;
-        destination[2] = (byte)(value >> 8);
+        destination[2] = (byte)(value / 0x100);
         return 3;
     }
 
     /// <summary>
-    /// Opens the wrapper with SharpCompress and reads its one entry into the file list, as far as the entry goes (SharpCompress ends it
-    /// at the declared size, so the last read, of nothing, returns 0); returns the bytes read.
+    /// Opens the wrapper with SharpCompress and reads its one entry into the file list, as far as the entry goes (see
+    /// <see cref="ReadToEnd"/>); returns the bytes read.
     /// </summary>
-    /// <remarks>A read until the file list is full would leave an equivalent mutant of that condition (ADR-0028).</remarks>
+    /// <remarks>The wrapper's stream is this method's own, disposed by its <c>using</c> whether or not SharpCompress disposes it too (a
+    /// second dispose of a <see cref="MemoryStream"/> does nothing), so it passes no option to leave it open: one would leave an
+    /// equivalent mutant (ADR-0028).</remarks>
     internal static int Unpack(byte[] wrapper, int length, byte[] fileList)
     {
         using var stream = new MemoryStream(wrapper, 0, length, writable: false);
-        using var sevenZip = SharpCompressCalls.Call(stream, static source => SevenZipArchive.OpenArchive(source, new ReaderOptions { LeaveStreamOpen = true }));
+        using var sevenZip = SharpCompressCalls.Call(stream, static source => SevenZipArchive.OpenArchive(source));
         using var entry = SharpCompressCalls.Call(sevenZip, static archive => OpenFirstEntry(archive));
+        return ReadToEnd(entry, fileList);
+    }
+
+    /// <summary>
+    /// Reads <paramref name="entry"/> into <paramref name="fileList"/> until it returns nothing (SharpCompress ends the entry at the
+    /// declared size, so the last read, of nothing, returns 0), however many bytes each read takes; returns the bytes read.
+    /// </summary>
+    /// <remarks>A read until the file list is full would leave an equivalent mutant of that condition (ADR-0028).</remarks>
+    internal static int ReadToEnd(Stream entry, byte[] fileList)
+    {
         var read = 0;
         int count;
         while ((count = SharpCompressCalls.Call((entry, fileList, read), static state => state.entry.Read(state.fileList, state.read, state.fileList.Length - state.read))) > 0)
