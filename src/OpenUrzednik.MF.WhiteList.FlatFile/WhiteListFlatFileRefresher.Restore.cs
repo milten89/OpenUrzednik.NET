@@ -102,7 +102,8 @@ public sealed partial class WhiteListFlatFileRefresher
             return await ImportDamagedAsync(day, store, WithOpenFailure(errors, opened.Errors), previousDamage, span, cancellationToken).ConfigureAwait(false);
 
         span.SetTag("mf_white_list_flat_file.source", "ministry_archive");
-        // Only a replace encodes from the original's copy (about 250 MB); otherwise the client deletes the copy once it is decoded.
+        // Only a replace encodes from the original's copy in the work directory; otherwise the client deletes the copy once it is
+        // decoded, so it doesn't stay through the import.
         var replace = _damagedArchive == WhiteListFlatFileDamagedArchive.Redownload;
         using var kept = replace ? new KeptArchive() : null;
         OpenUrzednikResult<WhiteListFlatFileDay> restored;
