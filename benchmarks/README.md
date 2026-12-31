@@ -8,7 +8,7 @@
 
 It also measures the package's real pipeline through `InternalsVisibleTo`: the JSON decoder, the binary day writer and validator, the hash reader, `WhiteListFlatFileHash`, hex decoding, the 7z path, the archive checksum and the download. With `OpenUrzednik.Benchmarks.ThirdParty` it compares the package with another offline White List library ([library comparison](#library-comparison), #465). Published runs are indexed in [`docs/benchmarks/`](../docs/benchmarks/README.md).
 
-The project is a console app in the solution: CI builds it for net10.0 and net472 and never runs it, and it is never packed. `Microsoft.Data.Sqlite` and `System.IO.Hashing` (#464's XXH128) are referenced here and nowhere else; `BenchmarkDotNet` here and in `OpenUrzednik.Benchmarks.ThirdParty`, which CI builds for net10.0 and never runs either.
+The project is a console app in the solution: CI builds it for net10.0 and net472 and never runs it, and it is never packed. `Microsoft.Data.Sqlite` is referenced here and nowhere else, and `System.IO.Hashing` (#464's XXH128) here and in the flat-file package (its checksums, ADR-0027); `BenchmarkDotNet` here and in `OpenUrzednik.Benchmarks.ThirdParty`, which CI builds for net10.0 and never runs either.
 
 ## Requirements
 
