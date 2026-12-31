@@ -14,15 +14,6 @@ namespace OpenUrzednik.IntegrationTests.MF.WhiteList.WireMock;
 /// </summary>
 internal static class WhiteListWireMockServerExtensions
 {
-    /// <summary>How long <see cref="GivenSlowResponse"/> delays the response: far longer than any timeout the tests set.</summary>
-    public static readonly TimeSpan SlowResponseDelay = TimeSpan.FromSeconds(10);
-
-    /// <summary>
-    /// Upper bound for the client call alone (the tests read TimeProvider.System's timestamp right before it) that should give up instead of waiting for a slow response:
-    /// <see cref="SlowResponseDelay"/> minus a 2 s margin, so a client that waits for the response fails and a slow runner doesn't (the same as `NbpWireMockServerExtensions.GaveUpWithin`).
-    /// </summary>
-    public static readonly TimeSpan GaveUpWithin = SlowResponseDelay - TimeSpan.FromSeconds(2);
-
     /// <summary>Answers a GET of <paramref name="path"/> with <paramref name="date"/> in the query, with a fixture as JSON.</summary>
     public static void GivenFixture(this WireMockServer server, string path, string date, string fixture, HttpStatusCode statusCode = HttpStatusCode.OK)
         => server.GivenBody(path, date, WhiteListFixtures.Load(fixture), statusCode);
@@ -55,15 +46,6 @@ internal static class WhiteListWireMockServerExtensions
                 .WithHeader("Content-Type", MediaTypeNames.Application.Json)
                 .WithHeader("Retry-After", retryAfter)
                 .WithBody(WhiteListFixtures.Load("error-429-wl-191.from-error-table.json")));
-
-    /// <summary>Answers <paramref name="path"/> with a captured body after <see cref="SlowResponseDelay"/>.</summary>
-    public static void GivenSlowResponse(this WireMockServer server, string path)
-        => server.Given(Request.Create().WithPath(path).UsingGet())
-            .RespondWith(Response.Create()
-                .WithStatusCode(HttpStatusCode.OK)
-                .WithHeader("Content-Type", MediaTypeNames.Application.Json)
-                .WithBody(WhiteListFixtures.Load("search-nip.json"))
-                .WithDelay(SlowResponseDelay));
 
     public static void ShouldHaveReceivedGet(this WireMockServer server, string path, string date)
     {

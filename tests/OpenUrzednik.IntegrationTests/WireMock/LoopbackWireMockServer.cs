@@ -1,11 +1,11 @@
 using WireMock.Server;
 using WireMock.Settings;
 
-namespace OpenUrzednik.IntegrationTests.Nbp.WireMock;
+namespace OpenUrzednik.IntegrationTests.WireMock;
 
 /// <summary>
-/// Starts the WireMock servers of the NBP tests. Without a URL WireMock listens on every network interface, which makes
-/// Windows ask for a firewall exception; the tests only call it from this machine, so it listens on 127.0.0.1 only.
+/// Starts the WireMock servers of every provider's WireMock tests. Without a URL WireMock listens on every network interface, which
+/// makes Windows ask for a firewall exception; the tests only call it from this machine, so it listens on 127.0.0.1 only.
 /// </summary>
 internal static class LoopbackWireMockServer
 {

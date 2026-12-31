@@ -51,7 +51,7 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
     }
 
     // The next item of the queue, or the service's own exception when it ends first.
-    private static async Task<T> TakeAsync<T>(SignalQueue<T> queue, IHostedService service)
+    private static async Task<T> TakeAsync<T>(Signals<T> queue, IHostedService service)
     {
         var take = queue.TakeAsync();
         var cancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -79,7 +79,7 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
     {
         public const string Category = "OpenUrzednik.MF.WhiteList.FlatFile.Hosting.WhiteListFlatFileDailyRefreshService";
 
-        public SignalQueue<LogEntry> Entries { get; } = new();
+        public Signals<LogEntry> Entries { get; } = new();
 
         public ILogger CreateLogger(string categoryName) => new Logger(this, categoryName);
 

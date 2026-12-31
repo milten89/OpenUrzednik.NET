@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using Shouldly;
@@ -61,7 +60,7 @@ public class WeeklyPropertiesTest
                 [Fact] public void Other() { }
             }
             """;
-        var (tests, sources) = Snippet(code);
+        var (tests, sources) = TestSources.Snippet(code);
 
         // Act
         var properties = PropertyTests(tests, sources).Select(test => test.Name).ToList();
@@ -105,14 +104,4 @@ public class WeeklyPropertiesTest
         .Select(call => (call.Expression as IdentifierNameSyntax)?.Identifier.ValueText)
         .OfType<string>()
         .Distinct();
-
-    private static (IReadOnlyList<TestMethod> Tests, IReadOnlyList<TestSource> Sources) Snippet(string code)
-    {
-        var source = new TestSource("snippet.cs", [CSharpSyntaxTree.ParseText(code).GetCompilationUnitRoot()]);
-        var tests = source.Roots[0].DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Where(method => method.AttributeLists.SelectMany(list => list.Attributes).Any(attribute => TestSources.AttributeName(attribute) is "Fact" or "Theory"))
-            .Select(method => new TestMethod(source, method.Identifier.ValueText, 1, method))
-            .ToList();
-        return (tests, [source]);
-    }
 }

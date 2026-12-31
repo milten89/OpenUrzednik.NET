@@ -5,9 +5,8 @@ using Microsoft.Extensions.Time.Testing;
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Exceptions;
-using OpenUrzednik.IntegrationTests.Nbp.WireMock;
+using OpenUrzednik.IntegrationTests.WireMock;
 using OpenUrzednik.MF.WhiteList;
-using OpenUrzednik.TestCommon;
 using OpenUrzednik.Transport.Http;
 
 using Shouldly;
@@ -323,19 +322,17 @@ public sealed class WhiteListStatusClientWireMockTest : IDisposable
     public async Task GetVatStatusByNipAsync_Timeout_ReturnsRequestTimeoutError()
     {
         // Arrange
-        _server.GivenSlowResponse(Path);
+        using var response = new HeldResponse(_server, Path);
         var clock = new FakeTimeProvider(Now);
         var sut = CreateSut(timeout: TimeSpan.FromSeconds(0.1), clock);
 
-        // Act: the deadline runs on the client's clock, the server's delay on the real one
-        var started = TimeProvider.System.GetTimestamp();
+        // Act: the deadline passes on the client's clock once the server holds the request
         var call = StatusAsync(sut);
+        await response.ReceivedAsync();
         clock.Advance(TimeSpan.FromSeconds(0.1));
-        var result = await call;
-        var elapsed = TimeProvider.System.GetElapsedTime(started);
+        var result = await HeldResponse.WithoutTheResponse(call);
 
         // Assert
-        elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(TimeSpan.FromSeconds(0.1));
     }
 
@@ -343,19 +340,17 @@ public sealed class WhiteListStatusClientWireMockTest : IDisposable
     public async Task GetVatStatusByNipAsync_CancelledBeforeTimeout_ThrowsOperationCanceledException()
     {
         // Arrange
-        _server.GivenSlowResponse(Path);
-        // The real clock: the caller gives up before the server's real delay ends.
-        using var cts = TimeProviderCancellation.CreateSource(TimeProvider.System, TimeSpan.FromMilliseconds(100));
+        using var response = new HeldResponse(_server, Path);
+        using var cts = new CancellationTokenSource();
         var sut = CreateSut();
 
-        // Act
-        // The real clock: the server answers on it.
-        var started = TimeProvider.System.GetTimestamp();
-        await Should.ThrowAsync<OperationCanceledException>(async () => _ = await sut.GetVatStatusByNipAsync(Nip, Date, cts.Token));
-        var elapsed = TimeProvider.System.GetElapsedTime(started);
+        // Act: the caller cancels once the server holds the request
+        var call = sut.GetVatStatusByNipAsync(Nip, Date, cts.Token);
+        await response.ReceivedAsync();
+        await cts.CancelAsync();
 
-        // Assert
-        elapsed.ShouldBeLessThan(WhiteListWireMockServerExtensions.GaveUpWithin);
+        // Assert: the call ends while the server still holds the response
+        await Should.ThrowAsync<OperationCanceledException>(HeldResponse.WithoutTheResponse(call));
     }
 
     public void Dispose()
