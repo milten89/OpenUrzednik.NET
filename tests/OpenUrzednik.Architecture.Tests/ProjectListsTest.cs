@@ -91,6 +91,7 @@ public class ProjectListsTest
         var script = RepositoryFiles.Read(".claude/skills/prepare-release/scripts/check_nuget.py");
         var list = Regex.Match(script, @"^PACKAGES = \[(?<body>[^\]]*)\]", RegexOptions.Multiline, RegexTimeouts.Default);
         var listed = Regex.Matches(list.Groups["body"].Value, "\"(?<id>[^\"]+)\"", RegexOptions.None, RegexTimeouts.Default)
+            .Cast<Match>()
             .Select(match => match.Groups["id"].Value);
 
         // Act & Assert
@@ -124,7 +125,7 @@ public class ProjectListsTest
             .SkipWhile(line => !line.StartsWith('|'))
             .TakeWhile(line => line.StartsWith('|'))
             .Skip(2)
-            .SelectMany(row => Regex.Matches(row.Split('|')[1], "`(?<name>[^`]+)`", RegexOptions.None, RegexTimeouts.Default))
+            .SelectMany(row => Regex.Matches(row.Split('|')[1], "`(?<name>[^`]+)`", RegexOptions.None, RegexTimeouts.Default).Cast<Match>())
             .Select(match => match.Groups["name"].Value)
             .Select(name => name.StartsWith('.') ? "OpenUrzednik" + name : name)
             .ToList();
