@@ -113,12 +113,19 @@
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/ArchivePipelineSettings.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/ArchiveReadException.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/HashingReadStream.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/Sha512Sum.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/SharpCompressCalls.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-archive-headers": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-archive-headers.json",
+      "strict": [
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/PackedFileList.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/SevenZipFileList.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/SevenZipPackedHeader.cs",
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/SevenZipStartHeader.cs",
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/Sha512Sum.cs",
-        "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/SharpCompressCalls.cs"
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/SevenZipStartHeader.cs"
       ],
       "break": 100
     },

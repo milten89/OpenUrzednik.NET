@@ -15,6 +15,10 @@
       "!**/Archive/ArchiveDecoder.Pipelined.cs",
       "!**/Archive/ChunkPipeline.cs",
       "!**/Archive/PipelineReadStream.cs",
+      "!**/Archive/PackedFileList.cs",
+      "!**/Archive/SevenZipFileList.cs",
+      "!**/Archive/SevenZipPackedHeader.cs",
+      "!**/Archive/SevenZipStartHeader.cs",
       "!**/Polyfills/**",
       "!**/Dto/**"
     ],

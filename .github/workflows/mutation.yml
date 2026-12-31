@@ -39,10 +39,10 @@ jobs:
       # Each job aims at 5 minutes and never takes more than 10 (ADR-0028): Stryker runs single-threaded (concurrency 1, stryker-net
       # #3832), so parallel runners are the speed-up. Small shards share a runner (core also runs transport-http); a project whose
       # job would exceed 10 minutes is split into shards along its folders (the flat-file package: Archive/ with its pipelined
-      # decode and its block pipeline apart, Binary/ with its validator, its check of damaged files and its writer apart, Json/ and
-      # its tokenizer, Checks/, seven groups of Stores/, the hash and its reader, SHA-512, the multi-buffer hashing, the download
-      # client, the cold cache, the refresher, its restore and its saves with the limits, the rest), each on its own runner; a shard
-      # whose mutants only some test folders or classes kill runs only those (its config's test-case-filter).
+      # decode, its block pipeline and its header files apart, Binary/ with its validator, its check of damaged files and its
+      # writer apart, Json/ and its tokenizer, Checks/, seven groups of Stores/, the hash and its reader, SHA-512, the multi-buffer
+      # hashing, the download client, the cold cache, the refresher, its restore and its saves with the limits, the rest), each on
+      # its own runner; a shard whose mutants only some test folders or classes kill runs only those (its config's test-case-filter).
       # Shared source (src/Identifiers, src/Privacy, src/Dates, src/Http) is mutated in its test-only host's shard, by its own tests,
       # and its netstandard2.0 branches in the -netstandard shard; a provider's shards mutate only the provider's code (!**/Http/**).
       matrix:
@@ -59,6 +59,8 @@ jobs:
             shards: mf-white-list-flat-file-hash
           - name: flat-file-archive
             shards: mf-white-list-flat-file-archive
+          - name: flat-file-archive-headers
+            shards: mf-white-list-flat-file-archive-headers
           - name: flat-file-archive-pipeline
             shards: mf-white-list-flat-file-archive-pipeline
           - name: flat-file-chunk-pipeline
