@@ -1,16 +1,17 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
 
 using Microsoft.Extensions.Time.Testing;
 
-using OpenUrzednik.Core.Errors;
-using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
-
-using Shouldly;
-using System.Net;
 using NSubstitute;
+
+using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
+using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 using OpenUrzednik.MF.WhiteList.FlatFile.Common;
 using OpenUrzednik.TestCommon;
+
+using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Download;
 

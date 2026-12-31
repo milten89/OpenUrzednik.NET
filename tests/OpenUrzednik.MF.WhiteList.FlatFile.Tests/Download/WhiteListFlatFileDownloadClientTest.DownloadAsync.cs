@@ -1,14 +1,15 @@
 using System.Net;
 using System.Net.Http.Headers;
 
-using OpenUrzednik.Core.Errors;
-using OpenUrzednik.Transport.Http;
-
-using Shouldly;
 using NSubstitute;
+
+using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 using OpenUrzednik.MF.WhiteList.FlatFile.Common;
+using OpenUrzednik.Transport.Http;
+
+using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Download;
 
