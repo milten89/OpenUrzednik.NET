@@ -1106,6 +1106,10 @@ c=$(cq d); git -C "$c" checkout -q -- src/A.cs; echo "# changed" >> "$c/Director
 expect "P13m hooks subagent-stop: a build input change without a .cs file doesn't run CodeQL" 0 "" env CQ_EXIT=1 bash -c "$(declare -f phook pgate); out=\$(pgate '$d' subagent-stop implementer j4 '$work/cq-d.jsonl' '$d') && [ -z \"\$out\" ] && [ ! -e '$c/.github/scripts/cq-calls' ]"
 c=$(cq e)
 expect "P13n hooks subagent-stop: a failing check.py blocks before CodeQL runs" 0 "STUB SUMMARY" env CHECK_EXIT=1 bash -c "$(declare -f phook pgate); pgate '$d' subagent-stop implementer j5 '$work/cq-e.jsonl' '$d'; [ ! -e '$c/.github/scripts/cq-calls' ]"
+# CodeQL's exit 4: the agent's own codeql_local.py run holds the worktree's CodeQL lock, so the gate's run started nothing (#614).
+c=$(cq f)
+expect "P13q hooks subagent-stop: CodeQL's exit 4 (the agent's own run holds the lock) blocks, telling it to wait, and records no pass" 0 "" env CQ_EXIT=4 bash -c "$(declare -f phook pgate); out=\$(pgate '$d' subagent-stop implementer j6 '$work/cq-f.jsonl' '$d') && grep -q '\"decision\": \"block\"' <<< \"\$out\" && grep -q 'Your own .codeql_local.py. run is still going' <<< \"\$out\" && ! grep -q 'unsuppressed result' <<< \"\$out\" && [ ! -e '$c/.git/openurzednik-check/codeql' ]"
+expect "P13r hooks subagent-stop: ... the same tree is blocked again while that run goes on (waiting isn't a failure to fix), then checked once it ends" 0 "" bash -c "$(declare -f phook pgate); out=\$(CQ_EXIT=4 pgate '$d' subagent-stop implementer j6 '$work/cq-f.jsonl' '$d') && grep -q '\"decision\": \"block\"' <<< \"\$out\" && grep -q 'Your own .codeql_local.py. run is still going' <<< \"\$out\" && out=\$(CQ_EXIT=0 pgate '$d' subagent-stop implementer j6 '$work/cq-f.jsonl' '$d') && [ -z \"\$out\" ] && [ \"\$(wc -l < '$c/.github/scripts/cq-calls')\" = 3 ]"
 # The handback gate has only the common agent_id: post-edit records the work trees an implementer edited, per agent_id, and the gate looks
 # the agent up there (an unknown id, or an agent that edited nothing, is never checked, and never in the cwd).
 pedit() { phook "$1" post-edit "{\"agent_id\":\"$2\",\"agent_type\":\"$3\",\"tool_input\":{\"file_path\":\"$4\"}}"; }
@@ -1175,7 +1179,7 @@ expect "Q8 install-hooks: with core.hooksPath set, writes .git/hooks and leaves 
 cql="$repo/.github/scripts/codeql_local.py"
 rsha=536ab0cf61cdc964bbc218ac93b5274e7c297b2c
 # The stub CLI logs its calls to $RLOG, lists the files of --source-root in $RLOG.src, fails `database create` with exit 5 when
-# RCREATEFAIL is set, and copies $RSARIF to analyze's --output.
+# RCREATEFAIL is set, sleeps $RSLEEP seconds in it when set (a run still going), and copies $RSARIF to analyze's --output.
 mkdir -p "$work/rbin"
 cat > "$work/rbin/codeql" <<'STUB'
 #!/usr/bin/env bash
@@ -1183,6 +1187,7 @@ echo "$*" >> "$RLOG"
 case "$2" in
   create)
     [ -n "${RCREATEFAIL:-}" ] && exit 5
+    [ -n "${RSLEEP:-}" ] && sleep "$RSLEEP"
     for a in "$@"; do case "$a" in --source-root=*) (cd "${a#--source-root=}" && find . -type f | sort) > "$RLOG.src" ;; esac; done
     mkdir -p "$3" ;;
   analyze)
@@ -1196,10 +1201,11 @@ rsarif() {
   local supp=""; [ "$2" = 1 ] && supp=', "suppressions": [{"kind": "inSource"}]'
   printf '{"runs": [{"results": [{"ruleId": "cs/unsafe-year-construction", "message": {"text": "Unsafe year argument"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/A.cs"}, "region": {"startLine": 3}}}]%s}]}]}\n' "$supp" > "$1"
 }
-# r <name> -> a git repo with the script, a workflow pinning codeql-action, the config, a C# file and ignored build output
+# r <name> -> a git repo with the script (and check.py, whose lock it takes), a workflow pinning codeql-action, the config, a C#
+# file and ignored build output
 r() {
   local d="$work/r $1"; rm -rf "$d"; mkdir -p "$d/.github/scripts" "$d/.github/workflows" "$d/.github/codeql" "$d/src/bin" "$d/artifacts"
-  cp "$cql" "$d/.github/scripts/"
+  cp "$cql" "$repo/.github/scripts/check.py" "$d/.github/scripts/"
   printf 'jobs:\n  analyze:\n    steps:\n    - uses: github/codeql-action/init@%s # v4\n' "$rsha" > "$d/.github/workflows/codeql.yml"
   printf 'name: test\n' > "$d/.github/codeql/codeql-config.yml"
   printf 'class A\n{\n}\n' > "$d/src/A.cs"; echo 'built' > "$d/src/bin/Out.cs"; echo 'old' > "$d/artifacts/old.cs"
@@ -1261,6 +1267,23 @@ expect "R8 codeql: a workflow without a pinned codeql-action fails" 1 "no pinned
 d=$(r broken); printf 'not json' > "$work/r-broken.sarif"
 expect "R9 codeql: an unreadable SARIF log fails" 1 "FAIL: can't read" rrun "$d" RSARIF="$work/r-broken.sarif"
 expect "R10 codeql: an unknown argument is a usage error" 2 "Usage" python3 -I -B "$d/.github/scripts/codeql_local.py" --nope
+# One run at a time in a worktree (#614): the lock openurzednik-codeql/lock in its git directory, with check.py's lock functions.
+d=$(r lock); rl="$d/.git/openurzednik-codeql/lock"; mkdir -p "$d/.git/openurzednik-codeql"; echo "$$" > "$rl"
+expect "R11 codeql: a live run's lock makes a second run exit 4 at once, naming its pid" 4 "another codeql_local.py run \(pid $$\) is analyzing this working tree" rrun "$d" RLOG="$work/r-lock-log" RSARIF="$work/r-suppressed.sarif"
+expect "R11b codeql: ... without touching the CLI, the output folder or the holder's lock" 0 "" bash -c "[ ! -e '$work/r-lock-log' ] && [ ! -e '$d/artifacts/codeql' ] && [ \"\$(cat '$rl')\" = $$ ]"
+echo 2147483646 > "$rl"
+expect "R11c codeql: a dead run's lock is taken over: the run goes on, and releases the lock after it" 0 "0 unsuppressed, 1 suppressed" bash -c "$(declare -f rrun); work='$work'; rrun '$d' RSARIF='$work/r-suppressed.sarif'; code=\$?; [ -e '$rl' ] && exit 9; exit \$code"
+expect "R11d codeql: a second run while the first goes on exits 4; the first finishes and releases the lock" 0 "" bash -c "$(declare -f rrun); work='$work'; rrun '$d' RSARIF='$work/r-suppressed.sarif' RSLEEP=3 > '$work/r-first.out' 2>&1 & first=\$!; for n in \$(seq 50); do [ -e '$rl' ] && break; sleep 0.1; done; out=\$(rrun '$d' RSARIF='$work/r-suppressed.sarif'); code=\$?; wait \$first && [ \$code = 4 ] && grep -q 'another codeql_local.py run' <<< \"\$out\" && grep -q '0 unsuppressed, 1 suppressed' '$work/r-first.out' && [ ! -e '$rl' ]"
+expect "R11e codeql: a failing run releases the lock too" 1 "FAIL: exit code 5" bash -c "$(declare -f rrun); work='$work'; rrun '$d' RCREATEFAIL=1; code=\$?; [ -e '$rl' ] && exit 9; exit \$code"
+mkdir -p "$d/.git/openurzednik-check"; echo "$$" > "$d/.git/openurzednik-check/lock"
+expect "R11f codeql: check.py's own worktree lock doesn't stop it (check.py --full runs it as a step while holding that one)" 0 "0 unsuppressed, 1 suppressed" rrun "$d" RSARIF="$work/r-suppressed.sarif"
+rm -f "$d/.git/openurzednik-check/lock"
+mkdir -p "$d/artifacts/codeql/csharp-db/log"; echo 'half written' > "$d/artifacts/codeql/csharp-db/log/killed.log"
+expect "R11g codeql: the database folder a killed run left is removed before database create" 0 "" bash -c "$(declare -f rrun); work='$work'; rrun '$d' RSARIF='$work/r-suppressed.sarif' > /dev/null && [ ! -e '$d/artifacts/codeql/csharp-db/log/killed.log' ] && [ -d '$d/artifacts/codeql/csharp-db' ]"
+d=$(r worktree); git -C "$d" worktree add -q "$work/r worktree-wt" -b other 2>/dev/null; mkdir -p "$d/.git/openurzednik-codeql"; echo "$$" > "$d/.git/openurzednik-codeql/lock"
+expect "R11i codeql: the lock is per worktree: a live run in the main tree doesn't stop a run in a linked worktree" 0 "0 unsuppressed, 1 suppressed" rrun "$work/r worktree-wt" RSARIF="$work/r-suppressed.sarif"
+dn=$(r nolock); : > "$dn/.git/openurzednik-codeql"
+expect "R11h codeql: a lock it can't take (a file where its folder goes) fails before anything runs, never unlocked" 1 "FAIL: can't take the lock .*openurzednik-codeql/lock" bash -c "$(declare -f rrun); work='$work'; rrun '$dn' RLOG='$work/r-nolock-log'; code=\$?; [ -e '$work/r-nolock-log' ] && exit 9; exit \$code"
 
 # ---------- S: .github/scripts/analyzer_globalconfig.py and build.yml "Check the analyzer rule list", with generated packages ----------
 agc="$repo/.github/scripts/analyzer_globalconfig.py"
