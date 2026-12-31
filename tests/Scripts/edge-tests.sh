@@ -1683,15 +1683,15 @@ expect "W17c project triage: that error with the issue still outside the project
 
 # ---------- X: benchmarks/compare.py (--base-params, #465; duplicate benchmarks), on generated BenchmarkDotNet JSON exports ----------
 cmp="$repo/benchmarks/compare.py"
-# xexport <file> <Method|Parameters|Mean ns>...: an export of CheckComparisonBenchmarks with the parameters as BenchmarkDotNet
+# xexport <file> <Method|Parameters|Mean ns[|Median ns]>...: an export of CheckComparisonBenchmarks with the parameters as BenchmarkDotNet
 # writes them (NAME=VALUE joined with '&'; DisplayInfo shows them joined with ', ', after the job). As in the real run, the two
 # sides differ by namespace: OpenUrzednik.Benchmarks.ThirdParty for a library*.json file, OpenUrzednik.Benchmarks.Comparison else.
 xexport() {
-  local file="$1" items="" sep="" spec method params mean ns=OpenUrzednik.Benchmarks.Comparison; shift
+  local file="$1" items="" sep="" spec method params mean median ns=OpenUrzednik.Benchmarks.Comparison; shift
   case "$(basename "$file")" in library*) ns=OpenUrzednik.Benchmarks.ThirdParty ;; esac
   for spec in "$@"; do
-    IFS='|' read -r method params mean <<< "$spec"
-    items+="$sep{\"Namespace\": \"$ns\", \"Type\": \"CheckComparisonBenchmarks\", \"FullName\": \"$ns.CheckComparisonBenchmarks.$method\", \"Method\": \"$method\", \"Parameters\": \"$params\", \"DisplayInfo\": \"CheckComparisonBenchmarks.$method: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0)${params:+ [${params//&/, }]}\", \"Statistics\": {\"Mean\": $mean, \"Percentiles\": {\"P95\": $mean}}, \"Memory\": {\"BytesAllocatedPerOperation\": 512}}"
+    IFS='|' read -r method params mean median <<< "$spec"
+    items+="$sep{\"Namespace\": \"$ns\", \"Type\": \"CheckComparisonBenchmarks\", \"FullName\": \"$ns.CheckComparisonBenchmarks.$method\", \"Method\": \"$method\", \"Parameters\": \"$params\", \"DisplayInfo\": \"CheckComparisonBenchmarks.$method: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0)${params:+ [${params//&/, }]}\", \"Statistics\": {\"Mean\": $mean, \"Median\": ${median:-$mean}, \"Percentiles\": {\"P95\": $mean}}, \"Memory\": {\"BytesAllocatedPerOperation\": 512}}"
     sep=", "
   done
   mkdir -p "$(dirname "$file")"
@@ -1706,6 +1706,10 @@ expect "X1 compare.py --base-params Profile=Balanced: the profile's row pairs wi
 expect "X1b compare.py --base-params Profile=Memory: ... another value takes that profile's row" 0 "^\| CheckComparisonBenchmarks.CheckListed .* \| 500.00 ns → 100.00 ns \|" python3 -I -B "$cmp" "$x/package.json" "$x/library.json" --base-params Profile=Memory
 expect "X1c compare.py --base-params: a paired row that regressed counts (exit 1), as a key mismatch's 0 compared wouldn't" 1 "^1 compared, 1 regression" python3 -I -B "$cmp" "$x/package.json" "$x/library-slow.json" --base-params Profile=Speed
 expect "X1d compare.py: without --base-params nothing pairs (the mismatch X1 guards against: 0 compared, exit 0)" 0 "" bash -c "out=\$(python3 -I -B '$cmp' '$x/package.json' '$x/library.json') || exit 1; echo \"\$out\"; grep -q '^0 compared' <<< \"\$out\" && grep -q '^3 benchmark(s) only in the baseline:' <<< \"\$out\" && grep -q '^1 benchmark(s) only in the candidate:' <<< \"\$out\""
+xexport "$x/package-median.json" "CheckListed|Profile=Balanced|200|100"
+xexport "$x/library-median.json" "CheckListed||210|150"
+expect "X1e compare.py --base-params with --metrics median (#548): the paired row's median regression counts" 1 "^1 compared, 1 regression\(s\) above 10% \(median\)" python3 -I -B "$cmp" "$x/package-median.json" "$x/library-median.json" --base-params Profile=Balanced --metrics median
+expect "X1f compare.py --base-params: ... and not with the default metrics, the mean grew 5 %" 0 "^\| CheckComparisonBenchmarks.CheckListed .* \| 200.00 ns → 210.00 ns \| \+5.0% \| 100.00 ns → 150.00 ns \| \+50.0% \|" python3 -I -B "$cmp" "$x/package-median.json" "$x/library-median.json" --base-params Profile=Balanced
 # A baseline benchmark without the parameter, and one whose value only starts with the one asked for, are left out.
 xexport "$x/package-mixed.json" "CheckListed|Profile=Balanced|200" "CheckListed|Profile=BalancedLarge|900" "Unprofiled||90"
 xexport "$x/library-mixed.json" "CheckListed||100" "Unprofiled||80"

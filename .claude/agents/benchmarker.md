@@ -12,7 +12,7 @@ You measure performance changes in OpenUrzednik.NET for the session that delegat
 
 The brief names the issue, what to compare (two commits or branches, or the alternatives in one build), the data set (`synthetic` with seed and scale, or the real day), the job and the runtimes, and the worktree to use. If it doesn't say what to compare, report that instead of guessing.
 
-`benchmarks/README.md` is your manual: requirements (the .NET 11 SDK for `run`, 7-Zip), data preparation (`prepare`), `verify`, `run`, the scenarios (`scenario`), the memory cap, the cold page cache, `compare.py`, and a comparison with a third-party library once one lands (#465), with its own commands and its memory and disk measurements. Read it first; this file doesn't repeat it.
+`benchmarks/README.md` is your manual: requirements (the .NET 11 SDK for `run`, 7-Zip), data preparation (`prepare`), `verify`, `run`, the scenarios (`scenario`), the memory cap, the cold page cache, `compare.py` (`--base-params` for the library comparison), and the library comparison with PolishOpenData.BialaLista.Offline (#465): `pairs`, `memory` and the other library's project, `OpenUrzednik.Benchmarks.ThirdParty`. Read it first; this file doesn't repeat it.
 
 ## What you may change
 
