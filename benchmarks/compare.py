@@ -21,7 +21,8 @@ only one run are listed, not counted.
 --base-params keeps only the baseline's benchmarks with those parameter values and leaves the parameters out of their names, so a
 parameterised run pairs with one that lacks the parameter: the library comparison (#465) pairs each profile of the package
 (`--base-params Profile=Balanced`) with the other library's single variant. When it pairs no benchmark, that is a usage error (exit
-2) that names the baseline's parameter sets, since "0 compared" would pass unnoticed.
+2), since "0 compared" would pass unnoticed: when no baseline benchmark has the parameters, the message lists the baseline's
+parameter sets; when some have them but none is in the candidate, it gives their count.
 """
 
 from __future__ import annotations
@@ -29,7 +30,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -68,12 +68,11 @@ def usage_error(message: str) -> NoReturn:
 
 
 def select_parameters(parameters: str, selected: list[str]) -> str | None:
-    """The parameters without the selected NAME=VALUE pairs, or None when one of them is missing (either separator, '&' or ', ')."""
-    separator = "&" if "&" in parameters else ", "
-    items = [item.strip() for item in re.split(r"[&,]", parameters) if item.strip()]
+    """The parameters without the selected NAME=VALUE pairs, or None when one is missing (the JSON export joins them with '&')."""
+    items = parameters.split("&") if parameters else []
     if any(pair not in items for pair in selected):
         return None
-    return separator.join(item for item in items if item not in selected)
+    return "&".join(item for item in items if item not in selected)
 
 
 def load(path: Path, selected: list[str] | None = None, seen: set[str] | None = None) -> dict[str, Result]:
