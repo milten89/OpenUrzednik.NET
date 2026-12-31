@@ -43,7 +43,7 @@ Run only scoped runs: no `tests/Mutation/run.py` shard and no `check.py --full` 
 After the last scoped run, each in `cd <folder> && …`:
 
 1. `dotnet build OpenUrzednik.slnx -p:TreatWarningsAsErrors=true`, `uv run .github/scripts/check.py --quiet` (in the background) and `dotnet test tests/<project> -f net472` for each test project you changed.
-2. `uv run .github/scripts/codeql_local.py` when you changed `.cs` files (exit 3, offline, is a SKIP).
+2. `uv run .github/scripts/codeql_local.py` when you changed `.cs` files (exit 3, offline, is a SKIP; exit 4: your own codeql_local.py run is still going; wait for it).
 3. A done-gate hook re-runs `check.py --fast` and the local CodeQL as you finish, and sends you back to fix a failure, up to three times.
 
 ## Git
