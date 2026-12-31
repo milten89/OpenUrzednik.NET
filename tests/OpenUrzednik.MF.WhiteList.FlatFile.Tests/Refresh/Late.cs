@@ -8,9 +8,14 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
 /// </summary>
 internal static class Late
 {
-    /// <summary>A task that completes later on the thread pool when the call is the scheduled one, otherwise one that is complete.</summary>
+    /// <summary>
+    /// A task that completes on the thread pool once the schedule is released when the call is the scheduled one, otherwise one that is
+    /// complete.
+    /// </summary>
     internal static Task Call(YieldSchedule? schedule, CancellationToken cancellationToken)
-        => schedule?.Next() == true ? Task.Delay(TimeSpan.FromMilliseconds(1), TimeProvider.System, cancellationToken) : Task.CompletedTask;
+        => schedule?.Next() == true
+            ? Task.Run(() => schedule.Released, cancellationToken)
+            : Task.CompletedTask;
 
     /// <summary>A hot store that delegates to <c>inner</c>, each call counted on the schedule.</summary>
     internal sealed class Store(IWhiteListFlatFileStore inner, YieldSchedule schedule) : IWhiteListFlatFileStore

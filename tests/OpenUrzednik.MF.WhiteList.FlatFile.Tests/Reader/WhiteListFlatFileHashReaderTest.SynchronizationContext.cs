@@ -1,6 +1,5 @@
 using Bogus;
 
-using OpenUrzednik.TestCommon;
 using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
@@ -16,12 +15,13 @@ public sealed partial class WhiteListFlatFileHashReaderTest
         // Arrange
         var faker = new Faker().WithConstantSeed();
         var (hashes, file) = List(faker, 4);
-        using var reader = new WhiteListFlatFileHashReader(() => new YieldingStream(new TrickleStream(file, 70)), Offset, 4, 0, 128);
+        var schedule = new YieldSchedule(1);
+        using var reader = new WhiteListFlatFileHashReader(() => new YieldingStream(new TrickleStream(file, 70), schedule), Offset, 4, 0, 128);
         Task<int>? read = null;
 
         // Act
-        var posts = await CountingSynchronizationContext.CountPostsAsync(
-            () => read = reader.ReadAsync(new WhiteListFlatFileHash[4], TestContext.Current.CancellationToken).AsTask());
+        var posts = await YieldSchedule.CountPostsAsync(
+            () => read = reader.ReadAsync(new WhiteListFlatFileHash[4], TestContext.Current.CancellationToken).AsTask(), schedule);
 
         // Assert
         posts.ShouldBe(0);

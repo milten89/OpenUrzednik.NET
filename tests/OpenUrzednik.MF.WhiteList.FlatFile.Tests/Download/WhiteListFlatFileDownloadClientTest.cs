@@ -62,16 +62,14 @@ public sealed partial class WhiteListFlatFileDownloadClientTest : IDisposable
         IOpenUrzednikMetrics? metrics = null, long maxArchiveLength = FlatFileLimits.MaxArchiveLength, long? maxBinaryLength = null)
         => CreateSut(new HttpResponseMessage(HttpStatusCode.NotImplemented), out _, logger, traceSource, metrics, maxArchiveLength, maxBinaryLength);
 
-    // A client that runs `afterDecoding` on the working file an archive was decoded into, before the client checks that file, and
-    // wraps the work files it opens with `wrapWorkFile`, if given.
-    private WhiteListFlatFileDownloadClient CreateSut(HttpResponseMessage response, Action<string> afterDecoding, Func<Stream, Stream>? wrapWorkFile = null)
+    // A client that runs `afterDecoding` on the working file an archive was decoded into, before the client checks that file.
+    private WhiteListFlatFileDownloadClient CreateSut(HttpResponseMessage response, Action<string> afterDecoding)
     {
         var httpClient = new HttpClient(new StubHttpMessageHandler(response));
         _httpClients.Add(httpClient);
         return new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _directory.FullPath }, new FakeTimeProvider(Now))
         {
             AfterDecoding = afterDecoding,
-            WrapWorkFile = wrapWorkFile ?? (static stream => stream),
         };
     }
 

@@ -167,11 +167,12 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
     {
         // Arrange: the archive's first read completes later on the thread pool, after the save awaits the copy.
         var sut = CreateDiskStore(out _);
-        using var archive = new YieldingStream(new MemoryStream(Bytes(1)));
+        var schedule = new YieldSchedule(1);
+        using var archive = new YieldingStream(new MemoryStream(Bytes(1)), schedule);
         Task<Core.OpenUrzednikResult>? save = null;
 
         // Act
-        var posts = await CountingSynchronizationContext.CountPostsAsync(() => save = sut.SaveAsync(Day3, archive, Token));
+        var posts = await YieldSchedule.CountPostsAsync(() => save = sut.SaveAsync(Day3, archive, Token), schedule);
 
         // Assert
         posts.ShouldBe(0);
@@ -394,11 +395,12 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         // Arrange: the archive's first read completes later on the thread pool, after the replace awaits the copy.
         var sut = CreateDiskStore(out _);
         await SaveAsync(sut, Day3, Bytes(1));
-        using var archive = new YieldingStream(new MemoryStream(Bytes(2)));
+        var schedule = new YieldSchedule(1);
+        using var archive = new YieldingStream(new MemoryStream(Bytes(2)), schedule);
         Task<Core.OpenUrzednikResult>? replace = null;
 
         // Act
-        var posts = await CountingSynchronizationContext.CountPostsAsync(() => replace = sut.ReplaceAsync(Day3, archive, Token));
+        var posts = await YieldSchedule.CountPostsAsync(() => replace = sut.ReplaceAsync(Day3, archive, Token), schedule);
 
         // Assert
         posts.ShouldBe(0);
