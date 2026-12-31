@@ -210,6 +210,32 @@ public sealed partial class PackedFileListTest
     }
 
     // The error's message, or the name of ArchiveReadException when SharpCompress threw.
+    public static TheoryData<string, int, int, uint> AcceptedEdges => new()
+    {
+        { "packed size 0", 0, ValidLength, 1 << 12 },
+        { "unpacked size 0", 113, 0, 1 << 12 },
+        { "both sizes 0", 0, 0, 1 << 12 },
+        { "dictionary 0", 113, ValidLength, 0 },
+        { "dictionary 1 MiB", 113, ValidLength, 1 << 20 },
+    };
+
+    [Theory]
+    [MemberData(nameof(AcceptedEdges))]
+    public async Task ReadAsync_EdgeTheCheckAccepts_ReturnsAResultOrThrowsArchiveReadException(string edge, int packSize, int unpackSize, uint dictionary)
+    {
+        // Arrange: valid.7z's packed file list with sizes and a dictionary SevenZipPackedHeader.Check lets through.
+        var archive = ArchiveFixtures.Bytes("valid.7z");
+        var header = PackedHeader(archive) with { PackSize = packSize, UnpackSize = unpackSize, Dictionary = dictionary };
+
+        // Act
+        var read = Task.Run(() => ReadOrCatchAsync(archive, header), TestContext.Current.CancellationToken);
+        var finished = await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(30), TimeProvider.System, TestContext.Current.CancellationToken));
+
+        // Assert
+        finished.ShouldBe(read, edge);
+        (await read).ShouldBeOneOf([null, PackedFileList.ShortMessage, PackedFileList.CrcMessage, nameof(ArchiveReadException)], edge);
+    }
+
     private static async Task<string?> ReadOrCatchAsync(byte[] archive, SevenZipPackedHeader.PackedHeader header)
     {
         try
