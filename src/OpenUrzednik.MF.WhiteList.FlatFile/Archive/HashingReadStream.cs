@@ -8,9 +8,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 /// </summary>
 /// <remarks>
 /// SharpCompress forces its own asynchronous 7z reads onto the synchronous ones, because its LZMA decoder's asynchronous path can
-/// corrupt its state (<c>SevenZipArchive.SyncOnlyStream</c>, 0.50.12); the read API this package uses doesn't, so this stream does.
-/// Decompression is work for the CPU either way. Every read goes through <see cref="SharpCompressCalls"/>, so a damaged archive comes
-/// out as an <see cref="ArchiveReadException"/>. It doesn't own the entry's stream.
+/// corrupt its state (<c>SevenZipArchive.SyncOnlyStream</c>, 0.50.12 and 0.51.0); the read API this package uses doesn't, so this
+/// stream does. Decompression is work for the CPU either way. Every read goes through <see cref="SharpCompressCalls"/>, so a damaged
+/// archive comes out as an <see cref="ArchiveReadException"/>. It doesn't own the entry's stream.
 /// </remarks>
 internal sealed class HashingReadStream(Stream inner, IncrementalHash hash) : Stream
 {
