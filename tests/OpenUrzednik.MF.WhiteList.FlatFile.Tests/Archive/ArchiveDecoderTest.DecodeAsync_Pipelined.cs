@@ -557,9 +557,10 @@ public sealed partial class ArchiveDecoderTest
     [Fact]
     public async Task DecodeAsync_Pipelined_DamagedChecksumEntry_ReturnsTheArchiveErrorAfterTheJsonWasDecoded()
     {
-        // Arrange: a bit of valid.7z's packed .sha512sum entry (after the JSON) flipped: LZMA decodes the whole JSON, and the entry's own
-        // CRC fails when the producer reads it, after the consumer has the JSON's end. The failure is the call's result, and the day
-        // file the decoder wrote isn't kept. A clean run shows how many bytes the decoder writes for the whole JSON.
+        // Arrange: a bit of valid.7z's packed .sha512sum entry (after the JSON) flipped: LZMA decodes the whole JSON, whose CRC matches,
+        // and LZMA's own data check fails when the producer reads the .sha512sum, after the consumer has the JSON's end. The failure is
+        // the call's result, and the day file the decoder wrote isn't kept. A clean run shows how many bytes the decoder writes for the
+        // whole JSON. (Byte 1595, which 0.50.12 took, reaches the JSON's last bytes: SharpCompress 0.51.0's CRC check fails the JSON.)
         var cleanWrites = 0L;
         using (var cleanDirectory = new TempDirectory())
         using (var clean = new MemoryStream(ArchiveFixtures.Bytes("valid.7z")))
@@ -571,7 +572,7 @@ public sealed partial class ArchiveDecoderTest
         }
 
         var bytes = ArchiveFixtures.Bytes("valid.7z");
-        bytes[1595] ^= 0x01;
+        bytes[1596] ^= 0x01;
         var producer = new StartedProducer();
         var writes = 0L;
         using var directory = new TempDirectory();

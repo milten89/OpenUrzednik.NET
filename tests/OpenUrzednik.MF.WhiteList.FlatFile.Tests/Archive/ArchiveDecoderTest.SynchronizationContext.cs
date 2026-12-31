@@ -51,9 +51,9 @@ public sealed partial class ArchiveDecoderTest
         using var stream = new YieldingStream(new MemoryStream(archive), schedule);
         var settings = new DecoderSettings { WrapFile = file => new YieldingStream(file, schedule) };
         Task<OpenUrzednikResult<BinaryDayInfo>>? decode = null;
-        var posts = await CountingSynchronizationContext.CountPostsAsync(
+        var posts = await YieldSchedule.CountPostsAsync(
             () => decode = ArchiveDecoder.DecodeAsync(stream, directory.File("day.bin"), ArchiveFixtures.Day, settings, pipeline,
-                TestContext.Current.CancellationToken));
+                TestContext.Current.CancellationToken), schedule);
         return (posts, await decode!, schedule, directory);
     }
 }

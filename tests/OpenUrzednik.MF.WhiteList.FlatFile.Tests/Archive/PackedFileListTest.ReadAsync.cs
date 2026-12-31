@@ -229,6 +229,7 @@ public sealed partial class PackedFileListTest
 
         // Act
         var read = Task.Run(() => ReadOrCatchAsync(archive, header), TestContext.Current.CancellationToken);
+        // The real clock is the point: a hang guard, so a read that never ends (the largest dictionary and sizes the check accepts) fails the test instead of hanging it.
         var finished = await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(30), TimeProvider.System, TestContext.Current.CancellationToken));
 
         // Assert

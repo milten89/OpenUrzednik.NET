@@ -81,7 +81,7 @@ Truncated archives and other damage are made by the tests from `valid.7z` and `p
 uv run tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/Fixtures/generate_archives.py [--seven-zip PATH] [--real-day PATH]
 ```
 
-Another 7-Zip version may write other bytes. The tests that change bytes at fixed positions (`DecodeAsync_DamagedData…`, `DecodeAsync_DamagedHeader…`) then need new positions: fuzz the new fixture as `DecodeAsync_RandomlyDamaged…` does and pick a change that ends in each pinned exception.
+Another 7-Zip version may write other bytes. The tests that change bytes at fixed positions (`DecodeAsync_DamagedData…`, `DecodeAsync_DamagedHeader…`, `DecodeAsync_Pipelined_DamagedChecksumEntry…`) then need new positions: fuzz the new fixture as `DecodeAsync_RandomlyDamaged…` does and pick a change that ends in each pinned exception. `DecodeAsync_EntryCrcMismatch…` flips the entries' CRCs in `plain-header.7z`'s file list: the two 4-byte values after `kCRC` (`0A 01`) in its `kSubStreamsInfo`.
 
 ## SHA-512 test vectors
 

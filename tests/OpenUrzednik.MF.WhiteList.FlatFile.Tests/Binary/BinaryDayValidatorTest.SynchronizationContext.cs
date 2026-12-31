@@ -2,7 +2,6 @@ using Bogus;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
-using OpenUrzednik.TestCommon;
 using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
@@ -32,8 +31,8 @@ public sealed partial class BinaryDayValidatorTest
             Task<OpenUrzednikResult<BinaryDayInfo>>? validate = null;
 
             // Act
-            var posts = await CountingSynchronizationContext.CountPostsAsync(
-                () => validate = BinaryDayValidator.ValidateAsync(stream, SampleDay, secondThread, TestContext.Current.CancellationToken));
+            var posts = await YieldSchedule.CountPostsAsync(
+                () => validate = BinaryDayValidator.ValidateAsync(stream, SampleDay, secondThread, TestContext.Current.CancellationToken), schedule);
 
             // Assert
             posts.ShouldBe(0, Invariant($"read {yieldAt}"));

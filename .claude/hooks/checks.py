@@ -20,7 +20,8 @@
               agent_id -> worktree for the gated agents' edits, and the handback gate looks the agent up there. No edit found
               means no check, never the cwd (the main checkout). When build inputs differ from the merge base with origin/develop
               (commits included, unlike `stop`): `check.py --fast --skip-if-passed --quiet`, then, for a `.cs` change,
-              `codeql_local.py`; the two gates on one tree don't repeat them (the pass records). A failure blocks (SubagentStop) or
+              `codeql_local.py` (while the agent's own CodeQL run holds the worktree's lock, it starts none and sends the agent
+              back to wait, #614); the two gates on one tree don't repeat them (the pass records). A failure blocks (SubagentStop) or
               denies (handback) with the summary. It ends after at most MAX_GATE_BLOCKS blocks per agent across both gates, or at
               once when the same failing tree comes back, and then lets the agent report. Other agent types are never touched,
               and the main session's `stop` is unchanged.
@@ -73,6 +74,8 @@ MAX_DIAGNOSTICS = 15
 DIAGNOSTIC_TEXT = 140
 GATE_AGENTS = {"implementer", "mutation-tester"}  # the agents that change code and commit it (#565, #571)
 LOCK_HELD = re.compile(r"^SKIP  another check\.py run", re.MULTILINE)  # check.py --skip-if-passed, when a live run holds the lock
+CODEQL_SKIP = 3  # codeql_local.py's exit codes: offline or no bundle for this OS (CI's CodeQL job runs) ...
+CODEQL_LOCKED = 4  # ... and another live run holds the worktree's CodeQL lock, so it didn't start (#614)
 MAX_GATE_BLOCKS = 3  # blocks of one agent before the gate lets it report whatever fails
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 # A read-only agent's Bash (the reviewer, the designer): one read-only git command with no shell syntax and no option that writes (--output), or a GET of a dotnet/
@@ -328,25 +331,29 @@ def agent_root(event: dict) -> Path | None:
     return Path(counts.most_common(1)[0][0]) if counts else None
 
 
-def local_codeql(root: Path, tree: str) -> str | None:
+def local_codeql(root: Path, tree: str) -> tuple[str | None, bool]:
     """The problem codeql_local.py reports for this tree, or None when it passes, can't run here (exit 3: no network or bundle; CI's
-    CodeQL job runs) or already passed for this exact tree."""
+    CodeQL job runs) or already passed for this exact tree; and whether the problem is only that the agent's own run still holds
+    the worktree's CodeQL lock (exit 4: the script starts nothing then, so it doesn't overwrite that run's database, #614)."""
     script = root / ".github" / "scripts" / "codeql_local.py"
     marker = git(root, "rev-parse", "--git-path", "openurzednik-check/codeql")
     marker_path = root / marker.stdout.strip() if marker.returncode == 0 else None
     if not script.is_file():
-        return None
+        return None, False
     if tree and marker_path and marker_path.is_file() and marker_path.read_text(encoding="utf-8").strip() == tree:
-        return None
+        return None, False
     result = run(root, [sys.executable, "-I", str(script)])
     if result.returncode == 0:
         if tree and marker_path:
             marker_path.parent.mkdir(parents=True, exist_ok=True)
             marker_path.write_text(tree + "\n", encoding="utf-8")
-        return None
-    if result.returncode == 3:
-        return None
-    return "`codeql_local.py` reports an unsuppressed result (CLAUDE.md, Done checklist; fix it, or `// codeql[<id>] <reason>` above it):\n" + tail(result.stdout)
+        return None, False
+    if result.returncode == CODEQL_SKIP:
+        return None, False
+    if result.returncode == CODEQL_LOCKED:
+        return ("Your own `codeql_local.py` run is still going in your work tree, so the done-gate didn't start a second one (it "
+                "would overwrite its database). Wait for it to finish, fix what it reports, then finish."), True
+    return "`codeql_local.py` reports an unsuppressed result (CLAUDE.md, Done checklist; fix it, or `// codeql[<id>] <reason>` above it):\n" + tail(result.stdout), False
 
 
 def gate_state(root: Path, agent_id: str) -> tuple[Path | None, dict]:
@@ -383,8 +390,10 @@ def done_gate(event: dict, handback: bool) -> int:
         waiting = True
         problems.append("Another `check.py` run is still going in your work tree, so nothing was checked yet. Wait for it to finish "
                         "(`check.py --status`), fix what it reports, then finish.")
-    elif changed_since(root, base, "*.cs") and (codeql := local_codeql(root, tree)):
-        problems.append(codeql)
+    elif changed_since(root, base, "*.cs"):
+        codeql, waiting = local_codeql(root, tree)
+        if codeql:
+            problems.append(codeql)
     if not problems:
         return 0
     path, state = gate_state(root, str(event.get("agent_id") or ""))

@@ -18,7 +18,8 @@
 # M the /prepare-release script that moves the unshipped public API to the shipped list, N .github/scripts/check.py, O .github/scripts/agent_config_check.py,
 # P the Claude Code hooks (.claude/hooks/checks.py), Q .github/scripts/install-hooks.py, R .github/scripts/codeql_local.py,
 # S .github/scripts/analyzer_globalconfig.py and build.yml's analyzer rule list step, T .github/scripts/pr_status.py,
-# U .github/scripts/stale_names.py, V tests/Mutation/scoped.py, W .github/scripts/project.py, X benchmarks/compare.py.
+# U .github/scripts/stale_names.py, V tests/Mutation/scoped.py, W .github/scripts/project.py, X benchmarks/compare.py,
+# Y benchmarks/stalls.py.
 # EDGE_TESTS_ONLY=<section letters> (e.g. EDGE_TESTS_ONLY=NT) runs only those sections' cases; the setup of the others still runs.
 # When a script or a workflow step with logic is added or changed, add its cases here: the normal case, then the edge cases
 # (empty or missing input, unusual names and characters, re-runs, failures of the tools it calls). Single-command steps
@@ -1105,6 +1106,10 @@ c=$(cq d); git -C "$c" checkout -q -- src/A.cs; echo "# changed" >> "$c/Director
 expect "P13m hooks subagent-stop: a build input change without a .cs file doesn't run CodeQL" 0 "" env CQ_EXIT=1 bash -c "$(declare -f phook pgate); out=\$(pgate '$d' subagent-stop implementer j4 '$work/cq-d.jsonl' '$d') && [ -z \"\$out\" ] && [ ! -e '$c/.github/scripts/cq-calls' ]"
 c=$(cq e)
 expect "P13n hooks subagent-stop: a failing check.py blocks before CodeQL runs" 0 "STUB SUMMARY" env CHECK_EXIT=1 bash -c "$(declare -f phook pgate); pgate '$d' subagent-stop implementer j5 '$work/cq-e.jsonl' '$d'; [ ! -e '$c/.github/scripts/cq-calls' ]"
+# CodeQL's exit 4: the agent's own codeql_local.py run holds the worktree's CodeQL lock, so the gate's run started nothing (#614).
+c=$(cq f)
+expect "P13q hooks subagent-stop: CodeQL's exit 4 (the agent's own run holds the lock) blocks, telling it to wait, and records no pass" 0 "" env CQ_EXIT=4 bash -c "$(declare -f phook pgate); out=\$(pgate '$d' subagent-stop implementer j6 '$work/cq-f.jsonl' '$d') && grep -q '\"decision\": \"block\"' <<< \"\$out\" && grep -q 'Your own .codeql_local.py. run is still going' <<< \"\$out\" && ! grep -q 'unsuppressed result' <<< \"\$out\" && [ ! -e '$c/.git/openurzednik-check/codeql' ]"
+expect "P13r hooks subagent-stop: ... the same tree is blocked again while that run goes on (waiting isn't a failure to fix), then checked once it ends" 0 "" bash -c "$(declare -f phook pgate); out=\$(CQ_EXIT=4 pgate '$d' subagent-stop implementer j6 '$work/cq-f.jsonl' '$d') && grep -q '\"decision\": \"block\"' <<< \"\$out\" && grep -q 'Your own .codeql_local.py. run is still going' <<< \"\$out\" && out=\$(CQ_EXIT=0 pgate '$d' subagent-stop implementer j6 '$work/cq-f.jsonl' '$d') && [ -z \"\$out\" ] && [ \"\$(wc -l < '$c/.github/scripts/cq-calls')\" = 3 ]"
 # The handback gate has only the common agent_id: post-edit records the work trees an implementer edited, per agent_id, and the gate looks
 # the agent up there (an unknown id, or an agent that edited nothing, is never checked, and never in the cwd).
 pedit() { phook "$1" post-edit "{\"agent_id\":\"$2\",\"agent_type\":\"$3\",\"tool_input\":{\"file_path\":\"$4\"}}"; }
@@ -1174,7 +1179,7 @@ expect "Q8 install-hooks: with core.hooksPath set, writes .git/hooks and leaves 
 cql="$repo/.github/scripts/codeql_local.py"
 rsha=536ab0cf61cdc964bbc218ac93b5274e7c297b2c
 # The stub CLI logs its calls to $RLOG, lists the files of --source-root in $RLOG.src, fails `database create` with exit 5 when
-# RCREATEFAIL is set, and copies $RSARIF to analyze's --output.
+# RCREATEFAIL is set, sleeps $RSLEEP seconds in it when set (a run still going), and copies $RSARIF to analyze's --output.
 mkdir -p "$work/rbin"
 cat > "$work/rbin/codeql" <<'STUB'
 #!/usr/bin/env bash
@@ -1182,6 +1187,7 @@ echo "$*" >> "$RLOG"
 case "$2" in
   create)
     [ -n "${RCREATEFAIL:-}" ] && exit 5
+    [ -n "${RSLEEP:-}" ] && sleep "$RSLEEP"
     for a in "$@"; do case "$a" in --source-root=*) (cd "${a#--source-root=}" && find . -type f | sort) > "$RLOG.src" ;; esac; done
     mkdir -p "$3" ;;
   analyze)
@@ -1195,10 +1201,11 @@ rsarif() {
   local supp=""; [ "$2" = 1 ] && supp=', "suppressions": [{"kind": "inSource"}]'
   printf '{"runs": [{"results": [{"ruleId": "cs/unsafe-year-construction", "message": {"text": "Unsafe year argument"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/A.cs"}, "region": {"startLine": 3}}}]%s}]}]}\n' "$supp" > "$1"
 }
-# r <name> -> a git repo with the script, a workflow pinning codeql-action, the config, a C# file and ignored build output
+# r <name> -> a git repo with the script (and check.py, whose lock it takes), a workflow pinning codeql-action, the config, a C#
+# file and ignored build output
 r() {
   local d="$work/r $1"; rm -rf "$d"; mkdir -p "$d/.github/scripts" "$d/.github/workflows" "$d/.github/codeql" "$d/src/bin" "$d/artifacts"
-  cp "$cql" "$d/.github/scripts/"
+  cp "$cql" "$repo/.github/scripts/check.py" "$d/.github/scripts/"
   printf 'jobs:\n  analyze:\n    steps:\n    - uses: github/codeql-action/init@%s # v4\n' "$rsha" > "$d/.github/workflows/codeql.yml"
   printf 'name: test\n' > "$d/.github/codeql/codeql-config.yml"
   printf 'class A\n{\n}\n' > "$d/src/A.cs"; echo 'built' > "$d/src/bin/Out.cs"; echo 'old' > "$d/artifacts/old.cs"
@@ -1260,6 +1267,23 @@ expect "R8 codeql: a workflow without a pinned codeql-action fails" 1 "no pinned
 d=$(r broken); printf 'not json' > "$work/r-broken.sarif"
 expect "R9 codeql: an unreadable SARIF log fails" 1 "FAIL: can't read" rrun "$d" RSARIF="$work/r-broken.sarif"
 expect "R10 codeql: an unknown argument is a usage error" 2 "Usage" python3 -I -B "$d/.github/scripts/codeql_local.py" --nope
+# One run at a time in a worktree (#614): the lock openurzednik-codeql/lock in its git directory, with check.py's lock functions.
+d=$(r lock); rl="$d/.git/openurzednik-codeql/lock"; mkdir -p "$d/.git/openurzednik-codeql"; echo "$$" > "$rl"
+expect "R11 codeql: a live run's lock makes a second run exit 4 at once, naming its pid" 4 "another codeql_local.py run \(pid $$\) is analyzing this working tree" rrun "$d" RLOG="$work/r-lock-log" RSARIF="$work/r-suppressed.sarif"
+expect "R11b codeql: ... without touching the CLI, the output folder or the holder's lock" 0 "" bash -c "[ ! -e '$work/r-lock-log' ] && [ ! -e '$d/artifacts/codeql' ] && [ \"\$(cat '$rl')\" = $$ ]"
+echo 2147483646 > "$rl"
+expect "R11c codeql: a dead run's lock is taken over: the run goes on, and releases the lock after it" 0 "0 unsuppressed, 1 suppressed" bash -c "$(declare -f rrun); work='$work'; rrun '$d' RSARIF='$work/r-suppressed.sarif'; code=\$?; [ -e '$rl' ] && exit 9; exit \$code"
+expect "R11d codeql: a second run while the first goes on exits 4; the first finishes and releases the lock" 0 "" bash -c "$(declare -f rrun); work='$work'; rrun '$d' RSARIF='$work/r-suppressed.sarif' RSLEEP=3 > '$work/r-first.out' 2>&1 & first=\$!; for n in \$(seq 50); do [ -e '$rl' ] && break; sleep 0.1; done; out=\$(rrun '$d' RSARIF='$work/r-suppressed.sarif'); code=\$?; wait \$first && [ \$code = 4 ] && grep -q 'another codeql_local.py run' <<< \"\$out\" && grep -q '0 unsuppressed, 1 suppressed' '$work/r-first.out' && [ ! -e '$rl' ]"
+expect "R11e codeql: a failing run releases the lock too" 1 "FAIL: exit code 5" bash -c "$(declare -f rrun); work='$work'; rrun '$d' RCREATEFAIL=1; code=\$?; [ -e '$rl' ] && exit 9; exit \$code"
+mkdir -p "$d/.git/openurzednik-check"; echo "$$" > "$d/.git/openurzednik-check/lock"
+expect "R11f codeql: check.py's own worktree lock doesn't stop it (check.py --full runs it as a step while holding that one)" 0 "0 unsuppressed, 1 suppressed" rrun "$d" RSARIF="$work/r-suppressed.sarif"
+rm -f "$d/.git/openurzednik-check/lock"
+mkdir -p "$d/artifacts/codeql/csharp-db/log"; echo 'half written' > "$d/artifacts/codeql/csharp-db/log/killed.log"
+expect "R11g codeql: the database folder a killed run left is removed before database create" 0 "" bash -c "$(declare -f rrun); work='$work'; rrun '$d' RSARIF='$work/r-suppressed.sarif' > /dev/null && [ ! -e '$d/artifacts/codeql/csharp-db/log/killed.log' ] && [ -d '$d/artifacts/codeql/csharp-db' ]"
+d=$(r worktree); git -C "$d" worktree add -q "$work/r worktree-wt" -b other 2>/dev/null; mkdir -p "$d/.git/openurzednik-codeql"; echo "$$" > "$d/.git/openurzednik-codeql/lock"
+expect "R11i codeql: the lock is per worktree: a live run in the main tree doesn't stop a run in a linked worktree" 0 "0 unsuppressed, 1 suppressed" rrun "$work/r worktree-wt" RSARIF="$work/r-suppressed.sarif"
+dn=$(r nolock); : > "$dn/.git/openurzednik-codeql"
+expect "R11h codeql: a lock it can't take (a file where its folder goes) fails before anything runs, never unlocked" 1 "FAIL: can't take the lock .*openurzednik-codeql/lock" bash -c "$(declare -f rrun); work='$work'; rrun '$dn' RLOG='$work/r-nolock-log'; code=\$?; [ -e '$work/r-nolock-log' ] && exit 9; exit \$code"
 
 # ---------- S: .github/scripts/analyzer_globalconfig.py and build.yml "Check the analyzer rule list", with generated packages ----------
 agc="$repo/.github/scripts/analyzer_globalconfig.py"
@@ -1741,6 +1765,82 @@ expect "X6c compare.py --base-params: ... but a --filter that leaves nothing of 
 # The committed run of #465: its two sides differ by namespace and project, and pair only through the class, method and job.
 xrun="$repo/docs/benchmarks/2026-12-31-offline-library-comparison"
 expect "X7 compare.py on the committed library comparison (package against library, --base-params Profile=Balanced): all 5 benchmarks pair, none in one run only" 0 "" bash -c "out=\$(python3 -I -B '$cmp' '$xrun/package' '$xrun/library' --base-params Profile=Balanced); code=\$?; echo \"\$out\"; [ \$code = 1 ] && grep -q '^5 compared' <<< \"\$out\" && ! grep -q 'only in' <<< \"\$out\""
+
+# ---------- Y: benchmarks/stalls.py (#548, #620), on generated WriteStallBenchmarks logs and the committed run ----------
+stl="$repo/benchmarks/stalls.py"
+# ylog <file> <total ms>...: a log as StallLog.cs writes it (the # header lines, the column row, one row per timed write, sequence
+# from 1; NaN, a missing counter, as an empty field). The header facts come from $yvolume, $ydisk and $ydefender; the flush is the
+# total less 60 ms, the CPU clock is missing, the other columns but the sequence and the time are constant.
+yvolume='C:\ NTFS, 136.2 GB free of 498.8 GB'; ydisk='CT500P3PSSD8, NVMe, 500.1 GB'; ydefender='real-time protection on; folder excluded: no'
+ylog() {
+  local file="$1" seq=0 total name; shift
+  name="$(basename "$file" .csv)"
+  mkdir -p "$(dirname "$file")"
+  {
+    printf '# run: %s\n# case: %s, .NET 10.0.16\n' "$(basename "$(dirname "$file")")" "${name%-*-*-*-*}"
+    printf '# work directory: %s\n' '%LOCALAPPDATA%\OpenUrzednik\benchmarks\real\work\WriteStallBenchmarks'
+    printf '# volume: %s\n# disk: %s\n# defender: %s\n' "$yvolume" "$ydisk" "$ydefender"
+    printf '# counters missing: CpuPerformance\n# idle pause: 60 s; disk writes 34 MB, Defender CPU 5.89 s, dirty cache 0.3 MB at its end\n'
+    printf '%s\n' 'sequence,utc,total_ms,write_ms,flush_ms,before_close_ms,close_ms,after_close_ms,check_ms,delete_ms,cooldown_ms,free_gb,defender_cpu_s,disk_write_mb,disk_write_latency_ms,disk_queue,dirty_start_mb,dirty_end_mb,cpu_busy_pct,cpu_perf_pct,gap_defender_cpu_s,gap_disk_write_mb'
+    for total in "$@"; do
+      seq=$((seq+1))
+      printf '%d,2026-12-31T06:%02d:00.000Z,%s,40,%s,15.5,0.15,0.01,0.004,16.37,0,136.248,0.016,237.9,0.25,0.4,0.14,0.23,4.6,,2.891,3.803\n' \
+        "$seq" "$seq" "$total" "$((total-60))"
+    done
+  } > "$file"
+}
+y="$work/y"
+# One launch, in an order the script must sort. The first row (BenchmarkDotNet's jitting iteration) is left out; of the other 8,
+# the 25th percentile is 110 ms, so with --factor 2 a stall takes more than 220 ms: 220 itself isn't one, 230 is. More than half
+# of them stall, so a median-based test (225 ms, over 450 ms) would find 3, as would the percentile one place up (120, over 240).
+ylog "$y/runs/run1/BinaryRestore-Package-net10-20261231-053457-38064.csv" 9999 600 100 230 700 110 220 500 120
+expect "Y1 stalls.py on a run's folder: the stall test takes more than twice the 25th percentile (8 iterations, 4 stalls, typical 110, median 225, worst 700, 79 % of the time)" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/runs/run1') || exit 1; echo \"\$out\"; grep -qxF '| run1 / BinaryRestore-Package-net10 | 8 | 4 | 110 | 225 | 700 | 79 % |' <<< \"\$out\""
+expect "Y1b stalls.py: per case the medians of each column over the normal and the stalled iterations (an empty field ignored, '-' for none)" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/runs/run1') || exit 1; echo \"\$out\"; grep -qxF '### run1 / BinaryRestore-Package-net10' <<< \"\$out\" && grep -qxF 'Medians over 4 normal and 4 stalled iterations.' <<< \"\$out\" && grep -qxF '| total (ms) | 115 | 550 |' <<< \"\$out\" && grep -qxF '| flush to disk (ms) | 55.00 | 490 |' <<< \"\$out\" && grep -qxF '| free space (GB) | 136 | 136 |' <<< \"\$out\" && grep -qxF '| disk write latency (ms) | 0.25 | 0.25 |' <<< \"\$out\" && grep -qxF '| CPU clock (% of nominal) | - | - |' <<< \"\$out\" && [ \"\$(grep -c '^| ' <<< \"\$out\")\" = 21 ]"
+expect "Y1c stalls.py --factor 3: a stall takes more than 330 ms (3 stalls, 70 % of the time)" 0 "^\| run1 / BinaryRestore-Package-net10 \| 8 \| 3 \| 110 \| 225 \| 700 \| 70 % \|$" python3 -I -B "$stl" "$y/runs/run1" --factor 3
+expect "Y1d stalls.py on one CSV: the same case, its run the file's folder" 0 "^\| run1 / BinaryRestore-Package-net10 \| 8 \| 4 \| 110 \| 225 \| 700 \| 79 % \|$" python3 -I -B "$stl" "$y/runs/run1/BinaryRestore-Package-net10-20261231-053457-38064.csv"
+# Two launches of one case in one run (the files differ only in time and process id): read together, each file's first row left
+# out. The second launch's header names another volume free space (left out: once per run) and another Defender state (kept).
+ylog "$y/runs/two-launches/JsonDecode-KeepFiles-StallDir-net10-20261231-064616-31668.csv" 9999 100 300
+yvolume='C:\ NTFS, 135.9 GB free of 498.8 GB'; ydefender='real-time protection on; folder excluded: yes (C:\oun-stalls)'
+ylog "$y/runs/two-launches/JsonDecode-KeepFiles-StallDir-net10-20261231-064749-28776.csv" 8888 120 140
+yvolume='C:\ NTFS, 136.2 GB free of 498.8 GB'; ydefender='real-time protection on; folder excluded: no'
+expect "Y2 stalls.py: the launches of one case in a run are one case, each file's first row left out (4 iterations, worst 300, not 9,999)" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/runs/two-launches') || exit 1; echo \"\$out\"; grep -qxF '| two-launches / JsonDecode-KeepFiles-StallDir-net10 | 4 | 1 | 100 | 130 | 300 | 45 % |' <<< \"\$out\" && [ \"\$(grep -c '^| two-launches' <<< \"\$out\")\" = 1 ]"
+expect "Y3 stalls.py: the run's machine from the headers: the volume once (the first file's), the disk and Defender lines whenever they differ" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/runs/two-launches') || exit 1; echo \"\$out\"; grep -qxF -- '- **two-launches**: volume: C:\\ NTFS, 136.2 GB free of 498.8 GB; disk: CT500P3PSSD8, NVMe, 500.1 GB; defender: real-time protection on; folder excluded: no; defender: real-time protection on; folder excluded: yes (C:\\oun-stalls)' <<< \"\$out\""
+# A folder of runs: a second run of run1's case stays a case of its own.
+ylog "$y/runs/run2/BinaryRestore-Package-net10-20261231-073229-46232.csv" 9999 100 100 100 100
+expect "Y4 stalls.py on a folder of runs: every run's machine and cases, in order, the same case in two runs never merged" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/runs') || exit 1; echo \"\$out\"; [ \"\$(grep '^- \*\*' <<< \"\$out\" | cut -d'*' -f3 | tr '\n' ' ')\" = 'run1 run2 two-launches ' ] && [ \"\$(grep -E '^\| (run|two)' <<< \"\$out\" | cut -d'|' -f2 | tr '\n' ',')\" = ' run1 / BinaryRestore-Package-net10 , run2 / BinaryRestore-Package-net10 , two-launches / JsonDecode-KeepFiles-StallDir-net10 ,' ] && grep -qxF '| run1 / BinaryRestore-Package-net10 | 8 | 4 | 110 | 225 | 700 | 79 % |' <<< \"\$out\" && grep -qxF '| run2 / BinaryRestore-Package-net10 | 4 | 0 | 100 | 100 | 100 | 0 % |' <<< \"\$out\""
+expect "Y4c stalls.py with several paths out of order: the runs and cases still in order (machine lines, overview, details)" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/runs/run2' '$y/runs/run1') || exit 1; echo \"\$out\"; [ \"\$(grep -oE '^- \*\*run[12]|^\| run[12] |^### run[12]' <<< \"\$out\" | tr '\n' ',')\" = '- **run1,- **run2,| run1 ,| run2 ,### run1,### run2,' ]"
+# A run folder with a space and Polish letters (the run's name is the folder's).
+ylog "$y/unusual/noc łódź 1/JsonDecode-Package-net10-20261231-043250-16728.csv" 9999 100 100 100 400
+expect "Y4d stalls.py: a run folder with a space and Polish letters keeps its name in the machine line and the cases" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/unusual') || exit 1; echo \"\$out\"; grep -q '^- \*\*noc łódź 1\*\*: volume: ' <<< \"\$out\" && grep -qxF '| noc łódź 1 / JsonDecode-Package-net10 | 4 | 1 | 100 | 100 | 400 | 57 % |' <<< \"\$out\" && grep -qxF '### noc łódź 1 / JsonDecode-Package-net10' <<< \"\$out\""
+expect "Y4b stalls.py: a case with no stall: the stalled column is '-'" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/runs/run2') || exit 1; echo \"\$out\"; grep -qxF 'Medians over 4 normal and 0 stalled iterations.' <<< \"\$out\" && grep -qxF '| total (ms) | 100 | - |' <<< \"\$out\""
+# Logs a launch left when it died: in the idle pause (the header only), after the jitting iteration, before its header (an empty
+# file), and in the middle of a row (cut before the total, no line end).
+mkdir -p "$y/crashed/crashed"
+ylog "$work/y-full.csv"
+sed '/^# idle pause/,$d' "$work/y-full.csv" > "$y/crashed/crashed/JsonDecode-Package-net10-20261231-043250-16728.csv"
+ylog "$y/crashed/crashed/JsonDecode-Package-net10-20261231-043430-33408.csv" 9999
+: > "$y/crashed/crashed/JsonDecode-KeepFiles-net10-20261231-043558-44620.csv"
+ylog "$y/cut/cut/BinaryRestore-KeepFiles-net10-20261231-054523-42520.csv" 9999 100 110
+printf '4,2026-12-31T06:0' >> "$y/cut/cut/BinaryRestore-KeepFiles-net10-20261231-054523-42520.csv"
+expect "Y5 stalls.py on launches that died before a timed row: the run's machine, no case, exit 0" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/crashed') || exit 1; echo \"\$out\"; grep -qxF -- '- **crashed**: volume: C:\\ NTFS, 136.2 GB free of 498.8 GB; disk: CT500P3PSSD8, NVMe, 500.1 GB; defender: real-time protection on; folder excluded: no' <<< \"\$out\" && grep -qxF '| Case | Iterations | Stalls | Typical (ms) | Median (ms) | Worst (ms) | Time in stalls |' <<< \"\$out\" && ! grep -qE '^(\| crashed|### )' <<< \"\$out\""
+expect "Y5b stalls.py: a row cut before its total is left out (2 iterations)" 0 "^\| cut / BinaryRestore-KeepFiles-net10 \| 2 \| 0 \| 100 \| 105 \| 110 \| 0 % \|$" python3 -I -B "$stl" "$y/cut"
+# A value that isn't a number: in the total of the second row (line 11), in a counter the summary reads (disk_queue, line 13),
+# and in a column it doesn't read (check_ms).
+ysrc="$y/runs/run1/BinaryRestore-Package-net10-20261231-053457-38064.csv"
+sed 's/^2,\([^,]*\),600,/2,\1,abc,/' "$ysrc" > "$work/y-total.csv"
+sed 's/^\(3\(,[^,]*\)\{7\}\),0.004,/\1,x,/' "$ysrc" > "$work/y-check.csv"
+sed 's/^\(4\(,[^,]*\)\{14\}\),0.4,/\1,n\/a,/' "$work/y-check.csv" > "$work/y-queue.csv"
+expect "Y5c stalls.py: a total that isn't a number is a data error (exit 2) naming the file, the line and the value" 2 "^error: .*/y-total.csv:11: total_ms is 'abc', not a number$" python3 -I -B "$stl" "$work/y-total.csv"
+expect "Y5g stalls.py: ... in any column it reads too (exit 2)" 2 "^error: .*/y-queue.csv:13: disk_queue is 'n/a', not a number$" python3 -I -B "$stl" "$work/y-queue.csv"
+expect "Y5h stalls.py: ... but not in a column it doesn't read (check_ms): the summary is unchanged" 0 "/ y-check \| 8 \| 4 \| 110 \| 225 \| 700 \| 79 % \|$" bash -c "grep -q '^3,[^,]*,100,40,40,15.5,0.15,0.01,x,' '$work/y-check.csv' && grep -q '^4,.*,237.9,0.25,n/a,' '$work/y-queue.csv' && grep -q '^2,[^,]*,abc,' '$work/y-total.csv' && python3 -I -B '$stl' '$work/y-check.csv'"
+mkdir -p "$y/empty/run"
+expect "Y5d stalls.py: a folder without a CSV is a usage error (exit 2)" 2 "^error: no CSV under .*/y/empty$" python3 -I -B "$stl" "$y/empty"
+expect "Y5e stalls.py: a path that doesn't exist is a usage error (exit 2)" 2 "^error: .*/y/missing doesn't exist$" python3 -I -B "$stl" "$y/missing"
+expect "Y5f stalls.py --factor 1 is a usage error (exit 2): every iteration above the typical one would stall" 2 "--factor is more than 1" python3 -I -B "$stl" "$y/runs" --factor 1
+# The committed run of #548: the script's output on it is its summary.md, byte for byte.
+yrun="$repo/docs/benchmarks/2026-12-31-write-stalls"
+expect "Y6 stalls.py on the committed write-stall run: the output is its summary.md" 0 "" bash -c "python3 -I -B '$stl' '$yrun' > '$work/y-summary.md' && diff '$work/y-summary.md' '$yrun/summary.md'"
 
 printf '%s\n' "${results[@]}"
 echo "== $pass passed, $fail failed, $known known failures, $skipped skipped"

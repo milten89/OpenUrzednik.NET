@@ -22,7 +22,7 @@ dotnet test OpenUrzednik.slnx                    # all TFMs; locally only instal
 dotnet test OpenUrzednik.slnx -f net10.0         # fastest local loop
 dotnet test tests/OpenUrzednik.Nbp.Tests --filter-class "*NbpGoldPriceClientTest"
 dotnet format whitespace OpenUrzednik.slnx --verify-no-changes   # with `dotnet format style`: CI fails if either reports changes
-uv run .github/scripts/codeql_local.py                          # CI's CodeQL analysis locally (~4 min); fails on an unsuppressed result; run it when the diff touches .cs files
+uv run .github/scripts/codeql_local.py                          # CI's CodeQL analysis locally (~4 min); fails on an unsuppressed result; one run per worktree (exit 4 while another runs); run it when the diff touches .cs files
 dotnet pack OpenUrzednik.Packages.slnf -c Release    # runs package validation, as CI does
 uv run .github/scripts/check.py [--fast|--full] [--quiet] [--list]   # the local checks in one command, with a pass/fail summary (tiers below)
 ```
@@ -54,7 +54,7 @@ A public API change adds its lines to `PublicAPI.Unshipped.txt` (RS0016/RS0017 f
 Each line is a summary; the rule file it links holds the details.
 
 - Public async APIs return `Task<OpenUrzednikResult<T>>`; failures during normal execution are returned, not thrown. Never write `catch (Exception)` or a bare `catch` ([`errors.md`](.claude/rules/errors.md), ADR-0031).
-- Core and provider packages take no package dependencies on .NET targets (the exceptions: SharpCompress and `System.IO.Hashing` in the flat-file package, and a flat-file store package's dependency approved in its own ADR). Never add a `PackageReference` to a `src/` project without an ADR or explicit approval, and never extend an allow-list to make a build pass. If a change raises an abstraction above its minimum, or SharpCompress's netstandard2.0 dependencies above 8.0.0, stop and ask the maintainer ([`dependencies.md`](.claude/rules/dependencies.md), ADR-0024).
+- Core and provider packages take no package dependencies on .NET targets (the exceptions: SharpCompress and `System.IO.Hashing` in the flat-file package, and a flat-file store package's dependency approved in its own ADR). Never add a `PackageReference` to a `src/` project without an ADR or explicit approval, and never extend an allow-list to make a build pass. If a change raises an abstraction above its minimum, or SharpCompress's netstandard2.0 dependencies above the versions the maintainer accepted with 0.51.0, stop and ask the maintainer ([`dependencies.md`](.claude/rules/dependencies.md), ADR-0024, ADR-0027).
 - Shared internal code is shared source (`src/<Area>` + `.props`), never reached through `InternalsVisibleTo` and never made public for that reason ([`code-conventions.md`](.claude/rules/code-conventions.md), ADR-0019, ADR-0031).
 - Use Core's `IOpenUrzednikLogger`, `IOpenUrzednikTraceSource`, `IOpenUrzednikSpan` and `IOpenUrzednikMetrics`; no `ILogger`, `ActivitySource` or `Meter` in Core or provider packages. The telemetry interfaces are frozen ([`telemetry.md`](.claude/rules/telemetry.md), ADR-0025).
 - Libraries target `netstandard2.0;net10.0`; tests add `net472` ([`target-frameworks.md`](.claude/rules/target-frameworks.md), ADR-0005).

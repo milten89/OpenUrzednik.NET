@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core;
+using OpenUrzednik.MF.WhiteList.FlatFile.Json;
 using OpenUrzednik.TestCommon;
 
 using Shouldly;
@@ -64,19 +65,32 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
     [Fact]
     public async Task OpenArchiveAsync_CheckOfTheWrittenFileInASynchronizationContext_NeverResumesOnIt()
     {
-        // Arrange: the decoder writes the day file through the thread pool, so the check of the written file never starts on the
-        // caller's context. The context is set where the check starts (the async methods give the thread its own context back when
-        // their step ends), and every read of the check is late, so each await of the check would resume on it.
-        var context = new CountingSynchronizationContext();
-        var sut = CreateSut(new HttpResponseMessage(HttpStatusCode.NotImplemented), _ => SynchronizationContext.SetSynchronizationContext(context),
-            file => new YieldingStream(file));
+        // Arrange: the decoder's real writes to the day file complete on the thread pool, so the check of the written file would never
+        // start on the caller's context. Here the copy of the archive and the decode complete at once (the single stream, every call
+        // of the archive's work file and the day file's writes through wrappers with no late call), so the check starts on the context;
+        // its first read of the day file, the second work file the client opens, is late, so each await of the check on the way to it
+        // would resume on the context.
+        var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotImplemented)));
+        _httpClients.Add(httpClient);
+        var schedule = new YieldSchedule(1);
+        var workFiles = 0;
+        var sut = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = _directory.FullPath }, new FakeTimeProvider(Now))
+        {
+            Pipeline = null,
+            DecoderSettings = new DecoderSettings { WrapFile = file => new YieldingStream(file, new YieldSchedule(0)) },
+            WrapWorkFile = file => new YieldingStream(file, ++workFiles == 2 ? schedule : new YieldSchedule(0)),
+        };
         using var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z"));
+        Task<OpenUrzednikResult<WhiteListFlatFileDay>>? open = null;
 
         // Act
-        var result = await sut.OpenArchiveAsync(Day, archive, TestContext.Current.CancellationToken);
+        var posts = await YieldSchedule.CountPostsAsync(() => open = sut.OpenArchiveAsync(Day, archive, TestContext.Current.CancellationToken), schedule);
 
-        // Assert
-        context.Posts.ShouldBe(0);
+        // Assert: the check's first read started on the context, so the test covers the check's awaits.
+        workFiles.ShouldBe(2);
+        schedule.ContextAtYield.ShouldBeOfType<CountingSynchronizationContext>();
+        posts.ShouldBe(0);
+        var result = await open!;
         result.IsSuccess.ShouldBeTrue();
         result.Value.Dispose();
     }
@@ -100,13 +114,13 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
         using var file = new YieldingStream(new MemoryStream(binary), schedule);
 
         Task<OpenUrzednikResult<WhiteListFlatFileDay>>? call = null;
-        var posts = await CountingSynchronizationContext.CountPostsAsync(() => call = method switch
+        var posts = await YieldSchedule.CountPostsAsync(() => call = method switch
         {
             nameof(WhiteListFlatFileDownloadClient.DownloadAsync) => sut.DownloadAsync(Day, cancellationToken),
             nameof(WhiteListFlatFileDownloadClient.OpenArchiveAsync) => sut.OpenArchiveAsync(Day, archive, cancellationToken),
             nameof(WhiteListFlatFileDownloadClient.OpenDamagedBinaryAsync) => sut.OpenDamagedBinaryAsync(Day, file, cancellationToken),
             _ => sut.OpenBinaryAsync(Day, file, cancellationToken),
-        });
+        }, schedule);
         return (posts, await call!, schedule);
     }
 }

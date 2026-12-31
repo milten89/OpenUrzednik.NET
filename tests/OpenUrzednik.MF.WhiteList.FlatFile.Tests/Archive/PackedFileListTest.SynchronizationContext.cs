@@ -19,8 +19,8 @@ public sealed partial class PackedFileListTest
         Task<PackedFileList.FileListResult>? read = null;
 
         // Act
-        var posts = await CountingSynchronizationContext.CountPostsAsync(
-            () => read = PackedFileList.ReadAsync(stream, header, TestContext.Current.CancellationToken));
+        var posts = await YieldSchedule.CountPostsAsync(
+            () => read = PackedFileList.ReadAsync(stream, header, TestContext.Current.CancellationToken), schedule);
         var result = await read!;
 
         // Assert
