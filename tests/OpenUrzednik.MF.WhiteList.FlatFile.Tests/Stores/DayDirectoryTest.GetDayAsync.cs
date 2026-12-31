@@ -73,9 +73,13 @@ public sealed partial class DayDirectoryTest
         (await days.ImportAsync(day, Token)).IsSuccess.ShouldBeTrue();
         var info = (await days.GetDayAsync(MinistryDay, Token)).Value;
         var path = MinistryPath;
+        // The expected side makes the same file reads as the call (Exists, then Length and LastWriteTimeUtc in DayLease.Maps): on Linux
+        // the time read allocates too.
         var expected = ThreadAllocations.Measure(() =>
         {
-            new FileInfo(path).Exists.ShouldBeTrue();
+            var file = new FileInfo(path);
+            file.Exists.ShouldBeTrue();
+            (file.Length > 0 && file.LastWriteTimeUtc != default).ShouldBeTrue();
             Task.FromResult(OpenUrzednikResult.Success(info)).IsCompleted.ShouldBeTrue();
         });
 
