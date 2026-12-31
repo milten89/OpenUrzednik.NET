@@ -506,8 +506,9 @@ public sealed partial class ArchiveDecoderTest
     public async Task DecodeAsync_RandomlyDamaged_ReturnsAnErrorOrThePinnedExceptions()
     {
         // Arrange: seeded fuzzing, as the exploration that found the pinned types: bits flipped anywhere after the start header, and
-        // bytes of the file list changed and packed again (#576), with valid CRCs, so its layout check sees them. Every run ends, in
-        // time, as a result: the day, or an error whose exception is SharpCompress's own or a pinned type.
+        // bytes of the file list changed and packed again (#576), with valid CRCs, so its layout check sees them. Every fourth pair of
+        // runs accepts other layouts (AcceptOtherArchiveLayouts), so the changed file lists reach SharpCompress's parser too. Every run
+        // ends, in time, as a result: the day, or an error whose exception is SharpCompress's own or a pinned type.
         var faker = new Faker().WithConstantSeed();
         var valid = ArchiveFixtures.Bytes("valid.7z");
         var plain = ArchiveFixtures.Bytes("plain-header.7z");
@@ -537,7 +538,8 @@ public sealed partial class ArchiveDecoderTest
                 using var scope = stream;
 
                 // Act
-                var decode = Task.Run(() => DecodeOneAsync(stream, directory, pipeline), TestContext.Current.CancellationToken);
+                Action<string>? otherLayout = run % 4 >= 2 ? static _ => { } : null;
+                var decode = Task.Run(() => DecodeOneAsync(stream, directory, pipeline, otherLayout: otherLayout), TestContext.Current.CancellationToken);
                 (await Task.WhenAny(decode, Task.Delay(TimeSpan.FromSeconds(30), TimeProvider.System, TestContext.Current.CancellationToken))).ShouldBe(decode, Invariant($"run {run}"));
                 var result = await decode;
 

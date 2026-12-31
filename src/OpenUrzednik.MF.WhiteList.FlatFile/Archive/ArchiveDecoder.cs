@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Hashing;
 using System.Security.Cryptography;
 
 using OpenUrzednik.Core;
@@ -151,7 +152,8 @@ internal static partial class ArchiveDecoder
     }
 
     /// <summary>
-    /// Checks that the archive has the ministry's layout (#576): its minor version (<see cref="SevenZipStartHeader"/>), its packed
+    /// Checks that the archive has the ministry's layout (#576): its minor version (<see cref="SevenZipStartHeader"/>), the next
+    /// header's CRC (damage when it doesn't match), its packed
     /// header (<see cref="SevenZipPackedHeader"/>) and, unpacked (<see cref="PackedFileList"/>), the start of its file list
     /// (<see cref="SevenZipFileList"/>). Damage is an error whatever the options; the first rule of the layout the archive breaks is
     /// its refusal, and the checks after it run as far as they can (a file list of another packing can't be unpacked here).
@@ -163,11 +165,16 @@ internal static partial class ArchiveDecoder
     internal static async Task<LayoutCheck> CheckLayoutAsync(Stream archive, byte[] header, CancellationToken cancellationToken)
     {
         var version = SevenZipStartHeader.HasMinMinorVersion(header) ? null : SevenZipStartHeader.VersionMessage;
+        // The whole next header (at most 64 KiB, IsValid), so its CRC tells damage from another layout.
         var size = SevenZipStartHeader.NextHeaderSize(header);
-        var nextHeader = new byte[Math.Min(size, SevenZipPackedHeader.PrefixLength)];
+        var nextHeader = new byte[size];
         archive.Position = SevenZipStartHeader.NextHeaderStart(header);
         await archive.ReadExactlyAsync(nextHeader.AsMemory(), cancellationToken).ConfigureAwait(false);
-        var packed = SevenZipPackedHeader.Check(nextHeader, size, SevenZipStartHeader.NextHeaderOffset(header));
+        if (Crc32.HashToUInt32(nextHeader) != SevenZipStartHeader.NextHeaderCrc(header))
+            return new LayoutCheck { Error = SevenZipStartHeader.NextHeaderCrcMessage };
+
+        var prefix = nextHeader.AsSpan(0, Math.Min(size, SevenZipPackedHeader.PrefixLength));
+        var packed = SevenZipPackedHeader.Check(prefix, size, SevenZipStartHeader.NextHeaderOffset(header));
         if (packed.Error is not null || packed.Refusal is not null)
             return new LayoutCheck { Error = packed.Error, Refusal = version ?? packed.Refusal };
 

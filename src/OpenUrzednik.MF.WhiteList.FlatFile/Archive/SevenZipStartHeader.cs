@@ -27,6 +27,9 @@ internal static class SevenZipStartHeader
 
     internal const string VersionMessage = "The flat file's archive has an older 7z version than the ministry's.";
 
+    /// <summary>The error of a next header that doesn't match the CRC the start header declares: damage, whatever the options.</summary>
+    internal const string NextHeaderCrcMessage = "The flat file's archive has a next header that doesn't match its CRC.";
+
     internal static ReadOnlySpan<byte> Signature => [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
 
     /// <summary>
@@ -65,6 +68,9 @@ internal static class SevenZipStartHeader
 
     /// <summary>Where the next header starts in the archive; for a header <see cref="IsValid"/> accepted.</summary>
     internal static long NextHeaderStart(ReadOnlySpan<byte> header) => Length + (long)NextHeaderOffset(header);
+
+    /// <summary>The next header's CRC-32, in bytes 28 to 31 (#576).</summary>
+    internal static uint NextHeaderCrc(ReadOnlySpan<byte> header) => BinaryPrimitives.ReadUInt32LittleEndian(header.Slice(28));
 
     /// <summary>The next header's size, 1 to <see cref="MaxNextHeaderSize"/>; for a header <see cref="IsValid"/> accepted.</summary>
     internal static int NextHeaderSize(ReadOnlySpan<byte> header) => (int)BinaryPrimitives.ReadUInt64LittleEndian(header.Slice(20));

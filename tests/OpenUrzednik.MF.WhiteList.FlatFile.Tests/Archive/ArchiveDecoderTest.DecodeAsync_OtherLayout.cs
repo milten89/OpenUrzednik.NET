@@ -163,6 +163,27 @@ public sealed partial class ArchiveDecoderTest
     }
 
     [Fact]
+    public async Task DecodeAsync_OtherLayout_NextHeaderDamaged_IsAnErrorEvenWhenAccepted()
+    {
+        // Arrange: each byte of the packed header flipped, the start header's CRC of it left as it was.
+        var valid = ArchiveFixtures.Bytes("valid.7z");
+        for (var index = ArchiveFixtures.NextHeaderStart(valid); index < valid.Length; index++)
+        {
+            var archive = (byte[])valid.Clone();
+            archive[index] ^= 0xFF;
+            using var directory = new TempDirectory();
+            var refusals = new List<string>();
+
+            // Act
+            var result = await DecodeAsync(archive, directory, pipelines: [], otherLayout: refusals.Add);
+
+            // Assert
+            ShouldFailToRead(result, directory, SevenZipStartHeader.NextHeaderCrcMessage);
+            refusals.ShouldBeEmpty();
+        }
+    }
+
+    [Fact]
     public async Task DecodeAsync_OtherLayout_PackedFileListCrcMismatch_IsAnErrorEvenWhenAccepted()
     {
         // Arrange

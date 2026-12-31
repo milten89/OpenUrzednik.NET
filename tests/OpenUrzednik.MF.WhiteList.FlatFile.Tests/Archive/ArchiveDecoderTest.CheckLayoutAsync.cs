@@ -107,13 +107,13 @@ public sealed partial class ArchiveDecoderTest
     }
 
     [Theory]
-    [InlineData(1, 1)]
-    [InlineData(SevenZipPackedHeader.PrefixLength, SevenZipPackedHeader.PrefixLength)]
-    [InlineData(SevenZipPackedHeader.PrefixLength + 1, SevenZipPackedHeader.PrefixLength)]
-    [InlineData(4096, SevenZipPackedHeader.PrefixLength)]
-    public async Task CheckLayoutAsync_PlainNextHeader_ReadsAtMostThePrefix(int size, int read)
+    [InlineData(1)]
+    [InlineData(SevenZipPackedHeader.PrefixLength)]
+    [InlineData(SevenZipPackedHeader.PrefixLength + 1)]
+    [InlineData(4096)]
+    public async Task CheckLayoutAsync_PlainNextHeader_ReadsItWholeAndRefusesIt(int size)
     {
-        // Arrange: a plain next header (its first byte is kHeader) of the given size, refused by that byte.
+        // Arrange: a plain next header (its first byte is kHeader) of the given size, with its CRC, refused by that byte.
         var nextHeader = new byte[size];
         nextHeader[0] = 0x01;
         var bytes = ArchiveFixtures.WithNextHeader(ArchiveFixtures.Bytes("plain-header.7z"), nextHeader);
@@ -125,7 +125,46 @@ public sealed partial class ArchiveDecoderTest
         // Assert
         layout.Error.ShouldBeNull();
         layout.Refusal.ShouldBe(SevenZipPackedHeader.PlainMessage);
-        archive.Position.ShouldBe(ArchiveFixtures.NextHeaderStart(bytes) + read);
+        archive.Position.ShouldBe(ArchiveFixtures.NextHeaderStart(bytes) + size);
+    }
+
+    [Fact]
+    public async Task CheckLayoutAsync_NextHeaderByteChanged_IsDamage()
+    {
+        // Arrange: every byte of valid.7z's next header flipped in turn, its CRC left as it was.
+        var valid = ArchiveFixtures.Bytes("valid.7z");
+        var start = ArchiveFixtures.NextHeaderStart(valid);
+
+        for (var index = start; index < valid.Length; index++)
+        {
+            var bytes = (byte[])valid.Clone();
+            bytes[index] ^= 0xFF;
+            using var archive = new MemoryStream(bytes);
+
+            // Act
+            var layout = await CheckLayoutAsync(archive, bytes);
+
+            // Assert
+            layout.Error.ShouldBe(SevenZipStartHeader.NextHeaderCrcMessage, FormattableString.Invariant($"byte {index}"));
+            layout.Refusal.ShouldBeNull();
+        }
+    }
+
+    [Fact]
+    public async Task CheckLayoutAsync_OlderMinorVersionAndNextHeaderCrcMismatch_FindsOnlyTheError()
+    {
+        // Arrange
+        var bytes = ArchiveFixtures.Bytes("plain-header.7z");
+        bytes[7] = 2;
+        bytes[ArchiveFixtures.NextHeaderStart(bytes)] ^= 0x01;
+        using var archive = new MemoryStream(bytes);
+
+        // Act
+        var layout = await CheckLayoutAsync(archive, bytes);
+
+        // Assert
+        layout.Error.ShouldBe(SevenZipStartHeader.NextHeaderCrcMessage);
+        layout.Refusal.ShouldBeNull();
     }
 
     private static Task<ArchiveDecoder.LayoutCheck> CheckLayoutAsync(Stream archive, byte[] bytes)
