@@ -13,7 +13,8 @@ public enum WhiteListFlatFileDamagedArchive
     /// previous archive (<see cref="IWhiteListFlatFileArchiveStore.ReplaceAsync"/>), and the day is imported from the download. When
     /// the download fails (the ministry keeps the last 30 days, and its server can fail), the stored archive stays as it is, and a
     /// previous archive of the day that passes its check is restored instead; without one, the refresh returns the damaged archive's
-    /// error followed by the download's errors. The next refresh tries again.
+    /// error followed by the download's errors, unless <see cref="WhiteListFlatFileRefresher"/>'s last resort for a day more than 30 days
+    /// back applies (its remarks, #553). The next refresh tries again.
     /// </summary>
     Redownload = 0,
 

@@ -157,6 +157,22 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
     }
 
     [Fact]
+    public async Task OpenBinaryAsync_DamagedListBlock_ReturnsBlockDamagedAndDeletesTheCopy()
+    {
+        // Arrange: OpenDamagedBinaryAsync takes the same file (#553); the public method never does.
+        var sut = CreateSut();
+        var bytes = await BinaryFileAsync();
+        bytes[BinaryDayFormat.ActiveListOffset + 100] ^= 0x01;
+        using var file = new MemoryStream(bytes);
+
+        // Act
+        var result = await sut.OpenBinaryAsync(Day, file, TestContext.Current.CancellationToken);
+
+        // Assert
+        ShouldFailWith<WhiteListFlatFileBlockDamagedError>(result).Offset.ShouldBe(BinaryDayFormat.ActiveListOffset);
+    }
+
+    [Fact]
     public async Task OpenBinaryAsync_TruncatedFile_ReturnsCountMismatchAndDeletesTheCopy()
     {
         // Arrange

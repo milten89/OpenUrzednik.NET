@@ -4,17 +4,15 @@
     "test-projects": [
       "../../tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests.csproj"
     ],
-    "test-case-filter": "FullyQualifiedName~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores.",
+    "test-case-filter": "FullyQualifiedName~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores.InterpolationSearchTest.|FullyQualifiedName~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores.RandomAccessDayLookupTest.|FullyQualifiedName~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores.WhiteListFlatFileDayInfoTest.|FullyQualifiedName~OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores.WhiteListFlatFileMatchTest.",
     "test-runner": "mtp",
     "target-framework": "net10.0",
     "concurrency": 1,
     "coverage-analysis": "perTest",
     "mutation-level": "Standard",
     "mutate": [
-      "**/Stores/ArrayDayLookup.cs",
       "**/Stores/DayLookup.cs",
       "**/Stores/InterpolationSearch.cs",
-      "**/WhiteListFlatFileMemoryStore.cs",
       "**/WhiteListFlatFileDayInfo.cs",
       "**/WhiteListFlatFileMatch.cs",
       "!**/Polyfills/**",

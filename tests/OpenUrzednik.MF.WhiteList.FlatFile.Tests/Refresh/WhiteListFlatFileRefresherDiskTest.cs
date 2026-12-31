@@ -121,6 +121,35 @@ public sealed class WhiteListFlatFileRefresherDiskTest : IDisposable
     }
 
     [Fact]
+    public async Task RestoreAsync_DamagedArchiveOfAnExpiredDay_ImportsItWithItsDamagedBlocksIntoTheDiskStore()
+    {
+        // Arrange: a refresh kept the day's binary file, which then lost a byte of its first list; 31 days later the ministry no longer
+        // keeps the day (#553).
+        var cold = new WhiteListFlatFileDiskArchiveStore(new WhiteListFlatFileDiskArchiveStoreOptions { Directory = _root.File("cold") });
+        using (var first = HotStore("first"))
+            (await CreateSut(first, cold, WhiteListFlatFileArchiveKind.Binary).RefreshAsync(Day, Token)).IsSuccess.ShouldBeTrue();
+        var path = Path.Join(_root.File("cold"), "20191121.archive");
+        var damaged = await File.ReadAllBytesAsync(path, Token);
+        damaged[FlatFile.Binary.BinaryDayFormat.HeaderLength] ^= 0xFF;
+        await File.WriteAllBytesAsync(path, damaged, Token);
+        using var hot = HotStore("hot");
+
+        // Act
+        var result = await CreateSut(hot, cold, WhiteListFlatFileArchiveKind.Binary, Now.AddDays(31), notFound: true).RestoreAsync(Day, Token);
+
+        // Assert: the archive was opened again while its first stream was still open; the hot store's lookups read the damaged block.
+        result.IsSuccess.ShouldBeTrue(string.Join("; ", result.Errors.Select(e => e.Message)));
+        result.Value.Source.ShouldBe(WhiteListFlatFileRefreshSource.Archive);
+        result.Value.DamagedBlockCount.ShouldBe(1);
+        var found = await hot.FindAsync(Day, [WhiteListFlatFileHash.FromBytes(new byte[WhiteListFlatFileHash.Size])], Token);
+        found.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(FlatFile.Binary.BinaryDayFormat.HeaderLength);
+        _requests.ShouldBe(2);
+        (await File.ReadAllBytesAsync(path, Token)).ShouldBe(damaged);
+        Directory.GetFiles(_root.File("hot")).Select(Path.GetFileName).ShouldBe(["20191121.bin"]);
+        Directory.GetFiles(WorkDirectory).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task RefreshAsync_ArchiveWriteFails_ThrowsAndLeavesTheStoresAsTheyWere()
     {
         // Arrange: the archive store's file fails its writes, as on a full disk.
@@ -147,20 +176,26 @@ public sealed class WhiteListFlatFileRefresherDiskTest : IDisposable
 
     private WhiteListFlatFileDiskStore HotStore(string name) => new(new WhiteListFlatFileDiskStoreOptions { Directory = _root.File(name) });
 
-    private WhiteListFlatFileRefresher CreateSut(IWhiteListFlatFileStore hot, IWhiteListFlatFileArchiveStore cold, WhiteListFlatFileArchiveKind kind)
+    // A refresher and its client on a clock at `now` (Now by default); the ministry answers with the fixtures' archive, or with 404
+    // when `notFound` is set.
+    private WhiteListFlatFileRefresher CreateSut(IWhiteListFlatFileStore hot, IWhiteListFlatFileArchiveStore cold, WhiteListFlatFileArchiveKind kind,
+        DateTimeOffset? now = null, bool notFound = false)
     {
         var handler = new DelegatingStubHttpMessageHandler((_, _) =>
         {
             Interlocked.Increment(ref _requests);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(ArchiveFixtures.Bytes("valid.7z")) });
+            return Task.FromResult(notFound
+                ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(ArchiveFixtures.Bytes("valid.7z")) });
         });
         var httpClient = new HttpClient(handler);
         _httpClients.Add(httpClient);
-        var client = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = WorkDirectory }, new FakeTimeProvider(Now));
+        var clock = new FakeTimeProvider(now ?? Now);
+        var client = new WhiteListFlatFileDownloadClient(httpClient, new WhiteListFlatFileOptions { WorkDirectory = WorkDirectory }, clock);
         IWhiteListFlatFileArchiveFormat format = kind == WhiteListFlatFileArchiveKind.Binary
             ? new WhiteListFlatFileBinaryArchiveFormat()
             : new WhiteListFlatFileMinistryArchiveFormat();
-        return new WhiteListFlatFileRefresher(client, hot, cold, format, timeProvider: new FakeTimeProvider(Now));
+        return new WhiteListFlatFileRefresher(client, hot, cold, format, timeProvider: clock);
     }
 
     private static async Task<byte[]> FirstBytesAsync(WhiteListFlatFileDiskArchiveStore store)

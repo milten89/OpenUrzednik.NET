@@ -6,11 +6,15 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 public sealed partial class InterpolationSearchTest
 {
     // The keys of a plain array of numbers, recording the index of every read: first the interpolation's probes, then the binary search's.
+    // A read past the most a search makes (MostReads) throws, so a search that doesn't end fails its test at once instead of hanging it
+    // (Stryker skips the property tests, and a mutant of a loop's condition would otherwise end only at its timeout).
     private readonly struct RecordingKeys(List<int> reads) : IHashKeys<ulong>
     {
         public ulong KeyAt(ReadOnlySpan<ulong> items, int index)
         {
             reads.Add(index);
+            if (reads.Count > MostReads(items.Length))
+                throw new InvalidOperationException("The search read more keys than a search of this list reads.");
             return items[index];
         }
     }

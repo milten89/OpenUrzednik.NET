@@ -15,6 +15,13 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// An import reads both lists before it adds the day, so a lookup sees the whole day or none; importing a day the store has keeps the
 /// stored one and reads nothing, and a cancelled or failed import leaves the stored days as they were. The store is thread-safe. On .NET Framework an array is limited to 2 GB unless
 /// the app sets <c>gcAllowVeryLargeObjects</c>: a list of more than 33,554,431 hashes (ten times today's active list) needs it.
+/// <para>
+/// A day that <see cref="WhiteListFlatFileRefresher"/> imports from a damaged archive as a last resort (#553,
+/// <see cref="WhiteListFlatFileRefreshResult.DamagedBlockCount"/>) keeps only the hashes outside its damaged blocks: a lookup of a hash
+/// the store doesn't have that falls where damaged hashes were left out, between the kept hashes around them, returns
+/// <see cref="WhiteListFlatFileBlockDamagedError"/> with the first damaged block's offset instead of no match, and the other lookups
+/// answer.
+/// </para>
 /// </remarks>
 public sealed class WhiteListFlatFileMemoryStore : IWhiteListFlatFileStore
 {

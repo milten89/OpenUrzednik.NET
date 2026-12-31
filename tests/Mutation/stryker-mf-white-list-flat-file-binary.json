@@ -13,6 +13,7 @@
     "mutate": [
       "**/Binary/**/*.cs",
       "!**/Binary/BinaryDayValidator.cs",
+      "!**/Binary/BinaryDayValidator.Damaged.cs",
       "!**/Binary/BinaryDayWriter.cs",
       "!**/Polyfills/**",
       "!**/Dto/**"

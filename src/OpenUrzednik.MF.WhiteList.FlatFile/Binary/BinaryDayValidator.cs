@@ -12,9 +12,10 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 /// checks (the order, the indexes, the masks, the padding) of one read run on the thread pool while the block checksums of the same
 /// bytes run on the caller's thread and the next read is under way (#485); both paths report the same errors for the same file.
 /// </summary>
-internal static class BinaryDayValidator
+internal static partial class BinaryDayValidator
 {
     private const int BufferLength = BinaryDayFormat.IndexLength;
+    private const string HeaderChecksumMessage = "The binary day file's header and block table don't match their XXH128.";
 
     /// <summary>
     /// Checks the file from its start.
@@ -32,28 +33,12 @@ internal static class BinaryDayValidator
     internal static async Task<OpenUrzednikResult<BinaryDayInfo>> ValidateAsync(Stream file, DateOnly expectedDate, bool secondThread,
         CancellationToken cancellationToken)
     {
-        var actualLength = file.Length;
-        if (actualLength < BinaryDayFormat.HeaderLength)
-            return Fail(new WhiteListFlatFileHeaderInvalidError("The binary day file is shorter than its header.", "headerLength"));
-
         var header = new byte[BinaryDayFormat.HeaderLength];
-        await file.ReadExactlyAsync(header.AsMemory(), cancellationToken).ConfigureAwait(false);
-        var invalidField = BinaryDayHeader.TryRead(header, out var read);
-        if (invalidField is not null)
-            return Fail(new WhiteListFlatFileHeaderInvalidError("The binary day file's header is invalid.", invalidField));
-        if (read.Date.DayNumber != expectedDate.DayNumber)
-        {
-            return Fail(new WhiteListFlatFileDateMismatchError("The binary day file holds another day than the one requested.",
-                expectedDate.ToPublicDate(), read.Date.ToPublicDate()));
-        }
+        var headerRead = await ReadHeaderAsync(file, header, expectedDate, cancellationToken).ConfigureAwait(false);
+        if (headerRead.IsFailure)
+            return OpenUrzednikResult.Failure<BinaryDayInfo>(headerRead.Errors);
 
-        var expectedLength = read.Layout.FileLength;
-        if (actualLength != expectedLength)
-        {
-            return Fail(new WhiteListFlatFileCountMismatchError("The binary day file's length doesn't match the counts in its header.",
-                read.ActiveCount, read.ExemptCount, read.MaskCount, expectedLength, actualLength));
-        }
-
+        var read = headerRead.Value;
         var layout = read.Layout;
         var blocks = new BlockTableBuilder((int)layout.BlockCount);
         var checks = new StructuralChecks(read.MaskCount);
@@ -64,17 +49,53 @@ internal static class BinaryDayValidator
         if (checksumError is not null)
             return Fail(checksumError);
         if (!checks.PaddingValid)
-            return Fail(new WhiteListFlatFileHeaderInvalidError("The binary day file holds other bytes than zeros before its block table.", "padding"));
+            return Fail(PaddingInvalid());
 
         var listError = CheckLists(checks);
         if (listError is not null)
             return Fail(listError);
         if (checks.Masks is null)
-            return Fail(new WhiteListFlatFileHeaderInvalidError("The binary day file holds an invalid mask.", "masks"));
+            return Fail(MasksInvalid());
 
         return new OpenUrzednikResult<BinaryDayInfo>(
             new BinaryDayInfo(read.Date, read.TransformationCount, read.ActiveCount, read.ExemptCount, checks.Masks));
     }
+
+    // The header, the day and the length against the counts, from the file's start: the header's fields (its bytes in `header`), or the
+    // first problem.
+    private static async Task<OpenUrzednikResult<BinaryDayHeader>> ReadHeaderAsync(Stream file, byte[] header, DateOnly expectedDate,
+        CancellationToken cancellationToken)
+    {
+        var actualLength = file.Length;
+        if (actualLength < BinaryDayFormat.HeaderLength)
+            return HeaderFailed(new WhiteListFlatFileHeaderInvalidError("The binary day file is shorter than its header.", "headerLength"));
+
+        await file.ReadExactlyAsync(header.AsMemory(), cancellationToken).ConfigureAwait(false);
+        var invalidField = BinaryDayHeader.TryRead(header, out var read);
+        if (invalidField is not null)
+            return HeaderFailed(new WhiteListFlatFileHeaderInvalidError("The binary day file's header is invalid.", invalidField));
+        if (read.Date.DayNumber != expectedDate.DayNumber)
+        {
+            return HeaderFailed(new WhiteListFlatFileDateMismatchError("The binary day file holds another day than the one requested.",
+                expectedDate.ToPublicDate(), read.Date.ToPublicDate()));
+        }
+
+        var expectedLength = read.Layout.FileLength;
+        if (actualLength != expectedLength)
+        {
+            return HeaderFailed(new WhiteListFlatFileCountMismatchError("The binary day file's length doesn't match the counts in its header.",
+                read.ActiveCount, read.ExemptCount, read.MaskCount, expectedLength, actualLength));
+        }
+
+        return new OpenUrzednikResult<BinaryDayHeader>(read);
+    }
+
+    private static OpenUrzednikResult<BinaryDayHeader> HeaderFailed(OpenUrzednikError error) => new(error);
+
+    private static WhiteListFlatFileHeaderInvalidError PaddingInvalid()
+        => new("The binary day file holds other bytes than zeros before its block table.", "padding");
+
+    private static WhiteListFlatFileHeaderInvalidError MasksInvalid() => new("The binary day file holds an invalid mask.", "masks");
 
     // Everything after the header in file order, each region through the pass; the block table, which no block covers, is read last.
     private static async Task<byte[]> ReadBodyAsync(Stream file, BinaryDayHeader header, ReadPass pass, CancellationToken cancellationToken)
@@ -115,7 +136,7 @@ internal static class BinaryDayValidator
     // The header's checksum of the header and the table, then each block against the table: the first block that differs.
     private static OpenUrzednikError? CheckChecksums(byte[] header, byte[] table, BlockTableBuilder blocks)
     {
-        var mismatch = CheckHeaderChecksum(header, table, "The binary day file's header and block table don't match their XXH128.");
+        var mismatch = CheckHeaderChecksum(header, table, HeaderChecksumMessage);
         if (mismatch is not null)
             return mismatch;
 
