@@ -756,4 +756,50 @@ public sealed partial class WhiteListFlatFileRefresherTest
         // Assert
         ShouldFailWith<TestError>(result);
     }
+
+    [Fact]
+    public async Task RefreshAsync_ArchiveAndPreviousDamagedWithAnOriginal_RestoresTheOriginalAndReplacesTheArchive()
+    {
+        // Arrange: the download fails (today's day isn't published), and the previous archive is damaged too (#628).
+        var damaged = await DamagedBinaryFileAsync();
+        _cold.Add(Day, damaged);
+        _cold.AddPrevious(Day, await HeaderDamagedBinaryFileAsync());
+        Respond = static () => new HttpResponseMessage(HttpStatusCode.NotFound);
+        var ministry = MinistryStoreWithTheOriginal();
+        var sut = CreateSut(ministryArchiveStore: ministry);
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert: the original's encoding replaces the damaged archive; the ministry archive store is only read (and trimmed).
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.MinistryArchive, replacedDamagedArchive: true);
+        _cold[Day].ShouldBe(await BinaryFileAsync());
+        _cold.Previous(Day).ShouldBe(damaged);
+        ministry.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.ListDaysAsync)]);
+        ministry[Day].ShouldBe(MinistryArchive());
+        (await HotHasDayAsync()).ShouldBeTrue();
+        _work.Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_ArchiveDamagedWithAnOriginalAndKeepPrevious_RestoresTheOriginalAndWritesNoStore()
+    {
+        // Arrange
+        var damaged = await DamagedBinaryFileAsync();
+        _cold.Add(Day, damaged);
+        var ministry = MinistryStoreWithTheOriginal();
+        var sut = CreateSut(ministryArchiveStore: ministry, options: KeepPrevious);
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.MinistryArchive);
+        _requests.ShouldBe(0);
+        _cold[Day].ShouldBe(damaged);
+        _cold.Calls.ShouldNotContain(nameof(IWhiteListFlatFileArchiveStore.ReplaceAsync));
+        _cold.Calls.ShouldNotContain(nameof(IWhiteListFlatFileArchiveStore.SaveAsync));
+        ministry.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.ListDaysAsync)]);
+        (await HotHasDayAsync()).ShouldBeTrue();
+    }
 }

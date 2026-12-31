@@ -198,6 +198,7 @@ internal sealed class WhiteListFlatFileDailyRefreshService : BackgroundService
         WhiteListFlatFileRefreshSource.Archive => "archive",
         WhiteListFlatFileRefreshSource.Download => "download",
         WhiteListFlatFileRefreshSource.PreviousArchive => "previous_archive",
+        WhiteListFlatFileRefreshSource.MinistryArchive => "ministry_archive",
         _ => "unknown",
     };
 

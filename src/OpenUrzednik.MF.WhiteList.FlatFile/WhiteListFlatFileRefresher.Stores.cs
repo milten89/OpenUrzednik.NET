@@ -63,11 +63,19 @@ public sealed partial class WhiteListFlatFileRefresher
         if (archiveStore is null)
             return OpenUrzednikResult.Success();
 
+        return await SaveEncodedAsync(day, archive, archiveStore, replace, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Encodes the day with the archive format from the ministry's verified archive (a download's, or the ministry archive store's
+    // original, #628) and saves it to the archive store, or replaces the damaged archive there.
+    private async Task<OpenUrzednikResult> SaveEncodedAsync(WhiteListFlatFileDay day, Stream archive, IWhiteListFlatFileArchiveStore archiveStore,
+        bool replace, CancellationToken cancellationToken)
+    {
         var encoded = await _archiveFormat.EncodeAsync(day, archive, cancellationToken).ConfigureAwait(false);
         if (encoded.IsFailure)
             return OpenUrzednikResult.Failure(encoded.Errors);
 
-        // The format may return the archive itself, which the download's KeptArchive disposes again: a second Dispose does nothing.
+        // The format may return the archive itself, which its KeptArchive disposes again: a second Dispose does nothing.
         using var bytes = encoded.Value;
         return replace
             ? await archiveStore.ReplaceAsync(day.Date, bytes, cancellationToken).ConfigureAwait(false)
