@@ -2,13 +2,13 @@
 
 The measurement behind [#465](https://github.com/milten89/OpenUrzednik.NET/issues/465). It compares `OpenUrzednik.MF.WhiteList.FlatFile` in each profile (Memory, Balanced, Speed; [ADR-0027](../../adr/0027-white-list-flat-file-storage-and-lookup.md)) with [PolishOpenData.BialaLista.Offline](https://www.nuget.org/packages/PolishOpenData.BialaLista.Offline/1.12.0) 1.12.0, the only other offline White List library on nuget.org (29.12.2026). The library's public API works on whole checks, so the run measures whole checks and the preparation of a day, from download to a ready store, not lookups behind `IHashStore`. [`benchmarks/README.md`](../../../benchmarks/README.md#library-comparison) describes the two benchmark projects and why the library's side builds apart from ours.
 
-Licence: the library is MIT-licensed, with no clause against benchmarking or publishing results. `Directory.Packages.props` pins version 1.12.0; a new version needs a new run.
+Licence: the library and the package it depends on, PolishOpenData.Core 1.12.0, are MIT-licensed (the licence expression in both nuspecs), with no clause against benchmarking or publishing results. `Directory.Packages.props` pins version 1.12.0; a new version needs a new run.
 
 ## Environment
 
 - Machine: a laptop with an AMD Ryzen AI 9 HX 370 (BenchmarkDotNet's header: "AMD Ryzen AI 9 HX 370 w/ Radeon 890M 2.00GHz, 1 CPU, 24 logical and 12 physical cores"), the High performance power plan (BenchmarkDotNet set it for each run). The run recorded no clock speeds or temperatures.
 - Windows 11 (10.0.26300.10253), .NET SDK 11.0.101, BenchmarkDotNet 0.15.8. Runtime: .NET 10.0.16 on both sides. The library's side builds for net10.0 only, so this run has no .NET Framework or Linux numbers.
-- Data: the real day 2026-12-14 (`20261214.7z`, 249.7 MB; 3,349,272 active and 349,067 exempt hashes, 1,510 masks), prepared on 30.12.2026 after #506; the binary day file is 237.7 MB. Both sides downloaded the same `.7z` from the same loopback server and checked the same 12 pairs from `pairs` (`comparison.txt`, kept with the data set and not committed): 4 found directly on the active list (the listed pair among them), 2 found through a virtual-account mask, and 6 not found (the made-up account at the bank with the most masks among them, which has 23 masks); none on the exempt list. `CheckMany`'s batch repeats these 12, so its time per check depends on this mix.
+- Data: the real day 2026-12-14 (`20261214.7z`, 249.7 MB as the [run of 14.12.2026](../2026-12-14-flat-file-storage/README.md) measured it; 3,349,272 active and 349,067 exempt hashes, 1,510 masks), kept in the cache folder from an earlier `prepare` (the log's prepare step says so); the binary day file is 237.7 MB (the `memory` table below). Both sides downloaded the same `.7z` from the same loopback server and checked the same 12 pairs from `pairs` (`comparison.txt`, kept with the data set and not committed): 4 found directly on the active list (the listed pair among them), 2 found through a virtual-account mask, and 6 not found (the made-up account at the bank with the most masks among them, which has 23 masks); none on the exempt list. `CheckMany`'s batch repeats these 12, so its time per check depends on this mix.
 - Code: `9978df2`, a local merge of `develop` at `51662e1` into the PR branch at `dab7f7b` (`chore/465-compare-offline-library`), made one minute before the run. The package's side uses SharpCompress 0.50.12; the library brings SharpCompress 1.0.0 into its own project.
 - One script ran every step one after another, from 04:22 to 05:32 on 31.12.2026. The coordinating session started it once no other local work ran. The log doesn't record the machine's load. The next job in the same script (#548's write stalls) started at 05:32:16, after this run's last step.
 
@@ -72,7 +72,7 @@ One check of a NIP and an account, input validation included. `CheckMany` is the
 | `CheckListed` (listed pair) | 1.773 ±0.005 ms | 1.784 ±0.006 ms | 1.766 ±0.004 ms | 3.888 ±0.125 ms | 2.2 / 2.2 / 2.2 |
 | `CheckMissAtMaskedBank` (made-up account, 23 masks) | 12.094 ±0.042 ms | 11.592 ±0.026 ms | 6.272 ±0.065 ms | 92.858 ±1.286 ms | 7.7 / 8.0 / 15 |
 | `CheckVirtualHit` (found through a mask) | 4.262 ±0.008 ms | 4.261 ±0.007 ms | 4.284 ±0.017 ms | 7.814 ±0.249 ms | 1.8 / 1.8 / 1.8 |
-| `CheckMany` (per check, 1,024 pairs) | 416.4 ±3.2 µs | 414.8 ±3.3 µs | 444.4 ±6.7 µs | 2,267.7 ±88.0 µs | 5.5 / 5.5 / 5.1 |
+| `CheckMany` (per check, 1,024 pairs) | 416.4 ±3.2 µs | 414.8 ±3.3 µs | 444.4 ±6.7 µs | 2,267.7 ±88.0 µs | 5.4 / 5.5 / 5.1 |
 
 Allocated per check, in bytes:
 
@@ -85,6 +85,7 @@ Allocated per check, in bytes:
 
 - The package is faster in every case and profile, by 1.8 to about 15 times. The intervals stay far apart in every row.
 - The miss at the busiest bank shows the widest gap: 24 hash chains (the exact one, then one per mask). The library's 92.86 ms is about 24 times its listed check (3.89 ms), so it seems to compute the chains one after another; this reading comes from the arithmetic, not from the library's code. The package's Memory and Balanced profiles take about half a millisecond per chain (multi-buffer SHA-512, #478), and Speed spreads the chains over every core (#479).
+- The table gives BenchmarkDotNet's figure, the second launch's. The two launches agree within 5 B in every row but the Memory profile's `CheckMany`: 1,619 B per check in the first launch, 1,756 B in the second (the `// GC:` lines in [`run-log-excerpt.txt`](run-log-excerpt.txt)), as the preparation's launches differ below.
 - A single listed or virtual-account check allocates the same within about 80 bytes on both sides. The library allocates more at the busiest bank (15,464 B against the package's 3,824 B, 6,602 B in Speed) and per check of the batch (2,621 B against 1,624 to 1,790 B).
 
 ### Preparing a day (`PrepareComparisonBenchmarks`)

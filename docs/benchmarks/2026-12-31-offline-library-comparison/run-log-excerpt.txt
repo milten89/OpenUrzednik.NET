@@ -1,8 +1,9 @@
-# Excerpt of the overnight run's log (31.12.2026, Europe/Warsaw), the #465 steps only: each step's start and end,
+# Excerpt of the overnight run's log (31.12.2026, Europe/Warsaw), the #465 steps only (and the next job's start line): each step's start and end,
 # each benchmark's launches with BenchmarkDotNet's GC (gen0 gen1 gen2 allocated-bytes operations), threading
 # (completed-work-items lock-contentions operations) and exception lines, and its warnings. Paths are left out.
 
 === 2026-12-31 04:22:42 START 465 prepare
+The real day 2026-12-14 is already prepared in (path left out): kept (--refresh downloads it again).
 === 2026-12-31 04:22:46 END 465 prepare (exit 0)
 === 2026-12-31 04:22:46 START 465 pairs
 Data set: real day 2026-12-14: 3,349,272 active, 349,067 exempt, 1,510 masks, 5,000 rounds (https://wykazpodatnikowvat.mf.gov.pl/plikplaski/20261214.7z)
@@ -184,3 +185,4 @@ Global total time: 00:25:59 (1559.05 sec), executed benchmarks: 5
 === 2026-12-31 05:32:16 END 465 compare Speed CheckComparisonBenchmarks (exit 1)
 === 2026-12-31 05:32:16 START 465 compare Speed PrepareComparisonBenchmarks
 === 2026-12-31 05:32:16 END 465 compare Speed PrepareComparisonBenchmarks (exit 1)
+=== 2026-12-31 05:32:16 START 548 step 1 all
