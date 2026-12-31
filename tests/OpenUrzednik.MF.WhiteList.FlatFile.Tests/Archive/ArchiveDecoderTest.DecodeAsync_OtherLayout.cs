@@ -83,6 +83,22 @@ public sealed partial class ArchiveDecoderTest
     }
 
     [Fact]
+    public async Task DecodeAsync_OtherLayout_EncryptedDataAccepted_FailsAsPinned()
+    {
+        // Arrange: AES and LZMA2, accepted as another layout; the decoder has no password, so SharpCompress throws its own
+        // CryptographicException (a SharpCompressException), which SharpCompressCalls returns as the archive's error.
+        using var directory = new TempDirectory();
+        var refusals = new List<string>();
+
+        // Act
+        var result = await DecodeAsync(ArchiveFixtures.Bytes("aes.7z"), directory, otherLayout: refusals.Add);
+
+        // Assert
+        ShouldFailToRead(result, directory, UnreadableMessage).Exception.ShouldBeOfType<SharpCompress.Common.CryptographicException>();
+        refusals.ShouldBe([SevenZipFileList.LayoutMessage, SevenZipFileList.LayoutMessage]);
+    }
+
+    [Fact]
     public async Task DecodeAsync_OtherLayout_EncryptedFileList_IsInvalidEvenWhenAccepted()
     {
         // Arrange: AES before LZMA in the packed header, two coders, which no packed header of 7-Zip's structure has.
