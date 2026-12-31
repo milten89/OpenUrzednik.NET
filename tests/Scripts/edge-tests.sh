@@ -1778,20 +1778,24 @@ expect "Y1d stalls.py on one CSV: the same case, its run the file's folder" 0 "^
 # Two launches of one case in one run (the files differ only in time and process id): read together, each file's first row left
 # out. The second launch's header names another volume free space (left out: once per run) and another Defender state (kept).
 ylog "$y/runs/two-launches/JsonDecode-KeepFiles-StallDir-net10-20261231-064616-31668.csv" 9999 100 300
-yvolume='C:\ NTFS, 135.9 GB free of 498.8 GB'; ydefender='real-time protection on; folder excluded: yes'
+yvolume='C:\ NTFS, 135.9 GB free of 498.8 GB'; ydefender='real-time protection on; folder excluded: yes (C:\oun-stalls)'
 ylog "$y/runs/two-launches/JsonDecode-KeepFiles-StallDir-net10-20261231-064749-28776.csv" 8888 120 140
 yvolume='C:\ NTFS, 136.2 GB free of 498.8 GB'; ydefender='real-time protection on; folder excluded: no'
 expect "Y2 stalls.py: the launches of one case in a run are one case, each file's first row left out (4 iterations, worst 300, not 9,999)" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/runs/two-launches') || exit 1; echo \"\$out\"; grep -qxF '| two-launches / JsonDecode-KeepFiles-StallDir-net10 | 4 | 1 | 100 | 130 | 300 | 45 % |' <<< \"\$out\" && [ \"\$(grep -c '^| two-launches' <<< \"\$out\")\" = 1 ]"
-expect "Y3 stalls.py: the run's machine from the headers: the volume once (the first file's), the disk and Defender lines whenever they differ" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/runs/two-launches') || exit 1; echo \"\$out\"; grep -qxF -- '- **two-launches**: volume: C:\\ NTFS, 136.2 GB free of 498.8 GB; disk: CT500P3PSSD8, NVMe, 500.1 GB; defender: real-time protection on; folder excluded: no; defender: real-time protection on; folder excluded: yes' <<< \"\$out\""
+expect "Y3 stalls.py: the run's machine from the headers: the volume once (the first file's), the disk and Defender lines whenever they differ" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/runs/two-launches') || exit 1; echo \"\$out\"; grep -qxF -- '- **two-launches**: volume: C:\\ NTFS, 136.2 GB free of 498.8 GB; disk: CT500P3PSSD8, NVMe, 500.1 GB; defender: real-time protection on; folder excluded: no; defender: real-time protection on; folder excluded: yes (C:\\oun-stalls)' <<< \"\$out\""
 # A folder of runs: a second run of run1's case stays a case of its own.
 ylog "$y/runs/run2/BinaryRestore-Package-net10-20261231-073229-46232.csv" 9999 100 100 100 100
 expect "Y4 stalls.py on a folder of runs: every run's machine and cases, in order, the same case in two runs never merged" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/runs') || exit 1; echo \"\$out\"; [ \"\$(grep '^- \*\*' <<< \"\$out\" | cut -d'*' -f3 | tr '\n' ' ')\" = 'run1 run2 two-launches ' ] && [ \"\$(grep -E '^\| (run|two)' <<< \"\$out\" | cut -d'|' -f2 | tr '\n' ',')\" = ' run1 / BinaryRestore-Package-net10 , run2 / BinaryRestore-Package-net10 , two-launches / JsonDecode-KeepFiles-StallDir-net10 ,' ] && grep -qxF '| run1 / BinaryRestore-Package-net10 | 8 | 4 | 110 | 225 | 700 | 79 % |' <<< \"\$out\" && grep -qxF '| run2 / BinaryRestore-Package-net10 | 4 | 0 | 100 | 100 | 100 | 0 % |' <<< \"\$out\""
+expect "Y4c stalls.py with several paths out of order: the runs and cases still in order (machine lines, overview, details)" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/runs/run2' '$y/runs/run1') || exit 1; echo \"\$out\"; [ \"\$(grep -oE '^- \*\*run[12]|^\| run[12] |^### run[12]' <<< \"\$out\" | tr '\n' ',')\" = '- **run1,- **run2,| run1 ,| run2 ,### run1,### run2,' ]"
+# A run folder with a space and Polish letters (the run's name is the folder's).
+ylog "$y/unusual/noc łódź 1/JsonDecode-Package-net10-20261231-043250-16728.csv" 9999 100 100 100 400
+expect "Y4d stalls.py: a run folder with a space and Polish letters keeps its name in the machine line and the cases" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/unusual') || exit 1; echo \"\$out\"; grep -q '^- \*\*noc łódź 1\*\*: volume: ' <<< \"\$out\" && grep -qxF '| noc łódź 1 / JsonDecode-Package-net10 | 4 | 1 | 100 | 100 | 400 | 57 % |' <<< \"\$out\" && grep -qxF '### noc łódź 1 / JsonDecode-Package-net10' <<< \"\$out\""
 expect "Y4b stalls.py: a case with no stall: the stalled column is '-'" 0 "" bash -c "out=\$(python3 -I -B '$stl' '$y/runs/run2') || exit 1; echo \"\$out\"; grep -qxF 'Medians over 4 normal and 0 stalled iterations.' <<< \"\$out\" && grep -qxF '| total (ms) | 100 | - |' <<< \"\$out\""
 # Logs a launch left when it died: in the idle pause (the header only), after the jitting iteration, before its header (an empty
 # file), and in the middle of a row (cut before the total, no line end).
 mkdir -p "$y/crashed/crashed"
-ylog "$y/crashed/crashed/JsonDecode-Package-net10-20261231-043250-16728.csv"
-sed -i '/^# idle pause/,$d' "$y/crashed/crashed/JsonDecode-Package-net10-20261231-043250-16728.csv"
+ylog "$work/y-full.csv"
+sed '/^# idle pause/,$d' "$work/y-full.csv" > "$y/crashed/crashed/JsonDecode-Package-net10-20261231-043250-16728.csv"
 ylog "$y/crashed/crashed/JsonDecode-Package-net10-20261231-043430-33408.csv" 9999
 : > "$y/crashed/crashed/JsonDecode-KeepFiles-net10-20261231-043558-44620.csv"
 ylog "$y/cut/cut/BinaryRestore-KeepFiles-net10-20261231-054523-42520.csv" 9999 100 110
