@@ -144,11 +144,11 @@ internal static class PackedFileList
     /// <see cref="ReadToEnd"/>); returns the bytes read.
     /// </summary>
     /// <remarks>The wrapper's stream is this method's own, disposed by its <c>using</c> whether or not SharpCompress disposes it too (a
-    /// second dispose of a <see cref="MemoryStream"/> does nothing), so it passes no option to leave it open: one would leave an
-    /// equivalent mutant (ADR-0028).</remarks>
+    /// second dispose of a <see cref="MemoryStream"/> does nothing), so it passes no option to leave it open; SharpCompress only reads it,
+    /// so the stream is not made read-only. Either would leave an equivalent mutant (ADR-0028).</remarks>
     internal static int Unpack(byte[] wrapper, int length, byte[] fileList)
     {
-        using var stream = new MemoryStream(wrapper, 0, length, writable: false);
+        using var stream = new MemoryStream(wrapper, 0, length);
         using var sevenZip = SharpCompressCalls.Call(stream, static source => SevenZipArchive.OpenArchive(source));
         using var entry = SharpCompressCalls.Call(sevenZip, static archive => OpenFirstEntry(archive));
         return ReadToEnd(entry, fileList);
