@@ -115,9 +115,11 @@ public class ProjectListsTest
     [Fact]
     public void PackableProject_Always_IsInTheBrandingIconTable()
     {
-        // Arrange: the first cell of each row of the "Package → icon" table; `.X` after a full name stands for OpenUrzednik.X.
+        // Arrange
         var lines = RepositoryFiles.Read("assets/branding/BRANDING.md").Split('\n').Select(line => line.TrimEnd('\r')).ToList();
         var heading = lines.FindIndex(line => line.StartsWith("### Package → icon", StringComparison.Ordinal));
+
+        // Act: the first cell of each row of the "Package → icon" table; `.X` after a full name stands for OpenUrzednik.X.
         var listed = lines.Skip(heading + 1)
             .SkipWhile(line => !line.StartsWith('|'))
             .TakeWhile(line => line.StartsWith('|'))
