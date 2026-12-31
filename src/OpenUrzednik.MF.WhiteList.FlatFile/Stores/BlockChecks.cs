@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
@@ -39,11 +41,24 @@ internal sealed class BlockChecks(BinaryDayLayout layout)
     }
 
     // Checks the blocks of the mapped bytes [offset, offset + length) (length at least 1) that no lookup checked yet; returns the offset of
-    // the first one that doesn't match the table, or NoneDamaged.
+    // the first one that doesn't match the table, or NoneDamaged. Inlined into the lookup, which answers at once for a range inside one
+    // block a lookup checked already, as an index slot nearly always is (#547); the loop takes the rest.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal long Ensure(MappedView view, long offset, int length)
     {
+        var first = BlockTable.Of(offset);
         var last = BlockTable.Of(offset + length - 1);
-        for (var block = BlockTable.Of(offset); block <= last; block++)
+        if (first == last && IsVerified(first))
+            return NoneDamaged;
+
+        return EnsureBlocks(view, first, last);
+    }
+
+    // Checks the blocks first to last (both included) that no lookup checked yet; returns the offset of the first one that doesn't match
+    // the table, or NoneDamaged.
+    private long EnsureBlocks(MappedView view, long first, long last)
+    {
+        for (var block = first; block <= last; block++)
         {
             if (!IsVerified(block) && !Check(view, block))
                 return BlockTable.Offset(block);
