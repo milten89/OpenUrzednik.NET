@@ -17,17 +17,6 @@ internal static class NbpWireMockServerExtensions
 {
     private const string PlainTextUtf8 = "text/plain; charset=utf-8";
 
-    /// <summary>How long <see cref="GivenSlowResponse"/> delays the response: far longer than any timeout the tests set.</summary>
-    public static readonly TimeSpan SlowResponseDelay = TimeSpan.FromSeconds(10);
-
-    /// <summary>
-    /// Upper bound for the client call alone (the tests read TimeProvider.System's timestamp right before it) that should give up instead of waiting for a slow response.
-    /// It is <see cref="SlowResponseDelay"/> minus a 2 s margin, not a tight absolute limit: a client that waits for the response takes at least
-    /// <see cref="SlowResponseDelay"/> and fails the check, while a slow runner (JIT, connection set-up) would need to be 80 times slower than a 0.1 s timeout to fail it.
-    /// A client that gives up costs the tests only its timeout, so the long delay adds no test time.
-    /// </summary>
-    public static readonly TimeSpan GaveUpWithin = SlowResponseDelay - TimeSpan.FromSeconds(2);
-
     public static void GivenJson(this WireMockServer server, string path, string body)
         => server.Given(Request.Create().WithPath(path).UsingGet())
             .RespondWith(Response.Create()
@@ -53,15 +42,6 @@ internal static class NbpWireMockServerExtensions
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.TooManyRequests)
                 .WithHeader("Retry-After", retryAfter));
-
-    /// <summary>Answers <paramref name="path"/> with an empty array after <see cref="SlowResponseDelay"/>.</summary>
-    public static void GivenSlowResponse(this WireMockServer server, string path)
-        => server.Given(Request.Create().WithPath(path).UsingGet())
-            .RespondWith(Response.Create()
-                .WithStatusCode(HttpStatusCode.OK)
-                .WithHeader("Content-Type", MediaTypeNames.Application.Json)
-                .WithBody("[]")
-                .WithDelay(SlowResponseDelay));
 
     /// <summary>The date as the NBP API writes it in paths, independent of the current culture.</summary>
     public static string ToIso(this DateTime date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
