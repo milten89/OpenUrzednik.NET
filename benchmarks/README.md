@@ -242,7 +242,7 @@ One of the sanity runs (`BinaryRestore` with `Package`, while other builds ran o
 | The processor (power or thermal) | The writes stretch with a low CPU clock and a low disk latency. |
 | Drift over the night | Step 3's `Package` differs from step 1's: read steps 2 and 3 against each other, not against step 1. |
 
-The night of 31.12.2026 ruled out Defender's scanning of the written file as the cause (the excluded folder stalled too; whether it adds to how often they happen isn't settled) and placed the stalls in the flush, with the disk's write latency up ([the run](../docs/benchmarks/2026-12-31-write-stalls/README.md)).
+The night of 31.12.2026 ruled out Defender's scanning of the written file as the cause (the excluded folder stalled too; whether it adds to how often they happen isn't settled) and placed the stalls in the flush, with the disk's write latency up; the leading hypothesis, not proven, is the drive's own write cache filling ([the run](../docs/benchmarks/2026-12-31-write-stalls/README.md)).
 
 ## Adding a store
 

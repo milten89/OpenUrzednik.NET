@@ -6,7 +6,7 @@ The night run behind [#548](https://github.com/milten89/OpenUrzednik.NET/issues/
 
 Defender's real-time scanning of the written file doesn't cause the stalls. In the folder Defender excludes (step 2) the writes still stalled, up to 5.4 s, with the same signature as in the scanned folder: 95 % of the stall in the flush to the disk (the median over the stalled iterations), a disk write latency of about 11 ms against 0.3 ms, and Defender's engine at its background rate. Whether Defender adds to how often they happen isn't settled. Step 2 had fewer iterations above 1 s than steps 1 and 3 in 5 of its 6 cases (12 in total, against 39 and 66), but that is one night, a weak sign test, with steps 1 and 3 already 1.7× apart and an order nobody controlled ([Defender: step 2 against steps 1 and 3](#defender-step-2-against-steps-1-and-3)).
 
-The stalls come with the disk's work on the flush at the end of each write:
+The leading explanation is the maintainer's hypothesis, not proven by this run: the stalls are the drive itself. When its fast write cache is full, it writes to its slow memory, and the flush waits for that ([Hypothesis: the drive's write cache](#hypothesis-the-drives-write-cache)). What the run does show:
 
 - the stalls are in the flush (`FlushFileBuffers`), with the disk's write latency and queue up; only 3 of the 121 iterations above 1 s had writes over 1 s before the flush;
 - the modes that don't end in a flush of 238 MB of cached writes had no stall in their 60 measured iterations: `WriteThrough` (the same bytes reach the disk during the writes, and the flush finds nothing left), `LazyWrite` and `NoDiskFlush`;
@@ -14,6 +14,24 @@ The stalls come with the disk's work on the flush at the end of each write:
 - the processor's clock drops during a stall, but the writes before the flush don't stretch, so it follows the wait and doesn't cause it.
 
 Besides the stalls, the flush has a second, slower state: about 670 ms per write instead of about 300 ms, with the flush taking about 500 ms at a disk latency of about 1.2 ms. Whole cases ran in it (`BinaryRestore` with `KeepFiles` in step 2: all 60 iterations).
+
+## Hypothesis: the drive's write cache
+
+The maintainer's hypothesis (31.12.2026), not proven: the drive causes the stalls.
+
+- The logs' headers name the disk `CT500P3PSSD8`. By its name that is a Crucial P3 Plus 500 GB, which reviews describe as a DRAM-less QLC drive with a pSLC write cache: part of its QLC memory works as fast single-bit cells, and writes beyond that cache go to the QLC memory at a much lower speed ([StorageReview](https://www.storagereview.com/review/crucial-p3-plus-ssd-review), [Tom's Hardware](https://www.tomshardware.com/reviews/crucial-p3-ssd-review)). Those sources don't confirm the 500 GB model's cache size or its speed after the cache.
+- The volume was about 73 % full: 136 GB free of 498.8 GB in the logs' headers during the run, and 127 GB free of 465 GB in binary units when read on 31.12.2026 after the run. If the cache is sized from the free space, as dynamic pSLC caches are, a fuller drive has less of it.
+- When the cache is full, the 238 MB a write leaves in the file cache goes to the slow memory, and `FlushFileBuffers` waits until it is there.
+
+What in this run fits it:
+
+- The stalls are in the flush, at a disk write latency of about 11 ms against 0.3 ms, with Defender at its background rate, in the excluded folder too.
+- Step 2 had far fewer stalls (12 iterations above 1 s, against 39 and 66), and it started right after step 1's `BinaryRestore` `Cooldown30s` case, whose 30 s pauses left the drive mostly idle for 42 minutes: time to empty its cache. Within step 2 the stalls came back towards its end (above 1 s, in its order: 0, 2, 0, 3, 0 with all 60 iterations in the slow state, then 7).
+- `NoDiskFlush`'s warm-up stall (Caveats): the writes took 1,004 ms while the dirty cache grew by only 68 MB and 72 MB went to the disk. Its disk write latency was 0.3 ms, though, so it shows the file cache holding the writes back, not the drive slowing.
+
+What doesn't fit easily: `WriteThrough` wrote the same 238 MB per write to the drive, right after `LazyWrite`'s writes, and never stalled (one run, in step 1 only). A drive whose cache was full would slow those writes too.
+
+What would test it: the same cases on another disk. The benchmark VM on geralt has a Samsung Pro SSD as its storage (the maintainer), and [#618](https://github.com/milten89/OpenUrzednik.NET/issues/618) plans that measurement.
 
 ## Environment
 
@@ -147,9 +165,9 @@ Steps 1 and 3 ran the same 6 cases in the same folder, about 2½ hours apart. Th
 
 ## Caveats
 
-- One machine, one disk, one night. Another disk may not stall at all.
+- One machine, one disk, one night. If the drive's write cache is the cause (the hypothesis above), a disk that keeps its write speed beyond its cache may not stall at all; #618 is to find out.
 - `WriteThrough`, `LazyWrite`, `NoDiskFlush` and `Cooldown30s` ran in step 1 only, once each. That `WriteThrough` didn't stall while writing the same bytes is one run's result, not a measured fix.
 - The exclusion was recorded the evening before; no elevated check ran during the night. The background Defender CPU was the same in all three steps, which says nothing either way.
 - The launches after the three disturbed idle pauses (Environment) stalled, and so did undisturbed ones: they hold 5 of the 6 iterations above 1 s of step 1's `JsonDecode` `Cooldown5s`, 2 of 4 of its `Cooldown30s` and 6 of 13 of step 3's `JsonDecode` `KeepFiles`. Step 2 had no disturbed pause.
-- Outside the measured iterations: `NoDiskFlush`'s first launch had one warm-up of 1,214 ms, 1,004 ms of it in the writes, with no flush (0.2 ms) and the dirty cache growing from 238 to 306 MB: a stall in the writes with nothing written to the disk. `summary.md` lists 4 `LazyWrite` stalls up to 506 ms: three warm-ups at the first launch's start (367 to 416 ms, 187 to 240 ms of them in the check before the close) and one measured iteration (506 ms, 431 ms in the writes, with 1.5 GB of dirty cache). None of them is above 1 s.
+- Outside the measured iterations: `NoDiskFlush`'s first launch had one warm-up of 1,214 ms, 1,004 ms of it in the writes, with no flush (0.2 ms), the dirty cache growing from 238 to 306 MB and 72 MB written to the disk at 0.3 ms latency: a stall in the writes, not in a flush. `summary.md` lists 4 `LazyWrite` stalls up to 506 ms: three warm-ups at the first launch's start (367 to 416 ms, 187 to 240 ms of them in the check before the close) and one measured iteration (506 ms, 431 ms in the writes, with 1.5 GB of dirty cache). None of them is above 1 s.
 - PowerShell printed "Nie można przetworzyć kodu XML ze strumienia „Error”…" (it couldn't parse a child process's error stream as CLIXML) once per launch. Every step exited with 0, and every case has its 60 measurements and its logs.
