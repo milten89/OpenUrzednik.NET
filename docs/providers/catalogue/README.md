@@ -36,7 +36,7 @@ To add an API, copy [`template.md`](template.md), fill in every row and add the 
 |---|---|
 | NBP exchange rates and gold prices | [`OpenUrzednik.Nbp`](../../../src/OpenUrzednik.Nbp/README.md) |
 | MF VAT White List | [`OpenUrzednik.MF.WhiteList`](../../../src/OpenUrzednik.MF.WhiteList/README.md) |
-| MF VAT White List flat file | [`OpenUrzednik.MF.WhiteList.FlatFile`](../../../src/OpenUrzednik.MF.WhiteList.FlatFile/README.md) (planned for 2.0) |
+| MF VAT White List flat file | [`OpenUrzednik.MF.WhiteList.FlatFile`](../../../src/OpenUrzednik.MF.WhiteList.FlatFile/README.md) (new in 2.0) |
 
 ## Index by area
 

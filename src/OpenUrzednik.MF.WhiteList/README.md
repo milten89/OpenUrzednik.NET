@@ -101,7 +101,7 @@ The ministry says an IP that goes over the limit, or queries too fast, "may" be 
 - Updates: the list is updated on working days, and the API may be disturbed between 22:00 and 24:00: `WL-195` ("the database was updated, repeat the query") and `WL-196` ("update in progress, try later") are worth a retry, see [Resilience](#resilience).
 - Local validation saves quota: the client rejects what the API would reject before it sends anything: an invalid identifier, a date outside the range below, an empty batch or one over 30.
 
-The ministry points bulk checks to the [flat file](https://www.gov.pl/web/kas/wykaz-podatnikow-vat) of the list, which [OpenUrzednik.MF.WhiteList.FlatFile](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile) reads (from 2.0). Art. 96b ust. 2 of the VAT act requires the list to be available for checking "w tym automatycznie" (including automatically).
+The ministry points bulk checks to the [flat file](https://www.gov.pl/web/kas/wykaz-podatnikow-vat) of the list, which [OpenUrzednik.MF.WhiteList.FlatFile](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile) reads (from 2.0; the ministry's [flat-file page](https://www.gov.pl/web/kas/plik-plaski)). Art. 96b ust. 2 of the VAT act requires the list to be available for checking "w tym automatycznie" (including automatically).
 
 ## Dates
 

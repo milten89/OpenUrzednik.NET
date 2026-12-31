@@ -66,5 +66,5 @@ Błędy, takie jak plik jeszcze nieopublikowany, limit pobierania albo uszkodzon
 - [Logowanie i śledzenie](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#logging-and-tracing)
 - [Telemetria: spany, metryki i identyfikatory zdarzeń logów](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#telemetry-reference)
 - [.NET Framework](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#net-framework)
-- [Zgodność wersji, trimming i Native AOT](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#compatibility)
+- [Zgodność wersji, wersje SharpCompress, trimming i Native AOT](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#compatibility)
 - [Źródła](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#sources)

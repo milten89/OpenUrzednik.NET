@@ -178,7 +178,7 @@ The flat file suits bulk checks: once the day is in the hot store, a check takes
 
 ## Keeping days up to date
 
-`WhiteListFlatFileRefresher` brings a day into the hot store and keeps the cold cache, the archive store, within its limits. Each call is one attempt: scheduling it and retrying belong to you, or, once it ships, to the hosting package ([With dependency injection or a host](#with-dependency-injection-or-a-host)).
+`WhiteListFlatFileRefresher` brings a day into the hot store and keeps the cold cache, the archive store, within its limits. Each call is one attempt: scheduling it and retrying belong to you, or to the hosting package ([With dependency injection or a host](#with-dependency-injection-or-a-host)).
 
 ### Without dependency injection or a host
 
@@ -270,7 +270,7 @@ The other lookups answer from the day, and `GetDayAsync` returns its info. The r
 
 ### A damaged hot day
 
-The disk store checks a stored day as lookups read it, and `WhiteListFlatFileDiskStoreOptions.DamagedDay` decides what happens to a damaged file ([Checking a NIP and account](#checking-a-nip-and-account)). With `Remove` or `Quarantine` the store takes the day out, and the next `RefreshAsync(date)` imports it again. With the default, `Keep`, the day doesn't repair itself yet ([#554](https://github.com/milten89/OpenUrzednik.NET/issues/554) will add that): a refresh finds the day in the hot store and imports nothing, or returns the opening's error. Until then, repair it by hand:
+The disk store checks a stored day as lookups read it, and `WhiteListFlatFileDiskStoreOptions.DamagedDay` decides what happens to a damaged file ([Checking a NIP and account](#checking-a-nip-and-account)). With `Remove` or `Quarantine` the store takes the day out, and the next `RefreshAsync(date)` imports it again. With the default, `Keep`, this version doesn't repair the day itself: a refresh finds the day in the hot store and imports nothing, or returns the opening's error. Repair it by hand:
 
 ```csharp
 var damagedDay = new DateTime(2026, 12, 28);
@@ -455,7 +455,9 @@ SharpCompress's assembly version changes with every release. An app on .NET Fram
 
 ## Compatibility
 
-Minor versions may add methods to `IWhiteListFlatFileVerifier` and `IWhiteListFlatFileRefresher`, the interfaces apps call or mock, and options to `WhiteListFlatFileOptions` ([ADR-0029](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0029-compatibility-policy-with-marked-caller-only-interfaces.md)). The contracts apps implement, `IWhiteListFlatFileStore`, `IWhiteListFlatFileArchiveStore`, `IWhiteListFlatFileArchiveFormat` and `IWhiteListFlatFileRetentionPolicy`, don't change within a major version: a new capability comes as a new interface, which the library uses when your type implements it ([ADR-0027](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0027-white-list-flat-file-storage-and-lookup.md)).
+Minor versions may add methods to `IWhiteListFlatFileVerifier` and `IWhiteListFlatFileRefresher`, the interfaces apps call or mock, and options to `WhiteListFlatFileOptions` ([ADR-0029](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0029-compatibility-policy-with-marked-caller-only-interfaces.md)). The contracts apps implement, `IWhiteListFlatFileStore`, `IWhiteListFlatFileArchiveStore`, `IWhiteListFlatFileArchiveFormat` and `IWhiteListFlatFileRetentionPolicy`, don't change within a major version: a new capability comes as a new interface, which the library uses when your type implements it ([ADR-0027](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0027-white-list-flat-file-storage-and-lookup.md)). The library's own types (the verifier, the refresher, the stores, the options) are `sealed`: to swap or wrap one, use its interface. If you implement `IWhiteListFlatFileVerifier` or `IWhiteListFlatFileRefresher` yourself, a new method breaks your build until you add it.
+
+SharpCompress is still 0.x, and its minor versions break its API ([ADR-0024](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0024-dependency-policy-with-a-7z-reader.md)). If another library in your app depends on a different SharpCompress minor, NuGet resolves one version for both, and the library built against the other one can fail at runtime (a `MissingMethodException`, for example). This package takes the latest patch of one SharpCompress minor, and a raise to the next minor is a deliberate change, checked against SharpCompress's release notes.
 
 The .NET build (`net10.0`) is trimming- and Native AOT-compatible: publishing an app with trimming or Native AOT gives no warning from this package. CI checks it on every change, with a day downloaded and decoded offline ([ADR-0014](https://github.com/milten89/OpenUrzednik.NET/blob/main/docs/adr/0014-trimming-and-native-aot.md)). The `netstandard2.0` build (.NET Framework) isn't covered.
 

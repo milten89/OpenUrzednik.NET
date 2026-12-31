@@ -54,7 +54,7 @@ The request itself is a `Client` span from `HttpClient`, nested under `<provider
 - A failure sets the `Error` status and OpenTelemetry's `error.type` tag to the error code, or to `_OTHER` when a client method threw (a cancelled call included) (e.g. `serviceUnavailable`, `validation`; see the error table in the [OpenUrzednik.Core README](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.Core/README.md#errors)). A span with several errors (validation) also gets an `error` event per error, and an exception adds an `exception` event.
 - All spans are of kind `Internal`.
 
-Each provider's README lists its span names and tags: see the telemetry reference of [NBP](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.Nbp/README.md#telemetry-reference) and of the [MF White List](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#telemetry-reference).
+Each provider's README lists its span names and tags: see the telemetry reference of [NBP](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.Nbp/README.md#telemetry-reference), of the [MF White List](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#telemetry-reference) and of the [MF White List flat file](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#telemetry-reference).
 
 ### Stability
 
@@ -136,7 +136,7 @@ var measurement = collector.GetMeasurementSnapshot().Single();
 - The histogram suggests OpenTelemetry's bucket boundaries for RPC calls (0.1 ms to 60 s); an OpenTelemetry view can set other boundaries.
 - Tags never carry personal identifiers or secrets.
 
-Each provider's README lists its instruments: see the metrics of [NBP](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.Nbp/README.md#metrics) and of the [MF White List](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#metrics).
+Each provider's README lists its instruments: see the metrics of [NBP](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.Nbp/README.md#metrics), of the [MF White List](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList/README.md#metrics) and of the [MF White List flat file](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#metrics).
 
 Within a major version, meter names, instrument names, units and the documented tags with their meaning don't change. A minor version may add instruments and tags.
 
