@@ -80,7 +80,7 @@ internal static class StallEnvironment
     // One value per line, "name=value"; nothing for what a cmdlet can't tell.
     private static string Script(char letter)
     {
-        var script = new StringBuilder("$ErrorActionPreference = 'SilentlyContinue'\n")
+        var script = new StringBuilder("$ErrorActionPreference = 'SilentlyContinue'\n$ProgressPreference = 'SilentlyContinue'\n")
             .Append("$s = Get-MpComputerStatus; if ($s) { 'rtp=' + $s.RealTimeProtectionEnabled }\n")
             .Append("$p = Get-MpPreference; if ($p) { 'mp=ok'; foreach ($e in $p.ExclusionPath) { 'excl=' + $e } }\n");
         if (letter != '\0')
@@ -92,22 +92,40 @@ internal static class StallEnvironment
         return script.ToString();
     }
 
+    // The script turns progress off, and standard error is redirected as well, so no progress record reaches the console as CLIXML;
+    // standard error is printed only when the script fails. One stream is read through events and the other to its end, so neither
+    // process waits for the other to empty a full pipe; WaitForExit() then waits for the events' last line.
     private static List<string> RunPowerShell(string script)
     {
         var start = new ProcessStartInfo(Path.Join(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
             "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script)))
         {
             RedirectStandardOutput = true,
+            RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
         };
+        var errors = new StringBuilder();
         try
         {
-            using var process = Process.Start(start);
-            if (process is null)
-                return [];
+            using var process = new Process { StartInfo = start };
+            process.ErrorDataReceived += (_, e) =>
+            {
+                if (e.Data is null)
+                    return;
+                lock (errors)
+                    errors.AppendLine(e.Data);
+            };
+            process.Start();
+            process.BeginErrorReadLine();
             var output = process.StandardOutput.ReadToEnd();
             process.WaitForExit();
+            if (process.ExitCode != 0)
+            {
+                lock (errors)
+                    Console.Error.WriteLine("powershell.exe exited with code " + process.ExitCode.ToString(CultureInfo.InvariantCulture) + ":\n" + errors);
+            }
+
             return output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).ToList();
         }
         catch (Win32Exception)
@@ -141,7 +159,25 @@ internal static class StallEnvironment
             return Unknown + " (Windows shows Defender's exclusions to administrators only)";
         if (!output.Contains("mp=ok"))
             return Unknown + " (Get-MpPreference gave nothing)";
-        return exclusions.Find(exclusion => IsUnder(directory, exclusion)) is { } match ? "yes (" + match + ")" : "no";
+        return exclusions.Find(exclusion => IsUnder(directory, exclusion)) is { } match ? "yes (" + DisplayPath(match) + ")" : "no";
+    }
+
+    /// <summary>
+    /// <paramref name="path"/> for a log's header: a path under the local application data folder starts with <c>%LOCALAPPDATA%</c>
+    /// instead of that folder, so a published log names no user's profile folder; any other path stays as it is.
+    /// </summary>
+    internal static string DisplayPath(string path)
+    {
+        const string variable = "%LOCALAPPDATA%";
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData).TrimEnd('\\', '/');
+        var full = Path.GetFullPath(path);
+        if (local.Length == 0 || !full.StartsWith(local, StringComparison.OrdinalIgnoreCase))
+            return path;
+        if (full.Length == local.Length)
+            return variable;
+        return full[local.Length] is '\\' or '/'
+            ? new StringBuilder(variable).Append(full, local.Length, full.Length - local.Length).ToString()
+            : path;
     }
 
     private static bool IsUnder(string directory, string exclusion)

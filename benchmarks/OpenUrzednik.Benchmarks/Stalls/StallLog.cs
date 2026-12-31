@@ -73,7 +73,7 @@ internal sealed class StallLog : IDisposable
         using var writer = new DisposeGuard<StreamWriter>(new StreamWriter(path, append: false, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" });
         writer.Value.WriteLine("# run: " + run);
         writer.Value.WriteLine("# case: " + caseName + ", " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
-        writer.Value.WriteLine("# work directory: " + workDirectory);
+        writer.Value.WriteLine("# work directory: " + StallEnvironment.DisplayPath(workDirectory));
         foreach (var line in StallEnvironment.Describe(workDirectory))
             writer.Value.WriteLine("# " + line);
         writer.Value.WriteLine("# counters missing: " + (counters.Value.Missing.Count == 0 ? "none" : string.Join(" ", counters.Value.Missing)));
