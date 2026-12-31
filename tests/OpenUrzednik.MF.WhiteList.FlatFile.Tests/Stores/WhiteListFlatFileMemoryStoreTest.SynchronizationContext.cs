@@ -1,5 +1,6 @@
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 using OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
@@ -28,6 +29,7 @@ public sealed partial class WhiteListFlatFileMemoryStoreTest
         var posts = await YieldSchedule.CountPostsAsync(() => import = store.ImportAsync(day, Token), schedule);
 
         // Assert
+        schedule.ContextAtYield.ShouldBeOfType<CountingSynchronizationContext>();
         posts.ShouldBe(0);
         (await import!).IsSuccess.ShouldBeTrue();
         (await store.ListDaysAsync(Token)).Value.ShouldBe([MinistryDay]);

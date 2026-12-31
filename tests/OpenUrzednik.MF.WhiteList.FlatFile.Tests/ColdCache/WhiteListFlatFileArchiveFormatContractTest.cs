@@ -173,6 +173,7 @@ public abstract class WhiteListFlatFileArchiveFormatContractTest : IDisposable
         var posts = await YieldSchedule.CountPostsAsync(() => decode = sut.DecodeAsync(Day, stored, Token), schedule);
 
         // Assert
+        schedule.ContextAtYield.ShouldBeOfType<CountingSynchronizationContext>();
         posts.ShouldBe(0);
         using var content = (await decode!).Value;
         (await ReadAllAsync(content.Stream)).ShouldBe(bytes);

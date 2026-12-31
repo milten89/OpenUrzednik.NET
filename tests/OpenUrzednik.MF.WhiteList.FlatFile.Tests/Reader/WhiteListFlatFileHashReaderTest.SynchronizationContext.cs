@@ -1,5 +1,6 @@
 using Bogus;
 
+using OpenUrzednik.TestCommon;
 using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
@@ -24,6 +25,7 @@ public sealed partial class WhiteListFlatFileHashReaderTest
             () => read = reader.ReadAsync(new WhiteListFlatFileHash[4], TestContext.Current.CancellationToken).AsTask(), schedule);
 
         // Assert
+        schedule.ContextAtYield.ShouldBeOfType<CountingSynchronizationContext>();
         posts.ShouldBe(0);
         (await read!).ShouldBe(hashes.Length);
     }

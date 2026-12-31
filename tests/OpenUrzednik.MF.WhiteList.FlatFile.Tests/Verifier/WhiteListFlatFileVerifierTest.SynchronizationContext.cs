@@ -2,6 +2,7 @@ using NSubstitute;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
+using OpenUrzednik.TestCommon;
 
 using Shouldly;
 
@@ -28,6 +29,7 @@ public sealed partial class WhiteListFlatFileVerifierTest
             () => check = sut.CheckNipBankAccountAsync("1810004094", "38102055610000320209756141", Day, Token), schedule);
 
         // Assert
+        schedule.ContextAtYield.ShouldBeOfType<CountingSynchronizationContext>();
         posts.ShouldBe(0);
         (await check!).Value.VirtualAccount.ShouldBeTrue();
     }
@@ -47,6 +49,7 @@ public sealed partial class WhiteListFlatFileVerifierTest
         var posts = await YieldSchedule.CountPostsAsync(() => check = sut.CheckNipAsync("1810004094", Day, Token), schedule);
 
         // Assert
+        schedule.ContextAtYield.ShouldBeOfType<CountingSynchronizationContext>();
         posts.ShouldBe(0);
         (await check!).Value.VatStatus.ShouldBe(VatStatus.Exempt);
     }

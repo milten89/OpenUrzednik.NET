@@ -175,6 +175,7 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         var posts = await YieldSchedule.CountPostsAsync(() => save = sut.SaveAsync(Day3, archive, Token), schedule);
 
         // Assert
+        schedule.ContextAtYield.ShouldBeOfType<CountingSynchronizationContext>();
         posts.ShouldBe(0);
         (await save!).IsSuccess.ShouldBeTrue();
         (await ReadAsync(sut, Day3)).ShouldBe(Bytes(1));
@@ -403,6 +404,7 @@ public sealed class WhiteListFlatFileDiskArchiveStoreTest : WhiteListFlatFileArc
         var posts = await YieldSchedule.CountPostsAsync(() => replace = sut.ReplaceAsync(Day3, archive, Token), schedule);
 
         // Assert
+        schedule.ContextAtYield.ShouldBeOfType<CountingSynchronizationContext>();
         posts.ShouldBe(0);
         (await replace!).IsSuccess.ShouldBeTrue();
         (await ReadAsync(sut, Day3)).ShouldBe(Bytes(2));
