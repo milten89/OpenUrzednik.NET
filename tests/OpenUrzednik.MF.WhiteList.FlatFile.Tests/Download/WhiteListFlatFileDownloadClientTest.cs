@@ -23,6 +23,9 @@ public sealed partial class WhiteListFlatFileDownloadClientTest : IDisposable
     private static readonly DateTimeOffset Now = new(2019, 11, 21, 11, 0, 0, TimeSpan.Zero);
     private static readonly DateTime Day = new(2019, 11, 21);
 
+    // BinaryFileAsync's file, once it has decoded it.
+    private static byte[]? CachedBinaryFile;
+
     private readonly TempDirectory _directory = new();
     private readonly List<HttpClient> _httpClients = [];
 
@@ -94,14 +97,22 @@ public sealed partial class WhiteListFlatFileDownloadClientTest : IDisposable
     private static HttpResponseMessage Archive(string fixture)
         => new(HttpStatusCode.OK) { Content = new ByteArrayContent(ArchiveFixtures.Bytes(fixture)) };
 
-    // The binary day file of the fixtures' day, as the client keeps it.
+    // The binary day file of the fixtures' day, as the client keeps it: a copy the caller may change. The fixtures' archive is decoded
+    // once per test run, since many tests start from the file and a mutation run repeats them for each mutant (#553).
     private static async Task<byte[]> BinaryFileAsync()
     {
-        using var directory = new TempDirectory();
-        var path = directory.File("day.bin");
-        using (var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z")))
-            (await ArchiveDecoder.DecodeAsync(archive, path, ArchiveFixtures.Day, TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
-        return await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
+        var binaryFile = Volatile.Read(ref CachedBinaryFile);
+        if (binaryFile is null)
+        {
+            using var directory = new TempDirectory();
+            var path = directory.File("day.bin");
+            using (var archive = new MemoryStream(ArchiveFixtures.Bytes("valid.7z")))
+                (await ArchiveDecoder.DecodeAsync(archive, path, ArchiveFixtures.Day, TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
+            binaryFile = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
+            Volatile.Write(ref CachedBinaryFile, binaryFile);
+        }
+
+        return (byte[])binaryFile.Clone();
     }
 
     // The day is the fixtures' day, and its working file is the only file in the work directory.

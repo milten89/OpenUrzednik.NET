@@ -49,7 +49,10 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> of the directory (a full disk, a missing permission) propagates
 /// after clean-up: no partial file stays, and a failed import leaves the stored days as they were.
 /// The day's own working file is never deleted: one that can't be moved back stays under its hidden import name, still the day's, and
-/// disposing the day deletes it.
+/// disposing the day deletes it. A day that <see cref="WhiteListFlatFileRefresher"/> imports from a damaged archive as a last resort
+/// (#553) is stored with its damaged blocks when <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> is
+/// <see cref="WhiteListFlatFileDamagedDay.Keep"/>, and the lookups find them as above; with the other values the import returns the
+/// <see cref="WhiteListFlatFileBlockDamagedError"/> of its first damaged block and stores nothing.
 /// Writes in one process are serialized; the store is thread-safe. Dispose it to unmap or close its days.
 /// </para>
 /// <para>
@@ -107,6 +110,9 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDispo
 
     /// <summary>The days' directory and files; tests reach its paths and its delete through it.</summary>
     internal DayDirectory Days => _days;
+
+    /// <summary>Whether the store refuses a day with damaged blocks (#553); the refresher then doesn't open the day again.</summary>
+    internal bool RefusesDamagedDays => _days.RefusesDamagedDays;
 
     /// <inheritdoc/>
     /// <remarks>

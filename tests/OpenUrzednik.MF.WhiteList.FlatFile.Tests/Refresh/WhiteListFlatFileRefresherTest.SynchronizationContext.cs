@@ -129,4 +129,74 @@ public sealed partial class WhiteListFlatFileRefresherTest
             () => refresh = path == "restore" ? sut.RestoreAsync(Day, cancellationToken) : sut.RefreshAsync(Day, cancellationToken));
         return (posts, await refresh!);
     }
+
+    [Theory]
+    [InlineData("archive")]
+    [InlineData("previous")]
+    public async Task RestoreAsync_DamagedArchiveOfAnExpiredDayInASynchronizationContext_NeverResumesOnIt(string path)
+    {
+        // Arrange: #553's last resort, from the archive or the previous archive. Each run makes one call of the refresher (to the
+        // archive store, the format or the memory store's read) late; run 0 makes the download client's last call late instead, one of
+        // the last resort's open. The client's other calls complete at once: its own awaits have their tests, and a run per call would
+        // open the archive again for every mutant of the refresher.
+        var counted = new YieldSchedule(0);
+        var clientCounted = new YieldSchedule(0);
+        await ImportDamagedOnContextAsync(path, counted, clientCounted);
+
+        for (var yieldAt = 0; yieldAt <= counted.Calls; yieldAt++)
+        {
+            // Act
+            var schedule = new YieldSchedule(yieldAt);
+            var clientSchedule = new YieldSchedule(yieldAt == 0 ? clientCounted.Calls : 0);
+            var (posts, result) = await ImportDamagedOnContextAsync(path, schedule, clientSchedule);
+
+            // Assert
+            var call = Invariant($"{path}: call {yieldAt} of {counted.Calls}");
+            (yieldAt == 0 ? clientSchedule : schedule).ContextAtYield.ShouldBeOfType<CountingSynchronizationContext>(call);
+            posts.ShouldBe(0, call);
+            result.Value.DamagedBlockCount.ShouldBe(1, call);
+        }
+
+        counted.Calls.ShouldBeGreaterThan(3);
+    }
+
+    // A restore of the fixtures' day 31 days later into a memory store: the archive is damaged in block 0 ("archive"), or in its header
+    // with a previous archive damaged in block 0 ("previous").
+    private async Task<(int Posts, OpenUrzednikResult<WhiteListFlatFileRefreshResult> Result)> ImportDamagedOnContextAsync(string path,
+        YieldSchedule schedule, YieldSchedule clientSchedule)
+    {
+        var clock = new FakeTimeProvider(Now.AddDays(31));
+        var httpClient = new HttpClient(new StubHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.NotFound)));
+        _httpClients.Add(httpClient);
+        // The validator checks on one thread: a second one would leave the caller's context before the last resort starts.
+        var options = new WhiteListFlatFileOptions { WorkDirectory = _work.FullPath, ValidatorSecondThread = false };
+        var client = new WhiteListFlatFileDownloadClient(httpClient, options, clock)
+        {
+            WrapWorkFile = file => new YieldingStream(file, clientSchedule),
+        };
+        var cold = new FakeArchiveStore { Schedule = schedule };
+        if (path == "archive")
+        {
+            cold.Add(Day, await DamagedBinaryFileAsync());
+        }
+        else
+        {
+            cold.Add(Day, await HeaderDamagedBinaryFileAsync());
+            cold.AddPrevious(Day, await DamagedBinaryFileAsync());
+        }
+
+        var hot = new WhiteListFlatFileMemoryStore();
+        var read = hot.Read;
+        hot.Read = async (day, cancellationToken) =>
+        {
+            await Late.Call(schedule, cancellationToken).ConfigureAwait(false);
+            return await read(day, cancellationToken).ConfigureAwait(false);
+        };
+        var sut = new WhiteListFlatFileRefresher(client, hot, cold, new Late.Format(new WhiteListFlatFileBinaryArchiveFormat(), schedule), options: KeepPrevious,
+            timeProvider: clock);
+
+        Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>>? restore = null;
+        var posts = await CountingSynchronizationContext.CountPostsAsync(() => restore = sut.RestoreAsync(Day, Token));
+        return (posts, await restore!);
+    }
 }

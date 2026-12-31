@@ -12,6 +12,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// holds no NIP, account or hex text, and its masks aren't personal data.
 /// <see cref="WhiteListFlatFileDiskStore"/> takes the working file over instead of copying it (a rename): the day then reads the stored
 /// file, disposing it leaves that file alone, and a later import of the same day into another store copies the stored file.
+/// <see cref="WhiteListFlatFileRefresher"/>'s last resort for a day the ministry no longer keeps (#553) gives the built-in hot stores
+/// a day with damaged blocks in its lists, whose readers return those blocks' bytes as they are; no other store ever gets one.
 /// </remarks>
 public sealed class WhiteListFlatFileDay : IDisposable
 {
@@ -31,6 +33,9 @@ public sealed class WhiteListFlatFileDay : IDisposable
         ActiveCount = info.ActiveCount;
         ExemptCount = info.ExemptCount;
         Info = new WhiteListFlatFileDayInfo(Date, TransformationCount, Masks, ActiveCount, ExemptCount);
+        DamagedBlocks = info.DamagedBlocks;
+        ActiveDamage = Runs(DamagedBlocks, BinaryDayFormat.ActiveListOffset, ActiveCount);
+        ExemptDamage = Runs(DamagedBlocks, _layout.ExemptListOffset, ExemptCount);
     }
 
     /// <summary>Gets the day of the file (midnight, <see cref="DateTimeKind.Unspecified"/>), the date every hash of it includes.</summary>
@@ -113,6 +118,18 @@ public sealed class WhiteListFlatFileDay : IDisposable
     internal string CurrentPath => _path;
 
     /// <summary>
+    /// Gets the blocks of the lists and the indexes that don't match the block table, in ascending order, for a day the refresher opened
+    /// with its damaged blocks (#553); empty for a day checked in full, the only kind a store outside the library ever gets.
+    /// </summary>
+    internal long[] DamagedBlocks { get; }
+
+    /// <summary>Gets the runs of active hashes that lie in <see cref="DamagedBlocks"/>, in ascending order; empty when there are none.</summary>
+    internal DamagedRun[] ActiveDamage { get; }
+
+    /// <summary>Gets the runs of exempt hashes that lie in <see cref="DamagedBlocks"/>, in ascending order; empty when there are none.</summary>
+    internal DamagedRun[] ExemptDamage { get; }
+
+    /// <summary>
     /// Moves the day's own file to <paramref name="destination"/> with <paramref name="move"/>, which fails when the destination exists (a rename on one volume; the operating system copies across volumes)
     /// and reads from there; the day still owns it. Readers already open keep reading the file they opened.
     /// </summary>
@@ -158,5 +175,50 @@ public sealed class WhiteListFlatFileDay : IDisposable
             throw new ArgumentOutOfRangeException(nameof(startIndex), startIndex, "The start index must be between 0 and the list's count.");
 
         return new WhiteListFlatFileHashReader(_path, listOffset, count, startIndex);
+    }
+
+    // The hashes of the list at `listOffset` that lie in the damaged blocks, one run per stretch of consecutive damaged blocks. A hash
+    // never spans two blocks: a block holds 64 whole hashes, and both lists start at a multiple of a hash's 64 bytes.
+    private static DamagedRun[] Runs(long[] damagedBlocks, long listOffset, long count)
+    {
+        if (damagedBlocks.Length == 0)
+            return Array.Empty<DamagedRun>();
+
+        var listEnd = listOffset + (count * WhiteListFlatFileHash.Size);
+        var runs = new List<DamagedRun>();
+        foreach (var block in damagedBlocks)
+        {
+            var blockOffset = BlockTable.Offset(block);
+            var start = Math.Max(blockOffset, listOffset);
+            var end = Math.Min(blockOffset + BinaryDayFormat.BlockSize, listEnd);
+            if (start >= end)
+                continue;
+
+            var first = (start - listOffset) / WhiteListFlatFileHash.Size;
+            var hashes = (end - start) / WhiteListFlatFileHash.Size;
+            var last = runs.Count - 1;
+            if (last >= 0 && runs[last].Start + runs[last].Count == first)
+                runs[last] = new DamagedRun(runs[last].Start, runs[last].Count + hashes, runs[last].Offset);
+            else
+                runs.Add(new DamagedRun(first, hashes, blockOffset));
+        }
+
+        return runs.ToArray();
+    }
+
+    /// <summary>
+    /// A run of a list's hashes that lie in damaged blocks (#553): their positions in the list and the offset of the first damaged block
+    /// they lie in.
+    /// </summary>
+    internal readonly struct DamagedRun(long start, long count, long offset)
+    {
+        /// <summary>Gets the position in its list of the run's first hash.</summary>
+        internal long Start { get; } = start;
+
+        /// <summary>Gets the number of hashes in the run.</summary>
+        internal long Count { get; } = count;
+
+        /// <summary>Gets the offset in the day file of the run's first damaged block.</summary>
+        internal long Offset { get; } = offset;
     }
 }
