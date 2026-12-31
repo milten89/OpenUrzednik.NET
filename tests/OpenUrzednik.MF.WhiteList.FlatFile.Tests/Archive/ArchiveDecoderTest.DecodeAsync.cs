@@ -425,14 +425,15 @@ public sealed partial class ArchiveDecoderTest
     {
         // Arrange: a bit of an entry's CRC in plain-header.7z's unpacked file list flipped, with valid header CRCs: the entry's data
         // decodes unchanged, and SharpCompress (0.51.0, ReaderOptions.CheckCrc on by default) checks the CRC when the entry has been
-        // read to its end. The .sha512sum comes after the JSON, so the day decoded from the JSON isn't kept.
+        // read to its end. The .sha512sum comes after the JSON, so the day decoded from the JSON isn't kept. 7-Zip doesn't pack the
+        // file list of this archive, so it is of another layout (#576): the options that accept it reach SharpCompress.
         var archive = ArchiveFixtures.Bytes("plain-header.7z");
         archive[position] ^= 0x01;
         ArchiveFixtures.FixCrcs(archive);
         using var directory = new TempDirectory();
 
         // Act
-        var result = await DecodeAsync(archive, directory);
+        var result = await DecodeAsync(archive, directory, otherLayout: static _ => { });
 
         // Assert
         var exception = ShouldFailToRead(result, directory, UnreadableMessage).Exception.ShouldBeOfType<InvalidFormatException>();
