@@ -16,22 +16,32 @@ What it does:
   4. Analyzes it to artifacts/codeql/csharp.sarif and lists every result. A result is suppressed when a
      `// codeql[<query id>] <reason>` comment starts the line above it; any other result fails.
 
+One run at a time in a working tree (#614): two runs would write the same artifacts/codeql folder at once and leave a database
+the next run refuses. A run takes the lock `openurzednik-codeql/lock` in this worktree's git directory with check.py's lock
+functions (`acquire_lock`), so it takes over a lock left by a run that died; a second run started while a live one holds it
+exits 4 at once and touches nothing (the done-gate hook then sends the agent back to wait). A lock it can't take (no git, an
+OSError, or check.py's LOCK_ATTEMPTS tries used up) fails the run (exit 1) before the analysis starts. It isn't check.py's own worktree lock: check.py --full runs this script
+as a step while holding that one, and a CodeQL run builds nothing, so it can go on beside a check.py build. Under the lock the
+database folder is removed before `database create`, so the folder a killed run left half-written doesn't fail the next run.
+
 The cache holds the defaults.json per codeql-action commit, the extracted bundle per bundle version and the NuGet packages
 the extractor restores; it is outside the repository: $CODEQL_LOCAL_CACHE, else %LOCALAPPDATA%\\OpenUrzednik\\codeql on
 Windows, else $XDG_CACHE_HOME/openurzednik/codeql or ~/.cache/openurzednik/codeql. $CODEQL_LOCAL_CLI names a CodeQL
 executable to use instead of the bundle (the bundle isn't downloaded then). $CODEQL_LOCAL_RAW_BASE and
 $CODEQL_LOCAL_RELEASE_BASE replace https://raw.githubusercontent.com and https://github.com (the edge tests use them).
 
-Exit codes: 0 no unsuppressed result, 1 an unsuppressed result or a failed step, 2 a usage error, 3 the bundle can't be
-downloaded because the network is unreachable (offline: no DNS, no route, a refused, reset or timed-out connection) or this
-OS has no bundle: check.py shows the step as SKIP, and CI's CodeQL job still runs. Any other download failure is exit 1: an
-HTTP error status (a missing asset is a 404), a TLS failure, a full disk or a cache folder that can't be written.
+Exit codes: 0 no unsuppressed result, 1 an unsuppressed result or a failed step (a lock it can't take included), 2 a usage
+error, 3 the bundle can't be downloaded because the network is unreachable (offline: no DNS, no route, a refused, reset or
+timed-out connection) or this OS has no bundle: check.py shows the step as SKIP, and CI's CodeQL job still runs. Any other
+download failure is exit 1: an HTTP error status (a missing asset is a 404), a TLS failure, a full disk or a cache folder that
+can't be written. 4: another live run holds this worktree's lock, so this one didn't start.
 """
 
 from __future__ import annotations
 
 import errno
 import http.client
+import importlib.util
 import json
 import os
 import platform as platform_module
@@ -47,17 +57,39 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ".github/workflows/codeql.yml"
 CONFIG = ".github/codeql/codeql-config.yml"
 OUTPUT = Path("artifacts") / "codeql"
+LOCK_FOLDER = "openurzednik-codeql"  # in this worktree's git directory (`git rev-parse --git-path`)
 SKIP = 3
+LOCKED = 4
 TIMEOUT = 60  # seconds without data before a download gives up
 
 
 def log(message: str) -> None:
     print(f"codeql_local: {message}", flush=True)
+
+
+def check_py() -> ModuleType:
+    """check.py beside this script, whose lock functions this one shares (registered first: its dataclasses look the module up)."""
+    spec = importlib.util.spec_from_file_location("check", Path(__file__).resolve().with_name("check.py"))
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["check"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def lock_folder() -> Path | None:
+    """The lock's folder in this worktree's git directory, or None outside git."""
+    try:
+        result = subprocess.run(["git", "rev-parse", "--git-path", LOCK_FOLDER], capture_output=True, text=True, cwd=ROOT)
+    except OSError:
+        return None
+    return ROOT / result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else None
 
 
 def cache_dir() -> Path:
@@ -245,6 +277,27 @@ def main(argv: list[str]) -> int:
     if commit is None:
         log(f"no pinned github/codeql-action/init@<sha> in {WORKFLOW}")
         return 1
+    tools = check_py()
+    folder = lock_folder()
+    if folder is None:
+        log("FAIL: can't take this worktree's CodeQL lock: no git directory")
+        return 1
+    lock = tools.acquire_lock(folder)
+    if isinstance(lock, int):
+        log(f"another codeql_local.py run (pid {lock}) is analyzing this working tree, so this one didn't start (the two would "
+            f"overwrite each other's {OUTPUT.as_posix()}): wait for it to finish and read its result")
+        return LOCKED
+    if lock is None:
+        log(f"FAIL: can't take the lock {tools.shown(folder / 'lock')} (a file in its folder's place, no permission, a full disk)")
+        return 1
+    try:
+        return analyze(commit)
+    finally:
+        tools.release_lock(lock)
+
+
+def analyze(commit: str) -> int:
+    """Steps 1 to 4 of the module docstring, under this worktree's lock."""
     cache = cache_dir()
     output = ROOT / OUTPUT
     started = time.monotonic()
@@ -254,6 +307,10 @@ def main(argv: list[str]) -> int:
         files = snapshot(output / "src")
         log(f"copied {files} files to {OUTPUT.as_posix()}/src")
         database = output / "csharp-db"
+        if database.exists():
+            # `database create --overwrite` refuses a folder that isn't a whole database ("… is not a recognized CodeQL database",
+            # #614), as a run killed while creating it leaves.
+            shutil.rmtree(database)
         dependencies = cache / "buildless-dependencies"
         dependencies.mkdir(parents=True, exist_ok=True)
         run([cli, "database", "create", str(database), "--overwrite", "--language=csharp", "--build-mode=none",
