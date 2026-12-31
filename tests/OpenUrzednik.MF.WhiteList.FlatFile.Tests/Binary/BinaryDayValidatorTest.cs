@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 
 using Bogus;
 
@@ -14,13 +15,24 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
 
 public sealed partial class BinaryDayValidatorTest
 {
-    // A valid file of the given lists and masks, as bytes.
+    // FileAsync's files by their JSON: each is decoded once per test run and copied for each test, since most tests start from one of
+    // a few files and a mutation run repeats them for each mutant (#553).
+    private static readonly ConcurrentDictionary<string, byte[]> Files = new(StringComparer.Ordinal);
+
+    // A valid file of the given lists and masks, as bytes: a copy the caller may change.
     private static async Task<byte[]> FileAsync(byte[][] active, byte[][] exempt, params string[] masks)
     {
-        using var directory = new TempDirectory();
-        var path = directory.File("day.bin");
-        await DecodeAsync(MinistryJson(active, exempt, masks: Masks(masks)), path);
-        return await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
+        var json = MinistryJson(active, exempt, masks: Masks(masks));
+        if (!Files.TryGetValue(json, out var file))
+        {
+            using var directory = new TempDirectory();
+            var path = directory.File("day.bin");
+            await DecodeAsync(json, path);
+            file = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
+            Files.TryAdd(json, file);
+        }
+
+        return (byte[])file.Clone();
     }
 
     private static async Task<byte[]> FileAsync(Faker faker, int active = 5, int exempt = 3)
