@@ -113,6 +113,8 @@
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/ArchivePipelineSettings.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/ArchiveReadException.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/HashingReadStream.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/PackedFileList.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/SevenZipFileList.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/SevenZipPackedHeader.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/SevenZipStartHeader.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/Archive/Sha512Sum.cs",
