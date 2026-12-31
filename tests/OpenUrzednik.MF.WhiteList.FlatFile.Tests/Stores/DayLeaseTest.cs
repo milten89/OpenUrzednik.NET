@@ -10,6 +10,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 // A lookup holding a lease finishes on the mapping even after the store retired it; the last release unmaps the day.
 public sealed class DayLeaseTest
 {
+    private const string DayPath = "20261212.bin";
+
     private static readonly DateTime LastWrite = new(2026, 12, 23, 10, 0, 0, DateTimeKind.Utc);
 
     [Fact]
@@ -17,7 +19,7 @@ public sealed class DayLeaseTest
     {
         // Arrange
         using var lookup = new CountingLookup();
-        var lease = new DayLease(lookup, 10, LastWrite);
+        var lease = new DayLease(lookup, DayPath, 10, LastWrite);
         lease.TryAcquire().ShouldBeTrue();
 
         // Act
@@ -35,7 +37,7 @@ public sealed class DayLeaseTest
     {
         // Arrange
         using var lookup = new CountingLookup();
-        var lease = new DayLease(lookup, 10, LastWrite);
+        var lease = new DayLease(lookup, DayPath, 10, LastWrite);
         lease.TryAcquire().ShouldBeTrue();
 
         // Act
@@ -53,7 +55,7 @@ public sealed class DayLeaseTest
     {
         // Arrange: a lookup still holds the lease when the store retires it.
         using var lookup = new CountingLookup();
-        var lease = new DayLease(lookup, 10, LastWrite);
+        var lease = new DayLease(lookup, DayPath, 10, LastWrite);
         lease.TryAcquire().ShouldBeTrue();
         lease.Retire();
 
@@ -70,7 +72,7 @@ public sealed class DayLeaseTest
     {
         // Arrange
         using var lookup = new CountingLookup();
-        var lease = new DayLease(lookup, 10, LastWrite);
+        var lease = new DayLease(lookup, DayPath, 10, LastWrite);
 
         // Act
         var first = lease.TryAcquire();
@@ -85,6 +87,7 @@ public sealed class DayLeaseTest
         lease.Retire();
         lookup.Disposals.ShouldBe(1);
         lease.Lookup.ShouldBeSameAs(lookup);
+        lease.Path.ShouldBe(DayPath);
     }
 
     [Fact]
@@ -99,9 +102,9 @@ public sealed class DayLeaseTest
         using var lookup = new CountingLookup();
 
         // Act & Assert
-        new DayLease(lookup, 10, LastWrite).Maps(file).ShouldBeTrue();
-        new DayLease(lookup, 11, LastWrite).Maps(file).ShouldBeFalse();
-        new DayLease(lookup, 10, LastWrite.AddSeconds(1)).Maps(file).ShouldBeFalse();
+        new DayLease(lookup, DayPath, 10, LastWrite).Maps(file).ShouldBeTrue();
+        new DayLease(lookup, DayPath, 11, LastWrite).Maps(file).ShouldBeFalse();
+        new DayLease(lookup, DayPath, 10, LastWrite.AddSeconds(1)).Maps(file).ShouldBeFalse();
     }
 
     private sealed class CountingLookup() : DayLookup(new WhiteListFlatFileDayInfo(new DateTime(2026, 12, 12), 5000, [], 0, 0))

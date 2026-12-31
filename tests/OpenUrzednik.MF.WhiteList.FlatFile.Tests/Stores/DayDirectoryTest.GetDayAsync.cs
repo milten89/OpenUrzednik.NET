@@ -1,3 +1,8 @@
+#if NET
+using OpenUrzednik.Core;
+using OpenUrzednik.TestCommon;
+#endif
+
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
@@ -55,4 +60,31 @@ public sealed partial class DayDirectoryTest
         result.Value.Date.ShouldBe(new DateTime(2019, 11, 21));
         Volatile.Read(ref _mappings.Value).ShouldBe(1);
     }
+
+#if NET
+    [Fact]
+    public async Task GetDayAsync_DayMapped_AllocatesOnlyTheFileCheckAndTheTask()
+    {
+        // Arrange: a mapped day. A call checks its file through the lease's path (#630), so it allocates what that check and the
+        // completed task allocate, and no path.
+        Assert.SkipWhen(ThreadAllocations.UnderStryker, ThreadAllocations.SkippedUnderStryker);
+        using var days = CreateDays();
+        using var day = await MinistryAsync();
+        (await days.ImportAsync(day, Token)).IsSuccess.ShouldBeTrue();
+        var info = (await days.GetDayAsync(MinistryDay, Token)).Value;
+        var path = MinistryPath;
+        var expected = ThreadAllocations.Measure(() =>
+        {
+            new FileInfo(path).Exists.ShouldBeTrue();
+            Task.FromResult(OpenUrzednikResult.Success(info)).IsCompleted.ShouldBeTrue();
+        });
+
+        // Act
+        var allocated = ThreadAllocations.Measure(() => days.GetDayAsync(MinistryDay, Token).IsCompleted.ShouldBeTrue());
+
+        // Assert
+        allocated.ShouldBe(expected, "a call of a mapped day builds no path (performance.md)");
+        expected.ShouldBeGreaterThan(0);
+    }
+#endif
 }
