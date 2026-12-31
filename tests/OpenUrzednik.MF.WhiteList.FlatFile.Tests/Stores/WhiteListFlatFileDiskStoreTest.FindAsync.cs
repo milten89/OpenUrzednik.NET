@@ -142,6 +142,28 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Fact]
+    public async Task FindAsync_DayMapped_SharesTheCompletedTaskOfTheSameAnswer()
+    {
+        // Arrange: the usual answers share their completed tasks (#547).
+        var (active, exempt) = await MinistryHashesAsync();
+        var (store, _) = await DiskStoreWithAsync(await MinistryAsync());
+        (await store.FindAsync(MinistryDay, [active[0]], Token)).IsSuccess.ShouldBeTrue();
+        WhiteListFlatFileHash[] exemptCandidates = [exempt[0], active[0]];
+
+        // Act
+        var found = store.FindAsync(MinistryDay, [active[1]], Token);
+        var foundAgain = store.FindAsync(MinistryDay, [active[2]], Token);
+        var exemptFound = store.FindAsync(MinistryDay, exemptCandidates, Token);
+        var exemptFoundAgain = store.FindAsync(MinistryDay, exemptCandidates, Token);
+
+        // Assert
+        foundAgain.ShouldBeSameAs(found);
+        exemptFoundAgain.ShouldBeSameAs(exemptFound);
+        (await found).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (await exemptFound).Value.ShouldBe(WhiteListFlatFileMatch.Exempt(0));
+    }
+
+    [Fact]
     public async Task FindAsync_DayMapped_AnswersWithoutCheckingTheFileAgain()
     {
         // Arrange
