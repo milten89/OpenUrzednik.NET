@@ -20,7 +20,7 @@ public sealed partial class BinaryDayValidatorTest
     private static readonly ConcurrentDictionary<string, byte[]> Files = new(StringComparer.Ordinal);
 
     // A valid file of the given lists and masks, as bytes: a copy the caller may change.
-    private static async Task<byte[]> FileAsync(byte[][] active, byte[][] exempt, params string[] masks)
+    internal static async Task<byte[]> FileAsync(byte[][] active, byte[][] exempt, params string[] masks)
     {
         var json = MinistryJson(active, exempt, masks: Masks(masks));
         if (!Files.TryGetValue(json, out var file))
@@ -35,7 +35,7 @@ public sealed partial class BinaryDayValidatorTest
         return (byte[])file.Clone();
     }
 
-    private static async Task<byte[]> FileAsync(Faker faker, int active = 5, int exempt = 3)
+    internal static async Task<byte[]> FileAsync(Faker faker, int active = 5, int exempt = 3)
         => await FileAsync(SortedHashes(faker, active), SortedHashes(faker, exempt), Mask, "XX10202525YYYYYYYYYYYYYYYY");
 
     // Both paths (one thread, and the structural checks on a second thread) check the file, and they must report the same: every test
@@ -54,7 +54,7 @@ public sealed partial class BinaryDayValidatorTest
         return await BinaryDayValidator.ValidateAsync(stream, expected ?? SampleDay, secondThread, TestContext.Current.CancellationToken);
     }
 
-    private static void ShouldBeTheSame(OpenUrzednikResult<BinaryDayInfo> actual, OpenUrzednikResult<BinaryDayInfo> expected)
+    internal static void ShouldBeTheSame(OpenUrzednikResult<BinaryDayInfo> actual, OpenUrzednikResult<BinaryDayInfo> expected)
     {
         actual.IsSuccess.ShouldBe(expected.IsSuccess);
         if (expected.IsSuccess)
@@ -77,7 +77,7 @@ public sealed partial class BinaryDayValidatorTest
         }
     }
 
-    private static long ReadInt64(byte[] file, int offset) => BinaryPrimitives.ReadInt64LittleEndian(file.AsSpan(offset));
+    internal static long ReadInt64(byte[] file, int offset) => BinaryPrimitives.ReadInt64LittleEndian(file.AsSpan(offset));
 
     // The corruption sweep (DayCorruptions): each case's outcome, or a description of it when it isn't one the case allows. A valid
     // outcome must also be the day the file holds.

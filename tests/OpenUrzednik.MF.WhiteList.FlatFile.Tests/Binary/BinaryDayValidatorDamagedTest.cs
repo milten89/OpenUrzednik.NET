@@ -2,18 +2,23 @@ using Bogus;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.MF.WhiteList.FlatFile.Binary;
+using OpenUrzednik.TestCommon;
 using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
 
+using static System.FormattableString;
+using static OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary.BinaryDayValidatorTest;
 using static OpenUrzednik.MF.WhiteList.FlatFile.Tests.FlatFileSamples;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Binary;
 
 // The check of a file with damaged blocks (#553). FileAsync(faker, 5_000, 4_200) lays out as: the active list in blocks 0 to 78 (hash
 // 5,000 ends at 4096 + 320,000), the exempt list from offset 324,096 in block 78 to 592,896 in block 143, the active index in blocks
-// 143 to 207, the exempt index in blocks 207 to 271, the masks from 1,117,184 in block 271, and the table at 1,118,208.
-public sealed partial class BinaryDayValidatorTest
+// 143 to 207, the exempt index in blocks 207 to 271, the masks from 1,117,184 in block 271, and the table at 1,118,208. A class of its own,
+// with BinaryDayValidatorTest's helpers, so that the mutation shard of BinaryDayValidator.cs doesn't run these tests and the shard of
+// BinaryDayValidator.Damaged.cs runs only these (ADR-0028).
+public sealed class BinaryDayValidatorDamagedTest
 {
     [Fact]
     public async Task ValidateDamagedAsync_FileWithoutDamage_ReturnsTheDayWithNoDamagedBlocks()
@@ -257,6 +262,38 @@ public sealed partial class BinaryDayValidatorTest
 
         // Assert
         result.Errors.Single().ShouldBeOfType<WhiteListFlatFileCountMismatchError>().ActualLength.ShouldBe(file.Length);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ValidateDamagedAsync_InASynchronizationContext_NeverResumesOnIt(bool secondThread)
+    {
+        // Arrange: library code awaits with ConfigureAwait(false), as BinaryDayValidatorTest's ValidateAsync test checks; each run makes
+        // one read late. The header and the table come first (#553), then the body as ValidateAsync reads it; a damaged block too.
+        var faker = new Faker().WithConstantSeed();
+        var file = await FileAsync(faker);
+        file[BinaryDayFormat.ActiveListOffset] ^= 0x01;
+        var counting = new YieldSchedule(0);
+        using (var stream = new YieldingStream(new MemoryStream(file), counting))
+            (await BinaryDayValidator.ValidateDamagedAsync(stream, SampleDay, secondThread, TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
+
+        for (var yieldAt = 1; yieldAt <= counting.Calls; yieldAt++)
+        {
+            var schedule = new YieldSchedule(yieldAt);
+            using var stream = new YieldingStream(new MemoryStream(file), schedule);
+            Task<OpenUrzednikResult<BinaryDayInfo>>? validate = null;
+
+            // Act
+            var posts = await CountingSynchronizationContext.CountPostsAsync(
+                () => validate = BinaryDayValidator.ValidateDamagedAsync(stream, SampleDay, secondThread, TestContext.Current.CancellationToken));
+
+            // Assert
+            posts.ShouldBe(0, Invariant($"read {yieldAt} of {counting.Calls}"));
+            (await validate!).Value.DamagedBlocks.ShouldBe([0L]);
+        }
+
+        counting.Calls.ShouldBeGreaterThan(8);
     }
 
     // Both paths, as ValidateAsync's tests run them; they must report the same, damaged blocks included. Returns the second thread's.
