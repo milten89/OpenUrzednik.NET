@@ -25,6 +25,9 @@ on:
       - 'benchmarks/compare.py'
       # The committed run section X compares.
       - 'docs/benchmarks/2026-12-31-offline-library-comparison/**'
+      - 'benchmarks/stalls.py'
+      # The committed run whose summary.md section Y checks.
+      - 'docs/benchmarks/2026-12-31-write-stalls/**'
       # What the cases copy from the checkout: every project and props file (the shard selection reads how projects link and
       # import; package_guard.py's cases take the root and src props, Directory.Packages.props and nuget.config), src/Privacy,
       # the Stryker tool manifest and the key.
