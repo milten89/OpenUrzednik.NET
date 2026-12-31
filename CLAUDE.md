@@ -22,7 +22,7 @@ dotnet test OpenUrzednik.slnx                    # all TFMs; locally only instal
 dotnet test OpenUrzednik.slnx -f net10.0         # fastest local loop
 dotnet test tests/OpenUrzednik.Nbp.Tests --filter-class "*NbpGoldPriceClientTest"
 dotnet format whitespace OpenUrzednik.slnx --verify-no-changes   # with `dotnet format style`: CI fails if either reports changes
-uv run .github/scripts/codeql_local.py                          # CI's CodeQL analysis locally (~4 min); fails on an unsuppressed result; run it when the diff touches .cs files
+uv run .github/scripts/codeql_local.py                          # CI's CodeQL analysis locally (~4 min); fails on an unsuppressed result; one run per worktree (exit 4 while another runs); run it when the diff touches .cs files
 dotnet pack OpenUrzednik.Packages.slnf -c Release    # runs package validation, as CI does
 uv run .github/scripts/check.py [--fast|--full] [--quiet] [--list]   # the local checks in one command, with a pass/fail summary (tiers below)
 ```
