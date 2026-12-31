@@ -20,7 +20,7 @@ public sealed partial class WhiteListFlatFileServiceCollectionExtensionsTest : I
     private static readonly DateTimeOffset Now = new(2019, 11, 21, 11, 0, 0, TimeSpan.Zero);
     private static readonly DateTime Day = new(2019, 11, 21);
 
-    private static readonly byte[] Archive = ReadArchive();
+    private static readonly byte[] Archive = ReadFixture("valid.7z");
 
     private readonly TempDirectory _root = new();
 
@@ -96,10 +96,10 @@ public sealed partial class WhiteListFlatFileServiceCollectionExtensionsTest : I
 
     private static string FileName(string path) => Path.GetFileName(path);
 
-    private static byte[] ReadArchive()
+    private static byte[] ReadFixture(string name)
     {
-        using var stream = typeof(WhiteListFlatFileServiceCollectionExtensionsTest).Assembly.GetManifestResourceStream("valid.7z")
-            ?? throw new InvalidOperationException("The valid.7z fixture isn't embedded.");
+        using var stream = typeof(WhiteListFlatFileServiceCollectionExtensionsTest).Assembly.GetManifestResourceStream(name)
+            ?? throw new InvalidOperationException($"The {name} fixture isn't embedded.");
         using var copy = new MemoryStream();
         stream.CopyTo(copy);
         return copy.ToArray();

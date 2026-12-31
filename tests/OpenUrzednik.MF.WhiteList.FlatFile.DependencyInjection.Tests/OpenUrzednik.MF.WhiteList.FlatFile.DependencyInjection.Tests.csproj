@@ -10,10 +10,11 @@
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
   </ItemGroup>
 
-  <!-- The flat-file tests' 7z fixture of the ministry's test day (its provenance is in Fixtures/PROVENANCE.md there), embedded under
-       its file name. -->
+  <!-- The flat-file tests' 7z fixtures of the ministry's test day (their provenance is in Fixtures/PROVENANCE.md there), embedded
+       under their file names: valid.7z, and plain-header.7z of another archive layout (#576). -->
   <ItemGroup>
     <EmbeddedResource Include="..\OpenUrzednik.MF.WhiteList.FlatFile.Tests\Fixtures\valid.7z" LogicalName="valid.7z" Link="Fixtures\valid.7z" />
+    <EmbeddedResource Include="..\OpenUrzednik.MF.WhiteList.FlatFile.Tests\Fixtures\plain-header.7z" LogicalName="plain-header.7z" Link="Fixtures\plain-header.7z" />
   </ItemGroup>
 
 </Project>
