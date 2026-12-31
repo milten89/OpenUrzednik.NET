@@ -36,7 +36,8 @@ Tiers:
            .github/workflows/scripts.yml> --offline .github/`; SKIP without uvx), CI's CodeQL analysis of the C# code
            (.github/scripts/codeql_local.py: the pinned bundle, cached outside the repository, the shared
            .github/codeql/codeql-config.yml; fails on any result without a `// codeql[<id>] <reason>` suppression, SKIP when
-           the network is unreachable; another download failure fails it) and tests/Mutation/run.py --changed-since
+           the network is unreachable; another download failure fails it, and so does its exit 4, another codeql_local.py run
+           holding this worktree's CodeQL lock: nothing was checked) and tests/Mutation/run.py --changed-since
            <base> --all (the shards the committed changes affect; with uncommitted changes, the summary says they weren't
            selected).
 
