@@ -7,7 +7,8 @@ Usage:
     uv run benchmarks/compare.py BASELINE CANDIDATE [--threshold 10] [--filter TEXT] [--metrics mean,p99,alloc] [--base-params NAME=VALUE,...]
 
 BASELINE and CANDIDATE are BenchmarkDotNet JSON exports (`*-report-full*.json`, from `--exporters json`), or folders that hold
-them (searched recursively; one file per benchmark class, as BenchmarkDotNet writes them). Benchmarks are matched by class,
+them (searched recursively; one file per benchmark class, as BenchmarkDotNet writes them). A benchmark found twice (a run folder
+whose subfolders each hold a set of the same benchmarks) is a usage error: pass the subfolder. Benchmarks are matched by class,
 method, parameters and job (the runtime), and the table shows the mean, the allocated bytes per operation and the 99th
 percentile of each, with the change in percent. The 99th percentile is computed from the measurements of the actual workload
 iterations (time per operation), since BenchmarkDotNet's export stops at P95; when an export has no measurements, P95 stands in
@@ -79,6 +80,7 @@ def load(path: Path, selected: list[str] | None = None) -> dict[str, Result]:
     if not files:
         usage_error(f"no *-report-full*.json under {path}")
     results: dict[str, Result] = {}
+    sources: dict[str, Path] = {}
     for file in files:
         try:
             report = json.loads(file.read_text(encoding="utf-8-sig"))
@@ -94,6 +96,10 @@ def load(path: Path, selected: list[str] | None = None) -> dict[str, Result]:
                 parameters = kept
             job = job_of(benchmark.get("DisplayInfo", ""))
             key = name + (f" [{parameters}]" if parameters else "") + (f" {job}" if job else "")
+            if key in sources:
+                where = f"twice in {file}" if sources[key] == file else f"in {sources[key]} and in {file}"
+                usage_error(f"{key} is {where}: pass one set of results (the subfolder, when a run folder holds several)")
+            sources[key] = file
             statistics = benchmark.get("Statistics") or {}
             memory = benchmark.get("Memory") or {}
             per_op = [

@@ -1,6 +1,6 @@
 # Benchmark runs
 
-Published runs of the flat-file benchmarks ([`benchmarks/`](../../benchmarks/README.md)), kept so later changes can be compared against them (`uv run benchmarks/compare.py <run folder> <new results>`).
+Published runs of the flat-file benchmarks ([`benchmarks/`](../../benchmarks/README.md)), kept so later changes can be compared against them (`uv run benchmarks/compare.py <run folder> <new results>`; for a run with several sets of results in subfolders, one per branch, commit or side, pass one subfolder: `compare.py` stops on a benchmark it finds twice).
 
 Each run has a folder `<yyyy-MM-dd>-<topic>/` with:
 

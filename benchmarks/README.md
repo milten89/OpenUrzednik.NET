@@ -141,7 +141,7 @@ dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- scenario a
 
 ## Comparing runs
 
-Run with `--exporters json`, then compare two runs (files or folders of `*-report-full*.json`) with [`compare.py`](compare.py) (`--base-params NAME=VALUE` pairs one parameter value of the baseline with a run that lacks the parameter, as the [library comparison](#library-comparison) does):
+Run with `--exporters json`, then compare two runs (files or folders of `*-report-full*.json`, one set of results each: a benchmark found twice stops it) with [`compare.py`](compare.py) (`--base-params NAME=VALUE` pairs one parameter value of the baseline with a run that lacks the parameter, as the [library comparison](#library-comparison) does):
 
 ```bash
 uv run benchmarks/compare.py docs/benchmarks/2026-12-14-flat-file-storage/ artifacts/benchmarks/results/ --threshold 10
