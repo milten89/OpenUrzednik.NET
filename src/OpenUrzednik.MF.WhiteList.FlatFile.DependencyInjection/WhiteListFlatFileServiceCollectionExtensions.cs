@@ -246,7 +246,9 @@ public static class WhiteListFlatFileServiceCollectionExtensions
     /// <summary>
     /// Gives the refresher a ministry archive store, a second <see cref="IWhiteListFlatFileArchiveStore"/> that keeps the ministry's
     /// original <c>.7z</c> of each downloaded day, unchanged, up to <see cref="WhiteListFlatFileOptions.MaxMinistryArchiveDays"/>
-    /// (ADR-0027); without this call the refresher keeps none. Restores never read it.
+    /// (ADR-0027); without this call the refresher keeps none. Restores read the cold cache; the refresher reads this store only for a
+    /// day whose archive in the cold cache fails its check and that neither a download nor its previous archive restores (#628), and
+    /// restoring from an original doesn't write it.
     /// </summary>
     /// <remarks>
     /// <para>
