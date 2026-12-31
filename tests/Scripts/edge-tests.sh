@@ -1724,6 +1724,10 @@ expect "X5 compare.py: a benchmark found in two files of a folder is a usage err
 expect "X5b compare.py: ... in the candidate too" 2 "is in .*/run/465/.* and in .*/run/develop/" python3 -I -B "$cmp" "$x/library.json" "$x/run"
 expect "X5c compare.py: ... and twice in one file names it once" 2 "^error: CheckComparisonBenchmarks.CheckListed .* is twice in .*/twice.json:" bash -c "$(declare -f xexport); xexport '$x/twice.json' 'CheckListed||100' 'CheckListed||110'; python3 -I -B '$cmp' '$x/twice.json' '$x/library.json'"
 expect "X5d compare.py: each subfolder alone loads (one set of results)" 0 "^1 compared" python3 -I -B "$cmp" "$x/run/develop" "$x/run/465"
+# --base-params that pairs nothing is a usage error, not a "0 compared" that exits 0 (a typo in a value, the wrong export).
+expect "X6 compare.py --base-params with a value no baseline benchmark has: exit 2, listing the baseline's parameter sets" 2 "^error: no baseline benchmark has Profile=Fast; the baseline's parameter sets: \(no parameters\), Profile=Balanced, Profile=BalancedLarge$" python3 -I -B "$cmp" "$x/package-mixed.json" "$x/library-mixed.json" --base-params Profile=Fast
+expect "X6b compare.py --base-params: baseline benchmarks that have it but none in the candidate is a usage error too" 2 "^error: --base-params Profile=Balanced pairs no benchmark: 1 baseline benchmark\(s\) have it, none of them is in the candidate$" python3 -I -B "$cmp" "$x/package.json" "$x/library-many.json" --base-params Profile=Balanced
+expect "X6c compare.py --base-params: ... but a --filter that leaves nothing of a pairing run isn't (0 compared, exit 0)" 0 "^0 compared" python3 -I -B "$cmp" "$x/package.json" "$x/library.json" --base-params Profile=Balanced --filter Nothing
 
 printf '%s\n' "${results[@]}"
 echo "== $pass passed, $fail failed, $known known failures, $skipped skipped"

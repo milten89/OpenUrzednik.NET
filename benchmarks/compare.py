@@ -20,7 +20,8 @@ only one run are listed, not counted.
 
 --base-params keeps only the baseline's benchmarks with those parameter values and leaves the parameters out of their names, so a
 parameterised run pairs with one that lacks the parameter: the library comparison (#465) pairs each profile of the package
-(`--base-params Profile=Balanced`) with the other library's single variant.
+(`--base-params Profile=Balanced`) with the other library's single variant. When it pairs no benchmark, that is a usage error (exit
+2) that names the baseline's parameter sets, since "0 compared" would pass unnoticed.
 """
 
 from __future__ import annotations
@@ -75,7 +76,8 @@ def select_parameters(parameters: str, selected: list[str]) -> str | None:
     return separator.join(item for item in items if item not in selected)
 
 
-def load(path: Path, selected: list[str] | None = None) -> dict[str, Result]:
+def load(path: Path, selected: list[str] | None = None, seen: set[str] | None = None) -> dict[str, Result]:
+    """The results of the exports under path; seen, when given, collects every benchmark's parameters before the selection."""
     files = sorted(path.rglob("*-report-full*.json")) if path.is_dir() else [path]
     if not files:
         usage_error(f"no *-report-full*.json under {path}")
@@ -89,6 +91,8 @@ def load(path: Path, selected: list[str] | None = None) -> dict[str, Result]:
         for benchmark in report.get("Benchmarks", []):
             name = f"{benchmark.get('Type', '?')}.{benchmark.get('Method', '?')}"
             parameters = benchmark.get("Parameters") or ""
+            if seen is not None:
+                seen.add(parameters)
             if selected:
                 kept = select_parameters(parameters, selected)
                 if kept is None:
@@ -168,8 +172,17 @@ def main(argv: list[str]) -> int:
     selected = [pair.strip() for pair in args.base_params.split(",") if pair.strip()]
     if any("=" not in pair for pair in selected):
         parser.error("--base-params takes NAME=VALUE pairs separated by commas")
-    base = load(args.baseline, selected)
+    seen: set[str] = set()
+    base = load(args.baseline, selected, seen)
     new = load(args.candidate)
+    if selected and not base.keys() & new.keys():
+        wanted = ",".join(selected)
+        if base:
+            usage_error(f"--base-params {wanted} pairs no benchmark: {len(base)} baseline benchmark(s) have it, none of them is in the candidate")
+        sets = sorted(seen)
+        shown = ", ".join(item or "(no parameters)" for item in sets[:10]) or "none"
+        more = f", ... ({len(sets)} in all)" if len(sets) > 10 else ""
+        usage_error(f"no baseline benchmark has {wanted}; the baseline's parameter sets: {shown}{more}")
     keys = sorted(k for k in base.keys() & new.keys() if args.filter in k)
 
     print("| Benchmark | Mean | Δ | Allocated | Δ | p99 | Δ | |")
