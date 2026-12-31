@@ -18,8 +18,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Archive;
 /// <see cref="WhiteListFlatFileOptions.AcceptOtherArchiveLayouts"/> lets through to SharpCompress.
 /// </para>
 /// <para>
-/// The ministry's file list unpacks to under 200 bytes (174 bytes on 14.12.2026), packed into 127 bytes with a 4 KiB dictionary. The
-/// parser reads only the bytes it was given and allocates nothing.
+/// The ministry's file list of 14.12.2026 unpacks to 174 bytes, packed into 127 bytes with a 4 KiB dictionary. The parser reads only
+/// the bytes it was given and allocates nothing.
 /// </para>
 /// </remarks>
 internal static class SevenZipPackedHeader
@@ -31,8 +31,8 @@ internal static class SevenZipPackedHeader
     internal const ulong MaxPackSize = 1 << 20;
 
     /// <summary>
-    /// The largest LZMA dictionary of the packed file list accepted: 1 MiB. 7-Zip 26.06 shrinks it to fit a small list: 4 KiB in the
-    /// ministry's archive of 14.12.2026 and in the fixtures.
+    /// The largest LZMA dictionary of the packed file list accepted: 1 MiB. 7-Zip shrinks it to fit a small list: 4 KiB in the
+    /// ministry's archive of 14.12.2026 and in the fixtures (7-Zip 26.06).
     /// </summary>
     internal const uint MaxDictionary = 1 << 20;
 

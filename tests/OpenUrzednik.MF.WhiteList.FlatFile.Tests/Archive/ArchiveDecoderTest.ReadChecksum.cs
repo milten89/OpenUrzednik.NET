@@ -50,7 +50,7 @@ public sealed partial class ArchiveDecoderTest
     public void ReadChecksum_NoChecksum_ReturnsTheInvalidError(int length)
     {
         // Arrange
-        using var entry = new MemoryStream(Encoding.ASCII.GetBytes(ArchiveFixtures.JsonSha512[..length]));
+        using var entry = new MemoryStream(Encoding.ASCII.GetBytes(ArchiveFixtures.JsonSha512), 0, length);
 
         // Act
         var error = ArchiveDecoder.ReadChecksum(entry, new byte[Sha512Sum.HashLength]);
