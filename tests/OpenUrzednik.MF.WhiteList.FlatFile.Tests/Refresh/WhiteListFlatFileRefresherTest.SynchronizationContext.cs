@@ -69,8 +69,8 @@ public sealed partial class WhiteListFlatFileRefresherTest
     // The download path saves the original and the cold cache's archive and trims all three stores; the binary path restores the day
     // from the cold cache's binary day file; the restore path restores it from the archive store's ministry archive; the redownload
     // path replaces an unknown archive with a download, and the previous path restores the previous archive of a damaged one instead;
-    // the original path restores a damaged archive's day from the ministry archive store's original (#628), and the healed path does
-    // too after a failed download, replacing the damaged archive with the original's encoding.
+    // the original path restores an unknown archive's day from the ministry archive store's original (#628), and the healed path a
+    // damaged archive's after a failed download, replacing the damaged archive with the original's encoding.
     private async Task<(int Posts, OpenUrzednikResult<WhiteListFlatFileRefreshResult> Result)> RefreshOnContextAsync(string path, byte[] binary,
         byte[] damaged, YieldSchedule schedule, YieldSchedule clientSchedule, bool secondThread = false)
     {
@@ -132,7 +132,13 @@ public sealed partial class WhiteListFlatFileRefresherTest
             cold.Add(Day, damaged);
             cold.AddPrevious(Day, binary);
         }
-        else if (path is "original" or "healed")
+        else if (path == "original")
+        {
+            // As in the redownload path, the client's first call is then the copy of the original.
+            cold.Add(Day, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+            ministry.Add(Day, MinistryArchive());
+        }
+        else if (path == "healed")
         {
             cold.Add(Day, damaged);
             ministry.Add(Day, MinistryArchive());
