@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Time.Testing;
 
+using OpenUrzednik.IntegrationTests.WireMock;
 using OpenUrzednik.Nbp;
 
 using WireMock.Server;

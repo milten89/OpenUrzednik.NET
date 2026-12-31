@@ -1,78 +1,11 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
+using OpenUrzednik.TestCommon;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Hosting.Tests;
-
-/// <summary>
-/// Items one side produces and the test takes in order, without polling: a take waits for the next item, and a take of an item already
-/// there completes at once. The waits complete asynchronously, so the producer never runs the test's code.
-/// </summary>
-internal sealed class SignalQueue<T>
-{
-    private readonly object _gate = new();
-    private readonly Queue<T> _items = new();
-    private readonly Queue<TaskCompletionSource<T>> _waiters = new();
-
-    public int Count
-    {
-        get
-        {
-            lock (_gate)
-                return _items.Count;
-        }
-    }
-
-    public void Add(T item)
-    {
-        TaskCompletionSource<T>? waiter = null;
-        lock (_gate)
-        {
-            if (_waiters.Count > 0)
-                waiter = _waiters.Dequeue();
-            else
-                _items.Enqueue(item);
-        }
-
-        waiter?.SetResult(item);
-    }
-
-    public Task<T> TakeAsync()
-    {
-        lock (_gate)
-        {
-            if (_items.Count > 0)
-                return Task.FromResult(_items.Dequeue());
-
-            var waiter = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _waiters.Enqueue(waiter);
-            return waiter.Task;
-        }
-    }
-}
-
-/// <summary>
-/// A fake clock that also reports each timer's due time as it is created, so a test can wait for the service to start waiting, check
-/// how long it waits, and advance the clock by exactly that much. <see cref="ShortenTimers"/> makes the timers fire early.
-/// </summary>
-internal sealed class TimerRecordingTimeProvider(DateTimeOffset start) : FakeTimeProvider(start)
-{
-    /// <summary>The due time of each timer created, as requested.</summary>
-    public SignalQueue<TimeSpan> Timers { get; } = new();
-
-    /// <summary>When set, the due time each timer gets instead of the requested one.</summary>
-    public Func<TimeSpan, TimeSpan>? ShortenTimers { get; set; }
-
-    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-    {
-        var timer = base.CreateTimer(callback, state, ShortenTimers is null ? dueTime : ShortenTimers(dueTime), period);
-        Timers.Add(dueTime);
-        return timer;
-    }
-}
 
 /// <summary>One call of <see cref="ScriptedRefresher"/>: the day asked for, and the result the test gives it.</summary>
 internal sealed class RefreshCall(DateTime date, CancellationToken cancellationToken)
@@ -102,7 +35,7 @@ internal sealed class RefreshCall(DateTime date, CancellationToken cancellationT
 /// </summary>
 internal sealed class ScriptedRefresher : IWhiteListFlatFileRefresher
 {
-    public SignalQueue<RefreshCall> Calls { get; } = new();
+    public Signals<RefreshCall> Calls { get; } = new();
 
     public Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RefreshAsync(CancellationToken cancellationToken = default)
         => throw new NotSupportedException("The daily refresh asks for its own date.");
