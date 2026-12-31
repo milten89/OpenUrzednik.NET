@@ -15,7 +15,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
 /// Gets one day of the MF White List flat file as a verified <see cref="WhiteListFlatFileDay"/> (ADR-0027): downloads the ministry's
-/// daily 7z archive (<see cref="DownloadAsync(DateTime, CancellationToken)"/>), or opens an archive (<see cref="OpenArchiveAsync"/>) or a binary day file
+/// daily 7z archive (<see cref="DownloadAsync(DateTime, CancellationToken)"/>), or opens an archive (<see cref="OpenArchiveAsync(DateTime, Stream, CancellationToken)"/>) or a binary day file
 /// (<see cref="OpenBinaryAsync"/>) kept elsewhere. Each method checks the data, decodes it into a working file in the work directory and
 /// returns the day over that file; disposing the day deletes it.
 /// </summary>
@@ -186,8 +186,16 @@ public sealed class WhiteListFlatFileDownloadClient
     {
         ThrowIfNotReadable(archive, nameof(archive));
 
-        return OpenArchiveCoreAsync(date, archive, cancellationToken);
+        return OpenArchiveCoreAsync(date, archive, kept: null, cancellationToken);
     }
+
+    /// <summary>
+    /// Opens an archive as <see cref="OpenArchiveAsync(DateTime, Stream, CancellationToken)"/> does and, when it passes, hands its copy
+    /// in the work directory over to <paramref name="kept"/> instead of deleting it, so the refresher can encode the day from the ministry
+    /// archive store's original for the archive store (#628, ADR-0027).
+    /// </summary>
+    internal Task<OpenUrzednikResult<WhiteListFlatFileDay>> OpenArchiveAsync(DateTime date, Stream archive, KeptArchive kept, CancellationToken cancellationToken)
+        => OpenArchiveCoreAsync(date, archive, kept, cancellationToken);
 
     /// <summary>
     /// Opens a day kept in the library's binary day file (the binary archive format): copies it into the work directory and checks it
@@ -317,24 +325,21 @@ public sealed class WhiteListFlatFileDownloadClient
 
         traceSpan.SetTag("mf_white_list_flat_file.archive_length", download.Value.Length);
         var decoded = await DecodeArchiveAsync(nameof(DownloadAsync), archive, day, traceSpan, cancellationToken).ConfigureAwait(false);
-        if (kept is not null && decoded.IsSuccess)
-        {
-            archive.Position = 0;
-            kept.Keep(archive);
-            guard.Release();
-        }
-
+        KeepIfDecoded(kept, decoded, guard);
         return operation.Complete(decoded);
     }
 
-    private async Task<OpenUrzednikResult<WhiteListFlatFileDay>> OpenArchiveCoreAsync(DateTime date, Stream source, CancellationToken cancellationToken)
+    private async Task<OpenUrzednikResult<WhiteListFlatFileDay>> OpenArchiveCoreAsync(DateTime date, Stream source, KeptArchive? kept,
+        CancellationToken cancellationToken)
     {
         var day = DateOnly.FromDateTime(date);
         using var operation = _connection.StartOperation("mf_white_list_flat_file.download.open_archive");
         var traceSpan = operation.Span;
         traceSpan.SetTagIfRecording("mf_white_list_flat_file.date", day, static d => d.ToIso8601String());
 
-        using var archive = CreateWorkFile(WorkFilePath(day, ArchiveExtension), FileOptions.DeleteOnClose);
+        // Deleted when it is disposed, as the download's archive is, unless a caller keeps it.
+        using var guard = new DisposeGuard<Stream>(CreateWorkFile(WorkFilePath(day, ArchiveExtension), FileOptions.DeleteOnClose));
+        var archive = guard.Value;
         var length = await CopyAsync(source, archive, MaxArchiveLength, cancellationToken).ConfigureAwait(false);
         if (length < 0)
         {
@@ -343,7 +348,21 @@ public sealed class WhiteListFlatFileDownloadClient
         }
 
         traceSpan.SetTag("mf_white_list_flat_file.archive_length", length);
-        return operation.Complete(await DecodeArchiveAsync(nameof(OpenArchiveAsync), archive, day, traceSpan, cancellationToken).ConfigureAwait(false));
+        var decoded = await DecodeArchiveAsync(nameof(OpenArchiveAsync), archive, day, traceSpan, cancellationToken).ConfigureAwait(false);
+        KeepIfDecoded(kept, decoded, guard);
+        return operation.Complete(decoded);
+    }
+
+    // Hands the archive the guard holds over to `kept`, from its start, when a caller keeps it and the archive passed.
+    private static void KeepIfDecoded(KeptArchive? kept, OpenUrzednikResult<WhiteListFlatFileDay> decoded, DisposeGuard<Stream> guard)
+    {
+        if (kept is null || decoded.IsFailure)
+            return;
+
+        var archive = guard.Value;
+        archive.Position = 0;
+        kept.Keep(archive);
+        guard.Release();
     }
 
     private async Task<OpenUrzednikResult<WhiteListFlatFileDay>> OpenBinaryCoreAsync(DateTime date, Stream source, bool acceptDamagedBlocks,

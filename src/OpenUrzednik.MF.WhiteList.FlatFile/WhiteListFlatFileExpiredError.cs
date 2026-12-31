@@ -8,7 +8,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <summary>
 /// The flat-file host answered <c>404 Not Found</c> for a day more than 30 days before today (by the Warsaw calendar): the ministry
 /// keeps only the archives of the last 30 days, so it deleted this one (ADR-0027). Retrying won't help; a day kept in an archive store
-/// can still be opened with <see cref="WhiteListFlatFileDownloadClient.OpenArchiveAsync"/>. It is an <see cref="HttpNotFoundError"/>,
+/// can still be opened with <see cref="WhiteListFlatFileDownloadClient.OpenArchiveAsync(DateTime, Stream, CancellationToken)"/>. It is an <see cref="HttpNotFoundError"/>,
 /// so <c>is NotFoundError</c> and the status code work as for any provider, and it carries the requested day.
 /// </summary>
 /// <remarks>
