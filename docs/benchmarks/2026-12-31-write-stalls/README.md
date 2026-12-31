@@ -6,7 +6,7 @@ The night run behind [#548](https://github.com/milten89/OpenUrzednik.NET/issues/
 
 Defender's real-time scanning of the written file doesn't cause the stalls. In the folder Defender excludes (step 2) the writes still stalled, up to 5.4 s, with the same signature as in the scanned folder: 95 % of the stall in the flush to the disk (the median over the stalled iterations), a disk write latency of about 11 ms against 0.3 ms, and Defender's engine at its background rate. Whether Defender adds to how often they happen isn't settled. Step 2 had fewer iterations above 1 s than steps 1 and 3 in 5 of its 6 cases (12 in total, against 39 and 66), but that is one night, a weak sign test, with steps 1 and 3 already 1.7× apart and an order nobody controlled ([Defender: step 2 against steps 1 and 3](#defender-step-2-against-steps-1-and-3)).
 
-The leading explanation is the maintainer's hypothesis, not proven by this run: the stalls are the drive itself. When its fast write cache is full, it writes to its slow memory, and the flush waits for that ([Hypothesis: the drive's write cache](#hypothesis-the-drives-write-cache)). What the run does show:
+The stalls happen while the drive answers the flush, and no other cause the run tested explains them. The maintainer's hypothesis is that the drive's fast write cache fills and the flush waits for the slow memory; the data only partly supports it ([Hypothesis: the drive's write cache](#hypothesis-the-drives-write-cache)). What the run does show:
 
 - the stalls are in the flush (`FlushFileBuffers`), with the disk's write latency and queue up; only 3 of the 121 iterations above 1 s had writes over 1 s before the flush;
 - the modes that don't end in a flush of 238 MB of cached writes had no stall in their 60 measured iterations: `WriteThrough` (the same bytes reach the disk during the writes, and the flush finds nothing left), `LazyWrite` and `NoDiskFlush`;
@@ -17,19 +17,23 @@ Besides the stalls, the flush has a second, slower state: about 670 ms per write
 
 ## Hypothesis: the drive's write cache
 
-The maintainer's hypothesis (31.12.2026), not proven: the drive causes the stalls.
+The maintainer's hypothesis (31.12.2026), not proven: the drive causes the stalls. The data only partly supports it.
 
-- The logs' headers name the disk `CT500P3PSSD8`; by its name a Crucial P3 Plus 500 GB. [StorageReview's review of the 4 TB P3 Plus](https://www.storagereview.com/review/crucial-p3-plus-ssd-review) says the P3 Plus line uses QLC NAND (Crucial doesn't say so) and a Phison E21T controller, and mentions "dynamic write acceleration". It says nothing about the size of a write cache or the speed after it, and no source read for this write-up does: the 500 GB model's cache size and post-cache speed are unknown.
+- The logs' headers name the disk `CT500P3PSSD8`; by its name a Crucial P3 Plus 500 GB. [StorageReview's review of the 4 TB P3 Plus](https://www.storagereview.com/review/crucial-p3-plus-ssd-review) says the P3 Plus line uses QLC NAND (StorageReview notes that Crucial doesn't say so) and a Phison E21T controller, and mentions "dynamic write acceleration". It says nothing about the size of a write cache or the speed after it, and no source read for this write-up does: the 500 GB model's cache size and post-cache speed are unknown.
 - The volume was about 73 % full: 136 GB free of 498.8 GB in the logs' headers during the run, and 127 GB free of 465 GB in binary units when read on 31.12.2026 after the run. If the cache is sized from the free space, a fuller drive has less of it; that is part of the assumption below.
 - The hypothesis assumes, and no source read confirms for this model, a fast write cache that fills and is followed by writes at QLC speed: once it is full, the 238 MB a write leaves in the file cache goes to the slow memory, and `FlushFileBuffers` waits until it is there.
 
 What in this run fits it:
 
 - The stalls are in the flush, at a disk write latency of about 11 ms against 0.3 ms, with Defender at its background rate, in the excluded folder too.
-- Step 2 had far fewer stalls (12 iterations above 1 s, against 39 and 66), and it started right after step 1's `BinaryRestore` `Cooldown30s` case, whose 30 s pauses left the drive mostly idle for 42 minutes: time to empty its cache. Within step 2 the stalls came back towards its end (above 1 s, in its order: 0, 2, 0, 3, 0 with all 60 iterations in the slow state, then 7).
-- `NoDiskFlush`'s warm-up stall (Caveats): the writes took 1,004 ms while the dirty cache grew by only 68 MB and 72 MB went to the disk. Its disk write latency was 0.3 ms, though, so it shows the file cache holding the writes back, not the drive slowing.
+- Step 2 had far fewer stalls (12 iterations above 1 s, against 39 and 66), and it started right after step 1's `BinaryRestore` `Cooldown30s` case, whose 30 s pauses left the drive mostly idle for 42 minutes: time to empty its cache. Within step 2 the stalls came back towards its end (measured iterations above 1 s, in its order: 0, 2, 0, 3, 0 with all 60 in the slow state and two warm-up stalls, then 7).
 
-What doesn't fit easily: `WriteThrough` wrote the same 238 MB per write to the drive, right after `LazyWrite`'s writes, and never stalled (one run, in step 1 only). A drive whose cache was full would slow those writes too.
+What doesn't fit:
+
+- The cooldowns didn't remove the stalls, and the branch's own decision rules ([Write stalls](../../../benchmarks/README.md#write-stalls)) say a backlog in the device's write cache would drain in them. `JsonDecode` `Cooldown30s` stalled in 4 measured iterations (5.5, 5.7, 1.7 and 2.3 s), each after a 30 s pause with 2.7 to 24.9 MB of other writes to the disk in it; step 2's `BinaryRestore` `Cooldown5s` stalled in 7. Only `BinaryRestore` `Cooldown30s` had none.
+- Step 1's `BinaryRestore` `Package` came right after `JsonDecode` `Cooldown30s`, 42 minutes of mostly idle drive as well, and still stalled at its 13th write (1,576 ms). That weakens the argument that step 2 had fewer stalls because the drive had idled before it.
+- `LazyWrite` sent a median of 233 MB per iteration to the drive (16.9 GB over the case's two launches) at a median write latency of 0.31 ms with no iteration above 506 ms, and `WriteThrough`, right after it, wrote the same 238 MB per write and never stalled (one run each, in step 1 only). A drive whose cache was full would slow those writes too.
+- `NoDiskFlush`'s warm-up stall (Caveats) was in the writes at a disk write latency of 0.3 ms, while the dirty cache grew by only 68 MB and 72 MB went to the disk: the file cache held the writes back, not the drive.
 
 What would test it: the same cases on another disk. The benchmark VM on geralt has a Samsung Pro SSD as its storage (the maintainer), and [#618](https://github.com/milten89/OpenUrzednik.NET/issues/618) plans that measurement.
 
@@ -40,7 +44,7 @@ What would test it: the same cases on another disk. The benchmark VM on geralt h
 - Windows 11 (10.0.26300.10253), .NET SDK 11.0.101, BenchmarkDotNet 0.15.8, .NET 10.0.16 only (the cause is the operating system's or the disk's, which both runtimes share).
 - Data: the real day 2026-12-14 (3,349,272 active and 349,067 exempt hashes).
 - Code: `7cbbf6d` on `chore/548-benchmark-write-stalls` (`develop` merged in before the night).
-- Defender: real-time protection on in every run. The maintainer recorded Defender's exclusions (`(Get-MpPreference).ExclusionPath`) on 30.12.2026 at 18:17, with `C:\oun-stalls` among them; the runs aren't elevated and log "folder excluded: unknown". The cache folder's work directory (`%LOCALAPPDATA%\OpenUrzednik\benchmarks\real\work\WriteStallBenchmarks`) isn't under any excluded path.
+- Defender: real-time protection on in every run. The maintainer recorded Defender's exclusions (`(Get-MpPreference).ExclusionPath`) on 30.12.2026 at 18:17, with `C:\oun-stalls` among them (the list isn't published); the runs aren't elevated and log "folder excluded: unknown". The cache folder's work directory (`%LOCALAPPDATA%\OpenUrzednik\benchmarks\real\work\WriteStallBenchmarks`) isn't under any excluded path.
 - Times are Warsaw time; the logs' `utc` column and file names are UTC.
 
 | Step | Folder | Cases | Time |
@@ -54,6 +58,7 @@ The #465 comparison ran on the machine before step 1 and ended at 05:32. Nothing
 ## Files
 
 - `night-1-all/`, `night-2-excluded/`, `night-3-again/`: BenchmarkDotNet's `*-report-github.md` and `*-report-full-compressed.json`, and the per-iteration logs (`<Source>-<Mode>-net10-<time>-<pid>.csv`, one per case and launch).
+- Each log's `# work directory:` line was rewritten from the user's profile path to `%LOCALAPPDATA%\…` before publishing, as the code writes it since `bba5332`; nothing else in the logs changed.
 - `summary.md`: `stalls.py`'s summary of the three runs, the same as the night's own. To make it again:
 
 ```bash
@@ -77,13 +82,13 @@ dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- run @job -
 uv run stalls.py ..\artifacts\benchmarks\stalls | Out-File -Encoding utf8 ..\artifacts\benchmarks\stalls\summary.md
 ```
 
-`stalls.py` writes to its standard output, which the night's script sent to `summary.md`, so the night's log shows nothing for that step.
+`stalls.py` writes to its standard output, which the night's script sent to `summary.md` with `Out-File` where [Overnight diagnosis](../../../benchmarks/README.md#overnight-diagnosis) uses `>`: the script also copied every step's output to its log with `Tee-Object`, and the summary went to the file only, so the night's log shows nothing for that step. The output is the same.
 
 ## Results
 
 ### Every case in the three steps
 
-BenchmarkDotNet's mean and P95 leave out the iterations its default outlier rule removes (`RemoveUpper`), and that drops some or all of a case's stalls: step 1's `BinaryRestore` `Package` shows 464.8 ±82.33 ms there against a mean of 703 ms over all its iterations. Of the iterations above 1 s, BenchmarkDotNet keeps some in 6 cases: step 1's `JsonDecode` `KeepFiles` (10 of 15) and `Cooldown5s` (1 of 6), step 3's `JsonDecode` `Package` (13 of 19) and `Cooldown5s` (4 of 5), and its `BinaryRestore` `Package` (5 of 13) and `KeepFiles` (10 of 15); it removes all of them in every other case. The table therefore comes from the logs: the 60 iterations BenchmarkDotNet measured (rows 12 to 41 of each launch's log), none removed. The P95 interpolates between ranks. "Flush > 300 ms" counts the iterations in the slow state or in a stall. BenchmarkDotNet's mean ± error (half of the 99.9 % confidence interval) is in the last column.
+BenchmarkDotNet's mean and P95 leave out the iterations its default outlier rule removes (`RemoveUpper`), and that drops some or all of a case's stalls: step 1's `BinaryRestore` `Package` shows 464.8 ±82.33 ms there against a mean of 703 ms over all its iterations. Of the iterations above 1 s, BenchmarkDotNet keeps some in 6 cases: step 1's `JsonDecode` `KeepFiles` (10 of 15) and `Cooldown5s` (1 of 6), step 3's `JsonDecode` `Package` (13 of 19) and `Cooldown5s` (4 of 5), and its `BinaryRestore` `Package` (5 of 13) and `KeepFiles` (10 of 15); it removes all of them in every other case. The table therefore comes from the logs: the 60 iterations BenchmarkDotNet measured (`sequence` 12 to 41 in each launch's log, its lines 21 to 50), none removed. The P95 interpolates between ranks. "Flush > 300 ms" counts the iterations in the slow state or in a stall. BenchmarkDotNet's mean ± error (half of the 99.9 % confidence interval) is in the last column.
 
 | Source | Mode | Step | Mean (ms) | Median (ms) | P95 (ms) | Max (ms) | > 1 s | > 2 s | Flush > 300 ms | BenchmarkDotNet mean (ms) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -135,7 +140,7 @@ Iterations above 1 s, of 60:
 | `JsonDecode` | `KeepFiles` | 15 | 2 | 13 |
 | `JsonDecode` | `Cooldown5s` | 6 | 0 | 5 |
 | `BinaryRestore` | `Package` | 6 | 3 | 13 |
-| `BinaryRestore` | `KeepFiles` | 9 | 0 (all 60 in the slow state) | 15 |
+| `BinaryRestore` | `KeepFiles` | 9 | 0 (all 60 in the slow state; two warm-up stalls of 4.5 and 4.1 s in the second launch) | 15 |
 | `BinaryRestore` | `Cooldown5s` | 1 | 7 | 1 |
 
 | Iterations | Step 1 | Step 2 (excluded) | Step 3 |
@@ -170,4 +175,4 @@ Steps 1 and 3 ran the same 6 cases in the same folder, about 2½ hours apart. Th
 - The exclusion was recorded the evening before; no elevated check ran during the night. The background Defender CPU was the same in all three steps, which says nothing either way.
 - The launches after the three disturbed idle pauses (Environment) stalled, and so did undisturbed ones: they hold 5 of the 6 iterations above 1 s of step 1's `JsonDecode` `Cooldown5s`, 2 of 4 of its `Cooldown30s` and 6 of 13 of step 3's `JsonDecode` `KeepFiles`. Step 2 had no disturbed pause.
 - Outside the measured iterations: `NoDiskFlush`'s first launch had one warm-up of 1,214 ms, 1,004 ms of it in the writes, with no flush (0.2 ms), the dirty cache growing from 238 to 306 MB and 72 MB written to the disk at 0.3 ms latency: a stall in the writes, not in a flush. `summary.md` lists 4 `LazyWrite` stalls up to 506 ms: three warm-ups at the first launch's start (367 to 416 ms, 187 to 240 ms of them in the check before the close) and one measured iteration (506 ms, 431 ms in the writes, with 1.5 GB of dirty cache). None of them is above 1 s.
-- PowerShell printed "Nie można przetworzyć kodu XML ze strumienia „Error”…" (it couldn't parse a child process's error stream as CLIXML) once per launch. Every step exited with 0, and every case has its 60 measurements and its logs.
+- PowerShell printed "Nie można przetworzyć kodu XML ze strumienia „Error”…" once per launch: it came from the benchmark's PowerShell probe (the Defender check), whose error stream the night's PowerShell couldn't parse as CLIXML. `bba5332`, after the night, turns the probe's progress off and keeps its error stream off the console unless it fails. Every step exited with 0, and every case has its 60 measurements and its logs.

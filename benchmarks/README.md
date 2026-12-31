@@ -189,9 +189,10 @@ The night measures the cases on the cache folder's volume, then the cases that c
 ```powershell
 New-Item -ItemType Directory C:\oun-stalls
 Add-MpPreference -ExclusionPath C:\oun-stalls
-# The check: the folder is listed. The runs log "folder excluded: unknown" (they aren't elevated), so this file is the record.
+# The check: True when the folder is listed. The runs log "folder excluded: unknown" (they aren't elevated), so this file is the record.
+# It holds only the check, not the exclusion list, and isn't published with the run.
 New-Item -ItemType Directory -Force artifacts\benchmarks\stalls | Out-Null
-(Get-MpPreference).ExclusionPath | Out-File -Encoding utf8 artifacts\benchmarks\stalls\defender-exclusions.txt
+(Get-MpPreference).ExclusionPath -contains 'C:\oun-stalls' | Out-File -Encoding utf8 artifacts\benchmarks\stalls\defender-check.txt
 ```
 
 A trusted Dev Drive is the other way to the same answer, also a change to the system for the maintainer: Defender scans it in performance mode, after the file operation instead of during it ([Microsoft Learn](https://learn.microsoft.com/defender-endpoint/microsoft-defender-endpoint-antivirus-performance-mode)); `fsutil devdrv query <letter>:` as administrator shows its trust. It also changes the file system (ReFS, which the logs' header names), so the exclusion is the cleaner control.
@@ -242,7 +243,7 @@ One of the sanity runs (`BinaryRestore` with `Package`, while other builds ran o
 | The processor (power or thermal) | The writes stretch with a low CPU clock and a low disk latency. |
 | Drift over the night | Step 3's `Package` differs from step 1's: read steps 2 and 3 against each other, not against step 1. |
 
-The night of 31.12.2026 ruled out Defender's scanning of the written file as the cause (the excluded folder stalled too; whether it adds to how often they happen isn't settled) and placed the stalls in the flush, with the disk's write latency up; the leading hypothesis, not proven, is the drive's own write cache filling ([the run](../docs/benchmarks/2026-12-31-write-stalls/README.md)).
+The night of 31.12.2026 ruled out Defender's scanning of the written file as the cause (the excluded folder stalled too; whether it adds to how often they happen isn't settled) and placed the stalls in the flush, with the disk's write latency up; the maintainer's hypothesis, the drive's own write cache filling, is not proven and the data only partly supports it ([the run](../docs/benchmarks/2026-12-31-write-stalls/README.md)).
 
 ## Adding a store
 
