@@ -4,9 +4,7 @@
     <Description>Unofficial Microsoft.Extensions.Hosting background service for the OpenUrzednik.NET MF White List flat file: refreshes the day after the ministry publishes it each night (Warsaw time), retries with backoff and logs each attempt.</Description>
     <PackageTags>MF;WhiteList;BialaLista;FlatFile;VAT;Hosting;BackgroundService;Poland;Gov</PackageTags>
     <OpenUrzednikPackageIcon>icon-mf.png</OpenUrzednikPackageIcon>
-    <!-- Not packable until the flat-file packages are released together (ADR-0027, #361): every merge into develop publishes previews
-         of all packable projects. No release yet, so there is no baseline to validate against. -->
-    <IsPackable>false</IsPackable>
+    <!-- No release yet, so there is no baseline to validate against; the back-merge after the first release removes this line. -->
     <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
     <!-- The only package ADR-0027 allows the hosting package; src/Directory.Build.targets checks the list. -->
     <OpenUrzednikAllowedPackageReferences>Microsoft.Extensions.Hosting.Abstractions</OpenUrzednikAllowedPackageReferences>

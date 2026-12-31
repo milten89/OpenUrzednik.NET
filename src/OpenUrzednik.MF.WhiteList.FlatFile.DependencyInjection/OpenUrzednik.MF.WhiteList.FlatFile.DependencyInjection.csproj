@@ -4,9 +4,7 @@
     <Description>Unofficial Microsoft.Extensions.DependencyInjection registration for the OpenUrzednik.NET MF White List flat file: the verifier, the download client, the refresher and the disk stores, with validated options, logging, tracing and metrics; any store, archive format or retention policy swapped in one line.</Description>
     <PackageTags>MF;WhiteList;BialaLista;FlatFile;VAT;DependencyInjection;HttpClientFactory;Poland;Gov</PackageTags>
     <OpenUrzednikPackageIcon>icon-mf.png</OpenUrzednikPackageIcon>
-    <!-- Not packable until the flat-file packages are released together (ADR-0027, #360): every merge into develop publishes previews
-         of all packable projects. No release yet, so there is no baseline to validate against. -->
-    <IsPackable>false</IsPackable>
+    <!-- No release yet, so there is no baseline to validate against; the back-merge after the first release removes this line. -->
     <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
     <!-- The packages ADR-0024 allows an integration package; src/Directory.Build.targets checks the list. -->
     <OpenUrzednikAllowedPackageReferences>Microsoft.Extensions.Http;Microsoft.Extensions.Options;Polly.Core</OpenUrzednikAllowedPackageReferences>

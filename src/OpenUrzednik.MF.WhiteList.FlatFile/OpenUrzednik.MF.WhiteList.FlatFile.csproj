@@ -4,9 +4,7 @@
     <Description>Unofficial .NET reader of the Polish Ministry of Finance VAT White List flat file (plik płaski): checks a NIP and bank account against the daily 7z archive without calling the API. Not affiliated with the Ministry of Finance.</Description>
     <PackageTags>MF;WhiteList;BialaLista;FlatFile;VAT;NIP;Poland;Gov</PackageTags>
     <OpenUrzednikPackageIcon>icon-mf.png</OpenUrzednikPackageIcon>
-    <!-- Not packable until the package has a usable API (ADR-0016, ADR-0027): every merge into develop publishes previews of all
-         packable projects. No release yet, so there is no baseline to validate against. -->
-    <IsPackable>false</IsPackable>
+    <!-- No release yet, so there is no baseline to validate against; the back-merge after the first release removes this line. -->
     <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
     <!-- The packages approved for this provider variant (src/Directory.Build.targets checks the list): SharpCompress, the 7z reader
          (ADR-0024), and System.IO.Hashing, the checksums: the binary day file's XXH128 (#486) and the 7z start header's CRC-32 (ADR-0027). -->
