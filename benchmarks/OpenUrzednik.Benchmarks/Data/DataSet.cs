@@ -77,6 +77,9 @@ internal sealed class DataSet
     /// <summary>The scratch folder of benchmarks and scenarios, on the same volume as the data (a rename stays a rename).</summary>
     internal string WorkDirectory => Path.Join(Directory, "work");
 
+    /// <summary>How a library store's folder under <see cref="WorkDirectory"/> starts (<c>LibraryStore</c>).</summary>
+    internal const string LibraryStoreFolderPrefix = "library-";
+
     internal bool HasArchive => File.Exists(ArchivePath);
 
     internal long ListBytes => (ActiveCount + ExemptCount) * 64;
@@ -174,6 +177,36 @@ internal sealed class DataSet
         System.IO.Directory.CreateDirectory(directory);
         PathUtil.EmptyDirectory(directory);
         return directory;
+    }
+
+    /// <summary>
+    /// Deletes the folders under the work folder whose names start with one of <paramref name="prefixes"/>: those a killed process left
+    /// (a library store's <c>library-…</c>, the comparison's <c>memory-…</c>). Call it before a run starts its processes, never while
+    /// another run uses the data set. A folder still in use stays and is reported.
+    /// </summary>
+    internal void DeleteLeftoverWorkFolders(params string[] prefixes)
+    {
+        if (!System.IO.Directory.Exists(WorkDirectory))
+            return;
+
+        foreach (var directory in System.IO.Directory.GetDirectories(WorkDirectory))
+        {
+            var name = Path.GetFileName(directory);
+            if (!prefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal)))
+                continue;
+            try
+            {
+                System.IO.Directory.Delete(directory, recursive: true);
+            }
+            catch (IOException exception)
+            {
+                Console.WriteLine("// Left " + directory + ": " + exception.Message);
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                Console.WriteLine("// Left " + directory + ": " + exception.Message);
+            }
+        }
     }
 
     internal string Describe()

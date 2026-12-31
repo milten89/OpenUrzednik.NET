@@ -56,8 +56,9 @@ public class VerifierBenchmarks : DataBenchmark
     public WhiteListFlatFileCheckResult CheckNip()
         => _verifier!.CheckNipAsync(ChainInputs.BenchmarkNip, _store!.Day).GetAwaiter().GetResult().EnsureSuccess();
 
-    // A made-up account at the given bank with valid check digits (ISO 13616: 98 minus the remainder of BBAN + "PL00" by 97).
-    private static string AccountAt(string bank)
+    // A made-up account at the given bank with valid check digits (ISO 13616: 98 minus the remainder of BBAN + "PL00" by 97); also the
+    // comparison's miss at the bank with the most masks (#465).
+    internal static string AccountAt(string bank)
     {
         var bban = bank + "0000071219812874";
         var remainder = 0;

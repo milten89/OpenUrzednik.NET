@@ -12,12 +12,12 @@ You measure performance changes in OpenUrzednik.NET for the session that delegat
 
 The brief names the issue, what to compare (two commits or branches, or the alternatives in one build), the data set (`synthetic` with seed and scale, or the real day), the job and the runtimes, and the worktree to use. If it doesn't say what to compare, report that instead of guessing.
 
-`benchmarks/README.md` is your manual: requirements (the .NET 11 SDK for `run`, 7-Zip), data preparation (`prepare`), `verify`, `run`, the scenarios (`scenario`), the memory cap, the cold page cache, `compare.py`, and a comparison with a third-party library once one lands (#465), with its own commands and its memory and disk measurements. Read it first; this file doesn't repeat it.
+`benchmarks/README.md` is your manual: requirements (the .NET 11 SDK for `run`, 7-Zip), data preparation (`prepare`), `verify`, `run`, the scenarios (`scenario`), the memory cap, the cold page cache, `compare.py` (`--base-params` for the library comparison), and the library comparison with PolishOpenData.BialaLista.Offline (#465): `pairs`, `memory` and the other library's project, `OpenUrzednik.Benchmarks.ThirdParty`. Read it first; this file doesn't repeat it.
 
 ## What you may change
 
 - Benchmarks and their infrastructure in `benchmarks/`, and a run's folder under `docs/benchmarks/` with its row in `docs/benchmarks/README.md`.
-- Nothing in `src/` or `tests/`. A prototype of a library change that a benchmark needs lives in `benchmarks/` (as the `Alternatives/` folders do) or comes from the `implementer` agent's commit. The benchmarks project's packages are its own (`benchmarks/README.md`); a new package anywhere else is a stop-and-report.
+- Nothing in `src/` or `tests/`. A prototype of a library change that a benchmark needs lives in `benchmarks/` (as the `Alternatives/` folders do) or comes from the `implementer` agent's commit. The benchmark projects' packages are their own (`OpenUrzednik.Benchmarks` and `OpenUrzednik.Benchmarks.ThirdParty`, `benchmarks/README.md`); a new package anywhere else is a stop-and-report.
 
 ## Run
 

@@ -50,17 +50,40 @@ internal static class BenchmarkRunner
             return 2;
         }
 
-        // One folder of write-stall logs per run command, which BenchmarkDotNet's child processes inherit (#548).
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Benchmarks.WriteStallBenchmarks.RunVariable)))
-            Environment.SetEnvironmentVariable(Benchmarks.WriteStallBenchmarks.RunVariable, "run-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
-
         IConfig config = DefaultConfig.Instance.WithArtifactsPath(DefaultArtifactsPath());
         foreach (var moniker in newRuntimes)
             config = config.AddJob(NewRuntimeJob(job, moniker));
 
-        Console.WriteLine("Data set: " + (DataSet.TryOpenCurrent()?.Describe() ?? DataSet.CurrentName + " (not prepared: run prepare first)"));
+        var data = DataSet.TryOpenCurrent();
+        Console.WriteLine("Data set: " + (data?.Describe() ?? DataSet.CurrentName + " (not prepared: run prepare first)"));
+
+        // A killed run's library stores, and the work folders runs before #465 named after BenchmarkDotNet's generated classes.
+        data?.DeleteLeftoverWorkFolders(DataSet.LibraryStoreFolderPrefix, "Runnable_");
         var summaries = BenchmarkSwitcher.FromAssembly(typeof(BenchmarkRunner).Assembly).Run(arguments, config);
         return summaries.Any(summary => summary.HasCriticalValidationErrors || summary.Reports.Any(report => !report.Success)) ? 1 : 0;
+    }
+
+    /// <summary>
+    /// Applies <c>--cache</c> and <c>--data</c> to the environment, so BenchmarkDotNet's child processes inherit them, and returns the rest
+    /// for BenchmarkDotNet.
+    /// </summary>
+    internal static string[] ApplyDataOptions(string[] args)
+    {
+        var rest = new List<string>();
+        var index = 0;
+        while (index < args.Length)
+        {
+            if ((args[index] == "--cache" || args[index] == "--data") && index + 1 < args.Length)
+            {
+                DataSet.ApplyOptions(CommandOptions.Parse([args[index], args[index + 1]]));
+                index += 2;
+                continue;
+            }
+
+            rest.Add(args[index++]);
+        }
+
+        return rest.ToArray();
     }
 
     /// <summary>

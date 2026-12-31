@@ -5,9 +5,11 @@
 
 Usage:
     uv run benchmarks/compare.py BASELINE CANDIDATE [--threshold 10] [--filter TEXT] [--metrics mean,median,p99,alloc]
+        [--base-params NAME=VALUE,...]
 
 BASELINE and CANDIDATE are BenchmarkDotNet JSON exports (`*-report-full*.json`, from `--exporters json`), or folders that hold
-them (searched recursively; one file per benchmark class, as BenchmarkDotNet writes them). Benchmarks are matched by class,
+them (searched recursively; one file per benchmark class, as BenchmarkDotNet writes them). A benchmark found twice (a run folder
+whose subfolders each hold a set of the same benchmarks) is a usage error: pass the subfolder. Benchmarks are matched by class,
 method, parameters and job (the runtime), and the table shows the mean, the median, the allocated bytes per operation and the
 99th percentile of each, with the change in percent. The median is BenchmarkDotNet's; it moves less than the mean when a few
 iterations stall (#548). The 99th percentile is computed from the measurements of the actual workload
@@ -17,6 +19,12 @@ iterations (time per operation), since BenchmarkDotNet's export stops at P95; wh
 A change is a regression when a chosen metric grows by more than --threshold percent (default 10): the script then exits with 1,
 else 0 (2 for a usage error). Allocation changes of less than 1 KiB per operation are never regressions. Benchmarks found in
 only one run are listed, not counted.
+
+--base-params keeps only the baseline's benchmarks with those parameter values and leaves the parameters out of their names, so a
+parameterised run pairs with one that lacks the parameter: the library comparison (#465) pairs each profile of the package
+(`--base-params Profile=Balanced`) with the other library's single variant. When it pairs no benchmark, that is a usage error (exit
+2), since "0 compared" would pass unnoticed: when no baseline benchmark has the parameters, the message lists the baseline's
+parameter sets; when some have them but none is in the candidate, it gives their count.
 """
 
 from __future__ import annotations
@@ -62,11 +70,21 @@ def usage_error(message: str) -> NoReturn:
     raise SystemExit(2)
 
 
-def load(path: Path) -> dict[str, Result]:
+def select_parameters(parameters: str, selected: list[str]) -> str | None:
+    """The parameters without the selected NAME=VALUE pairs, or None when one is missing (the JSON export joins them with '&')."""
+    items = parameters.split("&") if parameters else []
+    if any(pair not in items for pair in selected):
+        return None
+    return "&".join(item for item in items if item not in selected)
+
+
+def load(path: Path, selected: list[str] | None = None, seen: set[str] | None = None) -> dict[str, Result]:
+    """The results of the exports under path; seen, when given, collects every benchmark's parameters before the selection."""
     files = sorted(path.rglob("*-report-full*.json")) if path.is_dir() else [path]
     if not files:
         usage_error(f"no *-report-full*.json under {path}")
     results: dict[str, Result] = {}
+    sources: dict[str, Path] = {}
     for file in files:
         try:
             report = json.loads(file.read_text(encoding="utf-8-sig"))
@@ -75,8 +93,19 @@ def load(path: Path) -> dict[str, Result]:
         for benchmark in report.get("Benchmarks", []):
             name = f"{benchmark.get('Type', '?')}.{benchmark.get('Method', '?')}"
             parameters = benchmark.get("Parameters") or ""
+            if seen is not None:
+                seen.add(parameters)
+            if selected:
+                kept = select_parameters(parameters, selected)
+                if kept is None:
+                    continue
+                parameters = kept
             job = job_of(benchmark.get("DisplayInfo", ""))
             key = name + (f" [{parameters}]" if parameters else "") + (f" {job}" if job else "")
+            if key in sources:
+                where = f"twice in {file}" if sources[key] == file else f"in {sources[key]} and in {file}"
+                usage_error(f"{key} is {where}: pass one set of results (the subfolder, when a run folder holds several)")
+            sources[key] = file
             statistics = benchmark.get("Statistics") or {}
             memory = benchmark.get("Memory") or {}
             per_op = [
@@ -134,6 +163,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--filter", default="", help="only benchmarks whose name contains this text")
     parser.add_argument("--metrics", default="mean,p99,alloc",
                         help="metrics that count as regressions: mean, median, p99, alloc (default mean,p99,alloc)")
+    parser.add_argument("--base-params", default="", help="NAME=VALUE pairs the baseline's benchmarks must have; left out of their names")
     args = parser.parse_args(argv)
     metrics = {m.strip() for m in args.metrics.split(",") if m.strip()}
     if not metrics <= {"mean", "median", "p99", "alloc"} or args.threshold < 0:
@@ -142,8 +172,20 @@ def main(argv: list[str]) -> int:
         if not path.exists():
             parser.error(f"{path} doesn't exist")
 
-    base = load(args.baseline)
+    selected = [pair.strip() for pair in args.base_params.split(",") if pair.strip()]
+    if any("=" not in pair for pair in selected):
+        parser.error("--base-params takes NAME=VALUE pairs separated by commas")
+    seen: set[str] = set()
+    base = load(args.baseline, selected, seen)
     new = load(args.candidate)
+    if selected and not base.keys() & new.keys():
+        wanted = ",".join(selected)
+        if base:
+            usage_error(f"--base-params {wanted} pairs no benchmark: {len(base)} baseline benchmark(s) have it, none of them is in the candidate")
+        sets = sorted(seen)
+        shown = ", ".join(item or "(no parameters)" for item in sets[:10]) or "none"
+        more = f", ... ({len(sets)} in all)" if len(sets) > 10 else ""
+        usage_error(f"no baseline benchmark has {wanted}; the baseline's parameter sets: {shown}{more}")
     keys = sorted(k for k in base.keys() & new.keys() if args.filter in k)
 
     print("| Benchmark | Mean | Δ | Median | Δ | Allocated | Δ | p99 | Δ | |")

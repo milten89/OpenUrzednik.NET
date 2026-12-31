@@ -22,6 +22,9 @@ on:
       - '.claude/settings.json'
       - '.claude/skills/prepare-release/scripts/**'
       - 'tests/Mutation/**'
+      - 'benchmarks/compare.py'
+      # The committed run section X compares.
+      - 'docs/benchmarks/2026-12-31-offline-library-comparison/**'
       # What the cases copy from the checkout: every project and props file (the shard selection reads how projects link and
       # import; package_guard.py's cases take the root and src props, Directory.Packages.props and nuget.config), src/Privacy,
       # the Stryker tool manifest and the key.

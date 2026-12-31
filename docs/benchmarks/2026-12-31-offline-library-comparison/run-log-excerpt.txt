@@ -1,0 +1,204 @@
+# Excerpt of the overnight run's log (31.12.2026, Europe/Warsaw), the #465 steps only (and the next job's start line): each step's start and end,
+# the output of `pairs` (NIPs and account numbers left out),
+# each benchmark's launches with BenchmarkDotNet's GC (gen0 gen1 gen2 allocated-bytes operations), threading
+# (completed-work-items lock-contentions operations) and exception lines, and its warnings. Paths are left out.
+
+=== 2026-12-31 04:22:42 START 465 prepare
+The real day 2026-12-14 is already prepared in (path left out): kept (--refresh downloads it again).
+=== 2026-12-31 04:22:46 END 465 prepare (exit 0)
+=== 2026-12-31 04:22:46 START 465 pairs
+Data set: real day 2026-12-14: 3,349,272 active, 349,067 exempt, 1,510 masks, 5,000 rounds (https://wykazpodatnikowvat.mf.gov.pl/plikplaski/20261214.7z)
+Candidates: (path left out)
+Bank with the most masks: 13200022 (23 masks)
+  listed            (NIP and account left out) active
+  miss-masked-bank  (NIP and account left out) none
+  virtual           (NIP and account left out) active-virtual
+  candidate         (NIP and account left out) active
+  candidate         (NIP and account left out) active
+  candidate         (NIP and account left out) active
+  candidate         (NIP and account left out) none
+  candidate         (NIP and account left out) none
+  candidate         (NIP and account left out) none
+  candidate         (NIP and account left out) none
+  candidate         (NIP and account left out) active-virtual
+  candidate         (NIP and account left out) none
+12 cases written to (path left out)
+=== 2026-12-31 04:22:52 END 465 pairs (exit 0)
+=== 2026-12-31 04:22:52 START 465 run package
+Data set: real day 2026-12-14: 3,349,272 active, 349,067 exempt, 1,510 masks, 5,000 rounds (https://wykazpodatnikowvat.mf.gov.pl/plikplaski/20261214.7z)
+// Benchmark: CheckComparisonBenchmarks.CheckListed: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10) [Profile=Balanced]
+// Launch: 1 / 2
+// GC:  0 0 0 577536 512
+// Threading:  0 0 512
+// Launch: 2 / 2
+// GC:  0 0 0 577536 512
+// Threading:  0 0 512
+// Benchmark: CheckComparisonBenchmarks.CheckMissAtMaskedBank: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10) [Profile=Balanced]
+// Launch: 1 / 2
+// GC:  0 0 0 244736 64
+// Threading:  0 0 64
+// Launch: 2 / 2
+// GC:  0 0 0 244736 64
+// Threading:  0 0 64
+// Benchmark: CheckComparisonBenchmarks.CheckVirtualHit: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10) [Profile=Balanced]
+// Launch: 1 / 2
+// GC:  0 0 0 212992 128
+// Threading:  0 0 128
+// Launch: 2 / 2
+// GC:  0 0 0 212992 128
+// Threading:  0 0 128
+// Benchmark: CheckComparisonBenchmarks.CheckMany: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10) [Profile=Balanced]
+// Launch: 1 / 2
+// GC:  0 0 0 1657976 1024
+// Threading:  31 0 1024
+// Launch: 2 / 2
+// GC:  0 0 0 1662648 1024
+// Threading:  51 0 1024
+// Benchmark: CheckComparisonBenchmarks.CheckListed: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10) [Profile=Memory]
+// Launch: 1 / 2
+// GC:  0 0 0 577536 512
+// Threading:  0 0 512
+// Launch: 2 / 2
+// GC:  0 0 0 577536 512
+// Threading:  0 0 512
+// Benchmark: CheckComparisonBenchmarks.CheckMissAtMaskedBank: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10) [Profile=Memory]
+// Launch: 1 / 2
+// GC:  0 0 0 244736 64
+// Threading:  0 0 64
+// Launch: 2 / 2
+// GC:  0 0 0 244736 64
+// Threading:  0 0 64
+// Benchmark: CheckComparisonBenchmarks.CheckVirtualHit: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10) [Profile=Memory]
+// Launch: 1 / 2
+// GC:  0 0 0 212992 128
+// Threading:  0 0 128
+// Launch: 2 / 2
+// GC:  0 0 0 212992 128
+// Threading:  0 0 128
+// Benchmark: CheckComparisonBenchmarks.CheckMany: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10) [Profile=Memory]
+// Launch: 1 / 2
+// GC:  0 0 0 1658040 1024
+// Threading:  30 0 1024
+// Launch: 2 / 2
+// GC:  0 0 0 1797744 1024
+// Threading:  50 0 1024
+// Benchmark: CheckComparisonBenchmarks.CheckListed: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10) [Profile=Speed]
+// Launch: 1 / 2
+// GC:  0 0 0 577536 512
+// Threading:  0 0 512
+// Launch: 2 / 2
+// GC:  0 0 0 577536 512
+// Threading:  0 0 512
+// Benchmark: CheckComparisonBenchmarks.CheckMissAtMaskedBank: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10) [Profile=Speed]
+// Launch: 1 / 2
+// GC:  0 0 0 844928 128
+// Threading:  640 1 128
+// Launch: 2 / 2
+// GC:  0 0 0 845032 128
+// Threading:  640 0 128
+// Benchmark: CheckComparisonBenchmarks.CheckVirtualHit: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10) [Profile=Speed]
+// Launch: 1 / 2
+// GC:  0 0 0 212992 128
+// Threading:  0 0 128
+// Launch: 2 / 2
+// GC:  0 0 0 212992 128
+// Threading:  0 0 128
+// Benchmark: CheckComparisonBenchmarks.CheckMany: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10) [Profile=Speed]
+// Launch: 1 / 2
+// GC:  0 0 0 1833888 1024
+// Threading:  164 0 1024
+// Launch: 2 / 2
+// GC:  0 0 0 1832984 1024
+// Threading:  168 0 1024
+// ***** BenchmarkRunner: End *****
+Run time: 00:08:00 (480.91 sec), executed benchmarks: 12
+// Benchmark: PrepareComparisonBenchmarks.Prepare: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, InvocationCount=1, IterationCount=15, LaunchCount=2, UnrollFactor=1, WarmupCount=10) [Profile=Balanced]
+// Launch: 1 / 2
+// GC:  0 0 0 46025680 1
+// Threading:  4666 0 1
+// Launch: 2 / 2
+// GC:  0 0 0 41977568 1
+// Threading:  4723 0 1
+// Benchmark: PrepareComparisonBenchmarks.Prepare: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, InvocationCount=1, IterationCount=15, LaunchCount=2, UnrollFactor=1, WarmupCount=10) [Profile=Memory]
+// Launch: 1 / 2
+// GC:  0 0 0 28476832 1
+// Threading:  3770 0 1
+// Launch: 2 / 2
+// GC:  0 0 0 16281184 1
+// Threading:  3785 0 1
+// Benchmark: PrepareComparisonBenchmarks.Prepare: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, InvocationCount=1, IterationCount=15, LaunchCount=2, UnrollFactor=1, WarmupCount=10) [Profile=Speed]
+// Launch: 1 / 2
+// GC:  0 0 0 83770600 1
+// Threading:  4703 0 1
+// Launch: 2 / 2
+// GC:  0 0 0 83868848 1
+// Threading:  4643 0 1
+// ***** BenchmarkRunner: End *****
+Run time: 00:33:34 (2014.22 sec), executed benchmarks: 3
+Global total time: 00:41:57 (2517.42 sec), executed benchmarks: 15
+=== 2026-12-31 05:04:54 END 465 run package (exit 0)
+=== 2026-12-31 05:04:54 START 465 run library
+Data set: real day 2026-12-14: 3,349,272 active, 349,067 exempt, 1,510 masks, 5,000 rounds (https://wykazpodatnikowvat.mf.gov.pl/plikplaski/20261214.7z)
+// Benchmark: CheckComparisonBenchmarks.CheckListed: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10)
+// Launch: 1 / 2
+// GC:  0 0 0 142336 128
+// Threading:  0 0 128
+// Launch: 2 / 2
+// GC:  0 0 0 142336 128
+// Threading:  0 0 128
+// Benchmark: CheckComparisonBenchmarks.CheckMissAtMaskedBank: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10)
+// Launch: 1 / 2
+// GC:  0 0 0 92784 6
+// Threading:  0 0 6
+// Launch: 2 / 2
+// GC:  0 0 0 92784 6
+// Threading:  0 0 6
+// Benchmark: CheckComparisonBenchmarks.CheckVirtualHit: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10)
+// Launch: 1 / 2
+// GC:  0 0 0 111104 64
+// Threading:  0 0 64
+// Launch: 2 / 2
+// GC:  0 0 0 111104 64
+// Threading:  0 0 64
+// Benchmark: CheckComparisonBenchmarks.CheckMany: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, IterationCount=15, LaunchCount=2, WarmupCount=10)
+// Launch: 1 / 2
+// GC:  0 0 0 2686560 1024
+// Threading:  92 0 1024
+// Launch: 2 / 2
+// GC:  0 0 0 2684160 1024
+// Threading:  65 0 1024
+// * Warnings *
+MultimodalDistribution
+  CheckComparisonBenchmarks.CheckMany: .NET 10.0 -> It seems that the distribution can have several modes (mValue = 3)
+// ***** BenchmarkRunner: End *****
+Run time: 00:03:46 (226.39 sec), executed benchmarks: 4
+// Benchmark: PrepareComparisonBenchmarks.Prepare: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0, InvocationCount=1, IterationCount=15, LaunchCount=2, UnrollFactor=1, WarmupCount=10)
+// Launch: 1 / 2
+// GC:  0 0 0 181097664 1
+// Threading:  7051 0 1
+// Exceptions:  1
+// Launch: 2 / 2
+// GC:  0 0 0 214786120 1
+// Threading:  7045 0 1
+// Exceptions:  1
+// ***** BenchmarkRunner: End *****
+Run time: 00:22:06 (1326.07 sec), executed benchmarks: 1
+Global total time: 00:25:59 (1559.05 sec), executed benchmarks: 5
+=== 2026-12-31 05:30:56 END 465 run library (exit 0)
+=== 2026-12-31 05:30:56 START 465 memory package
+=== 2026-12-31 05:31:45 END 465 memory package (exit 0)
+=== 2026-12-31 05:31:45 START 465 memory library
+=== 2026-12-31 05:32:15 END 465 memory library (exit 0)
+=== 2026-12-31 05:32:15 START 465 compare Memory CheckComparisonBenchmarks
+=== 2026-12-31 05:32:15 END 465 compare Memory CheckComparisonBenchmarks (exit 1)
+=== 2026-12-31 05:32:15 START 465 compare Memory PrepareComparisonBenchmarks
+=== 2026-12-31 05:32:16 END 465 compare Memory PrepareComparisonBenchmarks (exit 1)
+=== 2026-12-31 05:32:16 START 465 compare Balanced CheckComparisonBenchmarks
+=== 2026-12-31 05:32:16 END 465 compare Balanced CheckComparisonBenchmarks (exit 1)
+=== 2026-12-31 05:32:16 START 465 compare Balanced PrepareComparisonBenchmarks
+=== 2026-12-31 05:32:16 END 465 compare Balanced PrepareComparisonBenchmarks (exit 1)
+=== 2026-12-31 05:32:16 START 465 compare Speed CheckComparisonBenchmarks
+=== 2026-12-31 05:32:16 END 465 compare Speed CheckComparisonBenchmarks (exit 1)
+=== 2026-12-31 05:32:16 START 465 compare Speed PrepareComparisonBenchmarks
+=== 2026-12-31 05:32:16 END 465 compare Speed PrepareComparisonBenchmarks (exit 1)
+=== 2026-12-31 05:32:16 START 548 step 1 all

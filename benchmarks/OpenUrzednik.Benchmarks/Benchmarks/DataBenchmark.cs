@@ -37,6 +37,13 @@ public abstract class DataBenchmark
             PathUtil.EmptyDirectory(_work);
     }
 
+    /// <summary>Deletes the folders an earlier run left in the class's work folder (one stopped in the middle of an iteration).</summary>
+    private protected void DeleteWorkFolders()
+    {
+        foreach (var directory in Directory.GetDirectories(Work))
+            Directory.Delete(directory, recursive: true);
+    }
+
     /// <summary>
     /// The benchmark class's name. BenchmarkDotNet runs a generated class (<c>Runnable_N</c>, in its own assembly) that derives from
     /// it, so the work folder would otherwise get a new name per case and an interrupted run would strand its files there (#548).

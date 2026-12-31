@@ -18,7 +18,7 @@
 # M the /prepare-release script that moves the unshipped public API to the shipped list, N .github/scripts/check.py, O .github/scripts/agent_config_check.py,
 # P the Claude Code hooks (.claude/hooks/checks.py), Q .github/scripts/install-hooks.py, R .github/scripts/codeql_local.py,
 # S .github/scripts/analyzer_globalconfig.py and build.yml's analyzer rule list step, T .github/scripts/pr_status.py,
-# U .github/scripts/stale_names.py, V tests/Mutation/scoped.py, W .github/scripts/project.py.
+# U .github/scripts/stale_names.py, V tests/Mutation/scoped.py, W .github/scripts/project.py, X benchmarks/compare.py.
 # EDGE_TESTS_ONLY=<section letters> (e.g. EDGE_TESTS_ONLY=NT) runs only those sections' cases; the setup of the others still runs.
 # When a script or a workflow step with logic is added or changed, add its cases here: the normal case, then the edge cases
 # (empty or missing input, unusual names and characters, re-runs, failures of the tools it calls). Single-command steps
@@ -1495,7 +1495,7 @@ expect "V5d scoped: a file with no mutant to test passes and says so" 0 "no muta
 git -C "$d" checkout -q -b work
 echo "class A2 {}" >> "$d/src/Demo/A.cs"; echo "class P2 {}" >> "$d/src/Demo/Polyfills/P.cs"; echo "class B2 {}" >> "$d/src/Other/B.cs"; mkdir -p "$d/docs"; echo x > "$d/docs/a.md"
 git -C "$d" -c user.name=t -c user.email=t@t add -A && git -C "$d" -c user.name=t -c user.email=t@t commit -qm change
-expect "V6 scoped --changed-since: runs the shard on its changed file only (not the excluded one, another project's or a doc), and names the range it compared" 0 "" bash -c "$(declare -f vrun); rm -f '$d/vcalls'; out=\$(V_REPORT='$(vreport Killed)' vrun '$d' --changed-since develop) && grep -q \"Compared [0-9a-f]*...HEAD ([0-9a-f]*) in .*: 3 changed C# file(s) under src/\" <<< \"\$out\" && [ \$(wc -l < '$d/vcalls') = 1 ] && grep -q -- '-m \*\*/Demo/A.cs -m !\*\*/Polyfills/\*\*\$' '$d/vcalls' && ! grep -q 'P.cs\|B.cs' '$d/vcalls'"
+expect "V6 scoped --changed-since: runs the shard on its changed file only (not the excluded one, another project's or a doc), and names the range it compared" 0 "" bash -c "$(declare -f vrun); rm -f '$d/vcalls'; out=\$(V_REPORT='$(vreport Killed)' vrun '$d' --changed-since develop) && grep -q \"Compared [0-9a-f]*...HEAD ([0-9a-f]*) in .*: 3 changed C# file(s) under src/\" <<< \"\$out\" && [ \$(wc -l < '$d/vcalls') = 1 ] && grep -q -- '-m \*\*/Demo/A.cs -m !\*\*/Polyfills/\*\*\$' '$d/vcalls' && ! grep -qF -e /P.cs -e /B.cs '$d/vcalls'"
 git -C "$d" checkout -q -b docs-only develop; echo y > "$d/README.md"; git -C "$d" -c user.name=t -c user.email=t@t add -A && git -C "$d" -c user.name=t -c user.email=t@t commit -qm docs
 expect "V6b scoped --changed-since: a branch with no mutated src/ change runs nothing and passes" 0 "nothing to run" bash -c "$(declare -f vrun); rm -f '$d/vcalls'; vrun '$d' --changed-since develop; code=\$?; [ ! -e '$d/vcalls' ] && exit \$code"
 # One run at a time on the machine: the lock in the git common directory, shared by every worktree.
@@ -1680,6 +1680,67 @@ expect "W17 project new: when the auto-add workflow adds the issue just before A
 expect "W17b project new: ... every field set, with one AddItem" 0 "" bash -c "$(declare -f wis); wis '$d' 13 'i[\"item\"] == \"PVTI13\" and i[\"status\"] == \"Ready\" and i[\"seq\"] == 50 and i[\"type\"] == \"Task\" and i[\"fields\"] == {\"Priority\": \"Low\"} and i[\"labels\"] == [\"area:repo\"]' && [ \$(grep -c '^AddItem ' '$d/calls') = 1 ]"
 d=$(wcase lateghost); echo ghost > "$d/lateadd"
 expect "W17c project triage: that error with the issue still outside the project is gh's failure (exit 3)" 3 "^AddItem: gh api graphql failed \(1\): Content already exists in this project$" wrun "$d" triage 4 --status Backlog --settle 0
+
+# ---------- X: benchmarks/compare.py (--base-params, #465; duplicate benchmarks), on generated BenchmarkDotNet JSON exports ----------
+cmp="$repo/benchmarks/compare.py"
+# xexport <file> <Method|Parameters|Mean ns[|Median ns]>...: an export of CheckComparisonBenchmarks with the parameters as BenchmarkDotNet
+# writes them (NAME=VALUE joined with '&'; DisplayInfo shows them joined with ', ', after the job). As in the real run, the two
+# sides differ by namespace: OpenUrzednik.Benchmarks.ThirdParty for a library*.json file, OpenUrzednik.Benchmarks.Comparison else.
+xexport() {
+  local file="$1" items="" sep="" spec method params mean median ns=OpenUrzednik.Benchmarks.Comparison; shift
+  case "$(basename "$file")" in library*) ns=OpenUrzednik.Benchmarks.ThirdParty ;; esac
+  for spec in "$@"; do
+    IFS='|' read -r method params mean median <<< "$spec"
+    items+="$sep{\"Namespace\": \"$ns\", \"Type\": \"CheckComparisonBenchmarks\", \"FullName\": \"$ns.CheckComparisonBenchmarks.$method\", \"Method\": \"$method\", \"Parameters\": \"$params\", \"DisplayInfo\": \"CheckComparisonBenchmarks.$method: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0)${params:+ [${params//&/, }]}\", \"Statistics\": {\"Mean\": $mean, \"Median\": ${median:-$mean}, \"Percentiles\": {\"P95\": $mean}}, \"Memory\": {\"BytesAllocatedPerOperation\": 512}}"
+    sep=", "
+  done
+  mkdir -p "$(dirname "$file")"
+  printf '{"Title": "x", "Benchmarks": [%s]}\n' "$items" > "$file"
+}
+x="$work/x"; xjob=".NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0)"
+# The package's side runs every profile; the library's side has one variant, without the parameter.
+xexport "$x/package.json" "CheckListed|Profile=Balanced|200" "CheckListed|Profile=Memory|500" "CheckListed|Profile=Speed|150"
+xexport "$x/library.json" "CheckListed||100"
+xexport "$x/library-slow.json" "CheckListed||400"
+expect "X1 compare.py --base-params Profile=Balanced: the profile's row pairs with the library's row without the parameter (1 compared, nothing in one run only)" 0 "" bash -c "out=\$(python3 -I -B '$cmp' '$x/package.json' '$x/library.json' --base-params Profile=Balanced) || exit 1; echo \"\$out\"; grep -q '^1 compared, 0 regression' <<< \"\$out\" && grep -qF '| CheckComparisonBenchmarks.CheckListed $xjob | 200.00 ns → 100.00 ns |' <<< \"\$out\" && ! grep -q 'only in' <<< \"\$out\""
+expect "X1b compare.py --base-params Profile=Memory: ... another value takes that profile's row" 0 "^\| CheckComparisonBenchmarks.CheckListed .* \| 500.00 ns → 100.00 ns \|" python3 -I -B "$cmp" "$x/package.json" "$x/library.json" --base-params Profile=Memory
+expect "X1c compare.py --base-params: a paired row that regressed counts (exit 1), as a key mismatch's 0 compared wouldn't" 1 "^1 compared, 1 regression" python3 -I -B "$cmp" "$x/package.json" "$x/library-slow.json" --base-params Profile=Speed
+expect "X1d compare.py: without --base-params nothing pairs (the mismatch X1 guards against: 0 compared, exit 0)" 0 "" bash -c "out=\$(python3 -I -B '$cmp' '$x/package.json' '$x/library.json') || exit 1; echo \"\$out\"; grep -q '^0 compared' <<< \"\$out\" && grep -q '^3 benchmark(s) only in the baseline:' <<< \"\$out\" && grep -q '^1 benchmark(s) only in the candidate:' <<< \"\$out\""
+xexport "$x/package-median.json" "CheckListed|Profile=Balanced|200|100"
+xexport "$x/library-median.json" "CheckListed||210|150"
+expect "X1e compare.py --base-params with --metrics median (#548): the paired row's median regression counts" 1 "^1 compared, 1 regression\(s\) above 10% \(median\)" python3 -I -B "$cmp" "$x/package-median.json" "$x/library-median.json" --base-params Profile=Balanced --metrics median
+expect "X1f compare.py --base-params: ... and not with the default metrics, the mean grew 5 %" 0 "^\| CheckComparisonBenchmarks.CheckListed .* \| 200.00 ns → 210.00 ns \| \+5.0% \| 100.00 ns → 150.00 ns \| \+50.0% \|" python3 -I -B "$cmp" "$x/package-median.json" "$x/library-median.json" --base-params Profile=Balanced
+# A baseline benchmark without the parameter, and one whose value only starts with the one asked for, are left out.
+xexport "$x/package-mixed.json" "CheckListed|Profile=Balanced|200" "CheckListed|Profile=BalancedLarge|900" "Unprofiled||90"
+xexport "$x/library-mixed.json" "CheckListed||100" "Unprofiled||80"
+expect "X2 compare.py --base-params: a baseline benchmark without the parameter is skipped: not compared, not 'only in the baseline', its candidate 'only in the candidate'" 0 "" bash -c "out=\$(python3 -I -B '$cmp' '$x/package-mixed.json' '$x/library-mixed.json' --base-params Profile=Balanced) || exit 1; echo \"\$out\"; grep -q '^1 compared' <<< \"\$out\" && ! grep -q 'only in the baseline' <<< \"\$out\" && grep -q '^1 benchmark(s) only in the candidate:' <<< \"\$out\" && grep -qxF -- '- CheckComparisonBenchmarks.Unprofiled $xjob' <<< \"\$out\" && ! grep -q '^| CheckComparisonBenchmarks.Unprofiled' <<< \"\$out\""
+expect "X2b compare.py --base-params: ... and a value matches whole (Profile=BalancedLarge isn't Profile=Balanced)" 0 "^\| CheckComparisonBenchmarks.CheckListed .* \| 200.00 ns → 100.00 ns \|" python3 -I -B "$cmp" "$x/package-mixed.json" "$x/library-mixed.json" --base-params Profile=Balanced
+# Several parameters, joined with '&': the selected one taken out of the middle, the others kept in their order and separator.
+xexport "$x/package-many.json" "CheckMany|Pairs=1024&Profile=Speed&Workers=4|300" "CheckMany|Pairs=1024&Profile=Memory&Workers=4|700"
+xexport "$x/library-many.json" "CheckMany|Pairs=1024&Workers=4|100"
+xexport "$x/library-none.json" "CheckMany||100"
+expect "X3 compare.py --base-params with parameters joined by '&': the rest stays in the name and pairs with the candidate's" 0 "" bash -c "out=\$(python3 -I -B '$cmp' '$x/package-many.json' '$x/library-many.json' --base-params Profile=Speed) || exit 1; echo \"\$out\"; grep -q '^1 compared' <<< \"\$out\" && grep -qF '| CheckComparisonBenchmarks.CheckMany [Pairs=1024&Workers=4] $xjob | 300.00 ns → 100.00 ns |' <<< \"\$out\" && ! grep -q 'only in' <<< \"\$out\""
+expect "X3b compare.py --base-params NAME=VALUE, NAME=VALUE (any order, a space after the comma): all of them taken out" 0 "" bash -c "out=\$(python3 -I -B '$cmp' '$x/package-many.json' '$x/library-none.json' --base-params 'Workers=4, Profile=Memory,Pairs=1024') || exit 1; echo \"\$out\"; grep -q '^1 compared' <<< \"\$out\" && grep -qF '| CheckComparisonBenchmarks.CheckMany $xjob | 700.00 ns → 100.00 ns |' <<< \"\$out\" && ! grep -q 'only in' <<< \"\$out\""
+# Only '&' separates the parameters in the JSON export: a comma inside a value (an array parameter) stays in it.
+xexport "$x/package-array.json" "CheckMany|Sizes=[1, 2]&Profile=Speed|300"
+xexport "$x/library-array.json" "CheckMany|Sizes=[1, 2]|100"
+expect "X3c compare.py --base-params: a comma inside a parameter's value doesn't split it" 0 "" bash -c "out=\$(python3 -I -B '$cmp' '$x/package-array.json' '$x/library-array.json' --base-params Profile=Speed) || exit 1; echo \"\$out\"; grep -q '^1 compared' <<< \"\$out\" && grep -qF '| CheckComparisonBenchmarks.CheckMany [Sizes=[1, 2]] $xjob | 300.00 ns → 100.00 ns |' <<< \"\$out\""
+expect "X4 compare.py --base-params without '=' is a usage error (exit 2)" 2 "--base-params takes NAME=VALUE pairs" python3 -I -B "$cmp" "$x/package.json" "$x/library.json" --base-params Profile
+expect "X4b compare.py --base-params: ... also when one of several pairs lacks it" 2 "--base-params takes NAME=VALUE pairs" python3 -I -B "$cmp" "$x/package.json" "$x/library.json" --base-params "Profile=Balanced,Memory"
+# A run folder with a subfolder per commit holds the same benchmarks twice: the later file would replace the earlier one's rows.
+xexport "$x/run/develop/a-report-full-compressed.json" "CheckListed||100"
+xexport "$x/run/465/a-report-full-compressed.json" "CheckListed||105"
+expect "X5 compare.py: a benchmark found in two files of a folder is a usage error (exit 2) naming the benchmark and both files" 2 "^error: CheckComparisonBenchmarks.CheckListed .*\) is in .*/run/465/a-report-full-compressed.json and in .*/run/develop/a-report-full-compressed.json: pass one set of results" python3 -I -B "$cmp" "$x/run" "$x/library.json"
+expect "X5b compare.py: ... in the candidate too" 2 "is in .*/run/465/.* and in .*/run/develop/" python3 -I -B "$cmp" "$x/library.json" "$x/run"
+expect "X5c compare.py: ... and twice in one file names it once" 2 "^error: CheckComparisonBenchmarks.CheckListed .* is twice in .*/twice.json:" bash -c "$(declare -f xexport); xexport '$x/twice.json' 'CheckListed||100' 'CheckListed||110'; python3 -I -B '$cmp' '$x/twice.json' '$x/library.json'"
+expect "X5d compare.py: each subfolder alone loads (one set of results)" 0 "^1 compared" python3 -I -B "$cmp" "$x/run/develop" "$x/run/465"
+# --base-params that pairs nothing is a usage error, not a "0 compared" that exits 0 (a typo in a value, the wrong export).
+expect "X6 compare.py --base-params with a value no baseline benchmark has: exit 2, listing the baseline's parameter sets" 2 "^error: no baseline benchmark has Profile=Fast; the baseline's parameter sets: \(no parameters\), Profile=Balanced, Profile=BalancedLarge$" python3 -I -B "$cmp" "$x/package-mixed.json" "$x/library-mixed.json" --base-params Profile=Fast
+expect "X6b compare.py --base-params: baseline benchmarks that have it but none in the candidate is a usage error too" 2 "^error: --base-params Profile=Balanced pairs no benchmark: 1 baseline benchmark\(s\) have it, none of them is in the candidate$" python3 -I -B "$cmp" "$x/package.json" "$x/library-many.json" --base-params Profile=Balanced
+expect "X6c compare.py --base-params: ... but a --filter that leaves nothing of a pairing run isn't (0 compared, exit 0)" 0 "^0 compared" python3 -I -B "$cmp" "$x/package.json" "$x/library.json" --base-params Profile=Balanced --filter Nothing
+# The committed run of #465: its two sides differ by namespace and project, and pair only through the class, method and job.
+xrun="$repo/docs/benchmarks/2026-12-31-offline-library-comparison"
+expect "X7 compare.py on the committed library comparison (package against library, --base-params Profile=Balanced): all 5 benchmarks pair, none in one run only" 0 "" bash -c "out=\$(python3 -I -B '$cmp' '$xrun/package' '$xrun/library' --base-params Profile=Balanced); code=\$?; echo \"\$out\"; [ \$code = 1 ] && grep -q '^5 compared' <<< \"\$out\" && ! grep -q 'only in' <<< \"\$out\""
 
 printf '%s\n' "${results[@]}"
 echo "== $pass passed, $fail failed, $known known failures, $skipped skipped"

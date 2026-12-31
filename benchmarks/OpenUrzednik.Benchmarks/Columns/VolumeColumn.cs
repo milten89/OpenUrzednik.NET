@@ -157,7 +157,8 @@ public sealed class FlatFileConfig : ManualConfig
                 (StallMode)benchmarkCase.Parameters[nameof(WriteStallBenchmarks.Mode)]);
         }
 
-        if (type == typeof(SevenZipBenchmarks) || type == typeof(SevenZipTuningBenchmarks) || type == typeof(PipelinedRefreshBenchmarks))
+        if (type == typeof(SevenZipBenchmarks) || type == typeof(SevenZipTuningBenchmarks) || type == typeof(PipelinedRefreshBenchmarks)
+            || type == typeof(Comparison.PrepareComparisonBenchmarks))
             return HasArchive();
         if (type == typeof(ChecksumBenchmarks))
             return (ChecksumInput)benchmarkCase.Parameters[nameof(ChecksumBenchmarks.Input)] != ChecksumInput.Archive || HasArchive();
