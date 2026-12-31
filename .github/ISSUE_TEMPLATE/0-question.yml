@@ -7,7 +7,7 @@ body:
       value: |
         Możesz pisać po polsku lub po angielsku. / Polish or English is fine.
 
-        Brakuje danych albo się nie zgadzają? Najpierw sprawdź je w [API NBP](https://api.nbp.pl/) albo w [Wykazie podatników VAT](https://www.gov.pl/web/kas/wykaz-podatnikow-vat) Ministerstwa Finansów (KAS): biblioteka zwraca to, co publikuje źródło. / Data missing or different from what you expected? Check [NBP's API](https://api.nbp.pl/en.html) or the Ministry of Finance (KAS) [VAT taxpayers list](https://www.gov.pl/web/kas/wykaz-podatnikow-vat) first: the library returns what the source publishes.
+        Brakuje danych albo się nie zgadzają? Najpierw sprawdź je w [API NBP](https://api.nbp.pl/), w [Wykazie podatników VAT](https://www.gov.pl/web/kas/wykaz-podatnikow-vat) Ministerstwa Finansów (KAS) albo w jego [pliku płaskim](https://www.gov.pl/web/kas/plik-plaski): biblioteka zwraca to, co publikuje źródło. / Data missing or different from what you expected? Check [NBP's API](https://api.nbp.pl/en.html), the Ministry of Finance (KAS) [VAT taxpayers list](https://www.gov.pl/web/kas/wykaz-podatnikow-vat) or its [flat file](https://www.gov.pl/web/kas/plik-plaski) first: the library returns what the source publishes.
   - type: dropdown
     id: package
     attributes:
@@ -20,6 +20,9 @@ body:
         - OpenUrzednik.Nbp.DependencyInjection
         - OpenUrzednik.MF.WhiteList
         - OpenUrzednik.MF.WhiteList.DependencyInjection
+        - OpenUrzednik.MF.WhiteList.FlatFile
+        - OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection
+        - OpenUrzednik.MF.WhiteList.FlatFile.Hosting
         - OpenUrzednik.Transport.Http
         - Inny / Other
     validations:

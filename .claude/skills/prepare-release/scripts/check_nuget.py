@@ -20,6 +20,9 @@ PACKAGES = [
     "OpenUrzednik.Nbp.DependencyInjection",
     "OpenUrzednik.MF.WhiteList",
     "OpenUrzednik.MF.WhiteList.DependencyInjection",
+    "OpenUrzednik.MF.WhiteList.FlatFile",
+    "OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection",
+    "OpenUrzednik.MF.WhiteList.FlatFile.Hosting",
     "OpenUrzednik.Transport.Http",
 ]
 REGISTRATION = "https://api.nuget.org/v3/registration5-gz-semver2/{}/index.json"
