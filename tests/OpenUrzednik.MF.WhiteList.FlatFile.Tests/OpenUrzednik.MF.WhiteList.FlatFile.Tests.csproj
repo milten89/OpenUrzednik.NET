@@ -16,6 +16,11 @@
     <EmbeddedResource Include="Fixtures\*.7z" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- The headers of a real day's archive without its data (#576, Fixtures/PROVENANCE.md), for the layout checks. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Fixtures\*.bin" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- The ministry's test JSON the 7z fixtures hold, for the JSON decoder's differential tests (#483). -->
   <ItemGroup>
     <EmbeddedResource Include="Fixtures\*.json" LogicalName="%(Filename)%(Extension)" />

@@ -3,10 +3,12 @@
 # ///
 """Builds the 7z fixtures of the flat-file tests from the ministry's test JSON (PROVENANCE.md).
 
-Usage: uv run tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/Fixtures/generate_archives.py [--seven-zip PATH]
+Usage: uv run tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/Fixtures/generate_archives.py [--seven-zip PATH] [--real-day PATH]
 
 Every archive is made by 7-Zip with the switches of the ministry's archive (ADR-0024): `a -t7z -m0=LZMA2 -md=32m -ms=on -mhc=on`,
-except `plain-header.7z` (`-mhc=off`, for the fuzz tests).
+except `plain-header.7z` (`-mhc=off`, for the fuzz tests) and the archives of other layouts (OTHER_LAYOUTS, #576), which hold the
+entries of `valid.7z` packed in other ways. `--real-day` also writes `real-day-headers.bin` from a ministry archive (see
+`real_day_headers`).
 7-Zip stores the entries sorted by name (the JSON before its `.sha512sum`); an archive that needs another order is made with
 temporary names in that order and renamed with `7z rn`, which keeps the order. Each input file gets a fixed modification time, so
 the same 7-Zip version writes the same bytes again. Run it from any directory; it writes next to itself and prints each archive's
@@ -57,6 +59,20 @@ def replace_active(json: bytes, first: bytes, second: bytes) -> bytes:
 
 # The one archive with other switches: its file list isn't packed, so the fuzz tests change the list itself, not LZMA data.
 PLAIN_HEADER = "plain-header"
+
+# The archives of other layouts than the ministry's (#576): valid.7z's entries with these switches instead of `-m0=LZMA2 -md=32m`.
+# Only `lzma` has a layout the decoder accepts; the others are refused before SharpCompress reads them.
+FIXTURE_PASSWORD = "fixture"
+OTHER_LAYOUTS = {
+    "lzma": ["-m0=LZMA"],
+    "ppmd": ["-m0=PPMd"],
+    "bzip2": ["-m0=BZip2"],
+    "deflate": ["-m0=Deflate"],
+    "copy": ["-m0=Copy"],
+    "bcj-lzma": ["-m0=BCJ", "-m1=LZMA"],
+    "aes": ["-m0=LZMA2", f"-p{FIXTURE_PASSWORD}", "-mhe=off"],
+    "header-encrypted": ["-m0=LZMA2", f"-p{FIXTURE_PASSWORD}", "-mhe=on"],
+}
 
 # Synthetic hashes (the SHA-512 of "large-<i>", not the ministry's): enough that the packed JSON spans several LZMA2 chunks.
 LARGE_COUNT = 8000
@@ -113,11 +129,61 @@ def variants(json: bytes) -> dict[str, list[tuple[str, bytes]]]:
         "another-day": [(other_day, json), (f"{other_day}.sha512sum", sha512sum(json, other_day))],
         PLAIN_HEADER: [(name, json), (sums, good_sum)],
         "large-unsorted": [(name, large), (sums, sha512sum(large, name))],
+        **{layout: [(name, json), (sums, good_sum)] for layout in OTHER_LAYOUTS},
     }
 
 
+def switches_of(variant: str) -> list[str]:
+    if variant == PLAIN_HEADER:
+        return [*SWITCHES[:-1], "-mhc=off"]
+    if variant in OTHER_LAYOUTS:
+        return ["-t7z", *OTHER_LAYOUTS[variant], "-ms=on", "-mhc=on"]
+    return SWITCHES
+
+
+def real_day_headers(archive: Path, target: Path) -> None:
+    """The headers of a ministry archive without its data: the start header, the packed file list and the next header.
+
+    The file list names the two entries and holds their sizes, times, attributes and CRC-32s; no hash of the JSON. The tests put the
+    three parts back at their offsets in a stream of the archive's length (zeros elsewhere), so the layout checks read them as they
+    read the real archive.
+    """
+    with archive.open("rb") as file:
+        start = file.read(32)
+        next_offset, next_size = int.from_bytes(start[12:20], "little"), int.from_bytes(start[20:28], "little")
+        file.seek(32 + next_offset)
+        next_header = file.read(next_size)
+        if next_header[:2] != b"\x17\x06":
+            sys.exit(f"{archive.name}: the next header isn't packed")
+        # kEncodedHeader, kPackInfo, the packed stream's position, one stream, kSize, its size.
+        position, index = read_number(next_header, 2)
+        if next_header[index:index + 2] != b"\x01\x09":
+            sys.exit(f"{archive.name}: the next header has more than one packed stream")
+        packed_size, _ = read_number(next_header, index + 2)
+        file.seek(32 + position)
+        packed = file.read(packed_size)
+    if position + packed_size != next_offset:
+        sys.exit(f"{archive.name}: the packed file list doesn't end where the next header starts")
+    target.write_bytes(start + packed + next_header)
+
+
+def read_number(data: bytes, index: int) -> tuple[int, int]:
+    """A 7z number at index: the first byte's leading 1 bits count the bytes that follow (low bytes first); returns it and the next index."""
+    first = data[index]
+    index += 1
+    value = 0
+    mask = 0x80
+    for count in range(8):
+        if first & mask == 0:
+            return value | ((first & (mask - 1)) << (8 * count)), index
+        value |= data[index] << (8 * count)
+        index += 1
+        mask >>= 1
+    return value, index
+
+
 def run(seven_zip: str, *args: str, cwd: Path) -> None:
-    subprocess.run([seven_zip, *args], cwd=cwd, check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([seven_zip, *args], cwd=cwd, check=True, stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
 
 
 def build(seven_zip: str, entries: list[tuple[str, bytes]], target: Path, switches: list[str]) -> None:
@@ -136,7 +202,10 @@ def build(seven_zip: str, entries: list[tuple[str, bytes]], target: Path, switch
         if not in_order:
             renames = [part for pair in zip(files, names, strict=True) for part in pair]
             run(seven_zip, "rn", str(archive), *renames, cwd=work_dir)
-        listing = subprocess.run([seven_zip, "l", "-slt", str(archive)], cwd=work_dir, check=True, capture_output=True, text=True).stdout
+        # The password of an archive with an encrypted file list, which 7-Zip would otherwise ask for; stdin closed, so it never waits.
+        password = [switch for switch in switches if switch.startswith("-p")]
+        listing = subprocess.run([seven_zip, "l", "-slt", *password, str(archive)], cwd=work_dir, check=True, capture_output=True, text=True,
+                                 stdin=subprocess.DEVNULL).stdout
         # The first "Path = " line is the archive itself.
         stored = [line.removeprefix("Path = ") for line in listing.splitlines() if line.startswith("Path = ")][1:]
         if stored != names:
@@ -147,14 +216,18 @@ def build(seven_zip: str, entries: list[tuple[str, bytes]], target: Path, switch
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--seven-zip", default=shutil.which("7z") or r"C:\Program Files\7-Zip\7z.exe", help="the 7-Zip executable")
+    parser.add_argument("--real-day", type=Path, help="a ministry archive (yyyymmdd.7z) to write real-day-headers.bin from")
     args = parser.parse_args()
     json = SOURCE.read_bytes()
     if hashlib.sha256(json).hexdigest() != SOURCE_SHA256:
         sys.exit(f"{SOURCE.name} isn't the ministry's file (SHA-256 differs; check .gitattributes keeps it byte for byte)")
     for variant, entries in variants(json).items():
         target = HERE / f"{variant}.7z"
-        switches = [*SWITCHES[:-1], "-mhc=off"] if variant == PLAIN_HEADER else SWITCHES
-        build(args.seven_zip, entries, target, switches)
+        build(args.seven_zip, entries, target, switches_of(variant))
+        print(f"{hashlib.sha256(target.read_bytes()).hexdigest()}  {target.name}")
+    if args.real_day is not None:
+        target = HERE / "real-day-headers.bin"
+        real_day_headers(args.real_day, target)
         print(f"{hashlib.sha256(target.read_bytes()).hexdigest()}  {target.name}")
 
 

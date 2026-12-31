@@ -44,15 +44,41 @@ Made with 7-Zip 26.06 (x64, 2026-11-06) on Windows, with the switches of the min
 | `invalid-date-name.7z` | `20191321.json`, its `.sha512sum` | a name that isn't a date |
 | `long-name.7z` | `020191121.json`, its `.sha512sum` | a name with nine digits |
 | `another-day.7z` | `20191122.json`, its `.sha512sum` (the same JSON) | an archive of another day |
-| `plain-header.7z` | as `valid.7z`, but made with `-mhc=off` | a seed for the fuzz tests: its file list isn't packed, so changed bytes reach SharpCompress's header parser |
+| `plain-header.7z` | as `valid.7z`, but made with `-mhc=off` | a file list that isn't packed, which the layout check refuses (#576); a seed for the fuzz tests, which pack its changed file list again so it reaches SharpCompress's header parser |
 | `large-unsorted.7z` | a synthetic JSON of 1 MB (8,000 active hashes, each the SHA-512 of `large-<i>`, not the ministry's data; the first two swapped), its checksum | an error early in a JSON that spans several LZMA2 chunks (541 KB packed): the decoder stops without decompressing the rest |
 
+The archives of other layouts (#576) hold the entries of `valid.7z` packed with other switches instead of `-m0=LZMA2 -md=32m` (the rest as above). The decoder refuses them unless `WhiteListFlatFileOptions.AcceptOtherArchiveLayouts` is set (`ArchiveDecoderTest.DecodeAsync_OtherLayout`):
+
+| Archive | Switches | What it tests |
+|---|---|---|
+| `lzma.7z` | `-m0=LZMA` | LZMA instead of LZMA2, accepted |
+| `ppmd.7z`, `bzip2.7z`, `deflate.7z` | `-m0=PPMd`, `-m0=BZip2`, `-m0=Deflate` | data packed with another method |
+| `copy.7z` | `-m0=Copy` | a packed stream per entry |
+| `bcj-lzma.7z` | `-m0=BCJ -m1=LZMA` | a folder of two coders |
+| `aes.7z` | `-m0=LZMA2 -pfixture -mhe=off` | encrypted data (AES and LZMA2, two coders) |
+| `header-encrypted.7z` | `-m0=LZMA2 -pfixture -mhe=on` | an encrypted file list: a packed header of two coders, an error whatever the options |
+
+`aes.7z` and `header-encrypted.7z` differ on each run: 7-Zip draws a new AES salt and IV.
+
 Truncated archives and other damage are made by the tests from `valid.7z` and `plain-header.7z` (`ArchiveDecoderTest`).
+
+## The ministry's archive headers
+
+`real-day-headers.bin` (195 bytes) holds the headers of the ministry's archive of 14.12.2026, without its data, for the layout check's tests (#576, `RealDayArchive`): the start header (32 bytes), the packed file list (127 bytes) and the next header (36 bytes). The tests put them back at their offsets in a stream of the archive's length, zeros elsewhere.
+
+| | |
+|---|---|
+| Source | `20261214.7z`, the ministry's flat file of 14.12.2026, from `https://wykazpodatnikowvat.mf.gov.pl/plikplaski/20261214.7z`, kept in the benchmarks' real cache (`prepare --real`, `benchmarks/README.md`) |
+| Fetched | 2026-12-14 |
+| Archive size | 249,743,096 bytes; 7z version 0.4 |
+| Written by | `generate_archives.py --real-day PATH` |
+| SHA-256 | `aaea4211a4aad6e000aa2011ba00fe2cf6cf5ea00fed66008ffe8ad65d13d797` |
+| Content | the file list names the two entries (`20261214.json`, `20261214.json.sha512sum`) and holds their sizes, times, attributes and CRC-32s; no SHA-512 hash of the flat file's data |
 
 ## Regenerating
 
 ```bash
-uv run tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/Fixtures/generate_archives.py [--seven-zip PATH]
+uv run tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/Fixtures/generate_archives.py [--seven-zip PATH] [--real-day PATH]
 ```
 
 Another 7-Zip version may write other bytes. The tests that change bytes at fixed positions (`DecodeAsync_DamagedData…`, `DecodeAsync_DamagedHeader…`) then need new positions: fuzz the new fixture as `DecodeAsync_RandomlyDamaged…` does and pick a change that ends in each pinned exception.
