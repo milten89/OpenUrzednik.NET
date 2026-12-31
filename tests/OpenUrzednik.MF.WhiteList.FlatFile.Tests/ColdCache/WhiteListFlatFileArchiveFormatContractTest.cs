@@ -164,14 +164,16 @@ public abstract class WhiteListFlatFileArchiveFormatContractTest : IDisposable
     {
         // Arrange: the first read of the stored archive completes later on the thread pool, after the decode awaits it.
         var bytes = binary ? await BinaryFileAsync() : MinistryArchive();
-        using var stored = new YieldingStream(new MemoryStream(bytes));
+        var schedule = new YieldSchedule(1);
+        using var stored = new YieldingStream(new MemoryStream(bytes), schedule);
         var sut = CreateFormat();
         Task<Core.OpenUrzednikResult<WhiteListFlatFileArchiveContent>>? decode = null;
 
         // Act
-        var posts = await CountingSynchronizationContext.CountPostsAsync(() => decode = sut.DecodeAsync(Day, stored, Token));
+        var posts = await YieldSchedule.CountPostsAsync(() => decode = sut.DecodeAsync(Day, stored, Token), schedule);
 
         // Assert
+        schedule.ContextAtYield.ShouldBeOfType<CountingSynchronizationContext>();
         posts.ShouldBe(0);
         using var content = (await decode!).Value;
         (await ReadAllAsync(content.Stream)).ShouldBe(bytes);

@@ -3,18 +3,18 @@ using System.Diagnostics.CodeAnalysis;
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests;
 
 /// <summary>
-/// Wraps a stream so that its async reads and writes complete later on the thread pool: the library's awaits then really resume, and a
-/// missing <c>ConfigureAwait(false)</c> posts to the caller's context (<c>CountingSynchronizationContext</c>). With a
-/// <see cref="YieldSchedule"/>, only the scheduled call is late and the others complete at once, so the awaits before it run on the
-/// caller's context and each <c>ConfigureAwait</c> on the way can be checked. Everything else is the inner stream's.
+/// Wraps a stream so that the async read or write its <see cref="YieldSchedule"/> names completes later on the thread pool, once the
+/// schedule is released: the library's await of it then really resumes, and a missing <c>ConfigureAwait(false)</c> posts to the
+/// caller's context (<c>CountingSynchronizationContext</c>). The other calls complete at once, so the awaits before the late one run on
+/// the caller's context and each <c>ConfigureAwait</c> on the way can be checked. Everything else is the inner stream's.
 /// </summary>
 internal sealed class YieldingStream : Stream
 {
     // A constructor, not a primary one: IDisposableAnalyzers sees the stream it owns only through a field.
     private readonly Stream _inner;
-    private readonly YieldSchedule? _schedule;
+    private readonly YieldSchedule _schedule;
 
-    public YieldingStream(Stream inner, YieldSchedule? schedule = null)
+    public YieldingStream(Stream inner, YieldSchedule schedule)
     {
         _inner = inner;
         _schedule = schedule;
@@ -74,19 +74,17 @@ internal sealed class YieldingStream : Stream
         base.Dispose(disposing);
     }
 
-    // A short delay first (or the schedule's release, when it is held), so the task is never complete when the caller awaits it; or at once, when
-    // the schedule says so.
+    // The late call waits for the schedule's release, which comes once the call under test has returned its task
+    // (YieldSchedule.CountPostsAsync), so a late call made on the caller's context is never complete when it is awaited; every other
+    // call completes at once.
     private Task<T> Later<T>(Func<T> operation, CancellationToken cancellationToken)
     {
-        if (_schedule?.Next() == false)
+        if (!_schedule.Next())
             return Task.FromResult(operation());
 
         return Task.Run(async () =>
         {
-            if (_schedule is { Held: true })
-                await _schedule.Released.ConfigureAwait(false);
-            else
-                await Task.Delay(TimeSpan.FromMilliseconds(1), TimeProvider.System, cancellationToken).ConfigureAwait(false);
+            await _schedule.Released.ConfigureAwait(false);
             return operation();
         }, cancellationToken);
     }

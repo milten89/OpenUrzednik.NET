@@ -3,7 +3,9 @@ using System.Diagnostics.CodeAnalysis;
 using Bogus;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Stores;
+#if NET
 using OpenUrzednik.TestCommon;
+#endif
 using OpenUrzednik.TestCommon.Extensions;
 
 using Shouldly;
@@ -32,9 +34,9 @@ public sealed class ArrayDayLookupTest
             Task<ArrayDayLookup>? read = null;
 
             // Act
-            var posts = await CountingSynchronizationContext.CountPostsAsync(
+            var posts = await YieldSchedule.CountPostsAsync(
 #pragma warning disable IDISP003 // read is null until this call; the lookup it completes with is disposed below.
-                () => read = ArrayDayLookup.ReadAsync(Info(3, 2), activeReader, exemptReader, TestContext.Current.CancellationToken));
+                () => read = ArrayDayLookup.ReadAsync(Info(3, 2), activeReader, exemptReader, TestContext.Current.CancellationToken), schedule);
 #pragma warning restore IDISP003
 
             // Assert
@@ -63,10 +65,10 @@ public sealed class ArrayDayLookupTest
             Task<ArrayDayLookup>? read = null;
 
             // Act
-            var posts = await CountingSynchronizationContext.CountPostsAsync(
+            var posts = await YieldSchedule.CountPostsAsync(
 #pragma warning disable IDISP003 // read is null until this call; the lookup it completes with is disposed below.
                 () => read = ArrayDayLookup.ReadAsync(Info(200, 2), () => Reader(active, schedule, 4096), () => Reader(exempt, schedule, 4096), runs,
-                    Array.Empty<WhiteListFlatFileDay.DamagedRun>(), TestContext.Current.CancellationToken));
+                    Array.Empty<WhiteListFlatFileDay.DamagedRun>(), TestContext.Current.CancellationToken), schedule);
 #pragma warning restore IDISP003
 
             // Assert
