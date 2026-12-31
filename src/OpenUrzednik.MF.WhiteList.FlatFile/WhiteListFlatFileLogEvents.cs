@@ -109,15 +109,16 @@ public static class WhiteListFlatFileLogEvents
     /// <summary>
     /// <see cref="WhiteListFlatFileRefresher"/> found a day's archive in the archive store damaged (it fails its check, or the archive
     /// format doesn't recognize it) and handled it as <see cref="WhiteListFlatFileOptions.DamagedArchive"/> says: it replaced the archive
-    /// with a checked download, or restored the day from its previous archive. Warning. Only the day, the damaged archive's error code
-    /// and where the day came from (<c>download</c> or <c>previous_archive</c>) are logged.
+    /// with a checked download, restored the day from its previous archive, or restored it from the ministry archive store's original
+    /// (#628). Warning. Only the day, the damaged archive's error code and where the day came from (<c>download</c>,
+    /// <c>previous_archive</c> or <c>ministry_archive</c>) are logged.
     /// </summary>
     public const int ArchiveDamaged = 2006;
 
     /// <summary>
     /// The daily refresh of the hosting package (<c>OpenUrzednik.MF.WhiteList.FlatFile.Hosting</c>) brought a day into the hot store, or
     /// found it there. Information. Only the day, the attempt, where the day came from (<c>hot_store</c>, <c>archive</c>,
-    /// <c>download</c> or <c>previous_archive</c>), the day's numbers of active and exempt entries and the number of days the limits
+    /// <c>download</c>, <c>previous_archive</c> or <c>ministry_archive</c>), the day's numbers of active and exempt entries and the number of days the limits
     /// deleted are logged.
     /// </summary>
     public const int RefreshSucceeded = 2007;

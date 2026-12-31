@@ -30,18 +30,22 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// as <see cref="WhiteListFlatFileOptions.DamagedArchive"/> says, in a refresh and in a restore. By default
 /// (<see cref="WhiteListFlatFileDamagedArchive.Redownload"/>) the day is downloaded again: its checked download replaces the damaged
 /// archive, which the archive store keeps as the day's previous archive, and the day is imported from it. If the download fails, the
-/// stored archive stays and the day's previous archive is restored when it passes its check; otherwise the call returns the
-/// damaged archive's error followed by the download's errors. With <see cref="WhiteListFlatFileDamagedArchive.KeepPrevious"/>, only the
-/// previous archive is tried. No archive is deleted before a checked replacement is in place. A replaced archive and a restore from
-/// the previous archive are logged as <see cref="WhiteListFlatFileLogEvents.ArchiveDamaged"/>. The result's
+/// stored archive stays and the day's previous archive is restored when it passes its check. With
+/// <see cref="WhiteListFlatFileDamagedArchive.KeepPrevious"/>, only the previous archive is tried. When neither restores the day and the
+/// ministry archive store has the day's original <c>.7z</c>, the day of any date is restored from the original, checked in full (#628):
+/// by default its encoding replaces the damaged archive, as a download's would (the archive store keeps the damaged one as the day's
+/// previous archive, and the previous one that failed goes), and with <see cref="WhiteListFlatFileDamagedArchive.KeepPrevious"/> no store
+/// changes. Otherwise the call returns the damaged archive's error followed by the errors of the steps that failed (the download's, the
+/// previous archive's, the original's). No archive is deleted before a checked replacement is in place. A replaced archive and a restore
+/// from the previous archive or the original are logged as <see cref="WhiteListFlatFileLogEvents.ArchiveDamaged"/>. The result's
 /// <see cref="WhiteListFlatFileRefreshResult.Source"/> and the span's <c>mf_white_list_flat_file.source</c> tag tell where the day came
-/// from: the hot store (<c>hot_store</c>), its archive (<c>archive</c>), a download (<c>download</c>) or its previous archive
-/// (<c>previous_archive</c>).
+/// from: the hot store (<c>hot_store</c>), its archive (<c>archive</c>), a download (<c>download</c>), its previous archive
+/// (<c>previous_archive</c>) or its original (<c>ministry_archive</c>).
 /// </para>
 /// <para>
 /// A day more than 30 days back in Warsaw, which the ministry no longer keeps, has a last resort (#553): when its archive fails its check
 /// and <see cref="WhiteListFlatFileOptions.DamagedArchive"/>'s handling doesn't replace it (there is no previous archive, or it can't be
-/// opened or fails its check too), and the archive (else the previous one) is the library's binary day
+/// opened or fails its check too, and no original restores the day), and the archive (else the previous one) is the library's binary day
 /// file with damage only in 4 KiB blocks of its lists and prefix indexes, the day is imported with those blocks into a
 /// <see cref="WhiteListFlatFileMemoryStore"/> or a <see cref="WhiteListFlatFileDiskStore"/>, whose lookups that would read them return
 /// <see cref="WhiteListFlatFileBlockDamagedError"/>. A disk store whose <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> isn't
@@ -59,8 +63,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// A failure (a returned error or an exception) keeps everything the stores had: a save that succeeded before it stays, and the next
 /// refresh goes on from there. A failed save to the ministry archive store fails the refresh before the cold cache and the hot store
 /// change, so the next refresh downloads the day again and saves the original then. A delete that fails after a successful import
-/// doesn't undo the import: the refresh returns the store's error, and the next refresh tries again. Restores always read the archive
-/// store, never the ministry archive store.
+/// doesn't undo the import: the refresh returns the store's error, and the next refresh tries again. Restores read the archive store;
+/// they read the ministry archive store only for the original of a day whose archives both failed their check (above), and a restore
+/// from the original doesn't write it.
 /// </para>
 /// <para>
 /// The refresher is thread-safe, but two refreshes of one day at once both download it; the stores keep one copy. Local file-system
@@ -117,7 +122,8 @@ public sealed partial class WhiteListFlatFileRefresher : IWhiteListFlatFileRefre
     /// <see cref="WhiteListFlatFileOptions.MaxMinistryArchiveDays"/>; <see langword="null"/> (the default) keeps none. It must be
     /// another store than <paramref name="archiveStore"/>, with a directory of its own: a default
     /// <see cref="WhiteListFlatFileDiskArchiveStore"/> uses the cold cache's default directory, so give it another one, e.g. an
-    /// <c>originals</c> folder next to the cold cache's (<see cref="WhiteListFlatFileDiskArchiveStoreOptions.Directory"/>).</param>
+    /// <c>originals</c> folder next to the cold cache's (<see cref="WhiteListFlatFileDiskArchiveStoreOptions.Directory"/>). The refresher
+    /// reads it only to restore a day whose archives both failed their check (see the remarks).</param>
     /// <param name="options">The caches' limits and <see cref="WhiteListFlatFileOptions.DamagedArchive"/>, validated here (<see cref="WhiteListFlatFileOptions.Validate"/>) and read once;
     /// <see langword="null"/> uses the defaults.</param>
     /// <param name="timeProvider">Clock for "today" (Europe/Warsaw date) of <see cref="RefreshAsync(CancellationToken)"/> and for the
@@ -190,7 +196,8 @@ public sealed partial class WhiteListFlatFileRefresher : IWhiteListFlatFileRefre
     /// Brings a day into the hot store (nothing to do when it has the day; from the archive store when it has the day's archive;
     /// otherwise downloaded, saved to the archive stores and imported), then applies the retention policy and the archive stores'
     /// limits (see the class remarks). A stored archive that fails its check is downloaded again or replaced by the day's previous
-    /// archive, as <see cref="WhiteListFlatFileOptions.DamagedArchive"/> says.
+    /// archive, as <see cref="WhiteListFlatFileOptions.DamagedArchive"/> says, or else by the day's original in the ministry archive
+    /// store.
     /// </summary>
     /// <param name="date">The day; only the date part is used. A download accepts at most tomorrow (Europe/Warsaw); the ministry keeps
     /// the last 30 days.</param>
@@ -202,7 +209,8 @@ public sealed partial class WhiteListFlatFileRefresher : IWhiteListFlatFileRefre
     /// download client's (e.g. a <see cref="WhiteListFlatFileNotPublishedError"/> before the day is published, a
     /// <see cref="WhiteListFlatFileRateLimitExceededError"/>, an <see cref="IntegrityCheckFailedError"/> of a damaged file); for a
     /// damaged stored archive that nothing replaced, the archive's <see cref="IntegrityCheckFailedError"/> or
-    /// <see cref="SerializationError"/>, followed by the download's errors (by default), and behind the refresher's
+    /// <see cref="SerializationError"/>, followed by the errors of the download (by default), the previous archive and the original that
+    /// failed too, and behind the refresher's
     /// <see cref="WhiteListFlatFileBlockDamagedError"/> when a disk store doesn't take a day with damaged blocks (see the remarks); or a
     /// store's error from a delete after the import, which the import outlives.
     /// </returns>
@@ -219,7 +227,7 @@ public sealed partial class WhiteListFlatFileRefresher : IWhiteListFlatFileRefre
     /// store has the day), then applies the retention policy. A check never restores a day by itself: to check a past day, restore it,
     /// then call the verifier with that date. The default policy keeps restored days until the next new day arrives. An archive that
     /// fails its check is downloaded again (the ministry keeps the last 30 days) or replaced by the day's previous archive, as
-    /// <see cref="WhiteListFlatFileOptions.DamagedArchive"/> says.
+    /// <see cref="WhiteListFlatFileOptions.DamagedArchive"/> says, or else by the day's original in the ministry archive store.
     /// </summary>
     /// <param name="date">The day; only the date part is used.</param>
     /// <param name="cancellationToken">Cancels the restore; the stores keep what they had.</param>
@@ -228,9 +236,10 @@ public sealed partial class WhiteListFlatFileRefresher : IWhiteListFlatFileRefre
     /// a damaged archive); a <see cref="NotFoundError"/> when the
     /// archive store doesn't have the day; or the
     /// first other error: the stores', the archive format's (a <see cref="SerializationError"/> for an archive it doesn't recognize) or
-    /// the download client's check of the archive (an <see cref="IntegrityCheckFailedError"/>). When the default download of a damaged
-    /// archive fails too, the archive's error stays first and the download's errors follow it (an expired or unpublished day's are
-    /// <see cref="NotFoundError"/>s too, so only the first error says whether the archive store has the day), except that the
+    /// the download client's check of the archive (an <see cref="IntegrityCheckFailedError"/>). When nothing replaces a damaged archive,
+    /// its error stays first and the errors of the default download, the previous archive and the original that failed follow it (an
+    /// expired or unpublished day's download errors are <see cref="NotFoundError"/>s too, so only the first error says whether the archive
+    /// store has the day), except that the
     /// refresher's <see cref="WhiteListFlatFileBlockDamagedError"/> comes before them when a disk store doesn't take a day with damaged
     /// blocks (see the remarks).</returns>
     /// <exception cref="InvalidOperationException">The refresher was created without an archive store, or the retention policy returned
