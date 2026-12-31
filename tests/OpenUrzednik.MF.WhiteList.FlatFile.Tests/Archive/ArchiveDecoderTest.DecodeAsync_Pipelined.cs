@@ -264,12 +264,17 @@ public sealed partial class ArchiveDecoderTest
     [Fact]
     public async Task DecodeAsync_Pipelined_CancelledAfterTheHeaderWasRead_ThrowsWithoutStartingAThread()
     {
-        // Arrange: the token is cancelled while the next header is read, the last read that watches the token; what follows (SharpCompress
-        // opening the archive and listing it) doesn't, so only the pass itself can see the cancellation, before its thread starts.
+        // Arrange: the token is cancelled while the packed file list is read, the last read that watches the token (the start header,
+        // the next header and the packed file list are read before); what follows (SharpCompress opening the archive and listing it)
+        // doesn't, so only the pass itself can see the cancellation, before its thread starts.
         var producer = new StartedProducer();
         using var directory = new TempDirectory();
         using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        using var archive = new CountingStream(ArchiveFixtures.Bytes("valid.7z"), source, cancelAt: SevenZipStartHeader.Length + 1);
+        var bytes = ArchiveFixtures.Bytes("valid.7z");
+        var start = bytes.AsSpan(0, SevenZipStartHeader.Length);
+        var nextHeaderSize = SevenZipStartHeader.NextHeaderSize(start);
+        var packSize = SevenZipPackedHeader.Check(ArchiveFixtures.NextHeader(bytes), nextHeaderSize, SevenZipStartHeader.NextHeaderOffset(start)).PackSize;
+        using var archive = new CountingStream(bytes, source, cancelAt: SevenZipStartHeader.Length + nextHeaderSize + packSize);
 
         // Act
         var exception = await Should.ThrowAsync<Exception>(() => ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day,
