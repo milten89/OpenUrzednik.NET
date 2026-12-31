@@ -70,7 +70,7 @@ public sealed partial class WhiteListFlatFileDownloadClientTest
 
     [Theory]
     [InlineData("malformed-json.7z", typeof(SerializationError))]
-    [InlineData("checksum-missing.7z", typeof(WhiteListFlatFileChecksumMissingError))]
+    [InlineData("checksum-1025.7z", typeof(WhiteListFlatFileChecksumInvalidError))]
     [InlineData("duplicate.7z", typeof(WhiteListFlatFileNotSortedError))]
     public async Task OpenArchiveAsync_DamagedArchive_ReturnsItsErrorAndLeavesNoFile(string fixture, Type errorType)
     {

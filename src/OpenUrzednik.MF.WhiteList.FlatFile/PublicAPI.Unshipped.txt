@@ -258,6 +258,7 @@ const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RefreshAttem
 const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RefreshFileSystemFailed = 2009 -> int
 const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RefreshGaveUp = 2010 -> int
 const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.DamagedDayImported = 2011 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.ArchiveLayoutAccepted = 2012 -> int
 OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileArchiveFormat
 OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileArchiveFormat.DecodeAsync(System.DateTime day, System.IO.Stream! stored, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileArchiveContent!>>!
 OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileArchiveFormat.EncodeAsync(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay! day, System.IO.Stream! ministryArchive, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<System.IO.Stream!>>!
@@ -338,6 +339,8 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileReadMethod.RandomAccess = 1 
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDecodeMethod
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDecodeMethod.Pipelined = 1 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDecodeMethod
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDecodeMethod.SingleStream = 0 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDecodeMethod
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.AcceptOtherArchiveLayouts.get -> bool
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.AcceptOtherArchiveLayouts.set -> void
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.DecodeMethod.get -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDecodeMethod?
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileOptions.DecodeMethod.set -> void
 OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileRefresher

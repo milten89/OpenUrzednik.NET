@@ -49,6 +49,7 @@ public sealed class WhiteListFlatFileDownloadClient
     private readonly ClientTelemetry _telemetry;
     private readonly TimeProvider _timeProvider;
     private readonly bool _validatorSecondThread;
+    private readonly bool _acceptOtherArchiveLayouts;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WhiteListFlatFileDownloadClient"/> class with the default settings: the ministry's
@@ -67,8 +68,8 @@ public sealed class WhiteListFlatFileDownloadClient
     /// </summary>
     /// <param name="httpClient">HTTP client used for the downloads. It isn't changed, so it can be shared with other code; its
     /// <see cref="HttpClient.Timeout"/> still limits the wait for the response headers.</param>
-    /// <param name="options">Download directory, deadline, work directory and how an archive is decoded (<see cref="WhiteListFlatFileOptions.DecodeMethod"/>,
-    /// which the profile sets by default); <see langword="null"/> uses the defaults (see
+    /// <param name="options">Download directory, deadline, work directory, how an archive is decoded (<see cref="WhiteListFlatFileOptions.DecodeMethod"/>,
+    /// which the profile sets by default) and whether one of another layout is (<see cref="WhiteListFlatFileOptions.AcceptOtherArchiveLayouts"/>); <see langword="null"/> uses the defaults (see
     /// <see cref="WhiteListFlatFileOptions"/>). The options are validated here (<see cref="WhiteListFlatFileOptions.Validate"/>) and read
     /// once: later changes have no effect.</param>
     /// <param name="timeProvider">Clock used for "today" (Europe/Warsaw date) in the date check and the 404 mapping, the download deadline, the <c>RetryAfter</c>
@@ -96,6 +97,7 @@ public sealed class WhiteListFlatFileDownloadClient
         WorkDirectory = options?.WorkDirectory ?? DefaultWorkDirectory(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify));
         Pipeline = PipelineFor(options, Environment.ProcessorCount);
+        _acceptOtherArchiveLayouts = options is not null && options.AcceptOtherArchiveLayouts;
     }
 
     /// <summary>The directory the work files go to: the options' or the default one.</summary>
@@ -396,7 +398,9 @@ public sealed class WhiteListFlatFileDownloadClient
         IOpenUrzednikSpan traceSpan, CancellationToken cancellationToken)
     {
         var path = WorkFilePath(day, DayFileExtension);
-        var decoded = await ArchiveDecoder.DecodeAsync(archive, path, day, DecoderSettings, Pipeline, cancellationToken).ConfigureAwait(false);
+        // A delegate only when the options accept another layout: by default the decoder refuses one and nothing is allocated.
+        Action<string>? otherLayout = _acceptOtherArchiveLayouts ? refusal => LayoutAccepted(operation, day, traceSpan, refusal) : null;
+        var decoded = await ArchiveDecoder.DecodeAsync(archive, path, day, DecoderSettings, Pipeline, otherLayout, cancellationToken).ConfigureAwait(false);
         if (decoded.IsSuccess)
         {
             AfterDecoding?.Invoke(path);
@@ -449,6 +453,16 @@ public sealed class WhiteListFlatFileDownloadClient
             "date", day.ToIso8601String(), "operation", operation, "code", errors[0].Code);
         traceSpan.RecordErrors(errors);
         return OpenUrzednikResult.Failure<WhiteListFlatFileDay>(errors);
+    }
+
+    // An archive of another layout than the ministry's, decoded because the options accept it (#576): logged while the operation's span
+    // is current (ADR-0015), with the day, the operation and the rule it breaks.
+    private void LayoutAccepted(string operation, DateOnly day, IOpenUrzednikSpan traceSpan, string refusal)
+    {
+        _telemetry.Logger.Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.ArchiveLayoutAccepted, null,
+            "MF White List flat file of {date} accepted by {operation} in another archive layout: {refusal}",
+            "date", day.ToIso8601String(), "operation", operation, "refusal", refusal);
+        traceSpan.SetTag("mf_white_list_flat_file.layout_accepted", true);
     }
 
     // A new file of this call only: the work directory is created first; another call's files have other names.

@@ -15,4 +15,5 @@ internal static class WhiteListFlatFileEvents
     internal static readonly OpenUrzednikEventId StoredDayDamaged = new(WhiteListFlatFileLogEvents.StoredDayDamaged, nameof(WhiteListFlatFileLogEvents.StoredDayDamaged));
     internal static readonly OpenUrzednikEventId ArchiveDamaged = new(WhiteListFlatFileLogEvents.ArchiveDamaged, nameof(WhiteListFlatFileLogEvents.ArchiveDamaged));
     internal static readonly OpenUrzednikEventId DamagedDayImported = new(WhiteListFlatFileLogEvents.DamagedDayImported, nameof(WhiteListFlatFileLogEvents.DamagedDayImported));
+    internal static readonly OpenUrzednikEventId ArchiveLayoutAccepted = new(WhiteListFlatFileLogEvents.ArchiveLayoutAccepted, nameof(WhiteListFlatFileLogEvents.ArchiveLayoutAccepted));
 }

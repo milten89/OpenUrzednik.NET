@@ -127,6 +127,24 @@ public sealed class WhiteListFlatFileOptions
     public bool? ValidatorSecondThread { get; set; }
 
     /// <summary>
+    /// Whether <see cref="WhiteListFlatFileDownloadClient"/> decodes a <c>.7z</c> archive that doesn't have the ministry's layout:
+    /// <see langword="false"/> (the default) refuses it as a <see cref="Core.Errors.SerializationError"/> before SharpCompress reads it.
+    /// The layout is that of the ministry's archive of 14.12.2026: a 7z minor version of at least 3, a file list packed with LZMA (a dictionary
+    /// of at most 1 MiB), and data in one folder of one LZMA2 or LZMA coder (a dictionary of at most 64 MiB). With
+    /// <see langword="true"/> the checks still run, and an archive they would refuse is decoded anyway and logged as
+    /// <see cref="WhiteListFlatFileLogEvents.ArchiveLayoutAccepted"/>; a damaged archive and the other checks (the limits, the entries,
+    /// the checksum) still fail it. The client reads it in its constructor, as <see cref="DecodeMethod"/>, so every download, opened
+    /// archive and refresh follows it.
+    /// </summary>
+    /// <remarks>
+    /// Security: an archive of another layout reaches much more of SharpCompress (other coders, filters, encryption, header fields),
+    /// where a damaged or hostile archive may throw exception types this package doesn't turn into results (it catches the ones its fuzz
+    /// tests found), or make SharpCompress's LZMA window grow, as the data unpacks, up to the dictionary its header declares. Set it
+    /// only after the ministry has changed its archive, and only until a release of this package reads the new layout.
+    /// </remarks>
+    public bool AcceptOtherArchiveLayouts { get; set; }
+
+    /// <summary>
     /// Checks the values the package would reject, e.g. to fail at startup instead of on the first refresh.
     /// </summary>
     /// <exception cref="ArgumentException"><see cref="DownloadUrl"/> isn't an absolute <c>https</c> URL without a query or fragment,

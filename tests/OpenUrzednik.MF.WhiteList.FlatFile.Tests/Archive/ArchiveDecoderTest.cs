@@ -26,23 +26,23 @@ public sealed partial class ArchiveDecoderTest
     private static readonly ArchivePipelineSettings?[] AllPaths = [null, SmallPipeline];
 
     private static Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(byte[] archive, TempDirectory directory, DecoderSettings? settings = null,
-        ArchivePipelineSettings[]? pipelines = null)
-        => DecodeAsync(new MemoryStream(archive), directory, settings, pipelines);
+        ArchivePipelineSettings[]? pipelines = null, Action<string>? otherLayout = null)
+        => DecodeAsync(new MemoryStream(archive), directory, settings, pipelines, otherLayout);
 
     // Decodes the archive on the single stream into `directory` and on each of the pipelined paths into a directory of its own, and
     // checks that they all end the same way: the same day file, byte for byte, or the same errors, and the same files left. Returns the
     // single stream's result, which the test checks against its expectation.
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "The helper owns the archive stream: every caller passes a new one.")]
     private static async Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(Stream archive, TempDirectory directory, DecoderSettings? settings = null,
-        ArchivePipelineSettings[]? pipelines = null)
+        ArchivePipelineSettings[]? pipelines = null, Action<string>? otherLayout = null)
     {
         using (archive)
         {
-            var single = await DecodeOneAsync(archive, directory, pipeline: null, settings);
+            var single = await DecodeOneAsync(archive, directory, pipeline: null, settings, otherLayout);
             foreach (var pipeline in pipelines ?? [SmallPipeline])
             {
                 using var other = new TempDirectory();
-                var result = await DecodeOneAsync(archive, other, pipeline, settings);
+                var result = await DecodeOneAsync(archive, other, pipeline, settings, otherLayout);
                 await ShouldMatchAsync(single, directory, result, other, Invariant($"{pipeline.BlockLength}-byte blocks"));
             }
 
@@ -51,9 +51,9 @@ public sealed partial class ArchiveDecoderTest
     }
 
     private static Task<OpenUrzednikResult<BinaryDayInfo>> DecodeOneAsync(Stream archive, TempDirectory directory, ArchivePipelineSettings? pipeline,
-        DecoderSettings? settings = null)
+        DecoderSettings? settings = null, Action<string>? otherLayout = null)
         => ArchiveDecoder.DecodeAsync(archive, directory.File("day.bin"), ArchiveFixtures.Day, settings ?? new DecoderSettings(), pipeline,
-            TestContext.Current.CancellationToken);
+            otherLayout, TestContext.Current.CancellationToken);
 
     // The pipelined decode ended as the single stream's did: both succeeded with the same day file, or both failed with the same errors
     // (type, message, details, the exception SharpCompress threw), and each left the same files.

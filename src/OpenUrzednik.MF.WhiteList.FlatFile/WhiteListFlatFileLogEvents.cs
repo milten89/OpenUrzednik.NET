@@ -150,4 +150,12 @@ public static class WhiteListFlatFileLogEvents
     /// or <c>previous_archive</c>) and the number of damaged blocks are logged.
     /// </summary>
     public const int DamagedDayImported = 2011;
+
+    /// <summary>
+    /// <see cref="WhiteListFlatFileDownloadClient"/> decoded a downloaded or opened <c>.7z</c> archive that doesn't have the ministry's
+    /// layout, because <see cref="WhiteListFlatFileOptions.AcceptOtherArchiveLayouts"/> is set (#576). Warning, written before the
+    /// archive is decoded, which may still fail. Only the day, the operation and the first rule of the layout the archive breaks are
+    /// logged.
+    /// </summary>
+    public const int ArchiveLayoutAccepted = 2012;
 }

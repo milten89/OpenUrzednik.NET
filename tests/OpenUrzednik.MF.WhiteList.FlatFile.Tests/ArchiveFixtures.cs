@@ -2,6 +2,9 @@ using System.Buffers.Binary;
 using System.IO.Hashing;
 
 using OpenUrzednik.MF.WhiteList.FlatFile.Archive;
+using OpenUrzednik.MF.WhiteList.FlatFile.Tests.Archive;
+
+using SharpCompress.Compressors.LZMA;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests;
 
@@ -70,6 +73,41 @@ internal static class ArchiveFixtures
     /// <summary>The next header (at the end of the archive).</summary>
     internal static byte[] NextHeader(byte[] archive)
         => archive.AsSpan(NextHeaderStart(archive), (int)BinaryPrimitives.ReadUInt64LittleEndian(archive.AsSpan(20))).ToArray();
+
+    /// <summary>
+    /// The data of an archive (such as <c>plain-header.7z</c>, whose file list isn't packed) with <paramref name="fileList"/> packed
+    /// after it as 7-Zip's <c>-mhc=on</c> packs a file list (#576): LZMA with a 4 KiB dictionary and no end marker, and a packed header of
+    /// one folder with the list's CRC; both CRCs of the start header to match.
+    /// </summary>
+    internal static byte[] WithPackedFileList(byte[] archive, byte[] fileList)
+    {
+        var dataLength = NextHeaderStart(archive) - SevenZipStartHeader.Length;
+        using var packedStream = new MemoryStream();
+        byte[] properties;
+        using (var lzma = LzmaStream.Create(new LzmaEncoderProperties(false, 1 << 12), false, packedStream))
+        {
+            lzma.Write(fileList, 0, fileList.Length);
+            properties = lzma.Properties;
+        }
+
+        var packed = packedStream.ToArray();
+        var crc = new byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(crc, Crc32.HashToUInt32(fileList));
+        byte[] nextHeader =
+        [
+            0x17, 0x06, .. SevenZipPackedHeaderTest.Encode((ulong)dataLength), 0x01, 0x09, .. SevenZipPackedHeaderTest.Encode((ulong)packed.Length), 0x00,
+            0x07, 0x0B, 0x01, 0x00, 0x01, 0x23, 0x03, 0x01, 0x01, 0x05, .. properties, 0x0C, .. SevenZipPackedHeaderTest.Encode((ulong)fileList.Length),
+            0x0A, 0x01, .. crc, 0x00, 0x00,
+        ];
+        var changed = new byte[SevenZipStartHeader.Length + dataLength + packed.Length + nextHeader.Length];
+        archive.AsSpan(0, SevenZipStartHeader.Length + dataLength).CopyTo(changed);
+        packed.CopyTo(changed, SevenZipStartHeader.Length + dataLength);
+        nextHeader.CopyTo(changed, SevenZipStartHeader.Length + dataLength + packed.Length);
+        BinaryPrimitives.WriteUInt64LittleEndian(changed.AsSpan(12), (ulong)(dataLength + packed.Length));
+        BinaryPrimitives.WriteUInt64LittleEndian(changed.AsSpan(20), (ulong)nextHeader.Length);
+        FixCrcs(changed);
+        return changed;
+    }
 
     /// <summary>Recomputes the start header's CRC, after a test changed bytes 12 to 31.</summary>
     internal static void FixStartHeaderCrc(byte[] archive)

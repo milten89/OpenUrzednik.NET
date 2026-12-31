@@ -81,30 +81,34 @@ public sealed class SevenZipPackedHeaderReaderTest
     }
 
     [Fact]
-    public void Advance_TheRest_LeavesNothing()
+    public void Take_TheRest_ReturnsItAndLeavesNothing()
     {
         // Arrange
         var reader = new SevenZipPackedHeader.Reader([1, 2, 3]);
 
         // Act
-        reader.Advance(3);
+        var taken = reader.Take(3).ToArray();
 
         // Assert
+        taken.ShouldBe(new byte[] { 1, 2, 3 });
         reader.Failed.ShouldBeFalse();
+        reader.IsEmpty.ShouldBeTrue();
         reader.Byte();
         reader.Failed.ShouldBeTrue();
     }
 
     [Fact]
-    public void Advance_Part_ReadsWhatFollows()
+    public void Take_Part_ReturnsItAndReadsWhatFollows()
     {
         // Arrange
         var reader = new SevenZipPackedHeader.Reader([1, 2, 3]);
 
         // Act
-        reader.Advance(2);
+        var taken = reader.Take(2).ToArray();
 
         // Assert
+        taken.ShouldBe(new byte[] { 1, 2 });
+        reader.IsEmpty.ShouldBeFalse();
         reader.Byte().ShouldBe(3);
         reader.Failed.ShouldBeFalse();
     }
@@ -112,16 +116,48 @@ public sealed class SevenZipPackedHeaderReaderTest
     [Theory]
     [InlineData(4UL)]
     [InlineData(ulong.MaxValue)]
-    public void Advance_PastTheEnd_FailsWithoutThrowing(ulong count)
+    public void Take_PastTheEnd_FailsWithoutThrowingAndKeepsTheBytes(ulong count)
     {
         // Arrange
         var reader = new SevenZipPackedHeader.Reader([1, 2, 3]);
 
         // Act
-        reader.Advance(count);
+        var taken = reader.Take(count).Length;
 
         // Assert
+        taken.ShouldBe(0);
         reader.Failed.ShouldBeTrue();
+        reader.Byte().ShouldBe(1);
+    }
+
+    [Fact]
+    public void UInt32_FourBytes_ReadsThemLittleEndian()
+    {
+        // Arrange
+        var reader = new SevenZipPackedHeader.Reader([0x3D, 0xAC, 0x3B, 0x3B, 0xAB]);
+
+        // Act & Assert
+        reader.UInt32().ShouldBe(0x3B3BAC3DU);
+        reader.Failed.ShouldBeFalse();
+        reader.Byte().ShouldBe(0xAB);
+    }
+
+    [Fact]
+    public void UInt32_FewerBytes_FailsAndReturnsZero()
+    {
+        // Arrange
+        var reader = new SevenZipPackedHeader.Reader([0x3D, 0xAC, 0x3B]);
+
+        // Act & Assert
+        reader.UInt32().ShouldBe(0U);
+        reader.Failed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void IsEmpty_NoBytes_IsTrue()
+    {
+        // Act & Assert
+        new SevenZipPackedHeader.Reader([]).IsEmpty.ShouldBeTrue();
     }
 
     [Fact]

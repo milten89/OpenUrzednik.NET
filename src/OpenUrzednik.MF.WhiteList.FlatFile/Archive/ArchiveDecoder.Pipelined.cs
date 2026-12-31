@@ -165,9 +165,12 @@ internal static partial class ArchiveDecoder
             if (reader.Entry.Key == state.ChecksumKey)
             {
                 // Read to its end, so the reader may stop here.
-                state.Expected = ReadChecksum(entry);
-                if (state.Expected is null)
-                    state.Failure = new(new WhiteListFlatFileChecksumInvalidError(NoChecksumMessage));
+                var expected = new byte[Sha512Sum.HashLength];
+                var invalid = ReadChecksum(entry, expected);
+                if (invalid is not null)
+                    state.Failure = new(invalid);
+                else
+                    state.Expected = expected;
             }
             else
             {

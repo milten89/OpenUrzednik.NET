@@ -19,6 +19,14 @@ internal static class SevenZipStartHeader
 
     internal const ulong MaxNextHeaderSize = 64 * 1024;
 
+    /// <summary>
+    /// The oldest minor version of the 7z format accepted (#576): 0.3. The ministry's archive of 14.12.2026 and 7-Zip 26.06's
+    /// fixtures are 0.4. An older one is another layout (<see cref="VersionMessage"/>).
+    /// </summary>
+    internal const byte MinMinorVersion = 3;
+
+    internal const string VersionMessage = "The flat file's archive has an older 7z version than the ministry's.";
+
     internal static ReadOnlySpan<byte> Signature => [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
 
     /// <summary>
@@ -45,8 +53,18 @@ internal static class SevenZipStartHeader
             && size <= after
             && offset <= after - size;
 
+    /// <summary>
+    /// Whether the archive's minor version is at least <see cref="MinMinorVersion"/>; a rule of the ministry's layout (#576), which
+    /// <see cref="WhiteListFlatFileOptions.AcceptOtherArchiveLayouts"/> lifts, unlike <see cref="IsValid"/>.
+    /// </summary>
+    /// <param name="header">The archive's first <see cref="Length"/> bytes.</param>
+    internal static bool HasMinMinorVersion(ReadOnlySpan<byte> header) => header[7] >= MinMinorVersion;
+
+    /// <summary>Where the next header starts, after the start header; for a header <see cref="IsValid"/> accepted.</summary>
+    internal static ulong NextHeaderOffset(ReadOnlySpan<byte> header) => BinaryPrimitives.ReadUInt64LittleEndian(header.Slice(12));
+
     /// <summary>Where the next header starts in the archive; for a header <see cref="IsValid"/> accepted.</summary>
-    internal static long NextHeaderStart(ReadOnlySpan<byte> header) => Length + (long)BinaryPrimitives.ReadUInt64LittleEndian(header.Slice(12));
+    internal static long NextHeaderStart(ReadOnlySpan<byte> header) => Length + (long)NextHeaderOffset(header);
 
     /// <summary>The next header's size, 1 to <see cref="MaxNextHeaderSize"/>; for a header <see cref="IsValid"/> accepted.</summary>
     internal static int NextHeaderSize(ReadOnlySpan<byte> header) => (int)BinaryPrimitives.ReadUInt64LittleEndian(header.Slice(20));

@@ -50,6 +50,8 @@ internal static partial class ArchiveDecoder
 
     private const string NoChecksumMessage = "The flat file's .sha512sum entry holds no SHA-512 checksum.";
 
+    private const string LongChecksumMessage = "The flat file's .sha512sum entry is longer than the limit.";
+
     private const string EntriesMessage = "The flat file's archive doesn't hold exactly the day's JSON and its .sha512sum.";
 
     /// <summary>
@@ -73,7 +75,7 @@ internal static partial class ArchiveDecoder
     /// <param name="cancellationToken">The caller's token.</param>
     internal static Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(Stream archive, string outputPath, DateOnly expectedDate,
         DecoderSettings settings, CancellationToken cancellationToken)
-        => DecodeAsync(archive, outputPath, expectedDate, settings, pipeline: null, cancellationToken);
+        => DecodeAsync(archive, outputPath, expectedDate, settings, pipeline: null, otherLayout: null, cancellationToken);
 
     /// <summary>
     /// Decodes the archive into a new binary day file at <paramref name="outputPath"/>, with the given settings of the JSON decoder and
@@ -87,8 +89,28 @@ internal static partial class ArchiveDecoder
     /// <param name="pipeline">How the pipelined decode runs, or <see langword="null"/> for the single stream: one flow decompresses,
     /// decodes, hashes and writes.</param>
     /// <param name="cancellationToken">The caller's token.</param>
-    internal static async Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(Stream archive, string outputPath, DateOnly expectedDate,
+    internal static Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(Stream archive, string outputPath, DateOnly expectedDate,
         DecoderSettings settings, ArchivePipelineSettings? pipeline, CancellationToken cancellationToken)
+        => DecodeAsync(archive, outputPath, expectedDate, settings, pipeline, otherLayout: null, cancellationToken);
+
+    /// <summary>
+    /// Decodes the archive into a new binary day file at <paramref name="outputPath"/>, with the given settings of the JSON decoder and
+    /// of the pipeline, refusing an archive of another layout than the ministry's (#576) or, with <paramref name="otherLayout"/>,
+    /// decoding it anyway (<see cref="WhiteListFlatFileOptions.AcceptOtherArchiveLayouts"/>).
+    /// </summary>
+    /// <param name="archive">The whole archive: readable and seekable, at any position; it stays open.</param>
+    /// <param name="outputPath">A file that doesn't exist yet, in the work directory.</param>
+    /// <param name="expectedDate">The day the caller asked for.</param>
+    /// <param name="settings">The JSON decoder's buffer and limits (tests use small ones); <see cref="DecoderSettings.MaxLength"/> also
+    /// bounds the JSON entry's size.</param>
+    /// <param name="pipeline">How the pipelined decode runs, or <see langword="null"/> for the single stream: one flow decompresses,
+    /// decodes, hashes and writes.</param>
+    /// <param name="otherLayout"><see langword="null"/> refuses an archive of another layout as a <see cref="SerializationError"/>;
+    /// otherwise such an archive is decoded, and this is called once, before SharpCompress opens it, with the message of the first
+    /// rule it breaks.</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    internal static async Task<OpenUrzednikResult<BinaryDayInfo>> DecodeAsync(Stream archive, string outputPath, DateOnly expectedDate,
+        DecoderSettings settings, ArchivePipelineSettings? pipeline, Action<string>? otherLayout, CancellationToken cancellationToken)
     {
         var length = archive.Length;
         if (length > FlatFileLimits.MaxArchiveLength)
@@ -102,17 +124,22 @@ internal static partial class ArchiveDecoder
         if (!SevenZipStartHeader.IsValid(header, length))
             return Corrupt("The flat file's archive has no valid 7z start header.");
 
-        var nextHeader = new byte[Math.Min(SevenZipStartHeader.NextHeaderSize(header), SevenZipPackedHeader.PrefixLength)];
-        archive.Position = SevenZipStartHeader.NextHeaderStart(header);
-        await archive.ReadExactlyAsync(nextHeader.AsMemory(), cancellationToken).ConfigureAwait(false);
-        var packedHeaderError = SevenZipPackedHeader.Check(nextHeader);
-        if (packedHeaderError is not null)
-            return Corrupt(packedHeaderError);
-
         // Only the calls into SharpCompress turn their exceptions into ArchiveReadException (SharpCompressCalls); the package's own
         // code, the JSON decoder and the day file included, throws as it is.
         try
         {
+            var layout = await CheckLayoutAsync(archive, header, cancellationToken).ConfigureAwait(false);
+            if (layout.Error is not null)
+                return Corrupt(layout.Error);
+
+            var refusal = layout.Refusal;
+            if (refusal is not null)
+            {
+                if (otherLayout is null)
+                    return Corrupt(refusal);
+                otherLayout(refusal);
+            }
+
             using var sevenZip = SharpCompressCalls.Call(archive,
                 static stream => SevenZipArchive.OpenArchive(stream, new ReaderOptions { LeaveStreamOpen = true, BufferSize = ReaderBufferSize }));
             return await ReadEntriesAsync(sevenZip, outputPath, expectedDate, settings, pipeline, cancellationToken).ConfigureAwait(false);
@@ -121,6 +148,48 @@ internal static partial class ArchiveDecoder
         {
             return Corrupt(exception.InnerException!);
         }
+    }
+
+    /// <summary>
+    /// Checks that the archive has the ministry's layout (#576): its minor version (<see cref="SevenZipStartHeader"/>), its packed
+    /// header (<see cref="SevenZipPackedHeader"/>) and, unpacked (<see cref="PackedFileList"/>), the start of its file list
+    /// (<see cref="SevenZipFileList"/>). Damage is an error whatever the options; the first rule of the layout the archive breaks is
+    /// its refusal, and the checks after it run as far as they can (a file list of another packing can't be unpacked here).
+    /// </summary>
+    /// <param name="archive">The whole archive.</param>
+    /// <param name="header">Its start header, which <see cref="SevenZipStartHeader.IsValid"/> accepted.</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    /// <exception cref="ArchiveReadException">SharpCompress couldn't unpack the packed file list.</exception>
+    internal static async Task<LayoutCheck> CheckLayoutAsync(Stream archive, byte[] header, CancellationToken cancellationToken)
+    {
+        var version = SevenZipStartHeader.HasMinMinorVersion(header) ? null : SevenZipStartHeader.VersionMessage;
+        var size = SevenZipStartHeader.NextHeaderSize(header);
+        var nextHeader = new byte[Math.Min(size, SevenZipPackedHeader.PrefixLength)];
+        archive.Position = SevenZipStartHeader.NextHeaderStart(header);
+        await archive.ReadExactlyAsync(nextHeader.AsMemory(), cancellationToken).ConfigureAwait(false);
+        var packed = SevenZipPackedHeader.Check(nextHeader, size, SevenZipStartHeader.NextHeaderOffset(header));
+        if (packed.Error is not null || packed.Refusal is not null)
+            return new LayoutCheck { Error = packed.Error, Refusal = version ?? packed.Refusal };
+
+        var unpacked = await PackedFileList.ReadAsync(archive, packed, cancellationToken).ConfigureAwait(false);
+        var fileList = unpacked.FileList;
+        if (fileList is null)
+            return new LayoutCheck { Error = unpacked.Error };
+
+        return new LayoutCheck { Refusal = version ?? SevenZipFileList.Check(fileList, packed.PackPosition) };
+    }
+
+    /// <summary>
+    /// What <see cref="CheckLayoutAsync"/> found: damage, which fails the archive whatever the options, the refusal of another
+    /// layout, or neither.
+    /// </summary>
+    internal readonly struct LayoutCheck
+    {
+        /// <summary>The message of the archive's <see cref="SerializationError"/>, whatever the options; else null.</summary>
+        internal string? Error { get; init; }
+
+        /// <summary>The message of the first rule of the ministry's layout the archive breaks; else null.</summary>
+        internal string? Refusal { get; init; }
     }
 
     private static async Task<OpenUrzednikResult<BinaryDayInfo>> ReadEntriesAsync(IArchive sevenZip, string outputPath, DateOnly expectedDate,
@@ -153,7 +222,7 @@ internal static partial class ArchiveDecoder
         if (checksum is null)
             return new(new WhiteListFlatFileChecksumMissingError("The flat file's archive has no .sha512sum entry."));
         if (checksum.Size > FlatFileLimits.MaxChecksumLength)
-            return new(new WhiteListFlatFileChecksumInvalidError("The flat file's .sha512sum entry is longer than the limit."));
+            return new(new WhiteListFlatFileChecksumInvalidError(LongChecksumMessage));
 
         // The listing, the header and the checks above are the same for both; only the pass over the solid block differs.
         if (pipeline is null)
@@ -213,9 +282,11 @@ internal static partial class ArchiveDecoder
             if (reader.Entry.Key == pass.ChecksumKey)
             {
                 // Read to its end, so the reader may stop here; a .sha512sum before the JSON then spares decoding it.
-                pass.Expected = ReadChecksum(entry);
-                if (pass.Expected is null)
-                    return new(new WhiteListFlatFileChecksumInvalidError(NoChecksumMessage));
+                var expected = new byte[Sha512Sum.HashLength];
+                var invalid = ReadChecksum(entry, expected);
+                if (invalid is not null)
+                    return new(invalid);
+                pass.Expected = expected;
             }
             else
             {
@@ -275,17 +346,35 @@ internal static partial class ArchiveDecoder
         }
     }
 
-    // Byte by byte (at most MaxChecksumLength bytes, checked against the entry's size; LZMA decodes into its own window). A read of
-    // the rest of the buffer would leave an equivalent mutant of its count (ADR-0028).
-    private static byte[]? ReadChecksum(Stream entry)
+    /// <summary>
+    /// Reads the <c>.sha512sum</c> entry into <paramref name="checksum"/>; null, or the error of an entry longer than the limit or
+    /// holding no checksum.
+    /// </summary>
+    /// <remarks>
+    /// Byte by byte (LZMA decodes into its own window), and at most <see cref="FlatFileLimits.MaxChecksumLength"/> + 1 bytes: the
+    /// entry's size was checked against the limit, but the bound doesn't rest on SharpCompress returning no more than that (#576). A
+    /// read of the rest of the buffer would leave an equivalent mutant of its count (ADR-0028).
+    /// </remarks>
+    /// <param name="entry">The entry's stream.</param>
+    /// <param name="checksum">Receives the checksum: <see cref="Sha512Sum.HashLength"/> bytes.</param>
+    internal static WhiteListFlatFileChecksumInvalidError? ReadChecksum(Stream entry, byte[] checksum)
     {
-        var buffer = new byte[FlatFileLimits.MaxChecksumLength];
+        var buffer = new byte[FlatFileLimits.MaxChecksumLength + 1];
         var length = 0;
-        int value;
-        while ((value = SharpCompressCalls.Call(entry, static stream => stream.ReadByte())) != -1)
+
+        // The read in its own statement: inside the condition, a mutant of && leaves value unassigned (/stryker section 5).
+        while (length < buffer.Length)
+        {
+            var value = SharpCompressCalls.Call(entry, static stream => stream.ReadByte());
+            if (value == -1)
+                break;
             buffer[length++] = (byte)value;
-        var checksum = new byte[Sha512Sum.HashLength];
-        return Sha512Sum.TryParse(buffer.AsSpan(0, length), checksum) ? checksum : null;
+        }
+
+        if (length > FlatFileLimits.MaxChecksumLength)
+            return new WhiteListFlatFileChecksumInvalidError(LongChecksumMessage);
+
+        return Sha512Sum.TryParse(buffer.AsSpan(0, length), checksum) ? null : new WhiteListFlatFileChecksumInvalidError(NoChecksumMessage);
     }
 
     // "yyyymmdd.json" with a valid date.

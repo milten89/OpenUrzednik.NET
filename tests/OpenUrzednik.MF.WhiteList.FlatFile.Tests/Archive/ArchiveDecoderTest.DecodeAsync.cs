@@ -166,14 +166,17 @@ public sealed partial class ArchiveDecoderTest
     [Fact]
     public async Task DecodeAsync_NoChecksumEntry_ReturnsChecksumMissing()
     {
-        // Arrange
+        // Arrange: 7-Zip doesn't pack the file list of one entry (packing wouldn't make it smaller), so this archive is of another
+        // layout; the options that accept it reach the entries' check.
         using var directory = new TempDirectory();
+        var refusals = new List<string>();
 
         // Act
-        var result = await DecodeAsync(ArchiveFixtures.Bytes("checksum-missing.7z"), directory);
+        var result = await DecodeAsync(ArchiveFixtures.Bytes("checksum-missing.7z"), directory, otherLayout: refusals.Add);
 
         // Assert
         ShouldFailWith<WhiteListFlatFileChecksumMissingError>(result, directory).Message.ShouldBe("The flat file's archive has no .sha512sum entry.");
+        refusals.ShouldAllBe(static refusal => refusal == SevenZipPackedHeader.PlainMessage);
     }
 
     [Theory]
@@ -281,7 +284,7 @@ public sealed partial class ArchiveDecoderTest
     [InlineData("extra-entry.7z")]          // a third entry
     [InlineData("two-json.7z")]             // 20191121.json and 20191121.json.json
     [InlineData("wrong-names.7z")]          // 20191121.text and its .sha512sum
-    [InlineData("only-other.7z")]           // readme.txt alone
+    [InlineData("only-other.7z")]           // readme.txt alone, in a file list 7-Zip doesn't pack: accepted as another layout
     [InlineData("invalid-date-name.7z")]    // 20191321.json
     [InlineData("long-name.7z")]            // 020191121.json
     public async Task DecodeAsync_OtherEntries_ReturnsSerializationError(string fixture)
@@ -290,7 +293,7 @@ public sealed partial class ArchiveDecoderTest
         using var directory = new TempDirectory();
 
         // Act
-        var result = await DecodeAsync(ArchiveFixtures.Bytes(fixture), directory);
+        var result = await DecodeAsync(ArchiveFixtures.Bytes(fixture), directory, otherLayout: static _ => { });
 
         // Assert
         ShouldFailToRead(result, directory, EntriesMessage).Exception.ShouldBeNull();
@@ -435,15 +438,55 @@ public sealed partial class ArchiveDecoderTest
         result.Errors.ShouldHaveSingleItem().ShouldBeOfType<SerializationError>();
     }
 
+    // The damage the fuzz test found, the exception SharpCompress throws on it and the layout rule it breaks (#576).
+    private static readonly (string Fixture, string Changes, Type Exception, string Refusal)[] DamagedHeaderCases =
+    [
+        ("valid.7z", "1812^2", typeof(NotSupportedException), SevenZipPackedHeader.MethodMessage),                  // packed header's coder id: DecoderRegistry
+        ("plain-header.7z", "1686=8 1719=118", typeof(NullReferenceException), SevenZipPackedHeader.PlainMessage),   // file list: ArchiveReader
+        ("plain-header.7z", "1819=191", typeof(OverflowException), SevenZipPackedHeader.PlainMessage),               // file times: ReadNumberVector
+        ("plain-header.7z", "1698^32", typeof(ArgumentNullException), SevenZipPackedHeader.PlainMessage),            // coder properties: DecoderRegistry
+    ];
+
+    public static TheoryData<string, string, Type, string> DamagedHeaders => new(DamagedHeaderCases);
+
+    public static TheoryData<string, string, string> DamagedHeaderRefusals
+        => new(DamagedHeaderCases.Select(static damage => (damage.Fixture, damage.Changes, damage.Refusal)));
+
     [Theory]
-    [InlineData("valid.7z", "1812^2", typeof(NotSupportedException))]                   // packed header's coder id: DecoderRegistry
-    [InlineData("plain-header.7z", "1686=8 1719=118", typeof(NullReferenceException))]  // file list: ArchiveReader
-    [InlineData("plain-header.7z", "1819=191", typeof(OverflowException))]              // file times: ReadNumberVector
-    [InlineData("plain-header.7z", "1698^32", typeof(ArgumentNullException))]           // coder properties: DecoderRegistry
-    public async Task DecodeAsync_DamagedHeader_ReturnsPinnedException(string fixture, string changes, Type exception)
+    [MemberData(nameof(DamagedHeaderRefusals))]
+    public async Task DecodeAsync_DamagedHeader_IsRefusedBeforeSharpCompressReadsIt(string fixture, string changes, string refusal)
     {
-        // Arrange: bytes of the next header set (=) or flipped (^), as the fuzz test found them, with valid CRCs, so SharpCompress
-        // parses them.
+        // Arrange: the pinned damage below; a layout the ministry's archive doesn't have, so SharpCompress never parses it (#576).
+        var archive = Damaged(fixture, changes);
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(archive, directory);
+
+        // Assert
+        ShouldFailToRead(result, directory, refusal).Exception.ShouldBeNull();
+    }
+
+    [Theory]
+    [MemberData(nameof(DamagedHeaders))]
+    public async Task DecodeAsync_DamagedHeader_ReturnsPinnedException(string fixture, string changes, Type exception, string refusal)
+    {
+        // Arrange: accepted as another layout, so SharpCompress parses it and throws what the fuzz test found.
+        var archive = Damaged(fixture, changes);
+        using var directory = new TempDirectory();
+        var refusals = new List<string>();
+
+        // Act
+        var result = await DecodeAsync(archive, directory, otherLayout: refusals.Add);
+
+        // Assert
+        ShouldFailToRead(result, directory, UnreadableMessage).Exception.ShouldBeOfType(exception);
+        refusals.ShouldAllBe(found => found == refusal);
+    }
+
+    // Bytes of the next header set (=) or flipped (^), as the fuzz test found them, with valid CRCs, so SharpCompress parses them.
+    private static byte[] Damaged(string fixture, string changes)
+    {
         var archive = ArchiveFixtures.Bytes(fixture);
         foreach (var change in changes.Split(' '))
         {
@@ -454,13 +497,7 @@ public sealed partial class ArchiveDecoderTest
         }
 
         ArchiveFixtures.FixCrcs(archive);
-        using var directory = new TempDirectory();
-
-        // Act
-        var result = await DecodeAsync(archive, directory);
-
-        // Assert
-        ShouldFailToRead(result, directory, UnreadableMessage).Exception.ShouldBeOfType(exception);
+        return archive;
     }
 
     [SuppressMessage("Reliability", "CA2025:Do not pass 'IDisposable' instances into unawaited tasks", Justification = "The task completes before the instance is disposed: the test awaits it, or it has already completed.")]
@@ -469,12 +506,12 @@ public sealed partial class ArchiveDecoderTest
     public async Task DecodeAsync_RandomlyDamaged_ReturnsAnErrorOrThePinnedExceptions()
     {
         // Arrange: seeded fuzzing, as the exploration that found the pinned types: bits flipped anywhere after the start header, and
-        // bytes of the unpacked file list changed with valid CRCs. Every run ends, in time, as a result: the day, or an error whose
-        // exception is SharpCompress's own or a pinned type.
+        // bytes of the file list changed and packed again (#576), with valid CRCs, so its layout check sees them. Every run ends, in
+        // time, as a result: the day, or an error whose exception is SharpCompress's own or a pinned type.
         var faker = new Faker().WithConstantSeed();
         var valid = ArchiveFixtures.Bytes("valid.7z");
         var plain = ArchiveFixtures.Bytes("plain-header.7z");
-        var listStart = ArchiveFixtures.NextHeaderStart(plain);
+        var fileList = ArchiveFixtures.NextHeader(plain);
 
         for (var run = 0; run < 200; run++)
         {
@@ -486,9 +523,9 @@ public sealed partial class ArchiveDecoderTest
             }
             else
             {
-                archive = (byte[])plain.Clone();
-                archive[faker.Random.Int(listStart, archive.Length - 1)] = faker.Random.Byte();
-                ArchiveFixtures.FixCrcs(archive);
+                var changed = (byte[])fileList.Clone();
+                changed[faker.Random.Int(0, changed.Length - 1)] = faker.Random.Byte();
+                archive = ArchiveFixtures.WithPackedFileList(plain, changed);
             }
 
             // The single stream and the pipelined paths decode each damaged archive: the first error may differ (a pipelined decoder sees
