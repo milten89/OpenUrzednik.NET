@@ -3,8 +3,10 @@ using OpenUrzednik.Core;
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
 
 /// <summary>
-/// Dependencies of the refresher that count each call on a <see cref="YieldSchedule"/> and complete the scheduled one late, as
-/// <see cref="YieldingStream"/> does for reads: every await of the refresher before it starts on the caller's context.
+/// Late calls for the fakes of a SynchronizationContext test: <see cref="Call"/> counts each call on a <see cref="YieldSchedule"/> and
+/// completes the scheduled one late, as <see cref="YieldingStream"/> does for reads, so every await before it starts on the caller's
+/// context. The refresher's tests wrap its store and archive format with <see cref="Store"/> and <see cref="Format"/>; the memory
+/// store's and the verifier's tests await <see cref="Call"/> in their own fakes.
 /// </summary>
 internal static class Late
 {
