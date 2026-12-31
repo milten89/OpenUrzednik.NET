@@ -31,7 +31,8 @@
     <Compile Include="..\..\tests\OpenUrzednik.MF.WhiteList.FlatFile.Tests\Binary\SequentialDayWriter.cs" Link="Alternatives\Writer\SequentialDayWriter.cs" />
   </ItemGroup>
 
-  <!-- Allowed in this project only (#362, #464): none is a dependency of a package. -->
+  <!-- The benchmarks' packages (#362, #464): BenchmarkDotNet here and in OpenUrzednik.Benchmarks.ThirdParty (#465), Microsoft.Data.Sqlite
+       here only, System.IO.Hashing here and in the flat-file package (ADR-0027). -->
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
