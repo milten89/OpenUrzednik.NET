@@ -41,6 +41,15 @@ internal static class TestSources
         return name.EndsWith("Attribute", StringComparison.Ordinal) ? name.Substring(0, name.Length - "Attribute".Length) : name;
     }
 
+    /// <summary>A snippet of C# as a source of its own, and its tests, for the tests of a rule's detector.</summary>
+    /// <param name="code">The snippet: a complete compilation unit.</param>
+    /// <returns>The snippet's tests, and the snippet as the only source.</returns>
+    public static (IReadOnlyList<TestMethod> Tests, IReadOnlyList<TestSource> Sources) Snippet(string code)
+    {
+        var source = new TestSource("snippet.cs", [CSharpSyntaxTree.ParseText(code).GetCompilationUnitRoot()]);
+        return (TestMethods(source).ToList(), [source]);
+    }
+
     private static IEnumerable<TestMethod> TestMethods(TestSource source) => source.Roots
         .SelectMany(root => root.DescendantNodes().OfType<MethodDeclarationSyntax>())
         .Where(method => method.AttributeLists.SelectMany(list => list.Attributes).Any(IsTestAttribute))

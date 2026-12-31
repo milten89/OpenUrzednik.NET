@@ -143,7 +143,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest : IAsyncDis
         return steps;
     }
 
-    private async Task<T> TakeAsync<T>(SignalQueue<T> queue)
+    private async Task<T> TakeAsync<T>(Signals<T> queue)
     {
         var take = queue.TakeAsync();
         var cancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
