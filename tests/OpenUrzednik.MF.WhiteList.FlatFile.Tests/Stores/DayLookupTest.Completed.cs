@@ -10,9 +10,12 @@ public sealed partial class DayLookupTest
     [Fact]
     public async Task Completed_None_ReturnsTheSameCompletedTaskEachTime()
     {
+        // Arrange
+        using var lookup = new SetDayLookup([], []);
+
         // Act
-        var first = DayLookup.Completed(new OpenUrzednikResult<WhiteListFlatFileMatch>(WhiteListFlatFileMatch.None));
-        var second = DayLookup.Completed(new OpenUrzednikResult<WhiteListFlatFileMatch>(WhiteListFlatFileMatch.None));
+        var first = lookup.Completed(new OpenUrzednikResult<WhiteListFlatFileMatch>(WhiteListFlatFileMatch.None));
+        var second = lookup.Completed(new OpenUrzednikResult<WhiteListFlatFileMatch>(WhiteListFlatFileMatch.None));
 
         // Assert
         second.ShouldBeSameAs(first);
@@ -24,6 +27,7 @@ public sealed partial class DayLookupTest
     public async Task Completed_EveryCachedCandidateOfBothLists_ReturnsOneTaskOfItsOwnMatchEach()
     {
         // Arrange: None, then Active(i) and Exempt(i) for each cached candidate, so two answers sharing a slot would show.
+        using var lookup = new SetDayLookup([], []);
         var matches = new List<WhiteListFlatFileMatch> { WhiteListFlatFileMatch.None };
         for (var i = 0; i < DayLookup.CachedCandidates; i++)
         {
@@ -32,8 +36,12 @@ public sealed partial class DayLookupTest
         }
 
         // Act
-        var first = matches.Select(match => DayLookup.Completed(new OpenUrzednikResult<WhiteListFlatFileMatch>(match))).ToList();
-        var second = matches.Select(match => DayLookup.Completed(new OpenUrzednikResult<WhiteListFlatFileMatch>(match))).ToList();
+        var first = new List<Task<OpenUrzednikResult<WhiteListFlatFileMatch>>>();
+        var second = new List<Task<OpenUrzednikResult<WhiteListFlatFileMatch>>>();
+        foreach (var match in matches)
+            first.Add(lookup.Completed(new OpenUrzednikResult<WhiteListFlatFileMatch>(match)));
+        foreach (var match in matches)
+            second.Add(lookup.Completed(new OpenUrzednikResult<WhiteListFlatFileMatch>(match)));
 
         // Assert
         (await Task.WhenAll(first)).Select(result => result.Value).ShouldBe(matches);
@@ -49,11 +57,12 @@ public sealed partial class DayLookupTest
     public async Task Completed_LaterCandidate_ReturnsANewCompletedTaskEachTime(WhiteListFlatFileList list, int candidate)
     {
         // Arrange
+        using var lookup = new SetDayLookup([], []);
         var match = list == WhiteListFlatFileList.Active ? WhiteListFlatFileMatch.Active(candidate) : WhiteListFlatFileMatch.Exempt(candidate);
 
         // Act
-        var first = DayLookup.Completed(new OpenUrzednikResult<WhiteListFlatFileMatch>(match));
-        var second = DayLookup.Completed(new OpenUrzednikResult<WhiteListFlatFileMatch>(match));
+        var first = lookup.Completed(new OpenUrzednikResult<WhiteListFlatFileMatch>(match));
+        var second = lookup.Completed(new OpenUrzednikResult<WhiteListFlatFileMatch>(match));
 
         // Assert
         second.ShouldNotBeSameAs(first);
@@ -65,15 +74,34 @@ public sealed partial class DayLookupTest
     public async Task Completed_Failure_ReturnsANewCompletedTaskOfTheFailure()
     {
         // Arrange
+        using var lookup = new SetDayLookup([], []);
         var failure = new OpenUrzednikResult<WhiteListFlatFileMatch>(new WhiteListFlatFileBlockDamagedError("A block is damaged.", 8192));
 
         // Act
-        var first = DayLookup.Completed(failure);
-        var second = DayLookup.Completed(failure);
+        var first = lookup.Completed(failure);
+        var second = lookup.Completed(failure);
 
         // Assert
         second.ShouldNotBeSameAs(first);
         first.Status.ShouldBe(TaskStatus.RanToCompletion);
         (await first).Errors.ShouldBeSameAs(failure.Errors);
+    }
+
+    [Fact]
+    public async Task Completed_SameAnswerOfAnotherDay_ReturnsThatDaysOwnTask()
+    {
+        // Arrange
+        using var day = new SetDayLookup([], []);
+        using var otherDay = new SetDayLookup([], []);
+        var match = new OpenUrzednikResult<WhiteListFlatFileMatch>(WhiteListFlatFileMatch.Active(3));
+
+        // Act
+        var task = day.Completed(match);
+        var otherTask = otherDay.Completed(match);
+
+        // Assert
+        otherTask.ShouldNotBeSameAs(task);
+        otherDay.Completed(match).ShouldBeSameAs(otherTask);
+        (await otherTask).Value.ShouldBe(WhiteListFlatFileMatch.Active(3));
     }
 }

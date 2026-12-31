@@ -28,20 +28,22 @@ internal abstract class DayLookup(WhiteListFlatFileDayInfo info) : IDisposable
     // One slot per list (WhiteListFlatFileList: None 0, Active 1, Exempt 2) for each cached candidate.
     private const int Lists = 3;
 
-    // The completed tasks of the common answers (#547), filled on first use: the slot of candidate i in list l is i * Lists + l. Filled
-    // here rather than built in a static initializer, whose mutants Stryker's shared test host never activates (ADR-0028).
-    private static readonly Task<OpenUrzednikResult<WhiteListFlatFileMatch>>?[] CompletedFinds =
+    // The completed tasks of the day's usual answers (#547), filled on first use: the slot of candidate i in list l is i * Lists + l. One
+    // table per day, not a static one: Stryker's test host keeps static state between mutants, so a static table filled once would hide
+    // the mutants of its filling (/stryker section 4, item 5).
+    private readonly Task<OpenUrzednikResult<WhiteListFlatFileMatch>>?[] _completed =
         new Task<OpenUrzednikResult<WhiteListFlatFileMatch>>?[CachedCandidates * Lists];
 
     /// <summary>The day's info, as the store keeps it.</summary>
     internal WhiteListFlatFileDayInfo Info { get; } = info;
 
     /// <summary>
-    /// The completed task of a lookup's answer, as a store's <c>FindAsync</c> returns it once the answer is known: a shared one for
-    /// <see cref="WhiteListFlatFileMatch.None"/> and for a match of one of the first <see cref="CachedCandidates"/> candidates, so the
-    /// usual answer allocates nothing (#547); a new one for a failure or a later candidate.
+    /// The completed task of an answer of this day's lookup, as a store's <c>FindAsync</c> returns it once the answer is known: one the
+    /// day's lookups share for <see cref="WhiteListFlatFileMatch.None"/> and for a match of one of the first
+    /// <see cref="CachedCandidates"/> candidates, so the usual answer allocates no task (#547); a new one for a failure or a later
+    /// candidate. It doesn't use the day's file, so it may run after the lookup's lease is given back.
     /// </summary>
-    internal static Task<OpenUrzednikResult<WhiteListFlatFileMatch>> Completed(in OpenUrzednikResult<WhiteListFlatFileMatch> found)
+    internal Task<OpenUrzednikResult<WhiteListFlatFileMatch>> Completed(in OpenUrzednikResult<WhiteListFlatFileMatch> found)
     {
         if (found.IsFailure)
             return Task.FromResult(found);
@@ -50,9 +52,17 @@ internal abstract class DayLookup(WhiteListFlatFileDayInfo info) : IDisposable
         if (match.CandidateIndex >= CachedCandidates)
             return Task.FromResult(found);
 
-        // Two lookups that fill a slot at once each store an equal completed task, and either answers; a reference is written whole, and
-        // .NET publishes an object's fields before a reference to it.
-        return CompletedFinds[(match.CandidateIndex * Lists) + (int)match.List] ??= Task.FromResult(found);
+        // The volatile write publishes the whole task to the lookups that read the slot; two lookups that fill it at once each store an
+        // equal completed task, and either answers.
+        ref var slot = ref _completed[(match.CandidateIndex * Lists) + (int)match.List];
+        var task = slot;
+        if (task is null)
+        {
+            task = Task.FromResult(found);
+            Volatile.Write(ref slot, task);
+        }
+
+        return task;
     }
 
     /// <summary>
@@ -64,7 +74,8 @@ internal abstract class DayLookup(WhiteListFlatFileDayInfo info) : IDisposable
     /// checksum.</returns>
     internal OpenUrzednikResult<WhiteListFlatFileMatch> Find(IReadOnlyList<WhiteListFlatFileHash> hashes)
     {
-        // The callers pass arrays (the verifier's candidates): a span reads them without an interface call per candidate (#547).
+        // The verifier passes arrays: a span reads them without the interface's calls per candidate (#547). Any other list goes through
+        // the interface.
         var array = hashes as WhiteListFlatFileHash[];
         if (array is not null)
             return Find(array.AsSpan());

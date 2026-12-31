@@ -99,9 +99,9 @@ public readonly struct WhiteListFlatFileHash : IEquatable<WhiteListFlatFileHash>
     internal ulong Key => _h0;
 
     /// <summary>
-    /// Whether the first <see cref="Size"/> bytes of <paramref name="bytes"/> are this hash's, compared with its fields as they are, so a
-    /// lookup in a day file's bytes needn't copy the hash out first (#547). The differences of all eight fields are combined without a
-    /// branch: a lookup compares only the hashes whose first eight bytes match.
+    /// Whether the first <see cref="Size"/> bytes of <paramref name="bytes"/> are this hash's: read as eight big-endian integers and
+    /// compared with its fields, so a lookup in a day file's bytes needn't copy the hash out first (#547). The differences of all eight
+    /// fields are combined without a branch: a lookup compares only the hashes whose first eight bytes match.
     /// </summary>
     /// <param name="bytes">At least <see cref="Size"/> bytes; the callers pass one hash's slice of a bucket.</param>
     internal bool HasBytes(ReadOnlySpan<byte> bytes)
