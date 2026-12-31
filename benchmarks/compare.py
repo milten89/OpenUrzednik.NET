@@ -4,13 +4,15 @@
 """Compares two BenchmarkDotNet runs of the flat-file benchmarks (#362).
 
 Usage:
-    uv run benchmarks/compare.py BASELINE CANDIDATE [--threshold 10] [--filter TEXT] [--metrics mean,p99,alloc] [--base-params NAME=VALUE,...]
+    uv run benchmarks/compare.py BASELINE CANDIDATE [--threshold 10] [--filter TEXT] [--metrics mean,median,p99,alloc]
+        [--base-params NAME=VALUE,...]
 
 BASELINE and CANDIDATE are BenchmarkDotNet JSON exports (`*-report-full*.json`, from `--exporters json`), or folders that hold
 them (searched recursively; one file per benchmark class, as BenchmarkDotNet writes them). A benchmark found twice (a run folder
 whose subfolders each hold a set of the same benchmarks) is a usage error: pass the subfolder. Benchmarks are matched by class,
-method, parameters and job (the runtime), and the table shows the mean, the allocated bytes per operation and the 99th
-percentile of each, with the change in percent. The 99th percentile is computed from the measurements of the actual workload
+method, parameters and job (the runtime), and the table shows the mean, the median, the allocated bytes per operation and the
+99th percentile of each, with the change in percent. The median is BenchmarkDotNet's; it moves less than the mean when a few
+iterations stall (#548). The 99th percentile is computed from the measurements of the actual workload
 iterations (time per operation), since BenchmarkDotNet's export stops at P95; when an export has no measurements, P95 stands in
 (marked "p95").
 
@@ -42,6 +44,7 @@ ALLOC_FLOOR = 1024  # bytes per operation: smaller changes are noise (BenchmarkD
 class Result:
     key: str
     mean: float | None  # ns per operation
+    median: float | None  # ns per operation
     alloc: float | None  # bytes per operation
     p99: float | None  # ns per operation
     p99_is_p95: bool
@@ -114,7 +117,7 @@ def load(path: Path, selected: list[str] | None = None, seen: set[str] | None = 
                 p99, is_p95 = percentile(per_op, 0.99), False
             else:
                 p99, is_p95 = (statistics.get("Percentiles") or {}).get("P95"), True
-            results[key] = Result(key, statistics.get("Mean"), memory.get("BytesAllocatedPerOperation"), p99, is_p95)
+            results[key] = Result(key, statistics.get("Mean"), statistics.get("Median"), memory.get("BytesAllocatedPerOperation"), p99, is_p95)
     return results
 
 
@@ -158,12 +161,13 @@ def main(argv: list[str]) -> int:
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--threshold", type=float, default=10.0, help="regression threshold in percent (default 10)")
     parser.add_argument("--filter", default="", help="only benchmarks whose name contains this text")
-    parser.add_argument("--metrics", default="mean,p99,alloc", help="metrics that count as regressions (default mean,p99,alloc)")
+    parser.add_argument("--metrics", default="mean,p99,alloc",
+                        help="metrics that count as regressions: mean, median, p99, alloc (default mean,p99,alloc)")
     parser.add_argument("--base-params", default="", help="NAME=VALUE pairs the baseline's benchmarks must have; left out of their names")
     args = parser.parse_args(argv)
     metrics = {m.strip() for m in args.metrics.split(",") if m.strip()}
-    if not metrics <= {"mean", "p99", "alloc"} or args.threshold < 0:
-        parser.error("--metrics takes mean, p99 and alloc; --threshold isn't negative")
+    if not metrics <= {"mean", "median", "p99", "alloc"} or args.threshold < 0:
+        parser.error("--metrics takes mean, median, p99 and alloc; --threshold isn't negative")
     for path in (args.baseline, args.candidate):
         if not path.exists():
             parser.error(f"{path} doesn't exist")
@@ -184,17 +188,20 @@ def main(argv: list[str]) -> int:
         usage_error(f"no baseline benchmark has {wanted}; the baseline's parameter sets: {shown}{more}")
     keys = sorted(k for k in base.keys() & new.keys() if args.filter in k)
 
-    print("| Benchmark | Mean | Δ | Allocated | Δ | p99 | Δ | |")
-    print("|---|---:|---:|---:|---:|---:|---:|---|")
+    print("| Benchmark | Mean | Δ | Median | Δ | Allocated | Δ | p99 | Δ | |")
+    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---|")
     regressions = 0
     for key in keys:
         old, cur = base[key], new[key]
         mean_change = change(old.mean, cur.mean)
+        median_change = change(old.median, cur.median)
         alloc_change = change(old.alloc, cur.alloc)
         p99_change = change(old.p99, cur.p99)
         flags = []
         if "mean" in metrics and mean_change is not None and mean_change > args.threshold:
             flags.append("mean")
+        if "median" in metrics and median_change is not None and median_change > args.threshold:
+            flags.append("median")
         if "p99" in metrics and p99_change is not None and p99_change > args.threshold:
             flags.append("p95" if cur.p99_is_p95 else "p99")
         if ("alloc" in metrics and alloc_change is not None and alloc_change > args.threshold
@@ -204,6 +211,7 @@ def main(argv: list[str]) -> int:
             regressions += 1
         p99_label = " (p95)" if cur.p99_is_p95 else ""
         print(f"| {key} | {time_text(old.mean)} → {time_text(cur.mean)} | {delta_text(mean_change)} "
+              f"| {time_text(old.median)} → {time_text(cur.median)} | {delta_text(median_change)} "
               f"| {bytes_text(old.alloc)} → {bytes_text(cur.alloc)} | {delta_text(alloc_change)} "
               f"| {time_text(old.p99)} → {time_text(cur.p99)}{p99_label} | {delta_text(p99_change)} "
               f"| {'REGRESSION: ' + ', '.join(flags) if flags else ''} |")

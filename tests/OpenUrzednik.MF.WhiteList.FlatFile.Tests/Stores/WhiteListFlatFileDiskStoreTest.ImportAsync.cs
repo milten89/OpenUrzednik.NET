@@ -8,6 +8,29 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Stores;
 
 public sealed partial class WhiteListFlatFileDiskStoreTest
 {
+    [Theory]
+    [InlineData(WhiteListFlatFileDamagedDay.Remove)]
+    [InlineData(WhiteListFlatFileDamagedDay.Quarantine)]
+    public async Task ImportAsync_DayWithDamagedBlocksAndDamagedDaysNotKept_RefusesItWithItsFirstBlock(WhiteListFlatFileDamagedDay damagedDay)
+    {
+        // Arrange: a day the refresher opened from a damaged archive (#553); the first lookup would remove or quarantine it.
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory, damagedDay);
+        var (day, _, _) = await BlockDays.DamagedDayAsync(Work, 1, 4);
+        using var dayScope = day;
+
+        // Act
+        var result = await store.ImportAsync(day, Token);
+
+        // Assert
+        var error = result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>();
+        error.Offset.ShouldBe(BlockDays.BlockOffset(1));
+        error.Message.ShouldBe("A block of the day's file doesn't match its checksum, and the hot store removes or quarantines a damaged day, so it doesn't import it.");
+        (await store.ListDaysAsync(Token)).Value.ShouldBeEmpty();
+        directory.Files().ShouldBeEmpty();
+        File.Exists(day.CurrentPath).ShouldBeTrue();
+    }
+
     [Fact]
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The explicit Dispose is the step the test checks.")]
     public async Task ImportAsync_WorkingFile_IsTakenOverWithoutACopy()

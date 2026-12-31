@@ -14,7 +14,11 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// client's, and <see cref="WhiteListFlatFileDiskStore"/>'s when a day's block table can't be trusted) reports the first damaged block
 /// and refuses the file. <see cref="WhiteListFlatFileDiskStore"/> checks each block the first time a lookup reads it, so with
 /// <see cref="WhiteListFlatFileDamagedDay.Keep"/> the error means that the stored day file is partially damaged: only the lookups that
-/// read this block fail, and lookups that read the rest of the day still work.
+/// read this block fail, and lookups that read the rest of the day still work. A day that <see cref="WhiteListFlatFileRefresher"/>
+/// imports from a damaged archive as a last resort (#553) gets the error the same way in both built-in hot stores, and
+/// <see cref="WhiteListFlatFileMemoryStore"/> also returns it for a hash that would lie among the hashes of a damaged block, which it
+/// leaves out. A disk store that removes or quarantines damaged days refuses to import such a day with the error of its first damaged
+/// block.
 /// </para>
 /// <para><see cref="OpenUrzednikError.Metadata"/> holds the offset under <see cref="OffsetMetadataKey"/>.</para>
 /// </remarks>

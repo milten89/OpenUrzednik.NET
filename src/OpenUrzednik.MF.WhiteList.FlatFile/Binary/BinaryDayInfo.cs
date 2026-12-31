@@ -15,5 +15,11 @@ internal sealed class BinaryDayInfo(DateOnly date, int transformationCount, long
 
     internal IReadOnlyList<string> Masks { get; } = masks;
 
+    /// <summary>
+    /// The blocks of the lists and the indexes that don't match the block table, in ascending order: set only by
+    /// <see cref="BinaryDayValidator.ValidateDamagedAsync"/> (#553); empty for a file checked in full.
+    /// </summary>
+    internal long[] DamagedBlocks { get; init; } = Array.Empty<long>();
+
     internal BinaryDayLayout Layout => new(ActiveCount, ExemptCount, Masks.Count);
 }

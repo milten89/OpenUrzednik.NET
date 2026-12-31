@@ -117,16 +117,22 @@ internal sealed class VolumeColumn(VolumeColumn.Kind kind) : IColumn
 }
 
 /// <summary>
-/// The configuration every I/O benchmark class uses: the volume columns, the 95th percentile next to the mean, and a filter that
-/// drops the cases this machine can't run (Brotli on .NET Framework, anything that needs the <c>.7z</c> when the data set has none), so
-/// a run without them still exits 0.
+/// The configuration every I/O benchmark class uses: the volume columns, the median and the 95th percentile next to the mean, and a
+/// filter that drops the cases this machine can't run (Brotli on .NET Framework, anything that needs the <c>.7z</c> when the data set
+/// has none, the write-stall modes the JSON decoder can't take), so a run without them still exits 0. It also drops
+/// <c>WriteStallBenchmarks</c> unless <c>OUN_BENCH_STALLS=1</c> is set: the diagnosis writes hundreds of GB, so <c>--filter '*'</c>
+/// leaves it out.
 /// </summary>
+/// <remarks>
+/// The median is always shown (BenchmarkDotNet adds it on its own only to some tables): the cases that write the day file stalled for
+/// seconds in some iterations in the run of 27.12.2026 (#546, #548), which moves the mean and leaves the median.
+/// </remarks>
 public sealed class FlatFileConfig : ManualConfig
 {
     public FlatFileConfig()
     {
         AddColumn(new VolumeColumn(VolumeColumn.Kind.Throughput), new VolumeColumn(VolumeColumn.Kind.HashRate), new VolumeColumn(VolumeColumn.Kind.Size));
-        AddColumn(StatisticColumn.P95);
+        AddColumn(StatisticColumn.Median, StatisticColumn.P95);
         AddFilter(new SimpleFilter(IsRunnable));
     }
 
@@ -143,6 +149,12 @@ public sealed class FlatFileConfig : ManualConfig
             if (format == ColdFormat.Brotli && IsFramework(benchmarkCase))
                 return false;
             return format != ColdFormat.SevenZip || HasArchive();
+        }
+
+        if (type == typeof(WriteStallBenchmarks))
+        {
+            return WriteStallBenchmarks.IsOptedIn() && WriteStallBenchmarks.IsRunnable((StallSource)benchmarkCase.Parameters[nameof(WriteStallBenchmarks.Source)],
+                (StallMode)benchmarkCase.Parameters[nameof(WriteStallBenchmarks.Mode)]);
         }
 
         if (type == typeof(SevenZipBenchmarks) || type == typeof(SevenZipTuningBenchmarks) || type == typeof(PipelinedRefreshBenchmarks)

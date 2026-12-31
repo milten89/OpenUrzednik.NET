@@ -211,8 +211,17 @@ public sealed class WhiteListFlatFileDownloadClient
     {
         ThrowIfNotReadable(file, nameof(file));
 
-        return OpenBinaryCoreAsync(date, file, cancellationToken);
+        return OpenBinaryCoreAsync(date, file, acceptDamagedBlocks: false, cancellationToken);
     }
+
+    /// <summary>
+    /// Opens a binary day file as <see cref="OpenBinaryAsync"/> does, but accepts damaged blocks of its lists and prefix indexes, which the
+    /// day records (<see cref="WhiteListFlatFileDay.DamagedBlocks"/>): the refresher's last resort for a day the ministry no longer keeps
+    /// (#553). The header, the table, the masks and the zeros after them are checked as <see cref="OpenBinaryAsync"/> checks them; the
+    /// order of the lists and the prefix indexes aren't (<see cref="BinaryDayValidator.ValidateDamagedAsync"/>).
+    /// </summary>
+    internal Task<OpenUrzednikResult<WhiteListFlatFileDay>> OpenDamagedBinaryAsync(DateTime date, Stream file, CancellationToken cancellationToken)
+        => OpenBinaryCoreAsync(date, file, acceptDamagedBlocks: true, cancellationToken);
 
     /// <summary>
     /// The pipeline settings the options and the profile ask for, on a machine with <paramref name="processorCount"/> logical processors:
@@ -337,7 +346,8 @@ public sealed class WhiteListFlatFileDownloadClient
         return operation.Complete(await DecodeArchiveAsync(nameof(OpenArchiveAsync), archive, day, traceSpan, cancellationToken).ConfigureAwait(false));
     }
 
-    private async Task<OpenUrzednikResult<WhiteListFlatFileDay>> OpenBinaryCoreAsync(DateTime date, Stream source, CancellationToken cancellationToken)
+    private async Task<OpenUrzednikResult<WhiteListFlatFileDay>> OpenBinaryCoreAsync(DateTime date, Stream source, bool acceptDamagedBlocks,
+        CancellationToken cancellationToken)
     {
         var day = DateOnly.FromDateTime(date);
         using var operation = _connection.StartOperation("mf_white_list_flat_file.download.open_binary");
@@ -366,7 +376,9 @@ public sealed class WhiteListFlatFileDownloadClient
 #pragma warning restore CA1849
             traceSpan.SetTag("mf_white_list_flat_file.file_length", length);
             file.Position = 0;
-            var validated = await BinaryDayValidator.ValidateAsync(file, day, _validatorSecondThread, cancellationToken).ConfigureAwait(false);
+            var validated = acceptDamagedBlocks
+                ? await BinaryDayValidator.ValidateDamagedAsync(file, day, _validatorSecondThread, cancellationToken).ConfigureAwait(false)
+                : await BinaryDayValidator.ValidateAsync(file, day, _validatorSecondThread, cancellationToken).ConfigureAwait(false);
             kept = validated.IsSuccess;
             return operation.Complete(ToDay(nameof(OpenBinaryAsync), validated, path, day, traceSpan));
         }

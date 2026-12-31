@@ -60,6 +60,23 @@ internal static class BlockDays
         return (path, active.Select(StoreDays.Hash).ToArray(), exempt.Select(StoreDays.Hash).ToArray());
     }
 
+    // A day of ActiveCount active and ExemptCount exempt hashes whose `blocks` no longer match the block table (byte 8 of each changed),
+    // opened with them as the refresher's last resort opens a damaged archive (#553); the caller disposes the day.
+    internal static async Task<(WhiteListFlatFileDay Day, WhiteListFlatFileHash[] Active, WhiteListFlatFileHash[] Exempt)> DamagedDayAsync(
+        TempDirectory directory, params long[] blocks)
+    {
+        var (path, active, exempt) = await CreateAsync(directory);
+        var bytes = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
+        foreach (var block in blocks)
+            bytes[BlockOffset(block) + 8] ^= 0x01;
+        await File.WriteAllBytesAsync(path, bytes, TestContext.Current.CancellationToken);
+        BinaryDayInfo info;
+        using (var file = File.OpenRead(path))
+            info = (await BinaryDayValidator.ValidateDamagedAsync(file, FlatFileSamples.SampleDay, secondThread: false, TestContext.Current.CancellationToken)).Value;
+        info.DamagedBlocks.ShouldBe(blocks);
+        return (new WhiteListFlatFileDay(path, info), active, exempt);
+    }
+
     internal static BinaryDayLayout Layout(string path)
     {
         var header = File.ReadAllBytes(path).AsSpan(0, BinaryDayFormat.HeaderLength);

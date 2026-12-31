@@ -24,17 +24,11 @@ public abstract class DataBenchmark
 
     private protected static string MethodName(BenchmarkCase benchmarkCase) => benchmarkCase.Descriptor.WorkloadMethod.Name;
 
-    /// <summary>
-    /// Opens the data set and the class's work folder, named after the benchmark class: BenchmarkDotNet's child process runs a generated
-    /// subclass (<c>Runnable_N</c>, N changing from run to run), so its name would leave each run's folder behind.
-    /// </summary>
+    /// <summary>Opens the data set and the class's work folder.</summary>
     private protected void OpenData()
     {
         _data = DataSet.OpenCurrent();
-        var type = GetType();
-        while (type.Assembly != typeof(DataBenchmark).Assembly && type.BaseType is { } baseType)
-            type = baseType;
-        _work = _data.PrepareWorkDirectory(type.Name);
+        _work = _data.PrepareWorkDirectory(ClassName());
     }
 
     private protected void CloseData()
@@ -48,6 +42,18 @@ public abstract class DataBenchmark
     {
         foreach (var directory in Directory.GetDirectories(Work))
             Directory.Delete(directory, recursive: true);
+    }
+
+    /// <summary>
+    /// The benchmark class's name. BenchmarkDotNet runs a generated class (<c>Runnable_N</c>, in its own assembly) that derives from
+    /// it, so the work folder would otherwise get a new name per case and an interrupted run would strand its files there (#548).
+    /// </summary>
+    private protected string ClassName()
+    {
+        var type = GetType();
+        while (type.Assembly != typeof(DataBenchmark).Assembly && type.BaseType is { } baseType)
+            type = baseType;
+        return type.Name;
     }
 
     /// <summary>A file name in the work folder not used yet in this process.</summary>

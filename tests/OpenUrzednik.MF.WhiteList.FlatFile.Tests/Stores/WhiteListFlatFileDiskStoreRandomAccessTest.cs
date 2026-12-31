@@ -40,6 +40,20 @@ public sealed class WhiteListFlatFileDiskStoreRandomAccessTest : WhiteListFlatFi
     }
 
     [Fact]
+    public async Task FindAsync_DayWithDamagedBlocks_FailsTheLookupsOfTheirHashesAndAnswersTheRest()
+    {
+        // Arrange: a day the refresher imports from a damaged archive (#553), which only the built-in stores get (DamagedDayLookups).
+        var (day, active, exempt) = await BlockDays.DamagedDayAsync(Work, 1, 4);
+        Disposables.Add(day);
+        using var directory = new TempDirectory();
+        using var store = CreateDiskStore(directory);
+        (await store.ImportAsync(day, Token)).IsSuccess.ShouldBeTrue();
+
+        // Act & Assert
+        await DamagedDayLookups.ShouldFailOnlyTheDamagedBlocksAsync(store, SyntheticDay, active, exempt);
+    }
+
+    [Fact]
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP016:Don't use disposed instance", Justification = "The test checks behaviour after Dispose.")]
     [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP017:Prefer using", Justification = "The test checks behaviour after Dispose.")]
     public async Task FindAsync_DayFound_KeepsItsFileOpenUntilTheStoreIsDisposed()

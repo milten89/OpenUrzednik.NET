@@ -6,6 +6,7 @@ Each run has a folder `<yyyy-MM-dd>-<topic>/` with:
 
 - BenchmarkDotNet's exports, Markdown and JSON (`*-report-github.md`, `*-report-full-compressed.json`);
 - the scenarios' output (`scenario*.md`, one file per OS and runtime);
+- for a run that logs every iteration (`WriteStallBenchmarks`), the per-iteration CSVs in a folder per run and `stalls.py`'s `summary.md`;
 - a `README.md`: the environment (CPU, OS, runtimes, the data set, as a synthetic seed and scale or the real day's date, and the commit), the commands and the key tables.
 
 A decision that relies on a run links its folder (ADR-0027 links the runs of 14.12 for #362, 22.12 for #464, #445 and #480, 27.12 overnight for #445, the three runs of 28.12 for #506, #485 and #487, and 30.12 for #541).
@@ -21,3 +22,4 @@ A decision that relies on a run links its folder (ADR-0027 links the runs of 14.
 | [`2026-12-28-validator-second-thread`](2026-12-28-validator-second-thread/README.md) | Real day 2026-12-14 | .NET 10, .NET Framework 4.8 for net472 (Windows 11) | [#485](https://github.com/milten89/OpenUrzednik.NET/issues/485) ([PR #570](https://github.com/milten89/OpenUrzednik.NET/pull/570)), [ADR-0027](../adr/0027-white-list-flat-file-storage-and-lookup.md) |
 | [`2026-12-30-memory-store-prefix-index`](2026-12-30-memory-store-prefix-index/README.md) | Real day 2026-12-14 (prepared again after #506) | .NET 10, .NET Framework 4.8 for net472 (Windows 11) | [#541](https://github.com/milten89/OpenUrzednik.NET/issues/541), [ADR-0027](../adr/0027-white-list-flat-file-storage-and-lookup.md) |
 | [`2026-12-31-offline-library-comparison`](2026-12-31-offline-library-comparison/README.md) | Real day 2026-12-14 | .NET 10 (Windows 11) | [#465](https://github.com/milten89/OpenUrzednik.NET/issues/465): the package's profiles against PolishOpenData.BialaLista.Offline 1.12.0 |
+| [`2026-12-31-write-stalls`](2026-12-31-write-stalls/README.md) | Real day 2026-12-14 | .NET 10 (Windows 11) | [#548](https://github.com/milten89/OpenUrzednik.NET/issues/548): the day-file write stalls, with a Defender-excluded folder as the control |
