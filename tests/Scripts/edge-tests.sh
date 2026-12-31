@@ -1684,12 +1684,14 @@ expect "W17c project triage: that error with the issue still outside the project
 # ---------- X: benchmarks/compare.py (--base-params, #465; duplicate benchmarks), on generated BenchmarkDotNet JSON exports ----------
 cmp="$repo/benchmarks/compare.py"
 # xexport <file> <Method|Parameters|Mean ns>...: an export of CheckComparisonBenchmarks with the parameters as BenchmarkDotNet
-# writes them (NAME=VALUE joined with '&'; DisplayInfo shows them joined with ', ', after the job).
+# writes them (NAME=VALUE joined with '&'; DisplayInfo shows them joined with ', ', after the job). As in the real run, the two
+# sides differ by namespace: OpenUrzednik.Benchmarks.ThirdParty for a library*.json file, OpenUrzednik.Benchmarks.Comparison else.
 xexport() {
-  local file="$1" items="" sep="" spec method params mean; shift
+  local file="$1" items="" sep="" spec method params mean ns=OpenUrzednik.Benchmarks.Comparison; shift
+  case "$(basename "$file")" in library*) ns=OpenUrzednik.Benchmarks.ThirdParty ;; esac
   for spec in "$@"; do
     IFS='|' read -r method params mean <<< "$spec"
-    items+="$sep{\"Type\": \"CheckComparisonBenchmarks\", \"Method\": \"$method\", \"Parameters\": \"$params\", \"DisplayInfo\": \"CheckComparisonBenchmarks.$method: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0)${params:+ [${params//&/, }]}\", \"Statistics\": {\"Mean\": $mean, \"Percentiles\": {\"P95\": $mean}}, \"Memory\": {\"BytesAllocatedPerOperation\": 512}}"
+    items+="$sep{\"Namespace\": \"$ns\", \"Type\": \"CheckComparisonBenchmarks\", \"FullName\": \"$ns.CheckComparisonBenchmarks.$method\", \"Method\": \"$method\", \"Parameters\": \"$params\", \"DisplayInfo\": \"CheckComparisonBenchmarks.$method: .NET 10.0(Runtime=.NET 10.0, Toolchain=net10.0)${params:+ [${params//&/, }]}\", \"Statistics\": {\"Mean\": $mean, \"Percentiles\": {\"P95\": $mean}}, \"Memory\": {\"BytesAllocatedPerOperation\": 512}}"
     sep=", "
   done
   mkdir -p "$(dirname "$file")"
@@ -1728,6 +1730,9 @@ expect "X5d compare.py: each subfolder alone loads (one set of results)" 0 "^1 c
 expect "X6 compare.py --base-params with a value no baseline benchmark has: exit 2, listing the baseline's parameter sets" 2 "^error: no baseline benchmark has Profile=Fast; the baseline's parameter sets: \(no parameters\), Profile=Balanced, Profile=BalancedLarge$" python3 -I -B "$cmp" "$x/package-mixed.json" "$x/library-mixed.json" --base-params Profile=Fast
 expect "X6b compare.py --base-params: baseline benchmarks that have it but none in the candidate is a usage error too" 2 "^error: --base-params Profile=Balanced pairs no benchmark: 1 baseline benchmark\(s\) have it, none of them is in the candidate$" python3 -I -B "$cmp" "$x/package.json" "$x/library-many.json" --base-params Profile=Balanced
 expect "X6c compare.py --base-params: ... but a --filter that leaves nothing of a pairing run isn't (0 compared, exit 0)" 0 "^0 compared" python3 -I -B "$cmp" "$x/package.json" "$x/library.json" --base-params Profile=Balanced --filter Nothing
+# The committed run of #465: its two sides differ by namespace and project, and pair only through the class, method and job.
+xrun="$repo/docs/benchmarks/2026-12-31-offline-library-comparison"
+expect "X7 compare.py on the committed library comparison (package against library, --base-params Profile=Balanced): all 5 benchmarks pair, none in one run only" 0 "" bash -c "out=\$(python3 -I -B '$cmp' '$xrun/package' '$xrun/library' --base-params Profile=Balanced); code=\$?; echo \"\$out\"; [ \$code = 1 ] && grep -q '^5 compared' <<< \"\$out\" && ! grep -q 'only in' <<< \"\$out\""
 
 printf '%s\n' "${results[@]}"
 echo "== $pass passed, $fail failed, $known known failures, $skipped skipped"

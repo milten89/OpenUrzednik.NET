@@ -48,7 +48,7 @@ See [SECURITY.md](SECURITY.md). Don't report vulnerabilities in a public issue.
 
 ## Testing scripts and workflow steps
 
-`tests/Scripts/edge-tests.sh` tests the repository's scripts and the workflow steps with logic: the format hook, the release, notes and label checks, the `test (net472)` loop, the `/prepare-release` scripts, the mutation workflow's shard selection, summary and aggregate check, `package_guard.py`, `check.py`, `agent_config_check.py`, the Claude Code hooks, `install-hooks.py`, `analyzer_globalconfig.py`, `codeql_local.py`, `pr_status.py` and `project.py` (against a fake `gh`), `stale_names.py` and `tests/Mutation/scoped.py`. Each case takes its step from the workflow file in your checkout and runs it the way an Ubuntu runner does (`tests/Scripts/run-step.sh`), in a temp directory; nothing in the repository changes.
+`tests/Scripts/edge-tests.sh` tests the repository's scripts and the workflow steps with logic: the format hook, the release, notes and label checks, the `test (net472)` loop, the `/prepare-release` scripts, the mutation workflow's shard selection, summary and aggregate check, `package_guard.py`, `check.py`, `agent_config_check.py`, the Claude Code hooks, `install-hooks.py`, `analyzer_globalconfig.py`, `codeql_local.py`, `pr_status.py` and `project.py` (against a fake `gh`), `stale_names.py`, `tests/Mutation/scoped.py` and `benchmarks/compare.py`. Each case takes its step from the workflow file in your checkout and runs it the way an Ubuntu runner does (`tests/Scripts/run-step.sh`), in a temp directory; nothing in the repository changes.
 
 ```bash
 bash tests/Scripts/edge-tests.sh
