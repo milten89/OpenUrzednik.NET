@@ -39,7 +39,7 @@
     <!-- The resilience engine the app runs (maintainer, 2026-10-04), even though we only use its exception types. -->
     <PackageVersion Include="Polly.Core" Version="8.9.1" />
     <!-- The 7z reader of OpenUrzednik.MF.WhiteList.FlatFile only (ADR-0024). Still 0.x: its minors break its API, so a minor raise is deliberate and checked against its release notes; Dependabot proposes patches only. -->
-    <PackageVersion Include="SharpCompress" Version="0.50.12" />
+    <PackageVersion Include="SharpCompress" Version="0.51.0" />
     <!-- The checksums of OpenUrzednik.MF.WhiteList.FlatFile only (ADR-0027), also used by the benchmarks: the 11.0 line (#528), with a
          net10.0 build without dependencies and System.Memory and System.Buffers on netstandard2.0; Dependabot proposes patches only. -->
     <PackageVersion Include="System.IO.Hashing" Version="11.0.1" />
