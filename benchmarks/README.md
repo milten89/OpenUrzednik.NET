@@ -228,7 +228,7 @@ uv run stalls.py $runs > "$runs\summary.md"
 After the night, the maintainer removes the exclusion as administrator: `Remove-MpPreference -ExclusionPath C:\oun-stalls`, then `Remove-Item C:\oun-stalls`.
 
 - **Cases**: step 1 runs 11 cases in this order: `JsonDecode` with `Package`, `KeepFiles`, `Cooldown5s`, `Cooldown30s`, then `BinaryRestore` with `Package`, `NoDiskFlush`, `LazyWrite`, `WriteThrough`, `KeepFiles`, `Cooldown5s`, `Cooldown30s`. Steps 2 and 3 run 6 each. `--job medium --iterationCount 30` is 2 launches of 30 iterations after 10 warm-ups: 84 writes per case with the jitting and the memory diagnoser's one in each launch. In #546, `--job medium` (about 50 writes per case) showed bursts in almost every case that writes the file fast.
-- **Duration**: about 3½ to 4 hours, an estimate, not measured: step 1 about 2 h 20 min, steps 2 and 3 about 40 min each. A case without a cooldown takes 1 to 3 minutes of writes (the sanity runs of #548's preparation on 30.12.2026, one case each, `--job short`, not published: 0.4 to 1.1 s per write without a stall, 3.4 to 8.3 s with one) and 2 minutes of idle pauses (2 launches × 60 s); `Cooldown5s` adds 7 minutes (84 × 5 s), `Cooldown30s` 42 minutes; each command's build takes about 30 s.
+- **Duration**: 3 h 17 min on 31.12.2026: step 1 2 h 11 min, step 2 32 min, step 3 34 min (the estimate was 3½ to 4 hours). A case without a cooldown takes 1 to 3 minutes of writes (the sanity runs of #548's preparation on 30.12.2026, one case each, `--job short`, not published: 0.4 to 1.1 s per write without a stall, 3.4 to 8.3 s with one) and 2 minutes of idle pauses (2 launches × 60 s); `Cooldown5s` adds 7 minutes (84 × 5 s), `Cooldown30s` 42 minutes; each command's build takes about 30 s.
 - **Disk**: the night writes about 460 GB to the disk (1,932 writes of 237.7 MB), wear worth weighing on an SSD; `--iterationCount 15` (54 writes per case) brings it to about 300 GB and the night to about 2¾ hours. `KeepFiles` and `LazyWrite` need about 20 GB free (42 files and the 10 GB they leave). The logs' headers record the disk's model and capacity and the volume's free space; the write-up names them.
 
 One of the sanity runs (`BinaryRestore` with `Package`, while other builds ran on the machine) stalled in 5 of 8 writes, 3.4 to 8.3 s, all in the flush, with a disk write latency of 11 to 33 ms against 0.2 to 1 ms, and Defender's engine used 0.8 to 3.9 s of CPU during each. That's indicative only: it fits the device and Defender alike. The night separates them:
@@ -241,6 +241,8 @@ One of the sanity runs (`BinaryRestore` with `Package`, while other builds ran o
 | The file system's delete | `KeepFiles` loses the stalls in both folders. |
 | The processor (power or thermal) | The writes stretch with a low CPU clock and a low disk latency. |
 | Drift over the night | Step 3's `Package` differs from step 1's: read steps 2 and 3 against each other, not against step 1. |
+
+The night of 31.12.2026 ruled out Defender's scanning of the written file as the cause (the excluded folder stalled too; whether it adds to how often they happen isn't settled) and placed the stalls in the flush, with the disk's write latency up ([the run](../docs/benchmarks/2026-12-31-write-stalls/README.md)).
 
 ## Adding a store
 
