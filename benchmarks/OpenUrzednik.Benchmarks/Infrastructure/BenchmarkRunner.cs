@@ -50,10 +50,6 @@ internal static class BenchmarkRunner
             return 2;
         }
 
-        // One folder of write-stall logs per run command, which BenchmarkDotNet's child processes inherit (#548).
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Benchmarks.WriteStallBenchmarks.RunVariable)))
-            Environment.SetEnvironmentVariable(Benchmarks.WriteStallBenchmarks.RunVariable, "run-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
-
         IConfig config = DefaultConfig.Instance.WithArtifactsPath(DefaultArtifactsPath());
         foreach (var moniker in newRuntimes)
             config = config.AddJob(NewRuntimeJob(job, moniker));

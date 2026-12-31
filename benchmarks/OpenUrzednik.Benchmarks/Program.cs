@@ -58,10 +58,10 @@ internal static class Program
                 case ComparisonMemory.ChildCommand:
                     return ComparisonMemory.RunChild(Options(args).Positional, PackageSide.PrepareInto, PackageSide.CheckIn);
                 case "run":
-                    return BenchmarkRunner.Run(BenchmarkRunner.ApplyDataOptions(args.Skip(1).ToArray()));
+                    return RunBenchmarks(args.Skip(1).ToArray());
                 default:
                     // BenchmarkDotNet's own arguments without the command, and its child processes' (--anonymousPipes ...).
-                    return BenchmarkRunner.Run(BenchmarkRunner.ApplyDataOptions(args));
+                    return RunBenchmarks(args);
             }
         }
         catch (UsageException exception)
@@ -75,6 +75,19 @@ internal static class Program
             await Console.Error.WriteLineAsync(exception.Message).ConfigureAwait(false);
             return 1;
         }
+    }
+
+    // BenchmarkDotNet's run. Here, not in BenchmarkRunner, which OpenUrzednik.Benchmarks.ThirdParty shares without the write-stall
+    // benchmark: one folder of write-stall logs per run command, which BenchmarkDotNet's child processes inherit (#548).
+    private static int RunBenchmarks(string[] args)
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Benchmarks.WriteStallBenchmarks.RunVariable)))
+        {
+            Environment.SetEnvironmentVariable(Benchmarks.WriteStallBenchmarks.RunVariable,
+                "run-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        return BenchmarkRunner.Run(BenchmarkRunner.ApplyDataOptions(args));
     }
 
     // memory [--profile all|memory|balanced|speed] [--out <file>]: the comparison's memory and disk table for the package's profiles.
