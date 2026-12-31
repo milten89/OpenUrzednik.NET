@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Mime;
 using System.Text;
@@ -14,8 +15,12 @@ public sealed partial class WhiteListServiceCollectionExtensionsTest
 {
     private const string Nip = "3245174504";
 
-    // A day the API accepts for the next five years.
-    private static readonly DateTime Date = new(2026, 11, 2);
+    // Yesterday on the real clock: the clients get no TimeProvider here, so they check the date against the real today, and a fixed day
+    // would fall out of the list's five-year range one day.
+    private static readonly DateTime Date = TimeProvider.System.GetUtcNow().UtcDateTime.Date.AddDays(-1);
+
+    // Date as the request's date parameter.
+    private static readonly string Day = Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     // A body captured from the API (tests/OpenUrzednik.IntegrationTests/MF/WhiteList/Fixtures), linked into this project.
     private static readonly string SearchNipJson = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "search-nip.json"));

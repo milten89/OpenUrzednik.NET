@@ -6,6 +6,7 @@ using Microsoft.Extensions.Http.Resilience;
 
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Nbp;
+using OpenUrzednik.TestCommon;
 using OpenUrzednik.Transport.Http;
 
 using Polly;
@@ -135,6 +136,26 @@ public sealed class NbpDependencyInjectionWireMockTest : IDisposable
         // .NET Framework's HttpClient replaces a cancellation with a new exception, so the rejection is only kept on .NET.
         cancelled.InnerException.ShouldBeOfType<Polly.Timeout.TimeoutRejectedException>();
 #endif
+    }
+
+    // The rejection handler turns the handler's timeouts into errors, but the caller's own cancellation still throws.
+    [Fact]
+    public async Task GetLatestAsync_StandardHandlerAndCancelledBeforeTimeout_ThrowsOperationCanceledException()
+    {
+        // Arrange
+        _server.GivenSlowResponse(Path);
+        var sut = CreateSut(builder => builder.AddStandardResilienceHandler(options => options.Retry.Delay = TimeSpan.FromMilliseconds(10)));
+        // The real clock: the caller gives up before the server's real delay ends.
+        using var cts = TimeProviderCancellation.CreateSource(TimeProvider.System, TimeSpan.FromMilliseconds(100));
+
+        // Act
+        // The real clock: the server answers on it.
+        var started = TimeProvider.System.GetTimestamp();
+        await Should.ThrowAsync<OperationCanceledException>(async () => await sut.GetLatestAsync(cts.Token));
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
+
+        // Assert
+        elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
     }
 
     private static void AddCircuitBreaker(IHttpClientBuilder builder)

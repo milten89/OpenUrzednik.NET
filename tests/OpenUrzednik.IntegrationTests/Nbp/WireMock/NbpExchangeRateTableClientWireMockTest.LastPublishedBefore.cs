@@ -4,6 +4,7 @@ using Microsoft.Extensions.Time.Testing;
 
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Nbp;
+using OpenUrzednik.TestCommon;
 using OpenUrzednik.Transport.Http;
 
 using Shouldly;
@@ -19,10 +20,11 @@ public sealed partial class NbpExchangeRateTableClientWireMockTest
 
     private static string LastBeforePath(string table) => $"{BasePath}/{table}/2026-09-17/2026-09-30";
 
-    private static async Task<IReadOnlyList<OpenUrzednikError>> GetLastPublishedBeforeErrorsAsync(NbpExchangeRateTableClient sut, string table)
+    // Without a token, the test's own.
+    private static async Task<IReadOnlyList<OpenUrzednikError>> GetLastPublishedBeforeErrorsAsync(NbpExchangeRateTableClient sut, string table, CancellationToken? cancellationToken = null)
         => table == "c"
-            ? (await sut.GetBuySellLastPublishedBeforeAsync(LastBeforeDate, TestContext.Current.CancellationToken)).Errors
-            : (await sut.GetLastPublishedBeforeAsync(TableType.A, LastBeforeDate, TestContext.Current.CancellationToken)).Errors;
+            ? (await sut.GetBuySellLastPublishedBeforeAsync(LastBeforeDate, cancellationToken ?? TestContext.Current.CancellationToken)).Errors
+            : (await sut.GetLastPublishedBeforeAsync(TableType.A, LastBeforeDate, cancellationToken ?? TestContext.Current.CancellationToken)).Errors;
 
     [Fact]
     public async Task GetLastPublishedBeforeAsync_Returns200WithData_MapsToLatestTable()
@@ -222,6 +224,27 @@ public sealed partial class NbpExchangeRateTableClientWireMockTest
         // Assert
         elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
         errors.ShouldHaveSingleItem().ShouldBeOfType<RequestTimeoutError>().Timeout.ShouldBe(TimeSpan.FromSeconds(0.1));
+    }
+
+    [Theory]
+    [InlineData("a")]
+    [InlineData("c")]
+    public async Task GetLastPublishedBeforeAsync_CancelledBeforeTimeout_ThrowsOperationCanceledException(string table)
+    {
+        // Arrange
+        _server.GivenSlowResponse(LastBeforePath(table));
+        // The real clock: the caller gives up before the server's real delay ends.
+        using var cts = TimeProviderCancellation.CreateSource(TimeProvider.System, TimeSpan.FromMilliseconds(100));
+        var sut = CreateSut();
+
+        // Act
+        // The real clock: the server answers on it.
+        var started = TimeProvider.System.GetTimestamp();
+        await Should.ThrowAsync<OperationCanceledException>(async () => await GetLastPublishedBeforeErrorsAsync(sut, table, cts.Token));
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
+
+        // Assert
+        elapsed.ShouldBeLessThan(NbpWireMockServerExtensions.GaveUpWithin);
     }
 
     [Theory]

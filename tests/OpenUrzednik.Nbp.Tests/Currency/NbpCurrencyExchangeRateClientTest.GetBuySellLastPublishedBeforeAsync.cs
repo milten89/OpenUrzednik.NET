@@ -142,6 +142,23 @@ public partial class NbpCurrencyExchangeRateClientTest
     }
 
     [Fact]
+    public async Task GetBuySellLastPublishedBeforeAsync_InvalidCurrencyAndDateOnMinDate_ReturnsCombinedValidationErrorsWithoutSendingRequest()
+    {
+        // Arrange
+        var faker = new Faker().WithConstantSeed();
+        using var httpClient = CreateHttpClient(faker, new HttpResponseMessage(HttpStatusCode.OK), out var handler);
+        var sut = CreateApiClient(httpClient, Substitute.For<INbpUrlBuilderFactory>());
+
+        // Act
+        var result = await sut.GetBuySellLastPublishedBeforeAsync("US", new DateOnly(2002, 1, 2), TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Errors.Count.ShouldBe(2);
+        result.Errors.ShouldAllBe(e => e is ValidationError);
+        handler.Request.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task GetBuySellLastPublishedBeforeAsync_TomorrowInWarsaw_SendsRequestEndingToday()
     {
         // Arrange

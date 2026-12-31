@@ -14,7 +14,7 @@
 # D build.yml PR notes check, E release-label.yml (label and regression-test steps), F build.yml test (net472) loop,
 # H/I the /prepare-release scripts (check_packages.py with generated packages, check_nuget.py's SemVer order offline),
 # J mutation.yml's shard selection (tests/Mutation/run.py --changed-since) on a copy of the repo's projects and configs,
-# K .github/scripts/package_guard.py on generated repositories, L mutation.yml's summary and aggregate check,
+# K .github/scripts/package_guard.py on generated repositories, L mutation.yml's summary, aggregate check and Windows leg,
 # M the /prepare-release script that moves the unshipped public API to the shipped list, N .github/scripts/check.py, O .github/scripts/agent_config_check.py,
 # P the Claude Code hooks (.claude/hooks/checks.py), Q .github/scripts/install-hooks.py, R .github/scripts/codeql_local.py,
 # S .github/scripts/analyzer_globalconfig.py and build.yml's analyzer rule list step, T .github/scripts/pr_status.py,
@@ -372,13 +372,13 @@ expect "J13 mutation: one split shard's Stryker config selects only that shard" 
 jchange splittests 'mkdir -p tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests && echo x > tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests/NewTest.cs'
 expect "J14 mutation: a change in a split project's test project selects all of its shards" 0 "^shards=$jflat$" jsel pull_request develop "$jbase" "$jflat"
 # A test file in a namespace folder selects only the shards whose test-case-filter can run its tests (#534). The filters are the
-# checkout's: -binary and -json run tests of Tests.Binary, -day-directory tests of Tests.Stores, the main shard neither.
+# checkout's: -binary runs tests of Tests.Binary, -json of Tests.Json, -day-directory of Tests.Stores, the main shard none of them.
 jft=tests/OpenUrzednik.MF.WhiteList.FlatFile.Tests; jns=OpenUrzednik.MF.WhiteList.FlatFile.Tests
 jfilt="mf-white-list-flat-file mf-white-list-flat-file-binary mf-white-list-flat-file-json mf-white-list-flat-file-day-directory"
 # jtest <path> <namespace or ""> [<using>]: writes a test file declaring that namespace (none when empty), with an optional using
 jtest() { mkdir -p "$(dirname "$1")"; { [ -z "${3:-}" ] || echo "using $3;"; [ -z "$2" ] || printf 'namespace %s;\n\n' "$2"; echo 'public sealed class NewTest { }'; } > "$1"; }
 jchange inbinary "jtest $jft/Binary/NewTest.cs $jns.Binary"
-expect "J19 mutation: a test file in Binary/ selects only the shards whose filters run Tests.Binary" 0 "^shards=mf-white-list-flat-file-binary mf-white-list-flat-file-json$" jsel pull_request develop "$jbase" "$jfilt"
+expect "J19 mutation: a test file in Binary/ selects only the shard whose filter runs Tests.Binary" 0 "^shards=mf-white-list-flat-file-binary$" jsel pull_request develop "$jbase" "$jfilt"
 jchange instores "jtest $jft/Stores/NewTest.cs $jns.Stores"
 expect "J20 mutation: a test file in Stores/ selects only the shard whose filter runs Tests.Stores" 0 "^shards=mf-white-list-flat-file-day-directory$" jsel pull_request develop "$jbase" "$jfilt"
 jchange inother "jtest $jft/Zebra/NewTest.cs $jns.Zebra"
@@ -403,7 +403,7 @@ jfilt2="mf-white-list-flat-file-archive mf-white-list-flat-file-binary mf-white-
 # jchange2 <branch> <command>: like jchange, from this base
 jchange2() { jgit checkout -q -B "$1" "$jb2" && (cd "$mj" && eval "$2") && jgit add -A && jgit commit -qm "$1"; }
 jchange2 usedhelper "echo 'public sealed class Added { }' >> $jft/Stores/Helper.cs"
-expect "J27 mutation: a helper another folder uses selects the shards that run that folder too" 0 "^shards=mf-white-list-flat-file-archive mf-white-list-flat-file-json mf-white-list-flat-file-day-directory$" jsel pull_request develop "$jb2" "$jfilt2"
+expect "J27 mutation: a helper another folder uses selects the shards that run that folder too" 0 "^shards=mf-white-list-flat-file-archive mf-white-list-flat-file-day-directory$" jsel pull_request develop "$jb2" "$jfilt2"
 jchange2 qualified "echo 'public sealed class Added { }' >> $jft/Download/Partial.cs"
 expect "J28 mutation: ... also when it uses it by a partly qualified name (Download.Partial)" 0 "^shards=mf-white-list-flat-file-binary-writer mf-white-list-flat-file-json$" jsel pull_request develop "$jb2" "$jfilt2"
 jchange2 deleted "git rm -q $jft/Json/Old.cs"
@@ -773,7 +773,7 @@ d=$(m notpackable); printf '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>
 expect "M8 ship: a project that isn't packable keeps its entries, its .NET-only ones too" 0 "kept \\(not packable\\)" bash -c "python3 -I -B '$ship' '$d' &&
   grep -q 'NetOnly' '$d/src/Q R/PublicAPI/net/PublicAPI.Unshipped.txt' && grep -qx 'P.C() -> void' '$d/src/P/PublicAPI.Shipped.txt'"
 
-# ---------- L: mutation.yml "Add the summary" and "Check every shard" ----------
+# ---------- L: mutation.yml "Add the summary", "Check every shard" and the Windows leg ----------
 sum_step="$(step mutation.yml shard "Add the summary")"
 check_step="$(step mutation.yml mutation "Check every shard")"
 l() { local d="$work/l-$1"; rm -rf "$d"; mkdir -p "$d"; echo "$d"; }
@@ -786,6 +786,32 @@ expect "L4 check: every shard passed" 0 "" run-step --workspace "$d" --env RESUL
 for r in failure cancelled skipped ""; do
   expect "L5 check: shard result '$r' fails" 1 "didn't pass" run-step --workspace "$d" --env "RESULT=$r" "$check_step"
 done
+
+# The Windows leg (#503): the shard list (on ubuntu, the default shell) and the summary (Git Bash on Windows: `shell: bash`).
+win_list_step="$(step mutation.yml windows-shards "List the Windows shards")"
+win_sum_step="$(step mutation.yml shard-windows "Add the summary")"
+# The workflow's own pattern, read from the file: L6 checks that it selects the flat-file shards (#503), so a change of the
+# pattern (to every shard, say) changes L6 with it.
+win_pattern="$(yq '.jobs.windows-shards.steps[] | select(.name == "List the Windows shards") | .env.WINDOWS_SHARDS' "$repo/.github/workflows/mutation.yml")"
+flat_json="$(jq -c '[.shards | keys_unsorted[] | select(startswith("mf-white-list-flat-file"))]' "$repo/tests/Mutation/shards.json")"
+all_count="$(jq '.shards | length' "$repo/tests/Mutation/shards.json")"
+expect "L6 windows list: the workflow lists exactly the flat-file shards of shards.json, as JSON" 0 "" bash -c "
+  out=\$(run-step --workspace '$repo' --env 'WINDOWS_SHARDS=$win_pattern' '$win_list_step') &&
+  [ \"\$(sed -n 's/^shards=//p' <<< \"\$out\" | jq -c .)\" = '$flat_json' ] && [ '$flat_json' != '[]' ]"
+expect "L6b windows list: '*' lists every shard" 0 "" bash -c "
+  out=\$(run-step --workspace '$repo' --env 'WINDOWS_SHARDS=*' '$win_list_step') &&
+  [ \"\$(sed -n 's/^shards=//p' <<< \"\$out\" | jq length)\" = '$all_count' ]"
+expect "L6c windows list: one exact name lists only that shard" 0 '^shards=\["nbp"\]$' run-step --workspace "$repo" --env "WINDOWS_SHARDS=nbp" "$win_list_step"
+expect "L7 windows list: a pattern no shard matches fails the step" 1 "No shard of tests/Mutation/shards.json matches 'nothing-\*'" run-step --workspace "$repo" --env "WINDOWS_SHARDS=nothing-*" "$win_list_step"
+expect "L7b windows list: an empty pattern matches nothing and fails" 1 "matches ''" run-step --workspace "$repo" --env "WINDOWS_SHARDS=" "$win_list_step"
+d=$(l no-runpy)
+expect "L7c windows list: run.py failing (here missing) fails the step and writes no output" 0 "" bash -c "
+  out=\$(run-step --workspace '$d' --env 'WINDOWS_SHARDS=*' '$win_list_step'); code=\$?
+  [ \$code -ne 0 ] && ! grep -q '^shards=' <<< \"\$out\""
+d=$(l win-report); mkdir -p "$d/artifacts/mutation"; echo "| mf-white-list-flat-file | ✅ pass |" > "$d/artifacts/mutation/summary.md"
+expect "L8 windows summary: the shard's summary goes into the job summary" 0 "^\| mf-white-list-flat-file \| ✅ pass \|$" run-step --shell bash --workspace "$d" --env SHARD=mf-white-list-flat-file "$win_sum_step"
+d=$(l win-none)
+expect "L9 windows summary: a missing summary says the job stopped before run.py wrote one" 0 "No mutation summary for mf-white-list-flat-file-json on Windows" run-step --shell bash --workspace "$d" --env SHARD=mf-white-list-flat-file-json "$win_sum_step"
 
 
 # ---------- N: .github/scripts/check.py (tiers from --list; runs of --fast with a stub dotnet) ----------

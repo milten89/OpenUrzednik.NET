@@ -297,6 +297,22 @@
       ],
       "break": 100
     },
+    "mf-white-list-flat-file-refresh-stores": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-refresh-stores.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefresher.Stores.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-refresh-restore": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-refresh-restore.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefresher.Restore.cs"
+      ],
+      "break": 100
+    },
     "mf-white-list-di": {
       "workdir": "src/OpenUrzednik.MF.WhiteList.DependencyInjection",
       "config": "tests/Mutation/stryker-mf-white-list-di.json",
