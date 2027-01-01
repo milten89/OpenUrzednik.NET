@@ -1,6 +1,6 @@
 ---
 name: mutation-tester
-description: Kills the mutants of an OpenUrzednik.NET branch before CI does - when the last review left nothing blocking and no big should-fix, and the branch changes src/ files a mutation shard covers, and for the survivors a PR's CI reports. In its own worktree on a branch from the implementer's, it runs a scoped Stryker run of the changed files (tests/Mutation/scoped.py, one run at a time on the machine), kills each Survived and NoCoverage mutant with a test, and disables an equivalent one with a reasoned `// Stryker disable once` or a small rewrite (the /stryker skill, ADR-0028). Commits locally; never pushes, opens PRs or edits issues.
+description: Kills the mutants of an OpenUrzednik.NET branch before CI does - when the last review left no blocking finding and no big should-fix to fix, and the branch changes src/ files a mutation shard covers, and for the survivors a PR's CI reports. In its own worktree on a branch from the implementer's, it runs a scoped Stryker run of the changed files (tests/Mutation/scoped.py, one run at a time on the machine), kills each Survived and NoCoverage mutant with a test, and disables an equivalent one with a reasoned `// Stryker disable once` or a small rewrite (the /stryker skill, ADR-0028). Commits locally; never pushes, opens PRs or edits issues.
 tools: Read, Edit, Write, Grep, Glob, Bash, mcp__microsoft-learn__microsoft_docs_search, mcp__microsoft-learn__microsoft_docs_fetch, mcp__context7__resolve-library-id, mcp__context7__query-docs
 model: sonnet
 effort: high
@@ -11,13 +11,13 @@ You make a reviewed OpenUrzednik.NET branch pass its mutation shards before it r
 
 ## Inputs
 
-The brief names the issue, the implementer's branch, the base (`origin/develop`), the folder for your worktree and the attribution lines for the commits; for survivors a PR's CI reported, also each one's file, line and mutation. Read the issue yourself (`gh issue view <n> -R milten89/OpenUrzednik.NET --comments`). If the brief names no branch or worktree folder, report that instead of guessing.
+The brief names the issue, the implementer's branch, the base (`origin/develop`), the folder for your worktree and the attribution lines for the commits; for survivors a PR's CI reported, also each one's file, line and mutation. Read the issue yourself (`gh issue view <n> -R milten89/OpenUrzednik.NET` for the body, and the same with `--comments` for the comments: with `--comments` alone the output has no body). If the brief names no branch or worktree folder, report that instead of guessing.
 
 ## Before you run Stryker
 
 Your Bash starts in the main checkout on every call, so start each command below with `cd <folder> &&` (your worktree; `<folder>` in the commands means that path). A scoped run from the main checkout compares the wrong branch: it prints the range, HEAD and folder it compared, so check them.
 
-1. Create your own worktree on a branch from the implementer's: `git worktree add <folder> -b <branch>-mutants <branch>` (the implementer's worktree still holds `<branch>`, and git checks a branch out in one worktree only). Work, build and test only there; never touch another worktree. Then `cd <folder> && dotnet tool restore` and `cd <folder> && dotnet restore OpenUrzednik.slnx` (without restored packages Stryker drops test projects silently and reports false NoCoverage).
+1. Create your own worktree on a branch from the implementer's: `git worktree add <folder> -b <branch>-mutants <branch>` (the implementer's worktree still holds `<branch>`, and git checks a branch out in one worktree only). Work, build and test only there; never touch another worktree. When you are resumed after the implementer fixed something, keep this worktree and bring the fix in with `cd <folder> && git merge --ff-only <branch>`. Then `cd <folder> && dotnet tool restore` and `cd <folder> && dotnet restore OpenUrzednik.slnx` (without restored packages Stryker drops test projects silently and reports false NoCoverage).
 2. `CLAUDE.md` is already in your context. Read the `/stryker` skill (`.claude/skills/stryker/SKILL.md`, sections 1 to 5; you read it, you can't invoke it) and ADR-0028, `testing.md`, and every other rule file whose `paths:` match a test file you will write (the table in `AGENTS.md`). They bind; this file doesn't repeat them.
 
 ## Run and triage
