@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -152,18 +153,48 @@ internal sealed class ServiceHarness<TService>(DateTimeOffset start,
 /// <summary>Takes what a running service produces.</summary>
 internal static class ServiceSteps
 {
-    /// <summary>The next item of the queue, or the exception of <paramref name="executeTask"/> when the service ends first.</summary>
+    // The real clock, as a hang guard that fails a test instead of letting it hang (testing.md): a step of a service on a fake clock
+    // arrives at once, so only a broken service reaches the limit. A mutant that leaves out a step would hold the test until Stryker's
+    // time limit, and its covering tests run one after another, so each would wait; under Stryker the limit is short, and once a step
+    // hung in a test run (Stryker gives each mutant its own run, xUnit a new TestAssembly for it), the steps that follow fail at once.
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(Environment.GetEnvironmentVariable("STRYKER_MUTANT_FILE") is null ? 30 : 3);
+
+    private static readonly ConditionalWeakTable<object, object> HungRuns = new();
+
+    /// <summary>
+    /// The next item of the queue, or the exception of <paramref name="executeTask"/> when the service ends first, or a
+    /// <see cref="TimeoutException"/> when neither comes within the limit (at once, when a step of this test run already hung).
+    /// </summary>
     public static async Task<T> TakeAsync<T>(Signals<T> queue, Task executeTask)
     {
         var token = TestContext.Current.CancellationToken;
+        var run = (object?)TestContext.Current.TestAssembly ?? HungRuns;
+        var hung = HungRuns.TryGetValue(run, out _);
         var take = queue.TakeAsync();
         var cancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var registration = token.Register(() => cancelled.TrySetCanceled(token));
-        var first = await Task.WhenAny(take, executeTask, cancelled.Task);
-        if (first == take)
-            return await take;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var expired = Task.Delay(hung ? TimeSpan.Zero : Limit, TimeProvider.System, stop.Token);
+        try
+        {
+            var first = await Task.WhenAny(take, executeTask, cancelled.Task, expired);
+            if (first == take)
+                return await take;
 
-        await first;
-        throw new InvalidOperationException("The service ended while the test waited for its next step.");
+            if (first == expired)
+            {
+                _ = HungRuns.GetValue(run, static key => key);
+                throw new TimeoutException(hung
+                    ? "A step of this test run hung already: the test fails at once."
+                    : "The service gave no next step within " + Limit + ".");
+            }
+
+            await first;
+            throw new InvalidOperationException("The service ended while the test waited for its next step.");
+        }
+        finally
+        {
+            await stop.CancelAsync();
+        }
     }
 }
