@@ -415,6 +415,27 @@ public sealed partial class ArchiveDecoderTest
         ShouldFailToRead(result, directory, UnreadableMessage).Exception.ShouldBeAssignableTo<SharpCompressException>();
     }
 
+    [Theory]
+    [InlineData(1714, "'20191121.json'")]           // the JSON's CRC, the first in the file list's kSubStreamsInfo
+    [InlineData(1718, "'20191121.json.sha512sum'")] // the .sha512sum's CRC, after it
+    public async Task DecodeAsync_EntryCrcMismatch_ReturnsSharpCompressException(int position, string entry)
+    {
+        // Arrange: a bit of an entry's CRC in plain-header.7z's unpacked file list flipped, with valid header CRCs: the entry's data
+        // decodes unchanged, and SharpCompress (0.51.0, ReaderOptions.CheckCrc on by default) checks the CRC when the entry has been
+        // read to its end. The .sha512sum comes after the JSON, so the day decoded from the JSON isn't kept.
+        var archive = ArchiveFixtures.Bytes("plain-header.7z");
+        archive[position] ^= 0x01;
+        ArchiveFixtures.FixCrcs(archive);
+        using var directory = new TempDirectory();
+
+        // Act
+        var result = await DecodeAsync(archive, directory);
+
+        // Assert
+        var exception = ShouldFailToRead(result, directory, UnreadableMessage).Exception.ShouldBeOfType<InvalidFormatException>();
+        exception.Message.ShouldStartWith("CRC mismatch for entry " + entry);
+    }
+
     [Fact]
     public async Task DecodeAsync_DamagedDataInSmallBlocks_ReturnsASerializationErrorOnEveryPath()
     {
@@ -437,13 +458,13 @@ public sealed partial class ArchiveDecoderTest
 
     [Theory]
     [InlineData("valid.7z", "1812^2", typeof(NotSupportedException))]                   // packed header's coder id: DecoderRegistry
-    [InlineData("plain-header.7z", "1686=8 1719=118", typeof(NullReferenceException))]  // file list: ArchiveReader
-    [InlineData("plain-header.7z", "1819=191", typeof(OverflowException))]              // file times: ReadNumberVector
-    [InlineData("plain-header.7z", "1698^32", typeof(ArgumentNullException))]           // coder properties: DecoderRegistry
+    [InlineData("plain-header.7z", "1686=8 1719=118", typeof(InvalidFormatException))]  // file list (0.50.12: NullReferenceException)
+    [InlineData("plain-header.7z", "1819=191", typeof(InvalidFormatException))]         // file times (0.50.12: OverflowException)
+    [InlineData("plain-header.7z", "1698^32", typeof(InvalidFormatException))]          // coder properties (0.50.12: ArgumentNullException)
     public async Task DecodeAsync_DamagedHeader_ReturnsPinnedException(string fixture, string changes, Type exception)
     {
-        // Arrange: bytes of the next header set (=) or flipped (^), as the fuzz test found them, with valid CRCs, so SharpCompress
-        // parses them.
+        // Arrange: bytes of the next header set (=) or flipped (^), as the fuzz test found them on SharpCompress 0.50.12, with valid
+        // CRCs, so SharpCompress parses them. 0.51.0 reports three of them as its own InvalidFormatException (#626).
         var archive = ArchiveFixtures.Bytes(fixture);
         foreach (var change in changes.Split(' '))
         {

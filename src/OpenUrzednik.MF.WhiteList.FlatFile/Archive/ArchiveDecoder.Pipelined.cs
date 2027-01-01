@@ -178,8 +178,9 @@ internal static partial class ArchiveDecoder
         }
         finally
         {
-            // An entry left before its end (the pass is over, the caller cancelled): SharpCompress 0.50.12's EntryStream.Dispose, next,
-            // would decompress the rest of it, ignoring the token, unless the reader is cancelled. No entry is read after it.
+            // An entry left before its end (the pass is over, the caller cancelled): SharpCompress's EntryStream.Dispose (0.50.12 and
+            // 0.51.0), next, would decompress the rest of it, ignoring the token, unless the reader is cancelled. No entry is read
+            // after it.
             if (!finished)
                 reader.Cancel();
         }

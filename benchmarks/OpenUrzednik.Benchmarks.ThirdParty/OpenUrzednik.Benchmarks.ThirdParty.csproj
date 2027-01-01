@@ -10,9 +10,9 @@
   </PropertyGroup>
 
   <!-- PolishOpenData.BialaLista.Offline (MIT) and nothing of ours: it needs SharpCompress >= 1.0.0, and NuGet resolves 1.0.0 (unlisted
-       on nuget.org), whose API the flat-file package's 0.50.x code doesn't build against. So this project references neither the
-       package nor OpenUrzednik.Benchmarks, and the 1.0.0 stays here: SharpCompress's central version (0.50.12) applies only to direct
-       references, since transitive pinning is off. -->
+       on nuget.org), whose API the flat-file package's code didn't build against (checked with its 0.50.x code, #465). So this project
+       references neither the package nor OpenUrzednik.Benchmarks, and the 1.0.0 stays here: SharpCompress's central version (0.51.0)
+       applies only to direct references, since transitive pinning is off. -->
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" />
     <PackageReference Include="PolishOpenData.BialaLista.Offline" />
