@@ -1175,15 +1175,28 @@ expect "P14r git blame quotes the lines of an --ignore-revs-file, so the option 
 for args in "" "--stat" "HEAD" "--cached" "-- src" "-- src/A.cs CLAUDE.md" "src" "HEAD -- src/A.cs" "HEAD~0 -- src" "origin/develop -- src/A.cs" "--name-only origin/develop...HEAD -- src" "origin/develop..guard-root -- src" "origin/develop.. -- src" "...origin/develop -- src" "HEAD origin/develop" "--merge-base origin/develop -- src" "--no-indent-heuristic -Sclass HEAD -- src"; do
   expect "P14s hooks read-only-bash: allows git diff $args" 0 "\"permissionDecision\": \"allow\"" pguard "$d" "git diff $args" "$gw"
 done
-blob=$(git -C "$gw" rev-parse HEAD:CLAUDE.md)
+blob=$(git -C "$gw" rev-parse HEAD:CLAUDE.md); git -C "$gw" update-ref refs/tags/-blob "$blob"
+expect "P14y git reads a word that starts with - as a revision after --end-of-options and --default" 0 "" bash -c "git -C '$gw' diff --end-of-options -blob -- local.txt | grep -q '^+untracked' && git -C '$gw' diff --default -blob local.txt | grep -q '^+untracked'"
 for args in "--no-index CLAUDE.md local.txt" "--no-inde CLAUDE.md local.txt" "CLAUDE.md ../o.txt" "-- CLAUDE.md ../o.txt" "HEAD ../o.txt" "CLAUDE.md /etc/hostname" "-- CLAUDE.md /etc/hostname" "-- CLAUDE.md ~/o.txt" "-- CLAUDE.md C:/o.txt" "-- CLAUDE.md C:o.txt" "-- src/../../o.txt CLAUDE.md" "-- CLAUDE.md .." \
   "HEAD:CLAUDE.md local.txt" "HEAD:CLAUDE.md -- local.txt" ":CLAUDE.md -- local.txt" "HEAD:./CLAUDE.md -- local.txt" "$blob -- local.txt" "^$blob -- local.txt" "$blob..$blob -- local.txt" "blob-tag -- local.txt" "HEAD HEAD:CLAUDE.md -- local.txt" "--not HEAD:CLAUDE.md -- local.txt" "--stat HEAD:CLAUDE.md"$'\t'"-- local.txt" \
-  "--tags -- local.txt" "--glob=refs/tags -- local.txt" "--glob refs/tags -- local.txt" "--all -- local.txt" "--indexed-objects -- local.txt" "--end-of-options HEAD:CLAUDE.md -- local.txt" "HEAD local.txt" "no-such-rev -- src" "HEAD..--all -- src"; do
+  "--tags -- local.txt" "--glob=refs/tags -- local.txt" "--glob refs/tags -- local.txt" "--all -- local.txt" "--indexed-objects -- local.txt" "--end-of-options HEAD:CLAUDE.md -- local.txt" "HEAD local.txt" "no-such-rev -- src" "HEAD..--all -- src" \
+  "--end-of-options -x-1-g${blob:0:12} -- local.txt" "--end-of-options -blob -- local.txt" "--default -x-1-g${blob:0:12} -- local.txt" "--default -blob local.txt" "--defau -blob local.txt" \
+  "-- 1:x CLAUDE.md" "-- ::x CLAUDE.md" "-- €:x CLAUDE.md" "-- éé:x CLAUDE.md" "-- a=~/x CLAUDE.md" "-- a=b:~/x CLAUDE.md" "--stdin" "--std"; do
   expect "P14t hooks read-only-bash: denies git diff $args" 0 "\"permissionDecision\": \"deny\"" pguard "$d" "git diff $args" "$gw"
 done
 : > "$gw/blob-tag^{commit}"
 expect "P14u hooks read-only-bash: ... also when the branch has a file named like the guard's question to git" 0 "\"permissionDecision\": \"deny\"" pguard "$d" "git diff blob-tag -- local.txt" "$gw"
 rm "$gw/blob-tag^{commit}"
+# A tracked file with that name: git then resolves HEAD:CLAUDE.md^{commit} and :CLAUDE.md^{commit}, so a revision with a colon never gets to the question.
+gf="$work/guard-named"; git -C "$dg" worktree add -q -b guard-named "$gf"; echo "untracked" > "$gf/local.txt"; echo x > "$gf/CLAUDE.md^{commit}"
+git -C "$gf" add "CLAUDE.md^{commit}"; git -C "$gf" -c user.name=t -c user.email=t@t commit -qm named
+expect "P14z git resolves HEAD:CLAUDE.md^{commit} when the branch tracks a file of that name" 0 "" git -C "$gf" rev-parse "HEAD:CLAUDE.md^{commit}" ":CLAUDE.md^{commit}" --
+for args in "HEAD:CLAUDE.md -- local.txt" ":CLAUDE.md -- local.txt" "HEAD..HEAD:CLAUDE.md -- local.txt"; do
+  expect "P14aa hooks read-only-bash: ... and denies git diff $args there" 0 "\"permissionDecision\": \"deny\"" pguard "$d" "git diff $args" "$gf"
+done
+for cmd in "git log --stdin" "git blame --stdin CLAUDE.md" "git log -- ~/x" "git log -- a=~/x" "git status "$'\r'"x" "git status "$'\x01'; do
+  expect "P14ab hooks read-only-bash: denies $(printf '%q' "$cmd"): a revision the guard can't see, or text Bash changes after the check" 0 "\"permissionDecision\": \"deny\"" pguard "$d" "$cmd" "$gw"
+done
 expect "P14v hooks read-only-bash: denies git diff where git rejects the repository's owner and compares plain files, but allows git status" 0 "" env GIT_TEST_ASSUME_DIFFERENT_OWNER=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null bash -c "$(declare -f phook pguard); pguard '$d' 'git diff -- CLAUDE.md local.txt' '$gw' | grep -q '\"permissionDecision\": \"deny\"' && pguard '$d' 'git status' '$gw' | grep -q '\"permissionDecision\": \"allow\"'"
 for args in "CLAUDE.md" "-w -L1,1 HEAD -- CLAUDE.md" "-s --since=2020-01-01 CLAUDE.md"; do
   expect "P14w hooks read-only-bash: allows git blame $args" 0 "\"permissionDecision\": \"allow\"" pguard "$d" "git blame $args" "$gw"
