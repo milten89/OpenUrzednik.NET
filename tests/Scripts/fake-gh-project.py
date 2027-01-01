@@ -1,9 +1,13 @@
-"""A fake `gh` for the section W edge tests of .github/scripts/project.py: it answers `gh repo view`, `gh pr view`, `gh pr checks` and the
-GraphQL operations project.py sends (`gh api graphql --input -`, by operation name) from a state file, and applies the mutations to it.
+"""A fake `gh` for the section W edge tests of .github/scripts/project.py: it answers `gh repo view`, `gh pr view`, `gh pr checks`, a PR's open
+code-scanning alerts (`gh api --paginate`) and the GraphQL operations project.py sends (`gh api graphql --input -`, by operation name) from
+a state file, and applies the mutations to it.
 
 An issue's `prs` in the state file are the PRs that close it, each {"number", "checks"} and, when it isn't open, ready and free of
-conflicts, "state", "draft", "mergeable" or "merge_state" (GitHub's mergeable and mergeStateStatus). `checks` is a bucket per check, the first one CodeQL's (null: that check isn't registered). ClosingPrs answers them in pages of
-COMMENT_PAGE, whatever their state. `gh pr checks` exits as gh does: 1 without output for no checks, 1 when one failed, 8 on a pending one.
+conflicts, "state", "draft", "mergeable" or "merge_state" (GitHub's mergeable and mergeStateStatus). `checks` is a bucket per check, the
+first one CodeQL's (null: that check isn't registered). ClosingPrs answers them in pages of COMMENT_PAGE, whatever their state. A PR's
+`alerts` are the rules of its open code-scanning alerts (none when the key is missing); they are answered only for the PR's merge ref and
+state=open, and the switch fail with PrAlerts makes that call fail. `gh pr checks` exits as gh does: 1 without output for no checks, 1 when
+one failed, 8 on a pending one.
 
 Files in $WDIR: state.json (the repository, the project and the issues; edge-tests.sh writes it), calls (a line per call:
 `<operation> <variables as JSON>`, appended), and the switches: fail (an operation name: that call fails as gh does, exit 1 with
@@ -76,6 +80,18 @@ def main() -> None:
             sys.exit(1)
         print(json.dumps([{"name": f"check {n}" if n else "CodeQL", "bucket": bucket} for n, bucket in enumerate(buckets) if bucket]))
         sys.exit(8 if "pending" in buckets else 1 if "fail" in buckets else 0)
+    if args[:2] == ["api", "--paginate"]:
+        ref = re.fullmatch(rf"repos/{re.escape(state['repo'])}/code-scanning/alerts\?ref=refs/pull/(\d+)/merge&state=open&per_page=100", args[2])
+        if ref:
+            with (WDIR / "calls").open("a", encoding="utf-8") as calls:
+                calls.write(f"PrAlerts {ref[1]}\n")
+            if switch("fail") == "PrAlerts":
+                print("gh: Resource not accessible (HTTP 403)", file=sys.stderr)
+                sys.exit(1)
+            pr = next(pr for issue in state["issues"].values() for pr in issue.get("prs", []) if str(pr["number"]) == ref[1])
+            for number, rule in enumerate(pr.get("alerts", []), 1):
+                print(json.dumps({"number": number, "rule": {"id": rule, "severity": "warning"}, "tool": {"name": "CodeQL"}}))
+            return
     if args[:2] != ["api", "graphql"]:
         print(f"unexpected gh {' '.join(args)}", file=sys.stderr)
         sys.exit(9)

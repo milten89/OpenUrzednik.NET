@@ -1744,7 +1744,7 @@ wbusy() { local d; d=$(wcase "$1"); wset "$d" "[s['issues'][n].update(status='In
 wfull() { local out; rm -f "$1/calls"; out=$(wrun "$@" 2>&1); [ $? = 1 ] && grep -q '^REFUSED: 3 issues In progress hold a slot, and the limit is 3:$' <<< "$out" && [ "$(wwrites "$1")" = 0 ] && grep '^  #' <<< "$out"; }
 d=$(wbusy two '[]'); wset "$d" 's["issues"]["3"]["status"] = "Backlog"'
 expect "W19 project start: two issues In progress leave a slot, so the third starts" 0 "^set Status In progress$" wrun "$d" start 8
-expect "W19b project start: ... without reading any PR (below the limit)" 0 "" bash -c "grep -q '^Items ' '$d/calls' && ! grep -qE '^(ClosingPrs|PrView|PrChecks) ' '$d/calls'"
+expect "W19b project start: ... without reading any PR (below the limit)" 0 "" bash -c "grep -q '^Items ' '$d/calls' && ! grep -qE '^(ClosingPrs|PrView|PrChecks|PrAlerts) ' '$d/calls'"
 expect "W19c project start: ... and the fourth is refused, naming each issue that holds a slot and why, with nothing written" 0 "^  #8 \(open\) Blocker: no open PR closes it$" wfull "$d" start 9
 expect "W19d project status: an issue already In progress isn't refused when every slot is taken" 0 "^Status In progress already$" wrun "$d" status 8 "in progress"
 expect "W19e project start: ... nor by start" 0 "^Status In progress already$" wrun "$d" start 8
@@ -1755,6 +1755,7 @@ done
 expect "W19g project status and triage: another Status is set with every slot taken, and the items aren't read for it" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; rm -f '$d/calls'; wrun '$d' status 8 Backlog | grep -qx 'set Status Backlog' && wrun '$d' triage 8 --status Ready | grep -qx 'set Status Ready' && ! grep -q '^Items ' '$d/calls'"
 d=$(wbusy green '[{"number": 101, "checks": ["pass", "pass", "skipping"]}]')
 expect "W20 project start: three In progress, one with an open, ready and green PR (a skipped check is fine), leave a slot" 0 "^set Status In progress$" wrun "$d" start 8
+expect "W20j project start: ... after reading that PR's code-scanning alerts, of which none is open" 0 "" grep -qx 'PrAlerts 101' "$d/calls"
 d=$(wbusy green2 '[{"number": 101, "draft": true, "checks": ["pass"]}, {"number": 102, "state": "CLOSED", "checks": ["pass"]}, {"number": 103, "checks": ["pass"]}]')
 expect "W20a project status: ... also when that PR is on the second page of the issue's PRs, after a draft and a closed one" 0 "^set Status In progress$" wrun "$d" status 8 "In progress"
 while IFS='|' read -r reason prs; do
@@ -1772,6 +1773,8 @@ PR #101 conflicts with develop|[{"number": 101, "mergeable": "CONFLICTING", "mer
 PR #101 conflicts with develop|[{"number": 101, "mergeable": "UNKNOWN", "merge_state": "DIRTY", "checks": ["pass"]}]
 GitHub doesn't know yet whether PR #101 conflicts with its base .*|[{"number": 101, "mergeable": "UNKNOWN", "merge_state": "UNKNOWN", "checks": ["pass", "pass"]}]
 no open PR closes it|[{"number": 101, "state": "MERGED", "checks": ["pass"]}, {"number": 102, "state": "CLOSED", "checks": ["pass"]}]
+PR #101 has 1 open code-scanning alert\(s\)|[{"number": 101, "checks": ["pass", "pass"], "alerts": ["cs/x"]}]
+PR #101 has 2 open code-scanning alert\(s\); PR #102 is a draft|[{"number": 101, "checks": ["pass"], "alerts": ["cs/x", "zizmor/y"]}, {"number": 102, "draft": true, "checks": ["pass"]}]
 PR #101 is a draft; PR #102 isn't green: 1 passed, 1 failed|[{"number": 101, "draft": true, "checks": ["pass"]}, {"number": 102, "checks": ["pass", "fail"]}]
 CASES
 d=$(wbusy nocodeql '[{"number": 101, "checks": [null, "pass"]}]')
@@ -1795,6 +1798,10 @@ for op in Items ClosingPrs PrView; do
 done
 echo PrChecks > "$d/fail"
 expect "W21c project start: a failed read of a PR's checks (gh exits 1 without output) doesn't count as green: refused" 0 "^  #3 \(open\) Triaged: PR #101 isn't green: no checks" wfull "$d" start 8
+echo PrAlerts > "$d/fail"
+for c in 'start 8' 'start 8 --dry-run' 'status 8 in\ progress'; do
+  expect "W21d project $c: a green PR whose code-scanning alerts can't be read isn't ready: refused, with nothing written" 0 "^  #3 \(open\) Triaged: PR #101's code-scanning alerts can't be read: .*HTTP 403" bash -c "$(declare -f wrun wwrites wfull); work='$work' pj='$pj'; wfull '$d' $c"
+done
 
 # ---------- X: benchmarks/compare.py (--base-params, #465; duplicate benchmarks), on generated BenchmarkDotNet JSON exports ----------
 cmp="$repo/benchmarks/compare.py"

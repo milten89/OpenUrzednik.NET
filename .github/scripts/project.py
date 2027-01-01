@@ -32,12 +32,15 @@ status), Status Done (a merged PR's Closes line closes the issue; the maintainer
 Status isn't Ready or that an open issue blocks (when the maintainer decides it starts anyway, `status <n> "In progress"` is their
 override; the limit below still applies to it).
 At most MAX_IN_PROGRESS issues hold a slot: an issue with Status In progress holds one until an open PR that closes it isn't a draft,
-doesn't conflict with its base (not known yet, GitHub's UNKNOWN, counts as a conflict) and has every check in and passed (or skipped;
-pr_status.py's Checks.green), which is when the PR is ready for the maintainer. A conflict that comes later takes the slot again. With
-every slot taken, `start` refuses, and so does any other command that would set In progress (`status`, `triage`, `new`), also on a dry
-run; the refusal lists the issues that hold a slot and why. An issue that is In progress already isn't checked again. Every issue in the
-project counts, closed ones and other repositories' too, except those labelled maintainer-only (the maintainer's own tasks). When the
-items or a PR can't be read, nothing is set (exit 3, or the PR's issue counts). Lifting the limit is the maintainer's: no option does it.
+doesn't conflict with its base (not known yet, GitHub's UNKNOWN, counts as a conflict), has every check in and passed (or skipped;
+pr_status.py's Checks.green) and has no open code-scanning alert, CodeQL's or zizmor's (pr_status.py's read_alerts; alerts that can't be
+read count as open), which is when the PR is ready for the maintainer. A conflict or an alert that comes later takes the slot again. GitHub
+links only a PR into the default branch by its `Closes` line, so the issue of a PR into main or release/N.x keeps its slot until the
+maintainer changes its Status or links the PR to it by hand. With every slot taken, `start` refuses, and so does any other command that
+would set In progress (`status`, `triage`, `new`), also on a dry run; the refusal lists the issues that hold a slot and why. An issue that
+is In progress already isn't checked again. Every issue in the project counts, closed ones and other repositories' too, except those
+labelled maintainer-only (the maintainer's own tasks). When the items or a PR can't be read, nothing is set (exit 3); when a PR's checks or
+alerts can't be read, its issue counts. Lifting the limit is the maintainer's: no option does it.
 `list` reads every item of the project (and, with Triage or no --status, every open issue of the repository) page by page, and
 filters them itself (open, this repository, the Status, maintainer-only), so the project's size or GitHub's search can't drop an
 issue from it; a last line names the closed issues of the Statuses asked for whose Status isn't Done. Labels and open milestones
@@ -675,7 +678,7 @@ def is_maintainer_only(content: dict[str, Any]) -> bool:
 
 def slot_reason(content: dict[str, Any]) -> str | None:
     """Why an In progress issue holds a slot, or None when a PR that closes it is ready for the maintainer: open, not a draft, without
-    a conflict with its base, green."""
+    a conflict with its base, green, without an open code-scanning alert."""
     owner, _, name = content["repository"]["nameWithOwner"].partition("/")
     repo, number = Repo(owner, name), content["number"]
     reasons: list[str] = []
@@ -695,9 +698,17 @@ def slot_reason(content: dict[str, Any]) -> str | None:
             reasons.append(f"GitHub doesn't know yet whether PR #{pr['number']} conflicts with its base (try again in a minute)")
             continue
         checks = pr_status.read_checks(*where)
-        if checks.green:
+        if not checks.green:
+            reasons.append(f"PR #{pr['number']} isn't green: {checks.progress()}")
+            continue
+        try:
+            alerts = pr_status.read_alerts(*where)
+        except GhError as error:
+            reasons.append(f"PR #{pr['number']}'s code-scanning alerts can't be read: {error}")
+            continue
+        if not alerts:
             return None
-        reasons.append(f"PR #{pr['number']} isn't green: {checks.progress()}")
+        reasons.append(f"PR #{pr['number']} has {len(alerts)} open code-scanning alert(s)")
     return "; ".join(reasons) or "no open PR closes it"
 
 
@@ -723,7 +734,8 @@ def refuse_over_limit(ctx: Context, wanted: str | None, current: str | None = No
             held.append(f"  {issue_ref(content)} {content['title'] if content else ''}: {reason}")
     if len(held) >= MAX_IN_PROGRESS:
         raise Refused(f"{len(held)} issues {IN_PROGRESS} hold a slot, and the limit is {MAX_IN_PROGRESS}:\n" + "\n".join(held)
-                      + "\nA slot is free once an issue's PR is open, not a draft, without conflicts and green; only the maintainer lifts the limit")
+                      + "\nA slot is free once an issue's PR is open, not a draft, without conflicts, green and without open "
+                      "code-scanning alerts; only the maintainer lifts the limit")
 
 
 def cmd_show(args: argparse.Namespace, ctx: Context) -> int:
