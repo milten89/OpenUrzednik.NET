@@ -30,8 +30,9 @@
               starts a program, #651; git still runs what the repository's own config names, such as a textconv in a plain `git diff`;
               the known forms that print a file outside the work tree or an untracked one are denied too, as a guard against mistakes: a
               deliberately built `git diff` can still print one;
-              only where the folder git starts in, `-C <path>` or else the cwd, has its own `.git` and isn't on a network share, so git
-              can't pick up the config of a bare repository laid out in the reviewed branch's files, or another computer's),
+              only where the folder git starts in, `-C <path>` or else the cwd, has its own `.git`, so git can't pick up
+              the config of a bare repository laid out in the reviewed branch's files, and isn't written as a network path
+              (`//server/share`; a share behind a drive letter or a link isn't recognised),
               `uv run .github/scripts/project.py show <n> --json` (the issue, #640; only that command and the relative path, and only
               when the cwd is the root of CLAUDE_PROJECT_DIR's checkout, so the script comes from the checkout this guard comes from,
               not from another worktree; when that checkout is itself on the reviewed branch, both are that branch's), its fallback
