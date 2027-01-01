@@ -802,4 +802,72 @@ public sealed partial class WhiteListFlatFileRefresherTest
         ministry.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.ListDaysAsync)]);
         (await HotHasDayAsync()).ShouldBeTrue();
     }
+
+    [Fact]
+    public async Task RefreshAsync_ArchiveOfAnExpiredDayDamagedWithAnOriginal_RestoresTheOriginalBeforeTheLastResort()
+    {
+        // Arrange: #553's last resort would import the day with its damaged block; the checked original comes first.
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        var sut = ExpiredSutWith(MinistryStoreWithTheOriginal());
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.MinistryArchive, replacedDamagedArchive: true);
+        _cold[Day].ShouldBe(await BinaryFileAsync());
+    }
+
+    [Fact]
+    public async Task RefreshAsync_ArchiveOfAnExpiredDayDamagedWithoutAnOriginal_ImportsTheDayWithItsDamagedBlocks()
+    {
+        // Arrange: the ministry archive store doesn't have the day, so the step is skipped.
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        var sut = ExpiredSutWith(new FakeArchiveStore());
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Archive, damagedBlockCount: 1);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_ValidPreviousAndAnOriginal_RestoresThePreviousWithoutOpeningTheOriginal()
+    {
+        // Arrange
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        _cold.AddPrevious(Day, await BinaryFileAsync());
+        var ministry = MinistryStoreWithTheOriginal();
+        var sut = CreateSut(ministryArchiveStore: ministry, options: KeepPrevious);
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert: the refresh only lists the originals, for their limit.
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.PreviousArchive);
+        ministry.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.ListDaysAsync)]);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_ArchiveAndPreviousDamagedAndTheOriginalDamaged_ReturnsTheDamageFirstAndTheOriginalsErrorLast()
+    {
+        // Arrange
+        var damaged = await DamagedBinaryFileAsync();
+        _cold.Add(Day, damaged);
+        _cold.AddPrevious(Day, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        Respond = static () => new HttpResponseMessage(HttpStatusCode.NotFound);
+        var ministry = new FakeArchiveStore();
+        ministry.Add(Day, ArchiveFixtures.Bytes("checksum-wrong.7z"));
+        var sut = CreateSut(ministryArchiveStore: ministry);
+
+        // Act
+        var result = await sut.RefreshAsync(Day, Token);
+
+        // Assert: the archive's damage, the download's failure, the previous archive's error, then the original's.
+        result.Errors.Select(e => e.GetType()).ShouldBe([typeof(WhiteListFlatFileBlockDamagedError), typeof(WhiteListFlatFileNotPublishedError),
+            typeof(SerializationError), typeof(WhiteListFlatFileChecksumMismatchError)]);
+        _cold[Day].ShouldBe(damaged);
+        (await HotHasDayAsync()).ShouldBeFalse();
+    }
 }
