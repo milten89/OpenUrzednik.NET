@@ -126,9 +126,8 @@ public static class WhiteListFlatFileHostingServiceCollectionExtensions
         Func<WhiteListFlatFileSetupRefresher, WhiteListFlatFileDailyRefreshOptions, TimeProvider, IOpenUrzednikLogger, TService> create)
         where TService : class, IHostedService
         => services.AddSingleton<IHostedService>(provider => create(
-            serviceKey is null
-                ? provider.GetRequiredService<WhiteListFlatFileSetupRefresher>()
-                : provider.GetRequiredKeyedService<WhiteListFlatFileSetupRefresher>(serviceKey),
+            // A null key is the registration without one (above), so no branch for it: its mutant would be equivalent (ADR-0028).
+            provider.GetRequiredKeyedService<WhiteListFlatFileSetupRefresher>(serviceKey),
             provider.GetRequiredService<IOptionsMonitor<WhiteListFlatFileDailyRefreshOptions>>().Get(serviceKey),
             provider.GetService<TimeProvider>() ?? TimeProvider.System,
             // AddHttpClient, which the flat file's registration calls, registers logging, so the factory is always there.

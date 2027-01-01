@@ -105,7 +105,8 @@ internal sealed class WhiteListFlatFileRepairService : BackgroundService
             }
 
             _pending.Add(new PendingDay(day));
-            _reported.TrySetResult(true);
+            // The signal carries no value: `default`, not a literal, so that no mutant of it is equivalent (ADR-0028).
+            _reported.TrySetResult(default);
         }
     }
 

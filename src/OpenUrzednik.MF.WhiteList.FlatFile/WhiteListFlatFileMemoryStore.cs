@@ -147,15 +147,17 @@ public sealed class WhiteListFlatFileMemoryStore : IWhiteListFlatFileStore, IWhi
         using var guard = new DisposeGuard<ArrayDayLookup>(await Read(day, cancellationToken).ConfigureAwait(false));
         while (_days.TryGetValue(number, out var stored))
         {
-            if (!_days.TryUpdate(number, guard.Value, stored))
-                continue;
+            // A replace or delete of the day between the two calls fails the update: the loop reads the day again. Written without a
+            // `continue`, which only such a race reaches and no test can make (ADR-0028).
+            if (_days.TryUpdate(number, guard.Value, stored))
+            {
+                // Stryker disable once Statement : equivalent, the guard's Dispose of the lookup the store has now would do nothing (see below)
+                guard.Release();
 
-            // Stryker disable once Statement : equivalent, the guard's Dispose of the lookup the store has now would do nothing (see below)
-            guard.Release();
-
-            // Stryker disable once Statement : equivalent, an ArrayDayLookup holds managed arrays only and its Dispose does nothing
-            stored.Dispose();
-            return OpenUrzednikResult.Success();
+                // Stryker disable once Statement : equivalent, an ArrayDayLookup holds managed arrays only and its Dispose does nothing
+                stored.Dispose();
+                return OpenUrzednikResult.Success();
+            }
         }
 
         return NotFound(date);

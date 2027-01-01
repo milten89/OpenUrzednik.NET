@@ -44,11 +44,9 @@ internal static class RefreshSchedule
     /// <param name="now">The time now.</param>
     internal static TimeSpan NextWait(DateTimeOffset next, DateTimeOffset now)
     {
-        var remaining = next - now;
-        if (remaining <= TimeSpan.Zero)
-            return TimeSpan.Zero;
-
-        var ticks = Math.Min(remaining.Ticks, MaxWait.Ticks);
+        // A time that has come rounds to zero below. Max instead of an early return for `remaining <= TimeSpan.Zero`: its `<` mutant is
+        // equivalent, a remaining time of zero rounding to zero too (ADR-0028).
+        var ticks = Math.Min(Math.Max((next - now).Ticks, 0), MaxWait.Ticks);
         return TimeSpan.FromTicks((ticks + TimeSpan.TicksPerMillisecond - 1) / TimeSpan.TicksPerMillisecond * TimeSpan.TicksPerMillisecond);
     }
 
