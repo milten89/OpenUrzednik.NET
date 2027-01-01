@@ -83,7 +83,8 @@ internal abstract class DayLookup(WhiteListFlatFileDayInfo info) : IDisposable
 
         for (var i = 0; i < hashes.Count; i++)
         {
-            if (TryMatch(hashes[i], i, out var found))
+            var found = Match(hashes[i], i);
+            if (IsAnswer(found))
                 return found;
         }
 
@@ -103,46 +104,37 @@ internal abstract class DayLookup(WhiteListFlatFileDayInfo info) : IDisposable
     {
         for (var i = 0; i < hashes.Length; i++)
         {
-            if (TryMatch(in hashes[i], i, out var found))
+            var found = Match(in hashes[i], i);
+            if (IsAnswer(found))
                 return found;
         }
 
         return new(WhiteListFlatFileMatch.None);
     }
 
-    // Candidate `candidate`, in the active list first, then in the exempt list: true with the match or the failure in `found`, false when
-    // neither list holds it.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool TryMatch(in WhiteListFlatFileHash hash, int candidate, out OpenUrzednikResult<WhiteListFlatFileMatch> found)
+    // Whether Match's result ends the lookup: a match or a failure; None means neither list holds the candidate.
+    private static bool IsAnswer(in OpenUrzednikResult<WhiteListFlatFileMatch> found)
+        => found.IsFailure || found.Value.List != WhiteListFlatFileList.None;
+
+    // Candidate `candidate`, in the active list first, then in the exempt list: the match, a failure, or None when neither list holds it.
+    // Kept out of the loops: inlined into both, and with them into each store's FindAsync, it made one method of the whole lookup, where the
+    // .NET 10 JIT's inlining budget ran out and left calls on the exempt list's path (the exempt hits of #547's benchmark of 01.01.2027 were
+    // slower). On its own it's compiled once, as Find was before #547. It returns its result: an out parameter took a write barrier for
+    // each store of the result's errors reference.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private OpenUrzednikResult<WhiteListFlatFileMatch> Match(in WhiteListFlatFileHash hash, int candidate)
     {
         var active = Contains(WhiteListFlatFileList.Active, hash, out var damagedOffset);
         if (active == Found)
-        {
-            found = new(WhiteListFlatFileMatch.Active(candidate));
-            return true;
-        }
-
+            return new(WhiteListFlatFileMatch.Active(candidate));
         if (active != Missing)
-        {
-            found = Failed(active, "activeIndex", damagedOffset);
-            return true;
-        }
+            return Failed(active, "activeIndex", damagedOffset);
 
         var exempt = Contains(WhiteListFlatFileList.Exempt, hash, out damagedOffset);
         if (exempt == Found)
-        {
-            found = new(WhiteListFlatFileMatch.Exempt(candidate));
-            return true;
-        }
+            return new(WhiteListFlatFileMatch.Exempt(candidate));
 
-        if (exempt == Missing)
-        {
-            found = default;
-            return false;
-        }
-
-        found = Failed(exempt, "exemptIndex", damagedOffset);
-        return true;
+        return exempt == Missing ? new(WhiteListFlatFileMatch.None) : Failed(exempt, "exemptIndex", damagedOffset);
     }
 
     // A damaged index (the list's field), or a damaged block (its offset).
