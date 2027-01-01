@@ -27,10 +27,12 @@
               and the main session's `stop` is unchanged.
   read-only-bash   PreToolUse on Bash, in the frontmatter of the read-only agents only (the reviewer and the designer, #571;
               `reviewer-bash` is its old name, still accepted): read-only git commands,
-              `uv run .github/scripts/project.py show <n> --json` (the issue, #640; only that command and the relative path, so the
-              cwd's script runs, never a reviewed worktree's), its fallback `gh issue view <n>`, and a curl GET of a dotnet/ file at a
-              commit or of a code.claude.com/docs or learn.microsoft.com page pass; any other command is denied, so the agent stays
-              read-only with Bash. It fails closed when it runs: unreadable input is denied, its command turns a
+              `uv run .github/scripts/project.py show <n> --json` (the issue, #640; only that command and the relative path, and only
+              when the cwd is the root of CLAUDE_PROJECT_DIR's checkout, so the script comes from the checkout this guard comes from,
+              not from another worktree; when that checkout is itself on the reviewed branch, both are that branch's), its fallback
+              `gh issue view <n>` (from any cwd), and a curl GET of a dotnet/ file at a commit or of a code.claude.com/docs or
+              learn.microsoft.com page (no `.` or `..` segment) pass; any other command is denied, so the agent stays read-only with
+              Bash. It fails closed when it runs: unreadable input is denied, its command turns a
               failing launcher into exit 2 (a block), and it has onFailure block. It doesn't run when Claude Code skips the agent's
               frontmatter hooks (an untrusted folder, a `-p` session): the agent's Bash is unrestricted there.
 
@@ -53,6 +55,7 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
+from urllib.parse import unquote
 
 FALLBACK_ROOT = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2])
 
@@ -89,8 +92,8 @@ READ_ONLY_GIT = re.compile(r"^(?:git (?:-C (?!-)\S+ )?(?:diff|log|show|status|me
 # Options that write a file or run a configured program. Git accepts any unambiguous prefix of a long option, so a word that is a
 # prefix of one of these (--out, --ext) counts too.
 WRITING_OPTIONS = ("output", "ext-diff", "textconv")
-# The issue the agent reads itself: its fields, body and comments as JSON. The path is relative on purpose: it runs the script of the
-# agent's cwd (the main checkout), while a path into a worktree would run the code of the branch under review.
+# The issue the agent reads itself: its fields, body and comments as JSON. The path is relative on purpose, and it counts only from the
+# root of CLAUDE_PROJECT_DIR's checkout (in_project_root): another worktree's script would be the code of the branch under review.
 ISSUE_SHOW = re.compile(r"^uv run \.github/scripts/project\.py show [0-9]+ --json(?: --repo \w[\w.-]*/[\w.-]+)?$")
 ISSUE_VIEW = re.compile(r"^gh issue view \d+(?: --comments(?: -R [\w.-]+/[\w.-]+)?| -R [\w.-]+/[\w.-]+(?: --comments)?)?$")  # its fallback: needs no `project` scope
 CURL = r"curl (?:-s|-sL|-Ls|-s -L|-L -s) "  # no other option: nothing that writes a file or sends data
@@ -432,17 +435,37 @@ def writes_or_runs(command: str) -> bool:
     return any(option.startswith(name) for name in names for option in WRITING_OPTIONS)
 
 
+def in_project_root(cwd: object) -> bool:
+    """True when `cwd` is the root folder of CLAUDE_PROJECT_DIR's checkout itself (samefile: case, slashes and symlinks don't matter).
+    Anything else counts as no: a missing, relative or nonexistent cwd, another worktree, and a subfolder, where the script's relative
+    path names another file. Not repo_root, which answers FALLBACK_ROOT for a folder outside any work tree."""
+    try:
+        return isinstance(cwd, str) and os.path.isabs(cwd) and os.path.samefile(cwd, FALLBACK_ROOT)
+    except (OSError, ValueError):
+        return False
+
+
+def has_dot_segment(url: str) -> bool:
+    """True when the URL has a `.` or `..` path segment, percent-encoded (also more than once) or not: curl resolves `..`, so the
+    request would leave the path the pattern checked."""
+    while (decoded := unquote(url)) != url:
+        url = decoded
+    return any(segment in (".", "..") for segment in re.split(r"[/\\]", url))
+
+
 def read_only_bash(event: dict) -> int:
     """A read-only agent (the reviewer, the designer): pass one read-only git command, `project.py show <n> --json`, `gh issue view`,
     or a GET of a dotnet/ file or a docs page; deny the rest."""
     command = str((event.get("tool_input") or {}).get("command") or "").strip()
     git_ok = bool(READ_ONLY_GIT.match(command)) and not SHELL_SYNTAX.search(command) and not writes_or_runs(command)
-    if git_ok or RUNTIME_FILE.match(command) or DOC_PAGE.match(command) or ISSUE_SHOW.match(command) or ISSUE_VIEW.match(command):
+    url_ok = bool(RUNTIME_FILE.match(command) or DOC_PAGE.match(command)) and not has_dot_segment(command)
+    show_ok = bool(ISSUE_SHOW.match(command)) and in_project_root(event.get("cwd"))
+    if git_ok or url_ok or show_ok or ISSUE_VIEW.match(command):
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                                  "permissionDecisionReason": "a read-only command"}}))
         return 0
     return deny("This agent is read-only: Bash runs only `git diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame`, "
-                "`git fetch origin|upstream`, each optionally after `git -C <path>` (no quotes or other shell syntax, no --output), `uv run .github/scripts/project.py show <n> --json [--repo <owner>/<name>]` (from the main checkout, no `cd` and no other path), `gh issue view <n> [--comments]`, and `curl -s` (or `-sL`) of `https://raw.githubusercontent.com/dotnet/<repo>/<40-hex commit>/<path>`, `https://code.claude.com/docs/<page>` or `https://learn.microsoft.com/<page>`. "
+                "`git fetch origin|upstream`, each optionally after `git -C <path>` (no quotes or other shell syntax, no --output), `uv run .github/scripts/project.py show <n> --json [--repo <owner>/<name>]` (no other path, and only when your cwd is the root of the session's checkout; anywhere else read the issue with `gh issue view <n>` and `gh issue view <n> --comments`), `gh issue view <n> [--comments]`, and `curl -s` (or `-sL`) of `https://raw.githubusercontent.com/dotnet/<repo>/<40-hex commit>/<path>`, `https://code.claude.com/docs/<page>` or `https://learn.microsoft.com/<page>` (no `.` or `..` segment). "
                 "Use Read, Grep and Glob for files; report what needs more.")
 
 
