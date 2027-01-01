@@ -78,7 +78,10 @@ internal abstract class DayLookup(WhiteListFlatFileDayInfo info) : IDisposable
         // The verifier passes arrays: a span reads them without the interface's calls per candidate (#547). Any other list goes through
         // the interface.
         var array = hashes as WhiteListFlatFileHash[];
-        return array is not null ? Find(array.AsSpan()) : FindInList(hashes);
+        if (array is not null)
+            return Find(array.AsSpan());
+
+        return FindInList(hashes);
     }
 
     /// <summary>Releases what the day holds (a mapping); a lookup must not run after it.</summary>
