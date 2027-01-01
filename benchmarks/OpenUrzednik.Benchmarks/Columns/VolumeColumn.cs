@@ -151,6 +151,9 @@ public sealed class FlatFileConfig : ManualConfig
             return format != ColdFormat.SevenZip || HasArchive();
         }
 
+        if (type == typeof(RepairBenchmarks))
+            return (RepairFormat)benchmarkCase.Parameters[nameof(RepairBenchmarks.Format)] != RepairFormat.SevenZip || HasArchive();
+
         if (type == typeof(WriteStallBenchmarks))
         {
             return WriteStallBenchmarks.IsOptedIn() && WriteStallBenchmarks.IsRunnable((StallSource)benchmarkCase.Parameters[nameof(WriteStallBenchmarks.Source)],
