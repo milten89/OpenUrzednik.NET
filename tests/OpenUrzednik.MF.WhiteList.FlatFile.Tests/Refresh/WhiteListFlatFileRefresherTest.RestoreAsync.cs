@@ -910,4 +910,34 @@ public sealed partial class WhiteListFlatFileRefresherTest
         (await HotHasDayAsync()).ShouldBeFalse();
         _work.Files().ShouldBeEmpty();
     }
+
+    [Theory]
+    [InlineData("open", typeof(IOException))]
+    [InlineData("read", typeof(IOException))]
+    [InlineData("decode", typeof(FileNotFoundException))]
+    public async Task RestoreAsync_OriginalOfAnExpiredDayFailsOnTheFileSystem_ThrowsWithoutTheLastResort(string step, Type exceptionType)
+    {
+        // Arrange: #553's last resort could import the day, but a local file-system failure isn't a result (ADR-0027). The store fails to
+        // open the original, a read of it fails, or the file decoded from it is gone before its check opens it.
+        var damaged = await DamagedBinaryFileAsync();
+        _cold.Add(Day, damaged);
+        var failure = new IOException("Disk.");
+        using var original = new TrickleStream(MinistryArchive(), 81_920, failure: step == "read" ? failure : null);
+        var ministry = Substitute.For<IWhiteListFlatFileArchiveStore>();
+        ministry.OpenAsync(Day, Arg.Any<CancellationToken>()).Returns(_ => step == "open" ? throw failure : OpenUrzednikResult.Success<Stream>(original));
+        var clock = ExpiredClock(31);
+        var client = ClientAt(clock, afterDecoding: step == "decode" ? File.Delete : null);
+        var sut = new WhiteListFlatFileRefresher(client, _hot, _cold, ministryArchiveStore: ministry, timeProvider: clock);
+
+        // Act
+        var thrown = await Should.ThrowAsync<IOException>(() => sut.RestoreAsync(Day, Token));
+
+        // Assert: the archive isn't opened a second time, for the last resort, and no store is written.
+        thrown.ShouldBeOfType(exceptionType);
+        _cold.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync), nameof(IWhiteListFlatFileArchiveStore.OpenPreviousAsync)]);
+        _cold[Day].ShouldBe(damaged);
+        ministry.ReceivedCalls().ShouldHaveSingleItem().GetMethodInfo().Name.ShouldBe(nameof(IWhiteListFlatFileArchiveStore.OpenAsync));
+        (await HotHasDayAsync()).ShouldBeFalse();
+        _work.Files().ShouldBeEmpty();
+    }
 }
