@@ -257,6 +257,25 @@ public sealed partial class MappedDayLookupTest
     }
 
     [Fact]
+    public async Task Find_BucketAcrossABlockBoundaryWithItsFirstBlockVerified_ChecksTheSecond()
+    {
+        // Arrange: active hashes 63 and 64 share their prefix, so their bucket ends in block 1, which is damaged (a byte of hash 100);
+        // a lookup of hash 0 verifies block 0 first, so only the second block of the bucket is left to check (#547's fast path).
+        var (path, active, _) = await BlockDays.CreateAsync(_directory, BlockDays.SharePrefixAcrossTheBoundary);
+        BlockDays.FlipActive(path, 100);
+        using var lookup = MappedDayLookup.Open(path, FlatFileSamples.SampleDay).Value;
+        lookup.Find([active[0]]).Value.ShouldBe(WhiteListFlatFileMatch.Active(0));
+        (lookup.IsVerified(0), lookup.IsVerified(1)).ShouldBe((true, false));
+
+        // Act
+        var result = lookup.Find([active[63]]);
+
+        // Assert
+        result.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>().Offset.ShouldBe(BlockDays.BlockOffset(1));
+        lookup.IsVerified(1).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Find_DamagedBlockBetweenVerifiedOnesOfOneWord_KeepsEveryBit()
     {
         // Arrange: blocks 0, 1 and 2 share a 64-bit word of each bitmap; block 1 is damaged.

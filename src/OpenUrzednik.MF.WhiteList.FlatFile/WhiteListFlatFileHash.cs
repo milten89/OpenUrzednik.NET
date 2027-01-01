@@ -99,6 +99,24 @@ public readonly struct WhiteListFlatFileHash : IEquatable<WhiteListFlatFileHash>
     internal ulong Key => _h0;
 
     /// <summary>
+    /// Whether the first <see cref="Size"/> bytes of <paramref name="bytes"/> are this hash's: read as eight big-endian integers and
+    /// compared with its fields, so a lookup in a day file's bytes needn't copy the hash out first (#547). The differences of all eight
+    /// fields are combined without a branch: a lookup compares only the hashes whose first eight bytes match.
+    /// </summary>
+    /// <param name="bytes">At least <see cref="Size"/> bytes; the callers pass one hash's slice of a bucket.</param>
+    // Stryker disable once Logical : a ^ replaced with == can't compile (a bool | a ulong) and takes the expression's killable mutants with it
+    // (ADR-0028). The Bitwise ~(a ^ b), the | to & and the == 0 to != 0 mutants stay and are killed.
+    internal bool HasBytes(ReadOnlySpan<byte> bytes)
+        => ((BinaryPrimitives.ReadUInt64BigEndian(bytes) ^ _h0)
+            | (BinaryPrimitives.ReadUInt64BigEndian(bytes.Slice(8)) ^ _h1)
+            | (BinaryPrimitives.ReadUInt64BigEndian(bytes.Slice(16)) ^ _h2)
+            | (BinaryPrimitives.ReadUInt64BigEndian(bytes.Slice(24)) ^ _h3)
+            | (BinaryPrimitives.ReadUInt64BigEndian(bytes.Slice(32)) ^ _h4)
+            | (BinaryPrimitives.ReadUInt64BigEndian(bytes.Slice(40)) ^ _h5)
+            | (BinaryPrimitives.ReadUInt64BigEndian(bytes.Slice(48)) ^ _h6)
+            | (BinaryPrimitives.ReadUInt64BigEndian(bytes.Slice(56)) ^ _h7)) == 0;
+
+    /// <summary>
     /// Compares the bytes of both hashes in order (big-endian), the sort order of the ministry's lists.
     /// </summary>
     /// <param name="other">The hash to compare with.</param>
