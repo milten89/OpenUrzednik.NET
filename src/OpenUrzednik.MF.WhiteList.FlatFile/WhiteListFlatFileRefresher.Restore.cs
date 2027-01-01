@@ -99,10 +99,12 @@ public sealed partial class WhiteListFlatFileRefresher
 
         var date = day.ToPublicDate();
         var opened = await ministryArchiveStore.OpenAsync(date, cancellationToken).ConfigureAwait(false);
+        // A store without the day skips the step, so the tag keeps the source tried before it; any other failure is this source's.
+        if (opened.IsSuccess || !IsMissing(opened.Errors))
+            span.SetTag("mf_white_list_flat_file.source", "ministry_archive");
         if (opened.IsFailure)
             return await ImportDamagedAsync(day, store, WithOpenFailure(errors, opened.Errors), previousDamage, span, cancellationToken).ConfigureAwait(false);
 
-        span.SetTag("mf_white_list_flat_file.source", "ministry_archive");
         // Only a replace encodes from the original's copy in the work directory; otherwise the client deletes the copy once it is
         // decoded, so it doesn't stay through the import.
         var replace = _damagedArchive == WhiteListFlatFileDamagedArchive.Redownload;
@@ -241,7 +243,10 @@ public sealed partial class WhiteListFlatFileRefresher
 
     // The errors so far, followed by a store's errors of an archive it failed to open, unless it doesn't have the archive (a NotFoundError).
     private static IReadOnlyList<OpenUrzednikError> WithOpenFailure(IReadOnlyList<OpenUrzednikError> errors, IReadOnlyList<OpenUrzednikError> openErrors)
-        => openErrors[0] is NotFoundError ? errors : [.. errors, .. openErrors];
+        => IsMissing(openErrors) ? errors : [.. errors, .. openErrors];
+
+    // The store doesn't have the archive it was asked for, as opposed to failing to open it.
+    private static bool IsMissing(IReadOnlyList<OpenUrzednikError> openErrors) => openErrors[0] is NotFoundError;
 
     // A stored archive that fails its check: the format doesn't recognize it, or the client's check of it fails.
     private static bool IsDamage(IReadOnlyList<OpenUrzednikError> errors) => errors[0] is IntegrityCheckFailedError or SerializationError;

@@ -755,6 +755,27 @@ public sealed partial class WhiteListFlatFileRefresherTest
         ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.Archive, damagedBlockCount: 1);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("checksum-wrong.7z")]
+    public async Task RestoreAsync_ArchiveHeaderOfAnExpiredDayAndPreviousBlockDamagedWithoutAValidOriginal_ImportsThePrevious(string? original)
+    {
+        // Arrange: the original is missing or fails its check, and only the previous archive can be imported in part (#553).
+        _cold.Add(Day, await HeaderDamagedBinaryFileAsync());
+        _cold.AddPrevious(Day, await DamagedBinaryFileAsync());
+        var ministry = new FakeArchiveStore();
+        if (original is not null)
+            ministry.Add(Day, ArchiveFixtures.Bytes(original));
+        var sut = ExpiredSutWith(ministry, options: KeepPrevious);
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        ShouldBeTheTestDay(result, WhiteListFlatFileRefreshSource.PreviousArchive, damagedBlockCount: 1);
+        ministry.Calls.ShouldBe([nameof(IWhiteListFlatFileArchiveStore.OpenAsync)]);
+    }
+
     [Fact]
     public async Task RestoreAsync_ArchiveDamagedAndTheMinistryStoreFails_ReturnsItsErrorAfterTheDamage()
     {

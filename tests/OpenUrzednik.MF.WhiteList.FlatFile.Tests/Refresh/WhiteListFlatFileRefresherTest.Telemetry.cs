@@ -495,6 +495,27 @@ public sealed partial class WhiteListFlatFileRefresherTest
     }
 
     [Fact]
+    public async Task RestoreAsync_MinistryStoreFails_TagsTheMinistryArchiveAsTheLastSource()
+    {
+        // Arrange: the ministry archive store has the day but fails to open it, unlike a store without the day (the test above).
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        var ministry = MinistryStoreWithTheOriginal();
+        ministry.OpenError = new OpenUrzednik.TestCommon.TestError("Disk.");
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var (tracer, _, restore, _) = Spans();
+        var sut = CreateSut(ministryArchiveStore: ministry, options: KeepPrevious,
+            telemetry: new OpenUrzednikTelemetry { Logger = logger, TraceSource = tracer });
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        result.IsFailure.ShouldBeTrue();
+        logger.ReceivedCalls().ShouldBeEmpty();
+        SourceTags(restore).ShouldBe(["archive", "previous_archive", "ministry_archive"]);
+    }
+
+    [Fact]
     public async Task RestoreAsync_OriginalRestoredAndTheReplaceFails_LogsNothing()
     {
         // Arrange

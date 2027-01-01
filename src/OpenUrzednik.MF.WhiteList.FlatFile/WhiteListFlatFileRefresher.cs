@@ -40,7 +40,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// archive and a restore from the previous archive or the original are logged as <see cref="WhiteListFlatFileLogEvents.ArchiveDamaged"/>. The result's
 /// <see cref="WhiteListFlatFileRefreshResult.Source"/> and the span's <c>mf_white_list_flat_file.source</c> tag tell where the day came
 /// from: the hot store (<c>hot_store</c>), its archive (<c>archive</c>), a download (<c>download</c>), its previous archive
-/// (<c>previous_archive</c>) or its original (<c>ministry_archive</c>).
+/// (<c>previous_archive</c>) or its original (<c>ministry_archive</c>). A failed call's tag keeps the last source it tried; a ministry
+/// archive store that doesn't have the day (a <see cref="NotFoundError"/>) isn't one.
 /// </para>
 /// <para>
 /// A day more than 30 days back in Warsaw, which the ministry no longer keeps, has a last resort (#553): when its archive fails its check
