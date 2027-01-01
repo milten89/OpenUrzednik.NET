@@ -264,7 +264,7 @@ The other lookups answer from the day, and `GetDayAsync` returns its info. The r
 
 The disk store checks a stored day as lookups read it, and `WhiteListFlatFileDiskStoreOptions.DamagedDay` decides what happens to a damaged file ([Checking a NIP and account](#checking-a-nip-and-account)). With `Remove` or `Quarantine` the store takes the day out, and the next `RefreshAsync(date)` imports it again.
 
-With the default, `Keep`, the day stays and answers from its undamaged parts. A refresh doesn't help then: it finds the day in the hot store and imports nothing, or returns the opening's error. `RepairAsync(date)` replaces the day instead, and the disk store's `DayDamaged` event says when. The [hosting package](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.md#repairing-damaged-days) connects the two; without it, queue the reported days and repair them one at a time:
+With the default, `Keep`, the day stays, and as long as it opens it answers from its undamaged parts. A refresh doesn't help then: it finds the day in the hot store and imports nothing, or returns the opening's error. `RepairAsync(date)` replaces the day instead, and the disk store's `DayDamaged` event says when. The [hosting package](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/README.md#repairing-damaged-days) connects the two; without it, queue the reported days and repair them one at a time:
 
 ```csharp
 var damagedDays = Channel.CreateUnbounded<DateTime>();
