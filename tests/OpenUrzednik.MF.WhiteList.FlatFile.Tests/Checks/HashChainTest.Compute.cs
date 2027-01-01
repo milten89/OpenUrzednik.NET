@@ -44,8 +44,8 @@ public sealed partial class HashChainTest
     [Fact]
     public void Compute_AnotherChainOnTheSameThread_AllocatesNothing()
     {
-        // Arrange: the first chain creates the thread's IncrementalHash, every later one reuses it. Not skipped under Stryker.NET, unlike
-        // the other zero-allocation tests: it never was, and #572 changed only its measurement (#589 tracks the skip).
+        // Arrange: the first chain creates the thread's IncrementalHash, every later one reuses it.
+        Assert.SkipWhen(ThreadAllocations.UnderStryker, ThreadAllocations.SkippedUnderStryker);
         var message = Ascii("20191121" + "1120000322" + "83249000054243980827278527");
         var hash = default(WhiteListFlatFileHash);
 
@@ -55,6 +55,26 @@ public sealed partial class HashChainTest
         // Assert
         allocated.ShouldBe(0);
         Bytes(hash).ShouldBe(StoreDays.ReferenceChain("20191121" + "1120000322" + "83249000054243980827278527", 3));
+    }
+
+    [Fact]
+    public void Compute_AnotherChainOnTheSameThread_ReusesTheThreadsHash()
+    {
+        // Arrange: the first chain on this thread leaves the thread's IncrementalHash in the field (or finds one an earlier test left).
+        // An identity check, not an allocation one, so it kills the `??=` -> `=` mutant also under Stryker.NET, which skips the
+        // allocation test above (#589).
+        var message = Ascii("20191121" + "1120000322");
+        HashChain.Compute(message, 2);
+        var field = typeof(HashChain).GetField("Sha", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var first = field.GetValue(null);
+
+        // Act
+        var hash = HashChain.Compute(message, 2);
+
+        // Assert
+        first.ShouldNotBeNull();
+        field.GetValue(null).ShouldBeSameAs(first, "a later chain on the thread reuses its IncrementalHash instead of creating one");
+        Bytes(hash).ShouldBe(StoreDays.ReferenceChain("20191121" + "1120000322", 2));
     }
 
     [Fact]

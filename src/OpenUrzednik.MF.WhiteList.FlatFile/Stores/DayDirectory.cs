@@ -85,22 +85,22 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
     {
         ThrowIfDisposed();
         var number = day.DayNumber;
-        var file = new FileInfo(DayPath(day));
+
+        // The file is checked on every call, so a day another process deleted or replaced is noticed here (ADR-0027). A mapped day's
+        // lease has the file's path, so that check builds no path (#630); the lease is read first, so the check is never older than it.
+        DayLease? lease;
+        if (!_leases.TryGetValue(number, out lease))
+            return GetUnmappedDayAsync(day, cancellationToken);
+
+        var file = new FileInfo(lease.Path);
         if (!file.Exists)
-        {
-            RetireLease(number);
-            return Task.FromResult(new OpenUrzednikResult<WhiteListFlatFileDayInfo>(NotFoundError(day)));
-        }
+            return Missing(day);
 
         // The cached mapping of the same file answers here, without an async method's state machine (performance.md).
-        DayLease? lease;
-        if (_leases.TryGetValue(number, out lease))
-        {
-            if (!lease.Maps(file))
-                Retire(number, lease);
-            else if (lease.TryAcquire())
-                return Task.FromResult(Info(lease));
-        }
+        if (!lease.Maps(file))
+            Retire(number, lease);
+        else if (lease.TryAcquire())
+            return Task.FromResult(Info(lease));
 
         return GetDayCoreAsync(day, cancellationToken);
     }
@@ -295,6 +295,22 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
         }
     }
 
+    // A day without a lease in this store: its file is checked at its path before the opening.
+    private Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> GetUnmappedDayAsync(DateOnly day, CancellationToken cancellationToken)
+    {
+        if (!new FileInfo(DayPath(day)).Exists)
+            return Missing(day);
+
+        return GetDayCoreAsync(day, cancellationToken);
+    }
+
+    // A day whose file isn't there (another process may have deleted it): a lease of it is retired, and GetDayAsync returns NotFoundError.
+    private Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> Missing(DateOnly day)
+    {
+        RetireLease(day.DayNumber);
+        return Task.FromResult(new OpenUrzednikResult<WhiteListFlatFileDayInfo>(NotFoundError(day)));
+    }
+
     private async Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> GetDayCoreAsync(DateOnly day, CancellationToken cancellationToken)
     {
         var opened = await OpenAsync(day, cancellationToken).ConfigureAwait(false);
@@ -324,14 +340,15 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
     }
 
     // Looks the candidates up in a lease the lookup acquired, which it gives back. A damaged block fails only this lookup with
-    // WhiteListFlatFileDamagedDay.Keep; the other values remove or quarantine the day, which completes asynchronously.
+    // WhiteListFlatFileDamagedDay.Keep; the other values remove or quarantine the day, which completes asynchronously. An answer known
+    // here completes at once, in a task the day's lookups share for the usual ones (DayLookup.Completed, #547).
     private Task<OpenUrzednikResult<WhiteListFlatFileMatch>> Find(DateOnly day, DayLease lease, IReadOnlyList<WhiteListFlatFileHash> hashes,
         CancellationToken cancellationToken)
     {
         var found = Find(lease, hashes);
         var damagedBlock = found.IsFailure ? found.Errors[0] as WhiteListFlatFileBlockDamagedError : null;
         return damagedBlock is null || damagedDay == WhiteListFlatFileDamagedDay.Keep
-            ? Task.FromResult(found)
+            ? lease.Lookup.Completed(found)
             : BlockDamagedAsync(day, lease, damagedBlock, cancellationToken);
     }
 

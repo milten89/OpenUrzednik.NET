@@ -42,7 +42,7 @@ Mean ± error (half of the 99.9 % confidence interval) of BenchmarkDotNet's 30 i
 | .NET Framework | `Pipelined`, SHA-512 inline | 15.95 ±0.07 s | 15.96 s | 17.24 s | 292.5 MB | −4.3 % |
 | .NET Framework | `Pipelined`, SHA-512 thread | 15.73 ±0.07 s | 15.76 s | 17.07 s | 292.8 MB | −5.5 % |
 
-The pipeline adds about 44 MB of allocations on .NET 10 and about 8 MB on .NET Framework, where the single stream already allocates 284 MB.
+The pipeline adds about 44 MB of allocations on .NET 10 and about 8 MB on .NET Framework, where the single stream already allocates 284 MB. The [addition of 2027-01-01](#addition-of-2027-01-01-where-the-extra-allocations-come-from-578) explains the .NET 10 difference: it isn't a fixed cost of the pipeline.
 
 ### The SHA-512 placement against the 2 % rule
 
@@ -75,3 +75,67 @@ The pipeline costs about 8.4 MB of peak working set on both runtimes (the 8 MiB 
 - Not measured: a machine with fewer than 24 logical processors, Linux, and the write-behind thread of ADR-0027 (left out by decision).
 - `verify` was not run for this issue: the cases don't use the prototypes, and each iteration checks the day against `day.bin` (`Verifier.CheckDay`). The `verify` run of #485's worktree (same data set) stops on prototypes of #464 and #505 that predate #487.
 - A first run of the scenarios failed at once ("Unknown option --decode": the option wasn't in the scenario's list); the numbers above are from the second run after the fix.
+
+## Addition of 2027-01-01: where the extra allocations come from (#578)
+
+[#578](https://github.com/milten89/OpenUrzednik.NET/issues/578) asked what the other 36 MB of the 44 MB are. They are SharpCompress's LZMA window. Each pipelined decode allocates it again, and so does the first single-stream decode of a process. A later single-stream decode finds some or all of it in `ArrayPool<byte>.Shared`, depending on the threads it runs on. The 35.4 MB above fits one such refresh (inferred: that run didn't record the pool): BenchmarkDotNet's `Allocated` comes from a single operation (`TotalOperations` is 1 in the export), and a repeat can land anywhere in the range below. No code changed.
+
+### Setup
+
+- The same machine and real day; .NET 10.0.16; SharpCompress 0.51.0 (the run above used 0.50.12); code `994acec` (`develop`). Other builds ran at the same time, so no time is reported.
+- `PipelinedRefreshBenchmarks`, from `benchmarks/`:
+
+  ```bash
+  dotnet run -c Release --project OpenUrzednik.Benchmarks -f net10.0 -- run --data real --filter '*PipelinedRefreshBenchmarks*' \
+    --runtimes net10.0 net472 --launchCount 1 --warmupCount 1 --iterationCount 3 --exporters markdown
+  ```
+
+- A throwaway console program (not in the repository) for the rest: it repeats `OpenArchiveAsync` with `DecodeMethod` set, or SharpCompress's read of the archive alone, in one process, with the full collections BenchmarkDotNet forces between iterations. It reads `GC.GetTotalAllocatedBytes(precise: true)` around each refresh, the pool's own events (`System.Buffers.ArrayPoolEventSource`), and for one refresh per decode an EventPipe trace of the allocation ticks with their stacks.
+
+MB here is 10^6 bytes. BenchmarkDotNet's `MB`, in the table above too, is 2^20 bytes: its 79.7 MB are 83.5 MB here, and its 35.4 MB are 37.2 MB.
+
+### Allocated per refresh
+
+| Measurement | `SingleStream` | `Pipelined` |
+|---|---:|---:|
+| `PipelinedRefreshBenchmarks`, .NET 10 (one refresh) | 75.1 MB | 83.8 MB |
+| `PipelinedRefreshBenchmarks`, .NET Framework (one refresh) | 298.1 MB | 306.6 MB |
+| First refresh of a process, .NET 10 (3 processes each) | 75.6 to 75.7 MB | 84.3 MB |
+| Repeated in one process, .NET 10 | 12.3 to 75.7 MB (12 refreshes) | 83.9 to 84.3 MB (4 refreshes) |
+
+With a cold pool on both sides the pipeline costs 8.6 MB more: its eight 1 MiB blocks are 8.4 MB of that. This is why the fresh-process scenario shows the small difference (76.4 against 85.0 MB in its `Allocated` column), and this time BenchmarkDotNet's one refresh of the single stream happened to find little in the pool, so the 44 MB didn't come back.
+
+### What is allocated
+
+One pipelined refresh of about 84 MB:
+
+| Bytes | What | Where |
+|---:|---|---|
+| 67.1 MB | The LZMA window, `byte[]` of 4 KiB, 8 KiB, … 16 MiB, 32 MiB, one each | `LzmaStream` on the producer thread, through `ArrayPool<byte>.Shared.Rent`. SharpCompress's `OutWindow` starts at 4 KiB and doubles up to the archive's 32 MiB dictionary, returning each smaller buffer as it grows (the same code in 0.50.12 and 0.51.0). |
+| 8.4 MB | 8 × 1 MiB | `ChunkPipeline`'s blocks |
+| about 8.5 MB | The rest, in both decodes | The 1 MiB buffers of the archive's work file and the day file's writer, the JSON decoder's buffers, the validator and smaller objects |
+
+### Why the pool doesn't help the pipelined decode
+
+`ArrayPool<byte>.Shared` on .NET keeps the last returned array of each size in the returning thread's own cache, and passes one on to the caches all threads share only when the same thread returns a second array of that size ([`SharedArrayPool.cs`](https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/System.Private.CoreLib/src/System/Buffers/SharedArrayPool.cs)). The window returns one array per size, all on the producer thread, and that thread ends with the decode. Changing only the thread confirms it:
+
+| Experiment (one process, the full collections between iterations) | New arrays of the pool per decode, after the first |
+|---|---:|
+| SharpCompress alone, a new thread per decode | 67.1 MB (4 of 4) |
+| SharpCompress alone, always the same thread | 16.6 MB in the second decode, then 0 (3 of 3) |
+| The pipelined decode as it is | 67.2 to 67.5 MB (5 of 5) |
+| The pipelined decode with its producer on one thread kept between decodes (an experiment, not committed) | 0 to 0.4 MB (4 of 4) |
+| SharpCompress alone, always the same thread, 35 s idle between decodes | 67.1 to 67.2 MB (3 of 3) |
+
+With the kept thread a whole refresh allocated 16.8 MB instead of 84 MB.
+
+The single stream has no thread of its own: it goes on on whichever pool thread resumes it. The pool's events show the 16 and 32 MiB arrays rented and returned on different threads from one refresh to the next, and reused only when a refresh landed on a thread that held one, hence the wide range.
+
+On .NET Framework, `System.Buffers` 4.6.1 gave back a returned array of 256 KiB or 1 MiB, on another thread too, but not one of 2 MiB or 32 MiB (a separate test of the pool). So both decodes allocate the window's large arrays every time, and only the blocks are left as the difference.
+
+### Why nothing was changed
+
+- A thread kept between decodes would remove the 67 MB, but the package promises that the producer has ended when the call returns, and keeps no thread for a refresh that runs once a day.
+- It would hardly help a daily refresh: a full collection drops an array that an earlier one saw in the thread's cache at least 30 s before, so after an idle time with such collections (the last row above, 35 s with forced ones) the same thread allocates the window again.
+- SharpCompress 0.51.0's `ReaderOptions` has no setting for the window's pool or its first size. A pool of the package's own, if it had one, would also hold up to 67 MB between refreshes.
+- It doesn't show in the peak: both decodes allocate the same window, and in the run above the peak working set grew by 8.4 MB, the size of the blocks.

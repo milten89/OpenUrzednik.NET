@@ -70,11 +70,12 @@ public sealed class WhiteListFlatFileMemoryStore : IWhiteListFlatFileStore
         if (cancellationToken.IsCancellationRequested)
             return Task.FromCanceled<OpenUrzednikResult<WhiteListFlatFileMatch>>(cancellationToken);
 
+        // The day's usual answers share their completed tasks (DayLookup.Completed, #547).
         var date = DateOnly.FromDateTime(day);
         ArrayDayLookup? lookup;
-        return Task.FromResult(_days.TryGetValue(date.DayNumber, out lookup)
-            ? lookup.Find(hashes)
-            : OpenUrzednikResult.Failure<WhiteListFlatFileMatch>(NotFound(date)));
+        return _days.TryGetValue(date.DayNumber, out lookup)
+            ? lookup.Completed(lookup.Find(hashes))
+            : Task.FromResult(OpenUrzednikResult.Failure<WhiteListFlatFileMatch>(NotFound(date)));
     }
 
     /// <inheritdoc/>
