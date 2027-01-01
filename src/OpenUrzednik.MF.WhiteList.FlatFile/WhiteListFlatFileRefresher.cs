@@ -34,10 +34,10 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <see cref="WhiteListFlatFileDamagedArchive.KeepPrevious"/>, only the previous archive is tried. When neither restores the day and the
 /// ministry archive store has the day's original <c>.7z</c>, the day of any date is restored from the original, checked in full (#628):
 /// by default its encoding replaces the damaged archive, as a download's would (the archive store keeps the damaged one as the day's
-/// previous archive, and the previous one that failed goes), and with <see cref="WhiteListFlatFileDamagedArchive.KeepPrevious"/> no store
-/// changes. Otherwise the call returns the damaged archive's error followed by the errors of the steps that failed (the download's, the
-/// previous archive's, the original's). No archive is deleted before a checked replacement is in place. A replaced archive and a restore
-/// from the previous archive or the original are logged as <see cref="WhiteListFlatFileLogEvents.ArchiveDamaged"/>. The result's
+/// previous archive, and the previous one that failed goes), and with <see cref="WhiteListFlatFileDamagedArchive.KeepPrevious"/> no
+/// archive store changes. Otherwise the call returns the damaged archive's error followed by the errors of the steps that failed (the
+/// download's, the previous archive's, the original's). No archive is deleted before a checked replacement is in place. A replaced
+/// archive and a restore from the previous archive or the original are logged as <see cref="WhiteListFlatFileLogEvents.ArchiveDamaged"/>. The result's
 /// <see cref="WhiteListFlatFileRefreshResult.Source"/> and the span's <c>mf_white_list_flat_file.source</c> tag tell where the day came
 /// from: the hot store (<c>hot_store</c>), its archive (<c>archive</c>), a download (<c>download</c>), its previous archive
 /// (<c>previous_archive</c>) or its original (<c>ministry_archive</c>).

@@ -84,10 +84,11 @@ public sealed partial class WhiteListFlatFileRefresher
     }
 
     // The day's original .7z in the ministry archive store, once neither a download nor the previous archive restored the day (#628,
-    // maintainer's decisions of 31.12.2026): any day, checked in full. With Redownload the original's encoding replaces the damaged archive, which the store keeps
-    // as the previous one (the failed previous goes), as a download's does; with KeepPrevious no store changes. No ministry archive store,
-    // or none of the day, skips it; another failure of the store or the original's check adds its errors after the errors so far (the
-    // archive's damage stays first), and #553's last resort follows as without the step. A failed replace returns the store's error.
+    // maintainer's decisions of 31.12.2026): any day, checked in full. With Redownload the original's encoding replaces the damaged
+    // archive, which the store keeps as the previous one (the failed previous goes), as a download's does; with KeepPrevious no archive
+    // store changes. No ministry archive store, or no original of the day in it, skips it; another failure of the store or the original's
+    // check adds its errors after the errors so far (the archive's damage stays first), and #553's last resort follows as without the
+    // step. A failed replace returns the store's error.
     private async Task<OpenUrzednikResult<Fetched>> RestoreOriginalAsync(DateOnly day, IWhiteListFlatFileArchiveStore store,
         IReadOnlyList<OpenUrzednikError> errors, WhiteListFlatFileBlockDamagedError? previousDamage, IOpenUrzednikSpan span,
         CancellationToken cancellationToken)

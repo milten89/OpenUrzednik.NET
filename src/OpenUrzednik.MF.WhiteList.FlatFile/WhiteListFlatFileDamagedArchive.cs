@@ -24,7 +24,7 @@ public enum WhiteListFlatFileDamagedArchive
     /// Nothing is downloaded: a previous archive of the day that passes its check is restored instead
     /// (<see cref="IWhiteListFlatFileArchiveStore.OpenPreviousAsync"/>), else the day's original <c>.7z</c> in the refresher's ministry
     /// archive store, checked in full (#628); without either, the refresh returns the damaged archive's errors followed by theirs, unless
-    /// the last resort applies (as above). No store changes: the archive store keeps every archive.
+    /// the last resort applies (as above). No archive store changes: each keeps its archives.
     /// </summary>
     KeepPrevious = 1,
 }

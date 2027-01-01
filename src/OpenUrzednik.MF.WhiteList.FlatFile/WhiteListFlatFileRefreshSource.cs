@@ -27,10 +27,10 @@ public enum WhiteListFlatFileRefreshSource
 
     /// <summary>
     /// The day's stored archive failed its check, no download restored the day (none was tried, or it failed) and its previous archive
-    /// was missing or failed its check too, so the day was restored from its original <c>.7z</c> in the ministry archive store, checked
-    /// in full (#628). With <see cref="WhiteListFlatFileDamagedArchive.Redownload"/> the original's encoding replaced the damaged archive
-    /// (<see cref="WhiteListFlatFileRefreshResult.ReplacedDamagedArchive"/>); with <see cref="WhiteListFlatFileDamagedArchive.KeepPrevious"/>
-    /// no store changed.
+    /// was missing, couldn't be opened or failed its check too, so the day was restored from its original <c>.7z</c> in the ministry
+    /// archive store, checked in full (#628). With <see cref="WhiteListFlatFileDamagedArchive.Redownload"/> the original's encoding
+    /// replaced the damaged archive (<see cref="WhiteListFlatFileRefreshResult.ReplacedDamagedArchive"/>); with
+    /// <see cref="WhiteListFlatFileDamagedArchive.KeepPrevious"/> no archive store changed.
     /// </summary>
     MinistryArchive = 4,
 }
