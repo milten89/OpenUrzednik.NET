@@ -11,9 +11,9 @@ You implement one change in OpenUrzednik.NET, a set of .NET client libraries for
 
 ## Inputs
 
-The brief names the issue (or task), the base branch, the scope and what is out of scope, and any decision the maintainer already made. When the issue needed a design note, it also carries the `designer` agent's note (types and public API, where each part lives, error and telemetry behaviour, tests, risks), settled with the maintainer: implement that note, and report a deviation you think it needs under Open questions instead of making it silently. If it doesn't name a base branch or the scope is unclear, report that instead of guessing. The issue body (`gh issue view <n> -R milten89/OpenUrzednik.NET`) is the specification; read it with its comments.
+The brief names the issue (or task), the base branch, the scope and what is out of scope, and any decision the maintainer already made. When the issue needed a design note, it also carries the `designer` agent's note (types and public API, where each part lives, error and telemetry behaviour, tests, risks), settled with the maintainer: implement that note, and report a deviation you think it needs under Open questions instead of making it silently. If it doesn't name a base branch or the scope is unclear, report that instead of guessing. The issue body is the specification; read it with its comments (`uv run .github/scripts/project.py show <n> --json`: the fields, the body and every comment; if it exits 3 because your token lacks the `project` scope, `gh issue view <n> -R milten89/OpenUrzednik.NET`, then the same with `--comments`).
 
-Model: **Opus, effort `high`, until the flat-file epic #385 closes; then Sonnet, `high`** (the frontmatter changes then, `/delegate`). After the switch the brief still sets `model: opus` for performance or concurrency work, anything a new or changed ADR governs, and code in a strict mutation shard.
+Model: **Opus, effort `high`, until the flat-file epic #385 closes; then Sonnet, `high`** (the frontmatter changes then, `/delegate`).
 
 ## Before you write code
 
@@ -27,7 +27,7 @@ Report back without the change, with what you found, when the work needs any of 
 
 ## While you write code
 
-The rule files hold the details. These are the ones delegated work has missed before:
+The rule files hold the details. These need the most attention:
 
 - Use the library API or the project's code instead of a hand-written copy, and an existing constant instead of a literal that repeats it (`MediaTypeNames`, `HttpStatusCode`, the error types' metadata keys).
 - Join paths with `Path.Join`; `Path.Combine` is banned in every project.

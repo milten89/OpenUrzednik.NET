@@ -1126,14 +1126,29 @@ lockout='SKIP  another check.py run (pid 1): not started, so the two builds do n
 expect "P16g hooks subagent-handback: a work tree whose check.py run holds the lock isn't passed: the report is denied until it ends" 0 "" bash -c "$(declare -f phook pedit pback); pedit '$d4' h5 implementer '$g4/src/A.cs'; out=\$(CHECK_EXIT=0 CHECK_OUT='$lockout' pback '$d4' h5) && grep -q '\"permissionDecision\": \"deny\"' <<< \"\$out\" && grep -q 'Another .check.py. run is still going' <<< \"\$out\""
 expect "P16h hooks: ... the same tree again is denied again (waiting isn't a failure to fix), up to the three attempts" 0 "" bash -c "$(declare -f phook pedit pback pgate); pedit '$d4' h6 implementer '$g4/src/A.cs'; for n in 1 2 3; do out=\$(CHECK_EXIT=0 CHECK_OUT='$lockout' pback '$d4' h6) && grep -q deny <<< \"\$out\" || exit 1; done; out=\$(CHECK_EXIT=0 CHECK_OUT='$lockout' pgate '$d4' subagent-stop implementer h6 '' '$d4') && ! grep -q 'decision' <<< \"\$out\" && grep -q 'done-gate still fails' <<< \"\$out\""
 expect "P16i hooks subagent-stop: ... and a stop in the same state is blocked, not passed" 0 "\"decision\": \"block\".*Another .check.py. run is still going" env CHECK_EXIT=0 CHECK_OUT="$lockout" bash -c "$(declare -f phook pgate); pgate '$d4' subagent-stop implementer h7 '$work/gate.jsonl' '$d4'; true"
-# The read-only agents' Bash guard (the reviewer, the designer; #571 renamed it from reviewer-bash): read-only git and a GET of a
-# dotnet/ file at a commit pass; everything else is denied.
+# The read-only agents' Bash guard (the reviewer, the designer; #571 renamed it from reviewer-bash): read-only git, the issue
+# (project.py show --json by its relative path from the project root, #640; gh issue view) and a GET of a dotnet/ file at a commit or a docs page pass; everything else is denied.
+# pguard <repo> <command> [cwd]: the guard's answer to the command, with the event's cwd (no cwd in the event without one)
+pguard() { phook "$1" read-only-bash "$(python3 -I -c 'import json, sys; print(json.dumps({"tool_input": {"command": sys.argv[1]}, **({"cwd": sys.argv[2]} if len(sys.argv) > 2 else {})}))' "${@:2}")"; }
 sha=$(printf 'a%.0s' {1..40})
-for cmd in "git diff origin/develop...HEAD" "git log --oneline -5" "git show HEAD:src/A.cs" "git status --short" "git merge-base HEAD origin/develop" "git fetch origin" "git -C /w/repo diff origin/develop...feature/x" "git -C /w/repo fetch origin" "gh issue view 565 --comments" "gh issue view 565 -R milten89/OpenUrzednik.NET" "gh issue view 565 -R milten89/OpenUrzednik.NET --comments" "gh issue view 565 --comments -R milten89/OpenUrzednik.NET" "git log --oneline --no-ext-diff" "curl -s https://code.claude.com/docs/en/hooks.md" "curl -sL https://learn.microsoft.com/dotnet/api/system.index" "curl -s https://raw.githubusercontent.com/dotnet/runtime/$sha/src/libraries/X.cs"; do
-  expect "P14 hooks read-only-bash: allows $cmd" 0 "\"permissionDecision\": \"allow\"" env CMD="$cmd" bash -c "$(declare -f phook); phook '$d' read-only-bash \"\$(python3 -c 'import json,os; print(json.dumps({\"tool_input\": {\"command\": os.environ[\"CMD\"]}}))')\""
+for cmd in "uv run .github/scripts/project.py show 565 --json" "uv run .github/scripts/project.py show 565 --json --repo milten89/OpenUrzednik.NET" "git diff origin/develop...HEAD" "git log --oneline -5" "git show HEAD:src/A.cs" "git status --short" "git merge-base HEAD origin/develop" "git fetch origin" "git -C /w/repo diff origin/develop...feature/x" "git -C /w/repo fetch origin" "gh issue view 565 --comments" "gh issue view 565 -R milten89/OpenUrzednik.NET" "gh issue view 565 -R milten89/OpenUrzednik.NET --comments" "gh issue view 565 --comments -R milten89/OpenUrzednik.NET" "git log --oneline --no-ext-diff" "curl -s https://code.claude.com/docs/en/hooks.md" "curl -sL https://learn.microsoft.com/dotnet/api/system.index" "curl -s https://raw.githubusercontent.com/dotnet/runtime/$sha/src/libraries/X.cs" "curl -s https://raw.githubusercontent.com/dotnet/runtime/$sha/src/.config/System.Index..Range.Tests.cs" "curl -s https://learn.microsoft.com/dotnet/api/system.index.-ctor" "curl -s https://code.claude.com/docs/en/a%20b..c.md"; do
+  expect "P14 hooks read-only-bash: allows $cmd" 0 "\"permissionDecision\": \"allow\"" pguard "$d" "$cmd" "$d"
 done
-for cmd in "rm -rf src" "git diff > x.patch" "git diff && rm x" "git diff; ls" "git diff --output=x" "git push origin HEAD" "git checkout main" "git -c core.pager=x log" "git log \$(id)" "git diff \`id\`" "git fetch origin main" "curl -s https://example.com/x" "curl -s -o x https://raw.githubusercontent.com/dotnet/runtime/$sha/x" "curl -s https://raw.githubusercontent.com/dotnet/runtime/main/x" "uv run .github/scripts/check.py" "git status | sh" "git diff --out''put=x" "git diff \"--ext\"-diff" "git diff --outp=x" "git -C /w/repo diff --output=y" "git log --ext=1" "git -C \$(id) log" "git -C -c x log" "cd /w/repo && git log" "git -C /w/repo push" "gh issue view 565 --web" "gh issue edit 565" "gh issue view 565; id" "curl -s -o x https://learn.microsoft.com/a" "curl https://code.claude.com/docs/en/hooks.md" "curl -s https://code.claude.com.evil.test/docs/x" "curl -s https://learn.microsoft.com/a?x=1&y=2" "curl -s -X POST https://learn.microsoft.com/a"; do
-  expect "P14b hooks read-only-bash: denies $cmd" 0 "\"permissionDecision\": \"deny\".*agent is read-only" env CMD="$cmd" bash -c "$(declare -f phook); phook '$d' read-only-bash \"\$(python3 -c 'import json,os; print(json.dumps({\"tool_input\": {\"command\": os.environ[\"CMD\"]}}))')\""
+for cmd in "curl -s https://raw.githubusercontent.com/dotnet/runtime/$sha/../../../o/r/main/x" "curl -s https://raw.githubusercontent.com/dotnet/runtime/$sha/src/./x" "curl -s https://raw.githubusercontent.com/dotnet/runtime/$sha/src/.." "curl -s https://raw.githubusercontent.com/dotnet/../$sha/x" "curl -s https://code.claude.com/docs/../x" "curl -s https://learn.microsoft.com/a/%2e%2E/b" "curl -s https://learn.microsoft.com/a/.%2e/b" "curl -s https://learn.microsoft.com/a/%2e/b" "curl -s https://learn.microsoft.com/a/..%2fb" "curl -s https://learn.microsoft.com/a/..%5Cb" "curl -s https://learn.microsoft.com/a/%252e%252e/b" "uv run .github/scripts/project.py show 565" "uv run .github/scripts/project.py status 565 Done --json" "uv run .github/scripts/project.py note 565 --file x" "uv run .github/scripts/project.py triage 565 --json" "uv run .github/scripts/project.py show 565 --json --project o/1" "uv run .github/scripts/project.py show 565 --json --repo o/r --dry-run" "uv run .github/scripts/project.py show 565 --json --repo --help/x" "uv run .github/scripts/project.py show x --json" "uv run --with evil .github/scripts/project.py show 565 --json" "uv run .github/scripts/project.py show 565 --json; id" "uv run .github/scripts/project.py show 565 --json && id" "uv run .github/scripts/project.py show 565 --json > x" "uv run .github/scripts/project.py show 565 --json"$'\n'"id" "uv run /w/repo/.github/scripts/project.py show 565 --json" "uv run ../wt/.github/scripts/project.py show 565 --json" "uv run --directory /w/repo .github/scripts/project.py show 565 --json" "cd /w/repo && uv run .github/scripts/project.py show 565 --json" "uv run .github/scripts/projectXpy show 565 --json" "python .github/scripts/project.py show 565 --json" "rm -rf src" "git diff > x.patch" "git diff && rm x" "git diff; ls" "git diff --output=x" "git push origin HEAD" "git checkout main" "git -c core.pager=x log" "git log \$(id)" "git diff \`id\`" "git fetch origin main" "curl -s https://example.com/x" "curl -s -o x https://raw.githubusercontent.com/dotnet/runtime/$sha/x" "curl -s https://raw.githubusercontent.com/dotnet/runtime/main/x" "uv run .github/scripts/check.py" "git status | sh" "git diff --out''put=x" "git diff \"--ext\"-diff" "git diff --outp=x" "git -C /w/repo diff --output=y" "git log --ext=1" "git -C \$(id) log" "git -C -c x log" "cd /w/repo && git log" "git -C /w/repo push" "gh issue view 565 --web" "gh issue edit 565" "gh issue view 565; id" "curl -s -o x https://learn.microsoft.com/a" "curl https://code.claude.com/docs/en/hooks.md" "curl -s https://code.claude.com.evil.test/docs/x" "curl -s https://learn.microsoft.com/a?x=1&y=2" "curl -s -X POST https://learn.microsoft.com/a"; do
+  expect "P14b hooks read-only-bash: denies $cmd" 0 "\"permissionDecision\": \"deny\".*agent is read-only" pguard "$d" "$cmd" "$d"
+done
+# The issue script's path is relative, so it passes only from the root of CLAUDE_PROJECT_DIR's checkout (#640); git and gh pass from anywhere.
+dg=$(p guard); git -C "$dg" worktree add -q -b reviewed "$work/p guard-wt"; git -C "$dg" worktree add -q -b nested "$dg/.claude/worktrees/nested"; ln -s "$dg" "$work/p guard-link"; mkdir "$work/no-repo"
+show="uv run .github/scripts/project.py show 565 --json"
+expect "P14e hooks read-only-bash: allows the issue script from a symlink to the project root" 0 "\"permissionDecision\": \"allow\"" pguard "$dg" "$show" "$work/p guard-link"
+for cwd in "$work/p guard-wt" "$dg/.claude/worktrees/nested" "$work/no-repo" "$dg/src" "$work/no-such-folder" "" "."; do
+  # From the project root as the process's own cwd, so an empty or relative cwd in the event can't pass by resolving to it.
+  expect "P14f hooks read-only-bash: denies the issue script from the cwd '${cwd#"$work/"}' and names gh issue view" 0 "\"permissionDecision\": \"deny\".*gh issue view <n> --comments" bash -c "$(declare -f phook pguard); cd '$dg' && pguard '$dg' '$show' '$cwd'"
+done
+expect "P14g hooks read-only-bash: denies the issue script when the event has no cwd" 0 "\"permissionDecision\": \"deny\"" bash -c "$(declare -f phook pguard); cd '$dg' && pguard '$dg' '$show'"
+expect "P14h hooks read-only-bash: ... or a cwd that isn't a string" 0 "\"permissionDecision\": \"deny\"" phook "$dg" read-only-bash "{\"tool_input\":{\"command\":\"$show\"},\"cwd\":null}"
+for cmd in "gh issue view 565 --comments" "git status"; do
+  expect "P14i hooks read-only-bash: allows $cmd from another worktree and without a cwd" 0 "" bash -c "$(declare -f phook pguard); pguard '$dg' '$cmd' '$work/p guard-wt' | grep -q '\"permissionDecision\": \"allow\"' && pguard '$dg' '$cmd' | grep -q '\"permissionDecision\": \"allow\"'"
 done
 expect "P15 hooks: settings.json gates the implementer and the mutation-tester on SubagentStop and on their SubagentHandback; the reviewer's own hook guards its Bash with a timeout and onFailure block" 0 "" bash -c "python3 -I -c 'import json, re, sys, yaml
 s = json.load(open(sys.argv[1]))[\"hooks\"]
@@ -1704,6 +1719,82 @@ expect "W17 project new: when the auto-add workflow adds the issue just before A
 expect "W17b project new: ... every field set, with one AddItem" 0 "" bash -c "$(declare -f wis); wis '$d' 13 'i[\"item\"] == \"PVTI13\" and i[\"status\"] == \"Ready\" and i[\"seq\"] == 50 and i[\"type\"] == \"Task\" and i[\"fields\"] == {\"Priority\": \"Low\"} and i[\"labels\"] == [\"area:repo\"]' && [ \$(grep -c '^AddItem ' '$d/calls') = 1 ]"
 d=$(wcase lateghost); echo ghost > "$d/lateadd"
 expect "W17c project triage: that error with the issue still outside the project is gh's failure (exit 3)" 3 "^AddItem: gh api graphql failed \(1\): Content already exists in this project$" wrun "$d" triage 4 --status Backlog --settle 0
+# show --json (#640). wjson <dir> <issue> <Python expression on the object `j`>: exit code 0, stdout is one JSON object and nothing else, and it holds.
+wjson() ( set -o pipefail; wrun "$1" show "$2" --json | python3 -I -B -c 'import json, sys; j = json.loads(sys.stdin.buffer.read().decode("utf-8")); sys.exit(0 if eval(sys.argv[1]) else 1)' "$3" )
+d=$(wcase json); wset "$d" 's["issues"]["4"]["author"] = None; s["issues"]["8"].update(title="Zażółć gęślą jaźń", body="Treść: „ąę”\n\n```\ncode\n```\n", fields={"Priority": "Low", "Effort": "XS", "Target date": "2027-01-15"}, comments=["pierwszy: łódź", {"author": None, "body": "second"}, "third", "fourth", "fifth"])'
+expect "W18 project show --json: every field show prints, the blockers and the parent with their state, and the author, date and body" 0 "" wjson "$d" 8 '{k: v for k, v in j.items() if k != "comments"} == {"number": 8, "title": "Zażółć gęślą jaźń", "url": "https://github.com/o/r/issues/8", "state": "OPEN", "author": "me", "date": "2026-12-31T00:00:00Z", "type": "Task", "priority": "Low", "effort": "XS", "otherFields": {"Target date": "2027-01-15"}, "seq": 10, "status": "Ready", "inProject": True, "labels": ["ci"], "milestone": "2.0.0", "parent": {"number": 1, "title": "Epic one", "state": "OPEN"}, "blockers": [{"number": 6, "title": "Closed", "state": "CLOSED"}], "body": "Treść: „ąę”\n\n```\ncode\n```\n"}'
+rm -f "$d/calls"
+expect "W18b project show --json: every comment across pages (three of two here), in order, with author (null for a deleted account), date and body" 0 "" wjson "$d" 8 '[c["body"] for c in j["comments"]] == ["pierwszy: łódź", "second", "third", "fourth", "fifth"] and [c["author"] for c in j["comments"]] == ["me", None, "me", "me", "me"] and j["comments"][4] == {"author": "me", "date": "2027-01-01T00:00:04Z", "body": "fifth"}'
+expect "W18c project show --json: ... each page after the last one's cursor" 0 "^3 1$" bash -c "echo \$(grep -c '^Comments ' '$d/calls') \$(grep -c '^Comments .*\"after\": \"4\"' '$d/calls')"
+expect "W18d project show --json: indented, and Polish characters aren't escaped" 0 "^  \"title\": \"Zażółć gęślą jaźń\",$" wrun "$d" show 8 --json
+expect "W18e project show --json: an issue outside the project, without a body, comments or fields: null, empty and inProject false" 0 "" wjson "$d" 2 'j["comments"] == [] and j["body"] == "" and j["inProject"] is False and j["status"] is None and j["seq"] is None and j["priority"] is None and j["effort"] is None and j["otherFields"] == {} and j["milestone"] is None and j["parent"] is None and j["blockers"] == [] and j["labels"] == []'
+expect "W18j project show --json: an issue opened by an account deleted since has a null author, and exits 0" 0 "" wjson "$d" 4 'j["author"] is None and j["number"] == 4 and j["title"] == "Not in the project"'
+rm -f "$d/calls"
+expect "W18f project show without --json prints the four lines as before and doesn't read the comments" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; out=\$(wrun '$d' show 8) && [ \$(wc -l <<< \"\$out\") = 4 ] && ! grep -q '^Comments ' '$d/calls'"
+echo Comments > "$d/fail"
+expect "W18g project show --json: a comments page that can't be read exits 3 with nothing on stdout, not the issue without them" 0 "^Comments: gh api graphql failed" bash -c "$(declare -f wrun); work='$work' pj='$pj'; out=\$(wrun '$d' show 8 --json); [ \$? = 3 ] && [ -z \"\$out\" ]"
+rm "$d/fail"; echo Issue > "$d/error"
+expect "W18h project show --json: a token without the project scope exits 3 with GitHub's message and nothing on stdout" 0 "required scopes$" bash -c "$(declare -f wrun); work='$work' pj='$pj'; out=\$(wrun '$d' show 8 --json); [ \$? = 3 ] && [ -z \"\$out\" ]"
+rm "$d/error"
+expect "W18i project show --json: an unknown issue is a usage error with nothing on stdout" 0 "no issue #99 in o/r" bash -c "$(declare -f wrun); work='$work' pj='$pj'; out=\$(wrun '$d' show 99 --json); [ \$? = 2 ] && [ -z \"\$out\" ]"
+
+# The In progress limit (#640). wbusy <name> <PRs of #3 as JSON>: #1, #2 (added to the project) and #3 are In progress, #3 with those
+# PRs; #8 and #9 are Ready. wfull <dir> <args…>: refused (exit 1) at the limit with no mutation sent; prints the issues that hold a slot.
+wbusy() { local d; d=$(wcase "$1"); wset "$d" "[s['issues'][n].update(status='In progress', item='PVTI' + n) for n in '123']; s['issues']['3']['prs'] = json.loads('$2')"; echo "$d"; }
+wfull() { local out; rm -f "$1/calls"; out=$(wrun "$@" 2>&1); [ $? = 1 ] && grep -q '^REFUSED: 3 issues In progress hold a slot, and the limit is 3:$' <<< "$out" && [ "$(wwrites "$1")" = 0 ] && grep '^  #' <<< "$out"; }
+d=$(wbusy two '[]'); wset "$d" 's["issues"]["3"]["status"] = "Backlog"'
+expect "W19 project start: two issues In progress leave a slot, so the third starts" 0 "^set Status In progress$" wrun "$d" start 8
+expect "W19b project start: ... without reading any PR (below the limit)" 0 "" bash -c "grep -q '^Items ' '$d/calls' && ! grep -qE '^(ClosingPrs|PrView|PrChecks) ' '$d/calls'"
+expect "W19c project start: ... and the fourth is refused, naming each issue that holds a slot and why, with nothing written" 0 "^  #8 \(open\) Blocker: no open PR closes it$" wfull "$d" start 9
+expect "W19d project status: an issue already In progress isn't refused when every slot is taken" 0 "^Status In progress already$" wrun "$d" status 8 "in progress"
+expect "W19e project start: ... nor by start" 0 "^Status In progress already$" wrun "$d" start 8
+d=$(wbusy none '[]'); printf 'Body\n' > "$d/body.md"
+for c in 'start 8' 'start 8 --dry-run' 'status 8 In\ progress' 'status 8 in\ PROGRESS --dry-run' 'triage 8 --status in\ progress' 'triage 4 --status In\ progress' "new --title T --body-file $d/body.md --status in\ progress"; do
+  expect "W19f project ${c/"$d/"/}: refused with three issues In progress without a PR, with nothing written" 0 "^  #3 \(open\) Triaged: no open PR closes it$" bash -c "$(declare -f wrun wwrites wfull); work='$work' pj='$pj'; wfull '$d' $c"
+done
+expect "W19g project status and triage: another Status is set with every slot taken, and the items aren't read for it" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; rm -f '$d/calls'; wrun '$d' status 8 Backlog | grep -qx 'set Status Backlog' && wrun '$d' triage 8 --status Ready | grep -qx 'set Status Ready' && ! grep -q '^Items ' '$d/calls'"
+d=$(wbusy green '[{"number": 101, "checks": ["pass", "pass", "skipping"]}]')
+expect "W20 project start: three In progress, one with an open, ready and green PR (a skipped check is fine), leave a slot" 0 "^set Status In progress$" wrun "$d" start 8
+d=$(wbusy green2 '[{"number": 101, "draft": true, "checks": ["pass"]}, {"number": 102, "state": "CLOSED", "checks": ["pass"]}, {"number": 103, "checks": ["pass"]}]')
+expect "W20a project status: ... also when that PR is on the second page of the issue's PRs, after a draft and a closed one" 0 "^set Status In progress$" wrun "$d" status 8 "In progress"
+while IFS='|' read -r reason prs; do
+  d=$(wbusy busy "$prs")
+  expect "W20b project start: refused, with nothing written: $reason" 0 "^  #3 \(open\) Triaged: $reason$" wfull "$d" start 8
+  expect "W20c project status: ... and so is status: $reason" 0 "^  #3 \(open\) Triaged: $reason$" wfull "$d" status 8 "In progress"
+done <<'CASES'
+PR #101 is a draft|[{"number": 101, "draft": true, "checks": ["pass", "pass"]}]
+PR #101 isn't green: 1 passed, 1 pending|[{"number": 101, "checks": ["pass", "pending"]}]
+PR #101 isn't green: 1 passed, 1 failed|[{"number": 101, "checks": ["pass", "fail"]}]
+PR #101 isn't green: 1 passed, 1 cancelled|[{"number": 101, "checks": ["pass", "cancel"]}]
+PR #101 isn't green: 2 skipped|[{"number": 101, "checks": ["skipping", "skipping"]}]
+PR #101 isn't green: no checks · CodeQL not finished|[{"number": 101, "checks": []}]
+PR #101 conflicts with develop|[{"number": 101, "mergeable": "CONFLICTING", "merge_state": "DIRTY", "checks": ["pass", "pass"]}]
+PR #101 conflicts with develop|[{"number": 101, "mergeable": "UNKNOWN", "merge_state": "DIRTY", "checks": ["pass"]}]
+GitHub doesn't know yet whether PR #101 conflicts with its base .*|[{"number": 101, "mergeable": "UNKNOWN", "merge_state": "UNKNOWN", "checks": ["pass", "pass"]}]
+no open PR closes it|[{"number": 101, "state": "MERGED", "checks": ["pass"]}, {"number": 102, "state": "CLOSED", "checks": ["pass"]}]
+PR #101 is a draft; PR #102 isn't green: 1 passed, 1 failed|[{"number": 101, "draft": true, "checks": ["pass"]}, {"number": 102, "checks": ["pass", "fail"]}]
+CASES
+d=$(wbusy nocodeql '[{"number": 101, "checks": [null, "pass"]}]')
+expect "W20d project start: ... a PR whose CodeQL check isn't registered yet (right after a push) isn't green" 0 "^  #3 \(open\) Triaged: PR #101 isn't green: 1 passed · CodeQL not finished$" wfull "$d" start 8
+d=$(wbusy labels '[]'); wset "$d" 's["issues"]["1"]["status"] = "Backlog"; [s["issues"][n].update(status="In progress") for n in "56"]'
+expect "W20e project start: a closed issue with Status In progress holds a slot too" 0 "^  #6 \(closed\) Closed: no open PR closes it$" wfull "$d" start 8
+expect "W20h project start: ... and a maintainer-only one In progress isn't listed in the refusal" 0 "" bash -c "$(declare -f wrun wwrites wfull); work='$work' pj='$pj'; out=\$(wfull '$d' start 8) && [ \"\$(awk '{printf \"%s \", \$1}' <<< \"\$out\")\" = '#2 #3 #6 ' ]"
+wset "$d" 's["issues"]["6"]["status"] = "Done"'
+expect "W20i project start: ... nor counted: two issues and a maintainer-only one In progress leave a slot" 0 "^set Status In progress$" wrun "$d" start 8
+d=$(wbusy unseen '[]'); wset "$d" 's["issues"]["3"]["status"] = "Backlog"; s["pull_request"] = "In progress"'
+expect "W20f project start: a pull request with Status In progress isn't an issue, so it holds no slot" 0 "^would set Status In progress: " wrun "$d" start 8 --dry-run
+wset "$d" 's["unseen"] = "In progress"'
+expect "W20g project start: ... but an item In progress that the token can't see may be one, so it counts" 0 "^REFUSED: 3 issues In progress" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' start 8 2>&1 | tee '$d/out'; grep -q \"gh can't see this item\" '$d/out'"
+# 250 items in the project; the three In progress are on its third page.
+d=$(wcase manybusy); wset "$d" 's["issues"].update({str(n): {"title": f"Item {n}", "item": f"PVTI{n}", "status": "In progress" if n > 336 else "Backlog"} for n in range(100, 340)})'
+expect "W21 project start: issues In progress past the first 100 items count" 0 "^  #339 \(open\) Item 339: no open PR closes it$" wfull "$d" start 8
+d=$(wbusy unread '[{"number": 101, "checks": ["pass"]}]')
+for op in Items ClosingPrs PrView; do
+  echo "$op" > "$d/fail"
+  expect "W21b project start and status: a failed $op read exits 3, with nothing written" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; for c in 'start 8' 'start 8 --dry-run' 'status 8 in\ progress'; do eval \"wrun '$d' \$c\"; [ \$? = 3 ] || exit 1; done; [ \"\$(wwrites '$d')\" = 0 ]"
+done
+echo PrChecks > "$d/fail"
+expect "W21c project start: a failed read of a PR's checks (gh exits 1 without output) doesn't count as green: refused" 0 "^  #3 \(open\) Triaged: PR #101 isn't green: no checks" wfull "$d" start 8
 
 # ---------- X: benchmarks/compare.py (--base-params, #465; duplicate benchmarks), on generated BenchmarkDotNet JSON exports ----------
 cmp="$repo/benchmarks/compare.py"

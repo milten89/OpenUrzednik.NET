@@ -98,10 +98,18 @@ class Checks:
         """Nothing is pending and the CodeQL check is in: right after a push, no check may be registered yet."""
         return not self.pending and self.codeql_finished
 
+    @property
+    def green(self) -> bool:
+        """Every check is in and passed or was skipped, and at least one passed."""
+        return self.settled and self.count("pass") > 0 and set(self.by_bucket) <= {"pass", "skipping"}
+
     def line(self) -> str:
         parts = [f"{self.count(b)} {label}" for b, label in (("pass", "passed"), ("fail", "failed"), ("cancel", "cancelled"),
                                                             ("pending", "pending"), ("skipping", "skipped")) if self.count(b)]
         return ", ".join(parts) or "no checks"
+
+    def progress(self) -> str:
+        return f"{self.line()}{'' if self.codeql_finished else ' · CodeQL not finished'}"
 
 
 @dataclass
@@ -226,7 +234,7 @@ def wait(number: str, repo: str, interval: float) -> Checks | None:
         if conflicts(read_pr(number, repo)):
             return None
         checks = read_checks(number, repo)
-        line = f"{checks.line()}{'' if checks.codeql_finished else ' · CodeQL not finished'}"
+        line = checks.progress()
         if line != last:
             failed = [str(c.get("name")) for c in checks.by_bucket.get("fail", [])]
             print(f"{time.strftime('%H:%M')} {line}" + (f" · failed: {', '.join(failed)}" if failed else ""), flush=True)
