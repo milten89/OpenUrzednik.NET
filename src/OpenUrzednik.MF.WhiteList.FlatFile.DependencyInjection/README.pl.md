@@ -4,6 +4,8 @@
 
 > ⚠️ **Projekt nieoficjalny:** OpenUrzednik.NET to projekt społecznościowy. Nie jest powiązany z Ministerstwem Finansów, Krajową Administracją Skarbową (KAS) ani z żadną inną polską instytucją publiczną i nie działa z ich upoważnienia.
 
+> 🆕 **Jeszcze nieopublikowany:** pakiety pliku płaskiego ukażą się razem w wersji 2.0.0. Do tego czasu nie ma ich w nuget.org, więc `dotnet add package` i odnośniki do nuget.org poniżej jeszcze nie działają.
+
 Rejestruje **plik płaski Białej Listy VAT** z pakietu [OpenUrzednik.MF.WhiteList.FlatFile](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile) w Microsoft.Extensions.DependencyInjection: weryfikator, klienta pobierania na nazwanym `HttpClient`, odświeżanie i magazyny na dysku, ze sprawdzanymi opcjami, logowaniem, śledzeniem i metrykami. Każdy magazyn, format archiwum i politykę przechowywania dni podmienisz jednym wywołaniem.
 
 > Część zestawu [OpenUrzednik.NET](https://github.com/milten89/OpenUrzednik.NET). Przegląd projektu po polsku znajdziesz w [głównym README](https://github.com/milten89/OpenUrzednik.NET/blob/main/README.pl.md).
