@@ -164,7 +164,7 @@ internal static partial class ArchiveDecoder
         {
             if (reader.Entry.Key == state.ChecksumKey)
             {
-                // Read to its end, so the reader may stop here.
+                // A valid checksum is read to its end, so the reader may go on; an invalid one ends the pass, as in the single stream.
                 var expected = new byte[Sha512Sum.HashLength];
                 var invalid = ReadChecksum(entry, expected);
                 if (invalid is not null)
@@ -177,13 +177,15 @@ internal static partial class ArchiveDecoder
                 PublishBlocks(entry, pipeline);
             }
 
-            finished = true;
+            // Only when the entry passed: ReadChecksum stops one byte past the limit, so an over-long .sha512sum is left before its end,
+            // and a failed checksum cancels the reader below. (A reader cancelled after a passing entry would throw at the next one.)
+            finished = state.Failure is null;
         }
         finally
         {
-            // An entry left before its end (the pass is over, the caller cancelled): SharpCompress's EntryStream.Dispose (0.50.12 and
-            // 0.51.0), next, would decompress the rest of it, ignoring the token, unless the reader is cancelled. No entry is read
-            // after it.
+            // An entry left before its end (a failed checksum, the pass is over, the caller cancelled): SharpCompress's
+            // EntryStream.Dispose (0.50.12 and 0.51.0), next, would decompress the rest of it, ignoring the token, unless the reader
+            // is cancelled. No entry is read after it.
             if (!finished)
                 reader.Cancel();
         }
