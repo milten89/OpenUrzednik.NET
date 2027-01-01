@@ -18,6 +18,7 @@ Work is tracked in this repository's issues and in the public project [OpenUrzed
 - **A problem outside the issue, found during the implementation or a review**, also one that has nothing to do with the PR's topic:
   - Its fix changes no behaviour (tests, docs, comments, agent instructions, renames; small as `/delegate`'s "Big or small" defines it): fix it in the current PR, in a commit of its own, without an issue.
   - Its fix changes behaviour: ask the maintainer with `AskUserQuestion` whether it goes into this PR or a new issue, and give an estimate of how big the change will be (files and lines).
+  - A hotfix or backport PR holds only its fix: a small find goes into the next normal PR into `develop` instead.
   - The PR body lists the fixes outside the issue in a section of their own.
   - A new issue gets Status `Triage` from the project and is sorted with `/triage`, after the maintainer approves. An issue opened for work the maintainer asked for is triaged at once (`/triage`, last section).
   - A vulnerability goes into no public issue or PR: report it privately ([`SECURITY.md`](../../../SECURITY.md)).

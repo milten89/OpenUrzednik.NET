@@ -37,7 +37,7 @@ The rule files hold the details. These need the most attention:
 - Library code on a per-request path takes the faster form (`performance.md`).
 - Strict mutation files avoid the shapes Stryker discards as compile-error collateral (the stryker skill, section 5), and new code comes with tests that kill its mutants.
 - A mistake you made or a check you broke is fixed in this branch, not left for a follow-up.
-- A problem outside the issue whose fix changes no behaviour (tests, docs, comments, agent instructions, renames; `/start-issue`): fix it in this branch, in a commit of its own. When its fix changes behaviour, or is in a file you may not edit (above), leave it and report it with an estimate of the fix's size (files and lines).
+- A problem outside the issue whose fix changes no behaviour (tests, docs, comments, agent instructions, renames; `/start-issue`): fix it in this branch, in a commit of its own. When its fix changes behaviour, is in a file you may not edit (above), or your branch is a hotfix or a backport, leave it and report it with an estimate of the fix's size (files and lines).
 - Never leave a rule violation on purpose, such as duplicated code "to avoid merge conflicts". If a rule conflicts with the task, stop and report it under Open questions.
 
 ## Verify before you report
