@@ -252,6 +252,14 @@
       ],
       "break": 100
     },
+    "mf-white-list-flat-file-day-replace": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-day-replace.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/DayDirectory.Replace.cs"
+      ],
+      "break": 100
+    },
     "mf-white-list-flat-file-lookups": {
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-lookups.json",
@@ -315,6 +323,14 @@
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-refresh-restore.json",
       "strict": [
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefresher.Restore.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-refresh-repair": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-refresh-repair.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefresher.Repair.cs"
       ],
       "break": 100
     },
