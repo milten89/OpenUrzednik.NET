@@ -67,10 +67,33 @@ public sealed partial class WhiteListFlatFileRefresherTest : IDisposable
         IWhiteListFlatFileArchiveFormat? archiveFormat = null, WhiteListFlatFileOptions? options = null, OpenUrzednikTelemetry? telemetry = null,
         WhiteListFlatFileDownloadClient? client = null)
     {
-        Respond = static () => new HttpResponseMessage(HttpStatusCode.NotFound);
-        var clock = new FakeTimeProvider(Now.AddDays(days));
+        var clock = ExpiredClock(days);
         return new WhiteListFlatFileRefresher(client ?? ClientAt(clock), store ?? _hot, archiveStore ?? _cold, archiveFormat, options: options, timeProvider: clock,
             telemetry: telemetry);
+    }
+
+    // ExpiredSut's refresher, 31 days on, with a ministry archive store (#628).
+    private WhiteListFlatFileRefresher ExpiredSutWith(IWhiteListFlatFileArchiveStore ministryArchiveStore, IWhiteListFlatFileStore? store = null,
+        WhiteListFlatFileOptions? options = null)
+    {
+        var clock = ExpiredClock(31);
+        return new WhiteListFlatFileRefresher(ClientAt(clock), store ?? _hot, _cold, ministryArchiveStore: ministryArchiveStore, options: options,
+            timeProvider: clock);
+    }
+
+    // A clock `days` after Now, with every download failing.
+    private FakeTimeProvider ExpiredClock(int days)
+    {
+        Respond = static () => new HttpResponseMessage(HttpStatusCode.NotFound);
+        return new FakeTimeProvider(Now.AddDays(days));
+    }
+
+    // A ministry archive store with the fixtures' original .7z of the day (#628).
+    private static FakeArchiveStore MinistryStoreWithTheOriginal()
+    {
+        var ministry = new FakeArchiveStore();
+        ministry.Add(Day, MinistryArchive());
+        return ministry;
     }
 
     // The fixtures' binary day file with a byte of the header's XXH128 changed: the header and the table no longer match it.

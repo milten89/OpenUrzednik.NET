@@ -14,7 +14,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <remarks>
 /// <para>
 /// A decode returns one of the two contents, so a day is still built and verified only by <see cref="WhiteListFlatFileDownloadClient"/>
-/// (<see cref="WhiteListFlatFileDownloadClient.OpenArchiveAsync"/> for the <c>.7z</c>, <see cref="WhiteListFlatFileDownloadClient.OpenBinaryAsync"/>
+/// (<see cref="WhiteListFlatFileDownloadClient.OpenArchiveAsync(DateTime, Stream, CancellationToken)"/> for the <c>.7z</c>, <see cref="WhiteListFlatFileDownloadClient.OpenBinaryAsync"/>
 /// for the binary day file). Failures are results (ADR-0031): stored bytes the format doesn't recognize are a
 /// <see cref="SerializationError"/>. Only caller cancellation and <see langword="null"/> arguments throw (synchronously); the built-in
 /// formats also let an <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> of the app's own file system propagate.

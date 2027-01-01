@@ -110,15 +110,16 @@ public static class WhiteListFlatFileLogEvents
     /// <summary>
     /// <see cref="WhiteListFlatFileRefresher"/> found a day's archive in the archive store damaged (it fails its check, or the archive
     /// format doesn't recognize it) and handled it as <see cref="WhiteListFlatFileOptions.DamagedArchive"/> says: it replaced the archive
-    /// with a checked download, or restored the day from its previous archive. Warning. Only the day, the damaged archive's error code
-    /// and where the day came from (<c>download</c> or <c>previous_archive</c>) are logged.
+    /// with a checked download, restored the day from its previous archive, or restored it from the ministry archive store's original
+    /// (#628). Warning. Only the day, the damaged archive's error code and where the day came from (<c>download</c>,
+    /// <c>previous_archive</c> or <c>ministry_archive</c>) are logged.
     /// </summary>
     public const int ArchiveDamaged = 2006;
 
     /// <summary>
     /// The daily refresh of the hosting package (<c>OpenUrzednik.MF.WhiteList.FlatFile.Hosting</c>) brought a day into the hot store, or
     /// found it there. Information. Only the day, the attempt, where the day came from (<c>hot_store</c>, <c>archive</c>,
-    /// <c>download</c> or <c>previous_archive</c>), the day's numbers of active and exempt entries and the number of days the limits
+    /// <c>download</c>, <c>previous_archive</c> or <c>ministry_archive</c>), the day's numbers of active and exempt entries and the number of days the limits
     /// deleted are logged.
     /// </summary>
     public const int RefreshSucceeded = 2007;
@@ -145,7 +146,8 @@ public static class WhiteListFlatFileLogEvents
     /// <summary>
     /// <see cref="WhiteListFlatFileRefresher"/> imported a day with damaged blocks (#553): a day more than 30 days back, which the
     /// ministry no longer keeps, whose archive failed its check and <see cref="WhiteListFlatFileOptions.DamagedArchive"/>'s handling
-    /// didn't replace it (there was no previous archive, or it couldn't be opened or failed its check too), the archive (else the previous one) only on
+    /// didn't replace it (there was no previous archive, or it couldn't be opened or failed its check too, and no original in the
+    /// ministry archive store restored the day), the archive (else the previous one) only on
     /// blocks of its lists and prefix indexes, so the lookups that read them fail
     /// (<see cref="WhiteListFlatFileRefreshResult.DamagedBlockCount"/>). Warning. Only the day, where the day came from (<c>archive</c>
     /// or <c>previous_archive</c>) and the number of damaged blocks are logged.
