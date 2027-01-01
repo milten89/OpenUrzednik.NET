@@ -104,8 +104,8 @@ public readonly struct WhiteListFlatFileHash : IEquatable<WhiteListFlatFileHash>
     /// fields are combined without a branch: a lookup compares only the hashes whose first eight bytes match.
     /// </summary>
     /// <param name="bytes">At least <see cref="Size"/> bytes; the callers pass one hash's slice of a bucket.</param>
-    // Stryker disable once Logical : the mutants that replace a ^ with == can't compile (a bool | a ulong), and Stryker rolls the killable
-    // mutants of the whole expression back with them; the | to & and == 0 to != 0 mutants stay (ADR-0028)
+    // Stryker disable once Logical : a ^ replaced with == can't compile (a bool | a ulong) and takes the expression's killable mutants with it
+    // (ADR-0028). The Bitwise ~(a ^ b), the | to & and the == 0 to != 0 mutants stay and are killed.
     internal bool HasBytes(ReadOnlySpan<byte> bytes)
         => ((BinaryPrimitives.ReadUInt64BigEndian(bytes) ^ _h0)
             | (BinaryPrimitives.ReadUInt64BigEndian(bytes.Slice(8)) ^ _h1)
