@@ -1,3 +1,8 @@
+#if NET
+using System.Reflection;
+using System.Runtime.CompilerServices;
+
+#endif
 using NSubstitute;
 
 using OpenUrzednik.Core;
@@ -82,4 +87,79 @@ public sealed partial class WhiteListFlatFileVerifierTest : IDisposable
     private static List<IReadOnlyList<WhiteListFlatFileHash>> Lookups(IWhiteListFlatFileStore store)
         => store.ReceivedCalls().Where(call => call.GetMethodInfo().Name == nameof(IWhiteListFlatFileStore.FindAsync))
             .Select(call => (IReadOnlyList<WhiteListFlatFileHash>)call.GetArguments()[1]!).ToList();
+
+#if NET
+    // The zero-allocation tests (.NET only, ThreadAllocations): a check allocates no task for a store call that answers at once (#631),
+    // whoever's store it is. Each test measures the part of a check around its store calls, between two calls to its span, against the
+    // objects that part needs anyway.
+    private const string TransformationCountTag = "mf_white_list_flat_file.transformation_count";
+    private const string ListTag = "mf_white_list_flat_file.list";
+
+    // The compiler's state machine of the verifier's FindAsync: a struct in an optimized build, a class in a Debug build, which each
+    // call then allocates, whatever the method returns.
+    private static readonly Type FindStateMachine = typeof(WhiteListFlatFileVerifier).GetNestedTypes(BindingFlags.NonPublic)
+        .Single(type => type.Name.StartsWith("<FindAsync>", StringComparison.Ordinal));
+
+    // What the measured code makes, kept here so the JIT can't leave the object out.
+    private object? _sink;
+
+    public static TheoryData<string> AtOnceStoreKinds => new() { "disk", "memory", "app" };
+
+    // A verifier on a store once it has answered a check, so each answer after it comes at once: the built-in store given, or an
+    // app's own that returns its tasks as they are.
+    private static async Task<WhiteListFlatFileVerifier> AtOnceSutAsync(string kind, IWhiteListFlatFileStore store, MarkingSpan span)
+    {
+        var sut = CreateSut(kind == "app" ? new DelegatingStore(store) : store, traceSource: span, metrics: NullOpenUrzednikMetrics.Instance);
+        (await sut.CheckNipAsync("1810004094", Day, Token)).IsSuccess.ShouldBeTrue();
+        return sut;
+    }
+
+    private static IWhiteListFlatFileStore FailingAppStore(bool getDayFails)
+    {
+        var error = new TestError("The store failed.");
+        var store = Substitute.For<IWhiteListFlatFileStore>();
+        store.GetDayAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(getDayFails ? OpenUrzednikResult.Failure<WhiteListFlatFileDayInfo>(error) : OpenUrzednikResult.Success(DayInfo));
+        store.FindAsync(Arg.Any<DateTime>(), Arg.Any<IReadOnlyList<WhiteListFlatFileHash>>(), Arg.Any<CancellationToken>())
+            .Returns(OpenUrzednikResult.Failure<WhiteListFlatFileMatch>(error));
+        return store;
+    }
+
+    private static long MeasurePart(MarkingSpan span, Func<Task<OpenUrzednikResult<WhiteListFlatFileCheckResult>>> check)
+    {
+        var allocated = ThreadAllocations.MeasureBetween(mark =>
+        {
+            span.Mark = mark;
+            check().IsCompleted.ShouldBeTrue();
+        });
+        span.Mark = null;
+        return allocated;
+    }
+
+    private void NewFindStateMachine()
+    {
+        if (!FindStateMachine.IsValueType)
+            _sink = RuntimeHelpers.GetUninitializedObject(FindStateMachine);
+    }
+
+    // An app's own store: the calls of another store, whose tasks it returns as they are.
+    private sealed class DelegatingStore(IWhiteListFlatFileStore inner) : IWhiteListFlatFileStore
+    {
+        public Task<OpenUrzednikResult> ImportAsync(WhiteListFlatFileDay day, CancellationToken cancellationToken = default)
+            => inner.ImportAsync(day, cancellationToken);
+
+        public Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> GetDayAsync(DateTime day, CancellationToken cancellationToken = default)
+            => inner.GetDayAsync(day, cancellationToken);
+
+        public Task<OpenUrzednikResult<WhiteListFlatFileMatch>> FindAsync(DateTime day, IReadOnlyList<WhiteListFlatFileHash> hashes,
+            CancellationToken cancellationToken = default)
+            => inner.FindAsync(day, hashes, cancellationToken);
+
+        public Task<OpenUrzednikResult<IReadOnlyList<DateTime>>> ListDaysAsync(CancellationToken cancellationToken = default)
+            => inner.ListDaysAsync(cancellationToken);
+
+        public Task<OpenUrzednikResult> DeleteDayAsync(DateTime day, CancellationToken cancellationToken = default)
+            => inner.DeleteDayAsync(day, cancellationToken);
+    }
+#endif
 }

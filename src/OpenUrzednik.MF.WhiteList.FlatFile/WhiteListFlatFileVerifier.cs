@@ -198,7 +198,10 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
         return OpenUrzednikResult.Success(new WhiteListFlatFileCheckResult(status, virtualAccount, day.ToPublicDate()));
     }
 
-    private async Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> GetDayAsync(string operation, DateOnly day, IOpenUrzednikSpan span,
+    // The two store calls return a ValueTask, so one that answers at once, as the built-in stores' usual calls do, allocates no task (#631).
+    // They are async methods of their own, not awaits in the checks: an AsyncLocal that a store's synchronous part leaves changed, such as
+    // Activity.Current, ends with its call and never reaches the rest of the check.
+    private async ValueTask<OpenUrzednikResult<WhiteListFlatFileDayInfo>> GetDayAsync(string operation, DateOnly day, IOpenUrzednikSpan span,
         CancellationToken cancellationToken)
     {
         var info = await _store.GetDayAsync(day.ToPublicDate(), cancellationToken).ConfigureAwait(false);
@@ -213,7 +216,7 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
         return info;
     }
 
-    private async Task<OpenUrzednikResult<WhiteListFlatFileMatch>> FindAsync(string operation, DateOnly day, WhiteListFlatFileHash[] hashes,
+    private async ValueTask<OpenUrzednikResult<WhiteListFlatFileMatch>> FindAsync(string operation, DateOnly day, WhiteListFlatFileHash[] hashes,
         IOpenUrzednikSpan span, CancellationToken cancellationToken)
     {
         var found = await _store.FindAsync(day.ToPublicDate(), hashes, cancellationToken).ConfigureAwait(false);
@@ -221,7 +224,8 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
     }
 
     // A day the store doesn't have becomes the verifier's own error; any other error of the store is returned as it is. Logged while
-    // the operation's span is current (ADR-0015), with the day and the code only.
+    // the operation's span is current (ADR-0015), unless an app's own store returned with an activity of its own still current: the entry
+    // then belongs to that one. Only the day and the code are logged.
     private IReadOnlyList<OpenUrzednikError> StoreFailure(string operation, IReadOnlyList<OpenUrzednikError> errors, DateOnly day, IOpenUrzednikSpan span)
     {
         var logger = _operations.Telemetry.Logger;
