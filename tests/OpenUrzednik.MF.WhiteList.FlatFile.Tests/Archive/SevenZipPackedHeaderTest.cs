@@ -9,7 +9,7 @@ public sealed partial class SevenZipPackedHeaderTest
     private const ulong ValidPackSize = 113;
     private const ulong ValidOffset = ValidPackPosition + ValidPackSize;
 
-    // valid.7z's next header up to its unpacked size: kEncodedHeader, kPackInfo (position 0x3486 [86 74], one stream, kSize 0x71,
+    // valid.7z's next header up to its unpacked size: kEncodedHeader, kPackInfo (position 0x674 [86 74], one stream, kSize 0x71,
     // kEnd), kUnPackInfo, kFolder, one folder, not external, one coder: flags 0x23 (a 3-byte id with properties), LZMA (03 01 01),
     // 5 bytes of properties (0x5D and a 4 KiB dictionary), kCodersUnPackSize.
     private static readonly byte[] Prefix =

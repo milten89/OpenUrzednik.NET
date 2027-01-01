@@ -2,6 +2,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Options;
 
+using OpenUrzednik.Core.Errors;
+
 using Shouldly;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection.Tests;
@@ -242,9 +244,11 @@ public sealed partial class WhiteListFlatFileServiceCollectionExtensionsTest
         // Act
         var result = await client.OpenArchiveAsync(Day, archive, Token);
 
-        // Assert
+        // Assert: refused by default with the rule it breaks (SevenZipPackedHeader.PlainMessage, internal to the package).
         result.IsSuccess.ShouldBe(accept);
         if (result.IsSuccess)
             result.Value.Dispose();
+        else
+            result.Errors.ShouldHaveSingleItem().ShouldBeOfType<SerializationError>().Message.ShouldBe("The flat file's archive has a file list that isn't packed, unlike the ministry's.");
     }
 }

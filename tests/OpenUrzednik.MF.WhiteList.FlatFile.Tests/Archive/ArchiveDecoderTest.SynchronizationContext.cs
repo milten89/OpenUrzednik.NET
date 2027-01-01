@@ -11,8 +11,10 @@ using static System.FormattableString;
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Archive;
 
 // Library code awaits with ConfigureAwait(false): a decode started on a UI or ASP.NET (.NET Framework) context never resumes on it.
-// Each run makes one asynchronous read of the archive (its start header) or write of the day file late, so every await on the way to
-// it starts on the caller's context. SharpCompress's own reads are synchronous.
+// Each run makes one of the decode's asynchronous calls late: a read of the archive before SharpCompress opens it (the start header,
+// then the next header and the packed file list for the layout check) or a write of the day file. The test runs once for each call
+// the first run counted, so every await on the way to each of them starts on the caller's context. SharpCompress's own reads are
+// synchronous.
 public sealed partial class ArchiveDecoderTest
 {
     [Theory]
