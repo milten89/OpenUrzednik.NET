@@ -18,7 +18,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         await NextTimerAsync();
 
         // Assert
-        var entry = _logger.Entries.ShouldHaveSingleItem();
+        var entry = Logger.Entries.ShouldHaveSingleItem();
         entry.Level.ShouldBe(OpenUrzednikLogLevel.Information);
         entry.EventId.ShouldBe(new OpenUrzednikEventId(2007, "RefreshSucceeded"));
         entry.Exception.ShouldBeNull();
@@ -51,7 +51,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         await NextTimerAsync();
 
         // Assert
-        _logger.Entries.ShouldHaveSingleItem().Values["source"].ShouldBe(expected);
+        Logger.Entries.ShouldHaveSingleItem().Values["source"].ShouldBe(expected);
     }
 
     [Fact]
@@ -59,14 +59,14 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
     {
         // Arrange
         await StartAsync(Noon);
-        _clock.Advance(await FailNextAsync(new TestError("not yet")));
+        Clock.Advance(await FailNextAsync(new TestError("not yet")));
 
         // Act
         (await NextCallAsync()).Succeed();
         await NextTimerAsync();
 
         // Assert
-        _logger.Entries[1].Values["attempt"].ShouldBe(2);
+        Logger.Entries[1].Values["attempt"].ShouldBe(2);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         await FailNextAsync(new TestError("The day isn't published yet."));
 
         // Assert
-        var entry = _logger.Entries.ShouldHaveSingleItem();
+        var entry = Logger.Entries.ShouldHaveSingleItem();
         entry.Level.ShouldBe(OpenUrzednikLogLevel.Warning);
         entry.EventId.ShouldBe(new OpenUrzednikEventId(2008, "RefreshAttemptFailed"));
         entry.Exception.ShouldBeNull();
@@ -104,7 +104,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         await NextTimerAsync();
 
         // Assert
-        var entry = _logger.Entries.ShouldHaveSingleItem();
+        var entry = Logger.Entries.ShouldHaveSingleItem();
         entry.Level.ShouldBe(OpenUrzednikLogLevel.Warning);
         entry.EventId.ShouldBe(new OpenUrzednikEventId(2009, "RefreshFileSystemFailed"));
         entry.Exception.ShouldBeSameAs(exception);
@@ -121,13 +121,13 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
     {
         // Arrange
         await StartAsync(Noon, options => options.MaxRefreshAttempts = 2);
-        _clock.Advance(await FailNextAsync(new TestError("not yet")));
+        Clock.Advance(await FailNextAsync(new TestError("not yet")));
 
         // Act
         await FailNextAsync(new TestError("not yet"));
 
         // Assert
-        var entries = _logger.Entries;
+        var entries = Logger.Entries;
         entries.Select(entry => entry.EventId.Id).ShouldBe([2008, 2008, 2010]);
         entries[1].Values["nextAttempt"].ShouldBe("2019-11-21T23:05:00Z");
         var gaveUp = entries[2];
@@ -153,8 +153,8 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         await NextTimerAsync();
 
         // Assert
-        _logger.Entries.Select(entry => entry.EventId.Id).ShouldBe([2009, 2010]);
-        _logger.Entries[0].Values["nextAttempt"].ShouldBe("2019-11-21T23:05:00Z");
+        Logger.Entries.Select(entry => entry.EventId.Id).ShouldBe([2009, 2010]);
+        Logger.Entries[0].Values["nextAttempt"].ShouldBe("2019-11-21T23:05:00Z");
     }
 
     [Fact]
@@ -168,7 +168,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         await NextTimerAsync();
 
         // Assert
-        _logger.Entries.Select(entry => entry.EventId.Id).ShouldBe([2009]);
+        Logger.Entries.Select(entry => entry.EventId.Id).ShouldBe([2009]);
     }
 
     [Fact]
@@ -181,6 +181,6 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         await FailNextAsync(new TestError("NIP 1120000411 isn't on the list."));
 
         // Assert
-        _logger.Entries.ShouldHaveSingleItem().Values.Values.ShouldNotContain(value => value is string && ((string)value).Contains("1120000411"));
+        Logger.Entries.ShouldHaveSingleItem().Values.Values.ShouldNotContain(value => value is string && ((string)value).Contains("1120000411"));
     }
 }

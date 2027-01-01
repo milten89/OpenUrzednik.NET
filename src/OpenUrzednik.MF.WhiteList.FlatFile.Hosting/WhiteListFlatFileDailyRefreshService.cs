@@ -1,9 +1,5 @@
-using System.Globalization;
-
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-using OpenUrzednik.Core;
 using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
 
@@ -14,7 +10,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Hosting;
 /// Warsaw, or at once when the service starts later in the day; retries with a doubling delay after a failure, up to the options' number
 /// of attempts; then waits for the next day. It waits at most an hour at a time, then reads the clock and the Warsaw date again. Each
 /// attempt resolves the setup's <see cref="IWhiteListFlatFileRefresher"/> in a scope of its own and refreshes the Warsaw date the attempt
-/// belongs to.
+/// belongs to, after a repair of the setup in progress (<see cref="WhiteListFlatFileSetupRefresher"/>).
 /// </summary>
 /// <remarks>
 /// A returned error and a local file-system failure (<see cref="IOException"/>, <see cref="UnauthorizedAccessException"/>, ADR-0027) are
@@ -35,28 +31,20 @@ internal sealed class WhiteListFlatFileDailyRefreshService : BackgroundService
     private static readonly OpenUrzednikEventId RefreshGaveUp =
         new(WhiteListFlatFileLogEvents.RefreshGaveUp, nameof(WhiteListFlatFileLogEvents.RefreshGaveUp));
 
-    // The longest single wait: the service reads the clock and the Warsaw date again at least once an hour, so a clock set back or
-    // forward is picked up within an hour (a timer counts elapsed time, not the clock's), and no wait exceeds a timer's range however
-    // far the clock is set back.
-    private static readonly TimeSpan MaxWait = TimeSpan.FromHours(1);
-
-    private readonly IServiceScopeFactory _scopeFactory;
-    private readonly string? _serviceKey;
+    private readonly WhiteListFlatFileSetupRefresher _refresher;
     private readonly WhiteListFlatFileDailyRefreshOptions _options;
     private readonly TimeProvider _timeProvider;
     private readonly IOpenUrzednikLogger _logger;
 
     /// <summary>Creates the service of one setup.</summary>
-    /// <param name="scopeFactory">Creates the scope of each attempt.</param>
-    /// <param name="serviceKey">The setup's key; <see langword="null"/> for the default setup.</param>
+    /// <param name="refresher">The setup's refresher, shared with its repair of damaged days.</param>
     /// <param name="options">The setup's validated options.</param>
     /// <param name="timeProvider">The clock and the timers of the schedule.</param>
     /// <param name="logger">The service's logger.</param>
-    internal WhiteListFlatFileDailyRefreshService(IServiceScopeFactory scopeFactory, string? serviceKey, WhiteListFlatFileDailyRefreshOptions options,
+    internal WhiteListFlatFileDailyRefreshService(WhiteListFlatFileSetupRefresher refresher, WhiteListFlatFileDailyRefreshOptions options,
         TimeProvider timeProvider, IOpenUrzednikLogger logger)
     {
-        _scopeFactory = scopeFactory;
-        _serviceKey = serviceKey;
+        _refresher = refresher;
         _options = options;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -92,10 +80,10 @@ internal sealed class WhiteListFlatFileDailyRefreshService : BackgroundService
                 next = RefreshSchedule.DayInstant(day, _options.RefreshTime);
             }
 
-            var remaining = next - _timeProvider.GetUtcNow();
-            if (remaining > TimeSpan.Zero)
+            var wait = RefreshSchedule.NextWait(next, _timeProvider.GetUtcNow());
+            if (wait > TimeSpan.Zero)
             {
-                await DelayAsync(RoundUpToMilliseconds(Math.Min(remaining.Ticks, MaxWait.Ticks)), stoppingToken).ConfigureAwait(false);
+                await DelayAsync(wait, stoppingToken).ConfigureAwait(false);
                 continue;
             }
 
@@ -111,7 +99,8 @@ internal sealed class WhiteListFlatFileDailyRefreshService : BackgroundService
         var nextDay = RefreshSchedule.DayInstant(day.AddDays(1), _options.RefreshTime);
         try
         {
-            var result = await RefreshAsync(day, stoppingToken).ConfigureAwait(false);
+            var result = await _refresher.RunAsync(static (refresher, date, cancellationToken) => refresher.RefreshAsync(date, cancellationToken), day,
+                stoppingToken).ConfigureAwait(false);
             if (result.IsSuccess)
             {
                 LogSucceeded(day, attempt, result.Value);
@@ -124,7 +113,7 @@ internal sealed class WhiteListFlatFileDailyRefreshService : BackgroundService
                 "MF White List flat file daily refresh of {date} failed on attempt {attempt}: {code}; next attempt at {nextAttempt}",
                 [
                     new("date", day.ToIso8601String()), new("attempt", attempt), new("code", error.Code),
-                    new("nextAttempt", FormatInstant(next)),
+                    new("nextAttempt", RefreshLogValues.FormatInstant(next)),
                 ]);
             LogIfGaveUp(day, attempt, nextDay);
             return next;
@@ -139,26 +128,12 @@ internal sealed class WhiteListFlatFileDailyRefreshService : BackgroundService
         }
     }
 
-    private async Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RefreshAsync(DateOnly day, CancellationToken cancellationToken)
-    {
-        // A scope per attempt, as the refresher is transient (a client of IHttpClientFactory); it disposes what the attempt resolved.
-        var scope = _scopeFactory.CreateAsyncScope();
-        await using (scope.ConfigureAwait(false))
-        {
-            var services = scope.ServiceProvider;
-            var refresher = _serviceKey is null
-                ? services.GetRequiredService<IWhiteListFlatFileRefresher>()
-                : services.GetRequiredKeyedService<IWhiteListFlatFileRefresher>(_serviceKey);
-            return await refresher.RefreshAsync(day.ToPublicDate(), cancellationToken).ConfigureAwait(false);
-        }
-    }
-
     private DateTimeOffset FileSystemFailed(DateOnly day, int attempt, Exception exception, DateTimeOffset nextDay)
     {
         var next = NextAfterFailure(attempt, retryAfter: null, nextDay);
         _logger.Log(OpenUrzednikLogLevel.Warning, RefreshFileSystemFailed, exception,
             "MF White List flat file daily refresh of {date} failed on attempt {attempt} on the local file system; next attempt at {nextAttempt}",
-            "date", day.ToIso8601String(), "attempt", attempt, "nextAttempt", FormatInstant(next));
+            "date", day.ToIso8601String(), "attempt", attempt, "nextAttempt", RefreshLogValues.FormatInstant(next));
         LogIfGaveUp(day, attempt, nextDay);
         return next;
     }
@@ -177,7 +152,7 @@ internal sealed class WhiteListFlatFileDailyRefreshService : BackgroundService
 
         _logger.Log(OpenUrzednikLogLevel.Error, RefreshGaveUp, null,
             "MF White List flat file daily refresh of {date} gave up after {attempts} attempts; next attempt at {nextAttempt}",
-            "date", day.ToIso8601String(), "attempts", attempt, "nextAttempt", FormatInstant(nextDay));
+            "date", day.ToIso8601String(), "attempts", attempt, "nextAttempt", RefreshLogValues.FormatInstant(nextDay));
     }
 
     private void LogSucceeded(DateOnly day, int attempt, WhiteListFlatFileRefreshResult result)
@@ -186,28 +161,10 @@ internal sealed class WhiteListFlatFileDailyRefreshService : BackgroundService
         _logger.Log(OpenUrzednikLogLevel.Information, RefreshSucceeded, null,
             "MF White List flat file daily refresh of {date} succeeded on attempt {attempt}: the day came from {source}, with {activeCount} active and {exemptCount} exempt entries; {deletedDays} days deleted",
             [
-                new("date", day.ToIso8601String()), new("attempt", attempt), new("source", SourceName(result.Source)),
+                new("date", day.ToIso8601String()), new("attempt", attempt), new("source", RefreshLogValues.SourceName(result.Source)),
                 new("activeCount", info.ActiveCount), new("exemptCount", info.ExemptCount), new("deletedDays", result.DeletedDays.Count),
             ]);
     }
-
-    // The names the flat-file package's own events use for where a day came from.
-    private static string SourceName(WhiteListFlatFileRefreshSource source) => source switch
-    {
-        WhiteListFlatFileRefreshSource.HotStore => "hot_store",
-        WhiteListFlatFileRefreshSource.Archive => "archive",
-        WhiteListFlatFileRefreshSource.Download => "download",
-        WhiteListFlatFileRefreshSource.PreviousArchive => "previous_archive",
-        WhiteListFlatFileRefreshSource.MinistryArchive => "ministry_archive",
-        _ => "unknown",
-    };
-
-    private static string FormatInstant(DateTimeOffset instant)
-        => instant.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
-
-    // Timers count whole milliseconds (Task.Delay truncates the rest), so a wait shorter than a millisecond would be no wait at all.
-    private static TimeSpan RoundUpToMilliseconds(long ticks)
-        => TimeSpan.FromTicks((ticks + TimeSpan.TicksPerMillisecond - 1) / TimeSpan.TicksPerMillisecond * TimeSpan.TicksPerMillisecond);
 
     private Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken)
 #if NET

@@ -22,7 +22,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         // Assert
         call.Date.ShouldBe(Day);
         call.Date.Kind.ShouldBe(DateTimeKind.Unspecified);
-        _clock.Timers.Count.ShouldBe(0);
+        Clock.Timers.Count.ShouldBe(0);
     }
 
     [Fact]
@@ -33,9 +33,9 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         var wait = await NextTimerAsync();
 
         // Act
-        _clock.Advance(wait - TimeSpan.FromTicks(1));
-        var callsBeforeTheTime = _refresher.Calls.Count;
-        _clock.Advance(TimeSpan.FromTicks(1));
+        Clock.Advance(wait - TimeSpan.FromTicks(1));
+        var callsBeforeTheTime = Refresher.Calls.Count;
+        Clock.Advance(TimeSpan.FromTicks(1));
         var call = await NextCallAsync();
 
         // Assert
@@ -67,7 +67,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
 
         // Act
         var wait = await NextTimerAsync();
-        _clock.Advance(wait);
+        Clock.Advance(wait);
         var call = await NextCallAsync();
 
         // Assert
@@ -83,10 +83,10 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         var first = await NextTimerAsync();
 
         // Act
-        _clock.ShortenTimers = null;
-        _clock.Advance(TimeSpan.FromMinutes(1));
+        Clock.ShortenTimers = null;
+        Clock.Advance(TimeSpan.FromMinutes(1));
         var second = await NextTimerAsync();
-        _clock.Advance(second);
+        Clock.Advance(second);
         var call = await NextCallAsync();
 
         // Assert
@@ -104,8 +104,8 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         // Act
         (await NextCallAsync()).Succeed();
         var steps = await WaitOutAsync(new TimeSpan(12, 5, 0), shortBy: TimeSpan.FromTicks(1));
-        var callsBeforeTheTime = _refresher.Calls.Count;
-        _clock.Advance(TimeSpan.FromTicks(1));
+        var callsBeforeTheTime = Refresher.Calls.Count;
+        Clock.Advance(TimeSpan.FromTicks(1));
         var call = await NextCallAsync();
 
         // Assert: 00:05 on 2019-11-22 in Warsaw, reached an hour at a time.
@@ -126,7 +126,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         {
             var wait = await FailNextAsync(new TestError("not yet"));
             waits.Add(wait);
-            _clock.Advance(wait);
+            Clock.Advance(wait);
         }
 
         var call = await NextCallAsync();
@@ -149,7 +149,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
 
         // Act
         var first = await FailNextAsync(new TestError("not yet"));
-        _clock.Advance(first);
+        Clock.Advance(first);
         var second = await FailNextAsync(new TestError("not yet"));
 
         // Assert
@@ -163,7 +163,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         // Arrange
         await StartAsync(Noon, options => options.MaxRefreshAttempts = 2);
         var first = await FailNextAsync(new TestError("not yet"));
-        _clock.Advance(first);
+        Clock.Advance(first);
 
         // Act
         (await NextCallAsync()).Fail(new TestError("not yet"));
@@ -276,7 +276,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         // Arrange: 23:59 on 2019-11-21 in Warsaw; the attempt fails after 00:05.
         await StartAsync(new DateTimeOffset(2019, 11, 21, 22, 59, 0, TimeSpan.Zero));
         var first = await NextCallAsync();
-        _clock.Advance(TimeSpan.FromMinutes(10));
+        Clock.Advance(TimeSpan.FromMinutes(10));
 
         // Act
         first.Fail(new TestError("not yet"));
@@ -285,7 +285,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         // Assert
         first.Date.ShouldBe(Day);
         second.Date.ShouldBe(Day.AddDays(1));
-        _clock.Timers.Count.ShouldBe(0);
+        Clock.Timers.Count.ShouldBe(0);
     }
 
     [Fact]
@@ -294,7 +294,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         // Arrange: 23:59 on 2019-11-21 in Warsaw; the attempt succeeds after 00:05.
         await StartAsync(new DateTimeOffset(2019, 11, 21, 22, 59, 0, TimeSpan.Zero));
         var first = await NextCallAsync();
-        _clock.Advance(TimeSpan.FromMinutes(10));
+        Clock.Advance(TimeSpan.FromMinutes(10));
 
         // Act
         first.Succeed();
@@ -310,12 +310,12 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         // Arrange: 23:59 on 2019-11-21 in Warsaw; the attempt fails at 00:01.
         await StartAsync(new DateTimeOffset(2019, 11, 21, 22, 59, 0, TimeSpan.Zero));
         var first = await NextCallAsync();
-        _clock.Advance(TimeSpan.FromMinutes(2));
+        Clock.Advance(TimeSpan.FromMinutes(2));
 
         // Act
         first.Fail(new TestError("not yet"));
         var wait = await NextTimerAsync();
-        _clock.Advance(wait);
+        Clock.Advance(wait);
         var second = await NextCallAsync();
 
         // Assert
@@ -381,8 +381,8 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         var beforeTheChange = await NextTimerAsync();
 
         // Act: the clock is set back to 23:00 on 2019-09-21 (CEST), more than 60 days earlier; the hour's timer ends at 00:00 on 2019-09-22.
-        _clock.AdjustTime(new DateTimeOffset(2019, 9, 21, 21, 0, 0, TimeSpan.Zero));
-        _clock.Advance(beforeTheChange);
+        Clock.AdjustTime(new DateTimeOffset(2019, 9, 21, 21, 0, 0, TimeSpan.Zero));
+        Clock.Advance(beforeTheChange);
         var afterTheChange = await WaitOutAsync(TimeSpan.FromMinutes(5));
         var call = await NextCallAsync();
 
@@ -401,14 +401,14 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         var beforeTheChange = await NextTimerAsync();
 
         // Act: the clock is set forward to 05:00 on 2019-11-22; the hour's timer ends at 06:00, past the refresh time.
-        _clock.AdjustTime(new DateTimeOffset(2019, 11, 22, 4, 0, 0, TimeSpan.Zero));
-        _clock.Advance(beforeTheChange);
+        Clock.AdjustTime(new DateTimeOffset(2019, 11, 22, 4, 0, 0, TimeSpan.Zero));
+        Clock.Advance(beforeTheChange);
         var call = await NextCallAsync();
 
         // Assert
         beforeTheChange.ShouldBe(TimeSpan.FromHours(1));
         call.Date.ShouldBe(Day.AddDays(1));
-        _clock.Timers.Count.ShouldBe(0);
+        Clock.Timers.Count.ShouldBe(0);
     }
 
     [Theory]
@@ -422,7 +422,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         // Act
         (await NextCallAsync()).Throw((Exception)Activator.CreateInstance(exceptionType, "The disk is full.")!);
         var wait = await NextTimerAsync();
-        _clock.Advance(wait);
+        Clock.Advance(wait);
         var call = await NextCallAsync();
 
         // Assert
@@ -487,8 +487,8 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
 
         // Assert
         Service.ExecuteTask!.Status.ShouldBe(TaskStatus.RanToCompletion);
-        _refresher.Calls.Count.ShouldBe(0);
-        _logger.Entries.ShouldBeEmpty();
+        Refresher.Calls.Count.ShouldBe(0);
+        Logger.Entries.ShouldBeEmpty();
     }
 
     [Fact]
@@ -504,7 +504,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         // Assert
         call.CancellationToken.IsCancellationRequested.ShouldBeTrue();
         Service.ExecuteTask!.Status.ShouldBe(TaskStatus.RanToCompletion);
-        _logger.Entries.ShouldBeEmpty();
+        Logger.Entries.ShouldBeEmpty();
     }
 
     [Fact]
@@ -524,7 +524,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
     public async Task ExecuteAsync_DefaultSetupOnAContainerWithoutKeyedServices_RefreshesTheUnkeyedRefresher()
     {
         // Arrange: a container that can't resolve by key fails any keyed lookup, even one for a null key.
-        await StartAsync(Noon, scopeFactory: new UnkeyedScopeFactory(_refresher));
+        await StartAsync(Noon, scopeFactory: new UnkeyedScopeFactory(Refresher));
 
         // Act
         var call = await NextCallAsync();
@@ -539,7 +539,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         // Arrange
         var disposals = 0;
         await StartAsync(Noon, configureServices: services => services.AddScoped<IWhiteListFlatFileRefresher>(
-            _ => new DisposableRefresher(_refresher, () => Interlocked.Increment(ref disposals))));
+            _ => new DisposableRefresher(Refresher, () => Interlocked.Increment(ref disposals))));
 
         // Act
         var first = await NextCallAsync();
@@ -547,7 +547,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
         first.Fail(new TestError("not yet"));
         var wait = await NextTimerAsync();
         var disposalsAfterTheAttempt = Volatile.Read(ref disposals);
-        _clock.Advance(wait);
+        Clock.Advance(wait);
         (await NextCallAsync()).Succeed();
         await NextTimerAsync();
 

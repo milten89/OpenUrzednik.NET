@@ -367,8 +367,9 @@ finally
         Directory.Delete(flatFileDiRoot, recursive: true);
 }
 
-// The daily refresh (the hosting package): a default and a keyed hosted service on a clock fixed at 12:00 on 2019-11-21 in Warsaw, past
-// the refresh time, so each refreshes the test day at once and logs it; then they wait for the next day until they are stopped.
+// The daily refresh (the hosting package), each setup with its repair service: a default and a keyed setup on a clock fixed at 12:00 on
+// 2019-11-21 in Warsaw, past the refresh time, so each refreshes the test day at once and logs it; then they wait for the next day until
+// they are stopped.
 var dailyRefreshRoot = Path.Join(Path.GetTempPath(), "oun-aot-flat-file-hosting-" + Guid.NewGuid().ToString("N"));
 try
 {
@@ -399,7 +400,7 @@ try
         await hostedService.StopAsync(CancellationToken.None);
 
     Check("hosting: mf white list flat file default and keyed daily refresh refresh the test day when they start",
-        hostedServices.Count == 2 && refreshed, string.Join(" | ", refreshLogs.Messages));
+        hostedServices.Count == 4 && refreshed, string.Join(" | ", refreshLogs.Messages));
 }
 finally
 {

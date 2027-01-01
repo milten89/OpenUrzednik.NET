@@ -1,11 +1,17 @@
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Hosting;
 
 /// <summary>
-/// The instants of the daily refresh: each day's first attempt and the retries after a failed one. Every value is an absolute instant,
+/// The instants of the daily refresh: each day's first attempt and the retries after a failed one, which the repair of damaged days uses
+/// too. Every value is an absolute instant,
 /// so a wait that ends late (a sleeping machine, a busy thread pool) doesn't push the next ones later.
 /// </summary>
 internal static class RefreshSchedule
 {
+    // The longest single wait: the services read the clock (and the Warsaw date) again at least once an hour, so a clock set back or
+    // forward is picked up within an hour (a timer counts elapsed time, not the clock's), and no wait exceeds a timer's range however
+    // far the clock is set back.
+    private static readonly TimeSpan MaxWait = TimeSpan.FromHours(1);
+
     // RetryDelay is at least 1 minute (600,000,000 ticks) and MaxRetryDelay at most 1 day (864,000,000,000 ticks), as the options'
     // validation checks: 11 doublings take the smallest delay past the largest maximum (1 minute × 2^11 ≈ 34 hours), and the largest
     // delay doubled 11 times (about 1.8 × 10^15 ticks) is far from overflowing a long.
@@ -25,6 +31,23 @@ internal static class RefreshSchedule
 
         // HasValue and GetValueOrDefault, not ??: Stryker's mutant of ?? that keeps its left side, a DateTimeOffset?, can't compile.
         return instant.HasValue ? instant.GetValueOrDefault() : WarsawCalendar.ToWarsawOffset(local.AddHours(1)).GetValueOrDefault();
+    }
+
+    /// <summary>
+    /// The next single wait until <paramref name="next"/>: zero when it has come, else the time left, rounded up to whole milliseconds and
+    /// at most an hour; then read the clock again. Timers count whole milliseconds (<c>Task.Delay</c> truncates the rest), so a wait
+    /// shorter than a millisecond would be no wait at all.
+    /// </summary>
+    /// <param name="next">The instant waited for.</param>
+    /// <param name="now">The time now.</param>
+    internal static TimeSpan NextWait(DateTimeOffset next, DateTimeOffset now)
+    {
+        var remaining = next - now;
+        if (remaining <= TimeSpan.Zero)
+            return TimeSpan.Zero;
+
+        var ticks = Math.Min(remaining.Ticks, MaxWait.Ticks);
+        return TimeSpan.FromTicks((ticks + TimeSpan.TicksPerMillisecond - 1) / TimeSpan.TicksPerMillisecond * TimeSpan.TicksPerMillisecond);
     }
 
     /// <summary>

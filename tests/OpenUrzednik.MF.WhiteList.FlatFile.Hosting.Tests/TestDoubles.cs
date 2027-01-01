@@ -22,7 +22,7 @@ internal sealed class RefreshCall(DateTime date, CancellationToken cancellationT
     public void Succeed(WhiteListFlatFileRefreshSource source = WhiteListFlatFileRefreshSource.Download, int deletedDays = 0)
         => _result.SetResult(OpenUrzednikResult.Success(TestResults.Refreshed(Date, source, deletedDays)));
 
-    public void Fail(OpenUrzednikError error) => _result.SetResult(OpenUrzednikResult.Failure<WhiteListFlatFileRefreshResult>(error));
+    public void Fail(params OpenUrzednikError[] errors) => _result.SetResult(OpenUrzednikResult.Failure<WhiteListFlatFileRefreshResult>(errors));
 
     public void Throw(Exception exception) => _result.SetException(exception);
 
@@ -119,6 +119,47 @@ internal sealed class UnkeyedScopeFactory(IWhiteListFlatFileRefresher refresher,
         {
         }
     }
+}
+
+/// <summary>A hot store that reports the damage the test tells it to; the services never call it otherwise.</summary>
+internal sealed class DamageReportingStore : IWhiteListFlatFileStore, IWhiteListFlatFileDamageSource
+{
+    private EventHandler<WhiteListFlatFileDayDamagedEventArgs>? _dayDamaged;
+
+    public event EventHandler<WhiteListFlatFileDayDamagedEventArgs>? DayDamaged
+    {
+        add
+        {
+            _dayDamaged += value;
+            Subscriptions++;
+        }
+
+        remove
+        {
+            _dayDamaged -= value;
+            Subscriptions--;
+        }
+    }
+
+    public int Subscriptions { get; private set; }
+
+    public void Report(DateTime day)
+        => _dayDamaged?.Invoke(this, new WhiteListFlatFileDayDamagedEventArgs(day, new WhiteListFlatFileBlockDamagedError("A block is damaged.", 4096)));
+
+    public Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> GetDayAsync(DateTime day, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task<OpenUrzednikResult<WhiteListFlatFileMatch>> FindAsync(DateTime day, IReadOnlyList<WhiteListFlatFileHash> hashes, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task<OpenUrzednikResult> ImportAsync(WhiteListFlatFileDay day, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task<OpenUrzednikResult<IReadOnlyList<DateTime>>> ListDaysAsync(CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task<OpenUrzednikResult> DeleteDayAsync(DateTime day, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
 }
 
 /// <summary>One entry of <see cref="RecordingLogger"/>, with its values by name.</summary>
