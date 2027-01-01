@@ -94,9 +94,9 @@ internal abstract class DayLookup(WhiteListFlatFileDayInfo info) : IDisposable
     protected abstract int Contains(WhiteListFlatFileList list, in WhiteListFlatFileHash hash, out long damagedOffset);
 
     // The loops are kept out of the callers, so each store's FindAsync stays small: with them inlined it was one method of the whole
-    // lookup, where the .NET 10 JIT's inlining budget ran out and left calls on the exempt list's path (the exempt hits of #547's benchmark
-    // of 01.01.2027 were slower). Each loop inlines Match, so a candidate costs no call (a call per candidate made the memory store's
-    // 24-candidate batch slower in #547's second run).
+    // lookup, where the .NET 10 JIT's inlining budget ran out and left calls on the exempt list's path, and exempt hits were slower. Each
+    // loop inlines Match, so a candidate makes no call to Match, only its Contains calls: with a call per candidate, the memory store's
+    // 24-candidate batch was slower.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private OpenUrzednikResult<WhiteListFlatFileMatch> Find(ReadOnlySpan<WhiteListFlatFileHash> hashes)
     {

@@ -41,7 +41,7 @@ internal sealed class BlockChecks(BinaryDayLayout layout)
     // Checks the blocks of the mapped bytes [offset, offset + length) (length at least 1) that no lookup checked yet; returns the offset of
     // the first one that doesn't match the table, or NoneDamaged. It answers at once for a range inside one block a lookup checked
     // already, as an index slot nearly always is (#547); the loop takes the rest. Not marked for inlining: forced into both reads of a
-    // lookup, it used up the .NET 10 JIT's inlining budget there and left IsVerified a call (JIT output of #547's review, 01.01.2027).
+    // lookup, it used up the .NET 10 JIT's inlining budget there and left IsVerified a call, and the disk store's lookups were slower.
     internal long Ensure(MappedView view, long offset, int length)
     {
         var first = BlockTable.Of(offset);
