@@ -23,7 +23,7 @@ With issue numbers as arguments, triage only those issues (whatever their Status
 uv run .github/scripts/project.py list --status Triage
 ```
 
-It pages through every item of the project and every open issue of the repository (no limit to outgrow: `gh project item-list --limit 200` left out #575 and #576 at 323 items, #583), leaves out `maintainer-only` issues, and prints each issue with its Seq, Status, Priority, Effort, labels, milestone and parent. An issue whose Status is `-`, or that is marked `not in the project`, was missed by the auto-add workflow; triage it too. If the list is empty (`no open issue with Status Triage …`), say so and stop. For an issue given as an argument, `uv run .github/scripts/project.py show <n>` prints its current fields; `(not in the project)` after its Status means step 5's `triage` adds it first.
+It pages through every item of the project and every open issue of the repository, leaves out `maintainer-only` issues, and prints each issue with its Seq, Status, Priority, Effort, labels, milestone and parent. An issue whose Status is `-`, or that is marked `not in the project`, was missed by the auto-add workflow; triage it too. If the list is empty (`no open issue with Status Triage …`), say so and stop. For an issue given as an argument, `uv run .github/scripts/project.py show <n>` prints its current fields; `(not in the project)` after its Status means step 5's `triage` adds it first.
 
 For each issue, read it in full, including the comments and the issues it links:
 
