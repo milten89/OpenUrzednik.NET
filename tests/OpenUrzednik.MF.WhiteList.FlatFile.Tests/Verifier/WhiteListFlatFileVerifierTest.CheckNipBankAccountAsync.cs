@@ -31,6 +31,34 @@ public sealed partial class WhiteListFlatFileVerifierTest
         results.ShouldBe(pairs.Select(pair => new WhiteListFlatFileCheckResult(pair.Status, pair.VirtualAccount, Day)).ToList());
     }
 
+    [Fact]
+    public async Task CheckNipBankAccountAsync_AppStoreReturnsWithAnAsyncLocalChanged_KeepsItOutOfItsNextCall()
+    {
+        // Arrange: a store whose methods aren't async and leave an AsyncLocal changed when they return, as one that starts an activity
+        // for its task to end leaves Activity.Current.
+        var ambient = new AsyncLocal<string?>();
+        var seen = new List<string?>();
+        var store = Substitute.For<IWhiteListFlatFileStore>();
+        store.GetDayAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(_ => Answer(DayInfo));
+        store.FindAsync(Arg.Any<DateTime>(), Arg.Any<IReadOnlyList<WhiteListFlatFileHash>>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Answer(WhiteListFlatFileMatch.None));
+        var sut = CreateSut(store);
+
+        // Act
+        var result = await sut.CheckNipBankAccountAsync("1810004094", "38102055610000320209756141", Day, Token);
+
+        // Assert: the day's info, the exact hash, then the mask's candidate.
+        result.Value.VatStatus.ShouldBeNull();
+        seen.ShouldBe([null, null, null]);
+
+        Core.OpenUrzednikResult<T> Answer<T>(T value)
+        {
+            seen.Add(ambient.Value);
+            ambient.Value = "the store's";
+            return Core.OpenUrzednikResult.Success(value);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(MinistryTestPairs.Virtual), MemberType = typeof(MinistryTestPairs))]
     public async Task CheckNipBankAccountAsync_AccountWithInvalidCheckDigits_IsLookedUp(string nip, string account)

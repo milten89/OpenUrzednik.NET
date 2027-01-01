@@ -31,6 +31,13 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
 {
     private readonly IWhiteListFlatFileStore _store;
+
+    // Whether the store is one of this package's. Such a store leaves the caller's ExecutionContext as it was, so its call needs no async
+    // method around it, and its completed task is used as it is (#631). A method of an app's own store that isn't async may return with
+    // an AsyncLocal changed, e.g. Activity.Current set to an activity its task ends later: the async method around the call
+    // (GetDayInAppStoreAsync, FindInAppStoreAsync) keeps that out of the rest of the check, whose later store calls and metrics would
+    // else land under that activity.
+    private readonly bool _storeIsBuiltIn;
     private readonly WhiteListFlatFileOperations _operations;
     private readonly int _maskCandidateParallelism;
 
@@ -63,6 +70,7 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
         options?.Validate();
 
         _store = store;
+        _storeIsBuiltIn = store is WhiteListFlatFileDiskStore or WhiteListFlatFileMemoryStore;
         _maskCandidateParallelism = ProfileDefaults.MaxMaskCandidateThreads(options ?? new WhiteListFlatFileOptions(), Environment.ProcessorCount);
         _operations = new WhiteListFlatFileOperations(
             new ClientTelemetry(telemetry?.Logger, telemetry?.TraceSource, WhiteListFlatFileTelemetry.SourceName, telemetry?.Metrics),
@@ -198,10 +206,38 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
         return OpenUrzednikResult.Success(new WhiteListFlatFileCheckResult(status, virtualAccount, day.ToPublicDate()));
     }
 
-    private async Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> GetDayAsync(string operation, DateOnly day, IOpenUrzednikSpan span,
+    /// <summary>
+    /// The day's info from the store, checked (<see cref="DayInfoCheck"/>); a failure is logged and recorded on the span. A built-in
+    /// store's completed task is returned itself when its info passes (#631).
+    /// </summary>
+    internal Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> GetDayAsync(string operation, DateOnly day, IOpenUrzednikSpan span,
         CancellationToken cancellationToken)
     {
-        var info = await _store.GetDayAsync(day.ToPublicDate(), cancellationToken).ConfigureAwait(false);
+        if (!_storeIsBuiltIn)
+            return GetDayInAppStoreAsync(operation, day, span, cancellationToken);
+
+        var answer = _store.GetDayAsync(day.ToPublicDate(), cancellationToken);
+        if (answer.Status != TaskStatus.RanToCompletion)
+            return GetDayLaterAsync(operation, day, answer, span);
+
+#pragma warning disable CA1849 // The task ran to completion, so its Result is there; awaiting it is what would allocate the second task (#631).
+        var info = DayInfo(operation, day, answer.Result, span);
+#pragma warning restore CA1849
+        return info.IsSuccess ? answer : Task.FromResult(info);
+    }
+
+    private async Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> GetDayInAppStoreAsync(string operation, DateOnly day, IOpenUrzednikSpan span,
+        CancellationToken cancellationToken)
+        => DayInfo(operation, day, await _store.GetDayAsync(day.ToPublicDate(), cancellationToken).ConfigureAwait(false), span);
+
+    private async Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> GetDayLaterAsync(string operation, DateOnly day,
+        Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> answer, IOpenUrzednikSpan span)
+        => DayInfo(operation, day, await answer.ConfigureAwait(false), span);
+
+    // The store's answer, or the verifier's failure when the store failed or gave an info that doesn't fit the day.
+    private OpenUrzednikResult<WhiteListFlatFileDayInfo> DayInfo(string operation, DateOnly day, OpenUrzednikResult<WhiteListFlatFileDayInfo> info,
+        IOpenUrzednikSpan span)
+    {
         if (info.IsFailure)
             return OpenUrzednikResult.Failure<WhiteListFlatFileDayInfo>(StoreFailure(operation, info.Errors, day, span));
 
@@ -213,12 +249,37 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
         return info;
     }
 
-    private async Task<OpenUrzednikResult<WhiteListFlatFileMatch>> FindAsync(string operation, DateOnly day, WhiteListFlatFileHash[] hashes,
+    /// <summary>
+    /// The store's match of the candidates; a failure is logged and recorded on the span. A built-in store's completed task is returned
+    /// itself when it isn't a failure (#631).
+    /// </summary>
+    internal Task<OpenUrzednikResult<WhiteListFlatFileMatch>> FindAsync(string operation, DateOnly day, WhiteListFlatFileHash[] hashes,
         IOpenUrzednikSpan span, CancellationToken cancellationToken)
     {
-        var found = await _store.FindAsync(day.ToPublicDate(), hashes, cancellationToken).ConfigureAwait(false);
-        return found.IsFailure ? OpenUrzednikResult.Failure<WhiteListFlatFileMatch>(StoreFailure(operation, found.Errors, day, span)) : found;
+        if (!_storeIsBuiltIn)
+            return FindInAppStoreAsync(operation, day, hashes, span, cancellationToken);
+
+        var answer = _store.FindAsync(day.ToPublicDate(), hashes, cancellationToken);
+        if (answer.Status != TaskStatus.RanToCompletion)
+            return FindLaterAsync(operation, day, answer, span);
+
+#pragma warning disable CA1849 // The task ran to completion, so its Result is there; awaiting it is what would allocate the second task (#631).
+        var found = Match(operation, day, answer.Result, span);
+#pragma warning restore CA1849
+        return found.IsSuccess ? answer : Task.FromResult(found);
     }
+
+    private async Task<OpenUrzednikResult<WhiteListFlatFileMatch>> FindInAppStoreAsync(string operation, DateOnly day, WhiteListFlatFileHash[] hashes,
+        IOpenUrzednikSpan span, CancellationToken cancellationToken)
+        => Match(operation, day, await _store.FindAsync(day.ToPublicDate(), hashes, cancellationToken).ConfigureAwait(false), span);
+
+    private async Task<OpenUrzednikResult<WhiteListFlatFileMatch>> FindLaterAsync(string operation, DateOnly day,
+        Task<OpenUrzednikResult<WhiteListFlatFileMatch>> answer, IOpenUrzednikSpan span)
+        => Match(operation, day, await answer.ConfigureAwait(false), span);
+
+    // The store's answer, or the verifier's failure when the store failed.
+    private OpenUrzednikResult<WhiteListFlatFileMatch> Match(string operation, DateOnly day, OpenUrzednikResult<WhiteListFlatFileMatch> found, IOpenUrzednikSpan span)
+        => found.IsFailure ? OpenUrzednikResult.Failure<WhiteListFlatFileMatch>(StoreFailure(operation, found.Errors, day, span)) : found;
 
     // A day the store doesn't have becomes the verifier's own error; any other error of the store is returned as it is. Logged while
     // the operation's span is current (ADR-0015), with the day and the code only.
