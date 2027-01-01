@@ -1,8 +1,8 @@
-"""A fake `gh` for the section W edge tests of .github/scripts/project.py: it answers `gh repo view`, `gh pr checks` and the GraphQL
-operations project.py sends (`gh api graphql --input -`, by operation name) from a state file, and applies the mutations to it.
+"""A fake `gh` for the section W edge tests of .github/scripts/project.py: it answers `gh repo view`, `gh pr view`, `gh pr checks` and the
+GraphQL operations project.py sends (`gh api graphql --input -`, by operation name) from a state file, and applies the mutations to it.
 
-An issue's `prs` in the state file are the PRs that close it, each {"number", "checks"} and, when it isn't open and ready, "state" or
-"draft". `checks` is a bucket per check, the first one CodeQL's (null: that check isn't registered). ClosingPrs answers them in pages of
+An issue's `prs` in the state file are the PRs that close it, each {"number", "checks"} and, when it isn't open, ready and free of
+conflicts, "state", "draft", "mergeable" or "merge_state" (GitHub's mergeable and mergeStateStatus). `checks` is a bucket per check, the first one CodeQL's (null: that check isn't registered). ClosingPrs answers them in pages of
 COMMENT_PAGE, whatever their state. `gh pr checks` exits as gh does: 1 without output for no checks, 1 when one failed, 8 on a pending one.
 
 Files in $WDIR: state.json (the repository, the project and the issues; edge-tests.sh writes it), calls (a line per call:
@@ -59,10 +59,18 @@ def main() -> None:
     if args[:2] == ["repo", "view"]:
         print(state["repo"])
         return
-    if args[:2] == ["pr", "checks"]:
+    if args[:2] in (["pr", "view"], ["pr", "checks"]):
         with (WDIR / "calls").open("a", encoding="utf-8") as calls:
-            calls.write(f"PrChecks {args[2]}\n")
-        buckets = next(pr["checks"] for issue in state["issues"].values() for pr in issue.get("prs", []) if str(pr["number"]) == args[2])
+            calls.write(f"Pr{args[1].capitalize()} {args[2]}\n")
+        pr = next(pr for issue in state["issues"].values() for pr in issue.get("prs", []) if str(pr["number"]) == args[2])
+        if args[1] == "view":
+            if switch("fail") == "PrView":
+                print("error connecting to api.github.com", file=sys.stderr)
+                sys.exit(1)
+            print(json.dumps({"number": pr["number"], "state": pr.get("state", "OPEN"), "isDraft": pr.get("draft", False), "baseRefName": "develop",
+                              "mergeable": pr.get("mergeable", "MERGEABLE"), "mergeStateStatus": pr.get("merge_state", "BLOCKED")}))
+            return
+        buckets = pr["checks"]
         if not buckets or switch("fail") == "PrChecks":
             print("no checks reported on the 'x' branch" if not buckets else "error connecting to api.github.com", file=sys.stderr)
             sys.exit(1)

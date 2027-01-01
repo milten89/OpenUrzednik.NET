@@ -1744,7 +1744,7 @@ wbusy() { local d; d=$(wcase "$1"); wset "$d" "[s['issues'][n].update(status='In
 wfull() { local out; rm -f "$1/calls"; out=$(wrun "$@" 2>&1); [ $? = 1 ] && grep -q '^REFUSED: 3 issues In progress hold a slot, and the limit is 3:$' <<< "$out" && [ "$(wwrites "$1")" = 0 ] && grep '^  #' <<< "$out"; }
 d=$(wbusy two '[]'); wset "$d" 's["issues"]["3"]["status"] = "Backlog"'
 expect "W19 project start: two issues In progress leave a slot, so the third starts" 0 "^set Status In progress$" wrun "$d" start 8
-expect "W19b project start: ... without reading any PR (below the limit)" 0 "" bash -c "grep -q '^Items ' '$d/calls' && ! grep -qE '^(ClosingPrs|PrChecks) ' '$d/calls'"
+expect "W19b project start: ... without reading any PR (below the limit)" 0 "" bash -c "grep -q '^Items ' '$d/calls' && ! grep -qE '^(ClosingPrs|PrView|PrChecks) ' '$d/calls'"
 expect "W19c project start: ... and the fourth is refused, naming each issue that holds a slot and why, with nothing written" 0 "^  #8 \(open\) Blocker: no open PR closes it$" wfull "$d" start 9
 expect "W19d project status: an issue already In progress isn't refused when every slot is taken" 0 "^Status In progress already$" wrun "$d" status 8 "in progress"
 expect "W19e project start: ... nor by start" 0 "^Status In progress already$" wrun "$d" start 8
@@ -1768,13 +1768,19 @@ PR #101 isn't green: 1 passed, 1 failed|[{"number": 101, "checks": ["pass", "fai
 PR #101 isn't green: 1 passed, 1 cancelled|[{"number": 101, "checks": ["pass", "cancel"]}]
 PR #101 isn't green: 2 skipped|[{"number": 101, "checks": ["skipping", "skipping"]}]
 PR #101 isn't green: no checks · CodeQL not finished|[{"number": 101, "checks": []}]
+PR #101 conflicts with develop|[{"number": 101, "mergeable": "CONFLICTING", "merge_state": "DIRTY", "checks": ["pass", "pass"]}]
+PR #101 conflicts with develop|[{"number": 101, "mergeable": "UNKNOWN", "merge_state": "DIRTY", "checks": ["pass"]}]
+GitHub doesn't know yet whether PR #101 conflicts with its base .*|[{"number": 101, "mergeable": "UNKNOWN", "merge_state": "UNKNOWN", "checks": ["pass", "pass"]}]
 no open PR closes it|[{"number": 101, "state": "MERGED", "checks": ["pass"]}, {"number": 102, "state": "CLOSED", "checks": ["pass"]}]
 PR #101 is a draft; PR #102 isn't green: 1 passed, 1 failed|[{"number": 101, "draft": true, "checks": ["pass"]}, {"number": 102, "checks": ["pass", "fail"]}]
 CASES
 d=$(wbusy nocodeql '[{"number": 101, "checks": [null, "pass"]}]')
 expect "W20d project start: ... a PR whose CodeQL check isn't registered yet (right after a push) isn't green" 0 "^  #3 \(open\) Triaged: PR #101 isn't green: 1 passed · CodeQL not finished$" wfull "$d" start 8
-d=$(wbusy labels '[]'); wset "$d" '[s["issues"][n].update(status="Backlog") for n in "12"]; [s["issues"][n].update(status="In progress") for n in "56"]'
-expect "W20e project start: a maintainer-only and a closed issue with Status In progress hold a slot too" 0 "^  #6 \(closed\) Closed: no open PR closes it$" wfull "$d" start 8
+d=$(wbusy labels '[]'); wset "$d" 's["issues"]["1"]["status"] = "Backlog"; [s["issues"][n].update(status="In progress") for n in "56"]'
+expect "W20e project start: a closed issue with Status In progress holds a slot too" 0 "^  #6 \(closed\) Closed: no open PR closes it$" wfull "$d" start 8
+expect "W20h project start: ... and a maintainer-only one In progress isn't listed in the refusal" 0 "" bash -c "$(declare -f wrun wwrites wfull); work='$work' pj='$pj'; out=\$(wfull '$d' start 8) && [ \"\$(awk '{printf \"%s \", \$1}' <<< \"\$out\")\" = '#2 #3 #6 ' ]"
+wset "$d" 's["issues"]["6"]["status"] = "Done"'
+expect "W20i project start: ... nor counted: two issues and a maintainer-only one In progress leave a slot" 0 "^set Status In progress$" wrun "$d" start 8
 d=$(wbusy unseen '[]'); wset "$d" 's["issues"]["3"]["status"] = "Backlog"; s["pull_request"] = "In progress"'
 expect "W20f project start: a pull request with Status In progress isn't an issue, so it holds no slot" 0 "^would set Status In progress: " wrun "$d" start 8 --dry-run
 wset "$d" 's["unseen"] = "In progress"'
@@ -1783,7 +1789,7 @@ expect "W20g project start: ... but an item In progress that the token can't see
 d=$(wcase manybusy); wset "$d" 's["issues"].update({str(n): {"title": f"Item {n}", "item": f"PVTI{n}", "status": "In progress" if n > 336 else "Backlog"} for n in range(100, 340)})'
 expect "W21 project start: issues In progress past the first 100 items count" 0 "^  #339 \(open\) Item 339: no open PR closes it$" wfull "$d" start 8
 d=$(wbusy unread '[{"number": 101, "checks": ["pass"]}]')
-for op in Items ClosingPrs; do
+for op in Items ClosingPrs PrView; do
   echo "$op" > "$d/fail"
   expect "W21b project start and status: a failed $op read exits 3, with nothing written" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; for c in 'start 8' 'start 8 --dry-run' 'status 8 in\ progress'; do eval \"wrun '$d' \$c\"; [ \$? = 3 ] || exit 1; done; [ \"\$(wwrites '$d')\" = 0 ]"
 done

@@ -31,12 +31,13 @@ Refused, before anything is written: an issue labelled maintainer-only (every co
 status), Status Done (a merged PR's Closes line closes the issue; the maintainer sets Done by hand), and `start` of an issue whose
 Status isn't Ready or that an open issue blocks (when the maintainer decides it starts anyway, `status <n> "In progress"` is their
 override; the limit below still applies to it).
-At most MAX_IN_PROGRESS issues hold a slot: an issue with Status In progress holds one until an open PR that closes it isn't a draft and
-has every check in and passed (or skipped; pr_status.py's Checks.green), which is when the PR is ready for the maintainer. With every
-slot taken, `start` refuses, and so does any other command that would set In progress (`status`, `triage`, `new`), also on a dry run;
-the refusal lists the issues that hold a slot and why. An issue that is In progress already isn't checked again. Every item of the
-project counts, whatever its labels, state or repository. When the items or a PR can't be read, nothing is set (exit 3, or the PR's
-issue counts). Lifting the limit is the maintainer's: no option does it.
+At most MAX_IN_PROGRESS issues hold a slot: an issue with Status In progress holds one until an open PR that closes it isn't a draft,
+doesn't conflict with its base (not known yet, GitHub's UNKNOWN, counts as a conflict) and has every check in and passed (or skipped;
+pr_status.py's Checks.green), which is when the PR is ready for the maintainer. A conflict that comes later takes the slot again. With
+every slot taken, `start` refuses, and so does any other command that would set In progress (`status`, `triage`, `new`), also on a dry
+run; the refusal lists the issues that hold a slot and why. An issue that is In progress already isn't checked again. Every issue in the
+project counts, closed ones and other repositories' too, except those labelled maintainer-only (the maintainer's own tasks). When the
+items or a PR can't be read, nothing is set (exit 3, or the PR's issue counts). Lifting the limit is the maintainer's: no option does it.
 `list` reads every item of the project (and, with Triage or no --status, every open issue of the repository) page by page, and
 filters them itself (open, this repository, the Status, maintainer-only), so the project's size or GitHub's search can't drop an
 issue from it; a last line names the closed issues of the Statuses asked for whose Status isn't Done. Labels and open milestones
@@ -668,8 +669,13 @@ def item_status(node: dict[str, Any]) -> str | None:
     return next((v.get("name") for v in node["fieldValues"]["nodes"] if v and (v.get("field") or {}).get("name") == STATUS_FIELD), None)
 
 
+def is_maintainer_only(content: dict[str, Any]) -> bool:
+    return any(label["name"].casefold() == MAINTAINER_ONLY.casefold() for label in content["labels"]["nodes"])
+
+
 def slot_reason(content: dict[str, Any]) -> str | None:
-    """Why an In progress issue holds a slot, or None when a PR that closes it is ready for the maintainer: open, not a draft, green."""
+    """Why an In progress issue holds a slot, or None when a PR that closes it is ready for the maintainer: open, not a draft, without
+    a conflict with its base, green."""
     owner, _, name = content["repository"]["nameWithOwner"].partition("/")
     repo, number = Repo(owner, name), content["number"]
     reasons: list[str] = []
@@ -680,7 +686,15 @@ def slot_reason(content: dict[str, Any]) -> str | None:
         if pr["isDraft"]:
             reasons.append(f"PR #{pr['number']} is a draft")
             continue
-        checks = pr_status.read_checks(str(pr["number"]), pr["repository"]["nameWithOwner"])
+        where = (str(pr["number"]), pr["repository"]["nameWithOwner"])
+        details = pr_status.read_pr(*where)
+        if pr_status.conflicts(details):
+            reasons.append(f"PR #{pr['number']} conflicts with {details.get('baseRefName') or 'its base'}")
+            continue
+        if details.get("mergeable") != "MERGEABLE":  # UNKNOWN: GitHub works it out after a push to either branch, when it is asked
+            reasons.append(f"GitHub doesn't know yet whether PR #{pr['number']} conflicts with its base (try again in a minute)")
+            continue
+        checks = pr_status.read_checks(*where)
         if checks.green:
             return None
         reasons.append(f"PR #{pr['number']} isn't green: {checks.progress()}")
@@ -698,7 +712,8 @@ def refuse_over_limit(ctx: Context, wanted: str | None, current: str | None = No
     variables = {"login": ctx.project.owner, "number": ctx.project.number}
     items = [node.get("content") for node in pages(ITEMS_QUERY, variables, ctx.project_items) if item_status(node) == IN_PROGRESS]
     # null is an item the token can't see: it may be an issue, so it counts. {} is a pull request or a draft issue.
-    items = [content for content in items if content is None or "number" in content]
+    items = [content for content in items
+             if content is None or ("number" in content and not is_maintainer_only(content))]
     if len(items) < MAX_IN_PROGRESS:
         return
     held: list[str] = []
@@ -708,7 +723,7 @@ def refuse_over_limit(ctx: Context, wanted: str | None, current: str | None = No
             held.append(f"  {issue_ref(content)} {content['title'] if content else ''}: {reason}")
     if len(held) >= MAX_IN_PROGRESS:
         raise Refused(f"{len(held)} issues {IN_PROGRESS} hold a slot, and the limit is {MAX_IN_PROGRESS}:\n" + "\n".join(held)
-                      + "\nA slot is free once an issue's PR is open, not a draft and green; only the maintainer lifts the limit")
+                      + "\nA slot is free once an issue's PR is open, not a draft, without conflicts and green; only the maintainer lifts the limit")
 
 
 def cmd_show(args: argparse.Namespace, ctx: Context) -> int:
@@ -732,8 +747,7 @@ def cmd_ready(args: argparse.Namespace, ctx: Context) -> int:
         # The item query filters on these too; checked again here, so a change of the query (or of GitHub's search) can't
         # list a closed, maintainer-only or not-Ready issue as one to start.
         status = item_status(node)
-        labels = [label["name"].casefold() for label in content["labels"]["nodes"]]
-        if content.get("state") != "OPEN" or status != READY or MAINTAINER_ONLY.casefold() in labels:
+        if content.get("state") != "OPEN" or status != READY or is_maintainer_only(content):
             continue
         seq = next((v["number"] for v in values if (v.get("field") or {}).get("name") == SEQ_FIELD), None)
         priority = next((v["issueFieldValue"]["name"] for v in values if v.get("issueFieldValue")
@@ -761,7 +775,7 @@ def cmd_list(args: argparse.Namespace, ctx: Context) -> int:
     untriaged = not statuses or TRIAGE in statuses
 
     def shown(content: dict[str, Any]) -> bool:
-        return args.all or not any(n["name"].casefold() == MAINTAINER_ONLY.casefold() for n in content["labels"]["nodes"])
+        return args.all or not is_maintainer_only(content)
 
     def wanted(content: dict[str, Any]) -> bool:
         return content.get("state") == "OPEN" and shown(content)
