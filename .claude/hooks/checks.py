@@ -26,9 +26,11 @@
               once when the same failing tree comes back, and then lets the agent report. Other agent types are never touched,
               and the main session's `stop` is unchanged.
   read-only-bash   PreToolUse on Bash, in the frontmatter of the read-only agents only (the reviewer and the designer, #571;
-              `reviewer-bash` is its old name, still accepted): read-only git commands, `gh issue view <n>` and a curl GET of a
-              dotnet/ file at a commit or of a code.claude.com/docs or learn.microsoft.com page pass; any other command is denied, so
-              the agent stays read-only with Bash. It fails closed when it runs: unreadable input is denied, its command turns a
+              `reviewer-bash` is its old name, still accepted): read-only git commands,
+              `uv run .github/scripts/project.py show <n> --json` (the issue, #640; only that command and the relative path, so the
+              cwd's script runs, never a reviewed worktree's), its fallback `gh issue view <n>`, and a curl GET of a dotnet/ file at a
+              commit or of a code.claude.com/docs or learn.microsoft.com page pass; any other command is denied, so the agent stays
+              read-only with Bash. It fails closed when it runs: unreadable input is denied, its command turns a
               failing launcher into exit 2 (a block), and it has onFailure block. It doesn't run when Claude Code skips the agent's
               frontmatter hooks (an untrusted folder, a `-p` session): the agent's Bash is unrestricted there.
 
@@ -87,7 +89,10 @@ READ_ONLY_GIT = re.compile(r"^(?:git (?:-C (?!-)\S+ )?(?:diff|log|show|status|me
 # Options that write a file or run a configured program. Git accepts any unambiguous prefix of a long option, so a word that is a
 # prefix of one of these (--out, --ext) counts too.
 WRITING_OPTIONS = ("output", "ext-diff", "textconv")
-ISSUE_VIEW = re.compile(r"^gh issue view \d+(?: --comments(?: -R [\w.-]+/[\w.-]+)?| -R [\w.-]+/[\w.-]+(?: --comments)?)?$")  # the spec the agent reads itself
+# The issue the agent reads itself: its fields, body and comments as JSON. The path is relative on purpose: it runs the script of the
+# agent's cwd (the main checkout), while a path into a worktree would run the code of the branch under review.
+ISSUE_SHOW = re.compile(r"^uv run \.github/scripts/project\.py show [0-9]+ --json(?: --repo \w[\w.-]*/[\w.-]+)?$")
+ISSUE_VIEW = re.compile(r"^gh issue view \d+(?: --comments(?: -R [\w.-]+/[\w.-]+)?| -R [\w.-]+/[\w.-]+(?: --comments)?)?$")  # its fallback: needs no `project` scope
 CURL = r"curl (?:-s|-sL|-Ls|-s -L|-L -s) "  # no other option: nothing that writes a file or sends data
 RUNTIME_FILE = re.compile(r"^" + CURL + r"https://raw\.githubusercontent\.com/dotnet/[\w.-]+/[0-9a-f]{40}/[\w./-]+$")
 DOC_PAGE = re.compile(r"^" + CURL + r"https://(?:code\.claude\.com/docs|learn\.microsoft\.com)/[\w./%-]+$")  # the docs CLAUDE.md sends agents to
@@ -428,16 +433,16 @@ def writes_or_runs(command: str) -> bool:
 
 
 def read_only_bash(event: dict) -> int:
-    """A read-only agent (the reviewer, the designer): pass one read-only git command, `gh issue view`, or a GET of a dotnet/ file or
-    a docs page; deny the rest."""
+    """A read-only agent (the reviewer, the designer): pass one read-only git command, `project.py show <n> --json`, `gh issue view`,
+    or a GET of a dotnet/ file or a docs page; deny the rest."""
     command = str((event.get("tool_input") or {}).get("command") or "").strip()
     git_ok = bool(READ_ONLY_GIT.match(command)) and not SHELL_SYNTAX.search(command) and not writes_or_runs(command)
-    if git_ok or RUNTIME_FILE.match(command) or DOC_PAGE.match(command) or ISSUE_VIEW.match(command):
+    if git_ok or RUNTIME_FILE.match(command) or DOC_PAGE.match(command) or ISSUE_SHOW.match(command) or ISSUE_VIEW.match(command):
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                                  "permissionDecisionReason": "a read-only command"}}))
         return 0
     return deny("This agent is read-only: Bash runs only `git diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame`, "
-                "`gh issue view <n> [--comments]`, `git fetch origin|upstream`, each optionally after `git -C <path>` (no quotes or other shell syntax, no --output), and `curl -s` (or `-sL`) of `https://raw.githubusercontent.com/dotnet/<repo>/<40-hex commit>/<path>`, `https://code.claude.com/docs/<page>` or `https://learn.microsoft.com/<page>`. "
+                "`git fetch origin|upstream`, each optionally after `git -C <path>` (no quotes or other shell syntax, no --output), `uv run .github/scripts/project.py show <n> --json [--repo <owner>/<name>]` (from the main checkout, no `cd` and no other path), `gh issue view <n> [--comments]`, and `curl -s` (or `-sL`) of `https://raw.githubusercontent.com/dotnet/<repo>/<40-hex commit>/<path>`, `https://code.claude.com/docs/<page>` or `https://learn.microsoft.com/<page>`. "
                 "Use Read, Grep and Glob for files; report what needs more.")
 
 

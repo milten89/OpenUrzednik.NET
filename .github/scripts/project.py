@@ -5,6 +5,7 @@
 
 Usage (from anywhere in the repository; needs gh, signed in with the `project` scope: `gh auth refresh -s project`):
     uv run .github/scripts/project.py show <n>              # type, Priority, Effort, Seq, Status, labels, milestone, parent, blockers
+    uv run .github/scripts/project.py show <n> --json       # the same as one JSON object, with the author, body and every comment
     uv run .github/scripts/project.py ready                 # Ready issues without maintainer-only, by Priority, then Seq; open blockers
     uv run .github/scripts/project.py list [--status S]... [--all]   # open issues by Seq; with Triage or no --status also those
                                                             # without a Status or outside the project; --all keeps maintainer-only
@@ -34,6 +35,9 @@ override).
 filters them itself (open, this repository, the Status, maintainer-only), so the project's size or GitHub's search can't drop an
 issue from it; a last line names the closed issues of the Statuses asked for whose Status isn't Done. Labels and open milestones
 are read past their first 100 too.
+`show --json` is for agents: it prints only the JSON, after everything is read, so a failure leaves stdout empty. Every key is always
+there (null, "", [] or {} when the issue has no such value; an author is null when the account is deleted), `date` is when the issue or
+the comment was created, and `otherFields` holds the issue fields other than Priority and Effort, by name.
 Exit codes: 0 done, 1 refused or a value didn't hold, 2 a usage error (also an unknown name or an unreadable file), 3 gh failed.
 """
 
@@ -101,7 +105,8 @@ class UsageError(Exception):
 OPERATION = re.compile(r"^\s*(?:query|mutation)\s+(\w+)")
 
 ISSUE_QUERY = """query Issue($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
-  issue(number: $number) { id number title url state issueType { name } labels(first: 100) { nodes { name } } milestone { title }
+  issue(number: $number) { id number title url state author { login } createdAt body
+    issueType { name } labels(first: 100) { nodes { name } } milestone { title }
     parent { number title state } blockedBy(first: 50) { nodes { number title state } }
     issueFieldValues(first: 20) { nodes {
       ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } }
@@ -110,6 +115,11 @@ ISSUE_QUERY = """query Issue($owner: String!, $name: String!, $number: Int!) { r
       fieldValues(first: 30) { nodes {
         ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2FieldCommon { name } } }
         ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { name } } } } } } } } } }"""
+
+# GitHub returns the comments oldest first.
+COMMENTS_QUERY = """query Comments($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) {
+  issue(number: $number) { comments(first: 100, after: $after) { pageInfo { hasNextPage endCursor }
+    nodes { author { login } createdAt body } } } } }"""
 
 ISSUE_ID_QUERY = """query IssueId($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
   issue(number: $number) { id number } } }"""
@@ -326,6 +336,9 @@ class Issue:
     title: str = ""
     url: str = ""
     state: str = "OPEN"
+    author: str | None = None
+    date: str = ""
+    body: str = ""
     type: str | None = None
     labels: list[str] = field(default_factory=list)
     milestone: str | None = None
@@ -344,12 +357,17 @@ class Issue:
         return any(label.casefold() == name.casefold() for label in self.labels)
 
 
-def read_issue(repo: Repo, project: tuple[str, int], number: int) -> Issue:
-    data = graphql(ISSUE_QUERY, {"owner": repo.owner, "name": repo.name, "number": number})
+def issue_node(data: dict[str, Any], repo: Repo, number: int) -> dict[str, Any]:
     node = repository(data, repo).get("issue")
     if not node:
         raise UsageError(f"no issue #{number} in {repo.full}")
+    return node
+
+
+def read_issue(repo: Repo, project: tuple[str, int], number: int) -> Issue:
+    node = issue_node(graphql(ISSUE_QUERY, {"owner": repo.owner, "name": repo.name, "number": number}), repo, number)
     issue = Issue(number=node["number"], id=node["id"], title=node["title"], url=node["url"], state=node["state"],
+                  author=(node.get("author") or {}).get("login"), date=node["createdAt"], body=node["body"],
                   type=(node.get("issueType") or {}).get("name"), labels=[n["name"] for n in node["labels"]["nodes"]],
                   milestone=(node.get("milestone") or {}).get("title"), parent=node.get("parent"),
                   blockers=list(node["blockedBy"]["nodes"]))
@@ -370,10 +388,14 @@ def read_issue(repo: Repo, project: tuple[str, int], number: int) -> Issue:
 
 
 def issue_id(repo: Repo, number: int) -> str:
-    node = repository(graphql(ISSUE_ID_QUERY, {"owner": repo.owner, "name": repo.name, "number": number}), repo).get("issue")
-    if not node:
-        raise UsageError(f"no issue #{number} in {repo.full}")
-    return node["id"]
+    return issue_node(graphql(ISSUE_ID_QUERY, {"owner": repo.owner, "name": repo.name, "number": number}), repo, number)["id"]
+
+
+def read_comments(repo: Repo, number: int) -> list[dict[str, Any]]:
+    """Every comment of the issue, oldest first."""
+    nodes = pages(COMMENTS_QUERY, {"owner": repo.owner, "name": repo.name, "number": number},
+                  lambda data: issue_node(data, repo, number)["comments"])
+    return [{"author": (n.get("author") or {}).get("login"), "date": n["createdAt"], "body": n["body"]} for n in nodes]
 
 
 # ---------- output ----------
@@ -388,16 +410,31 @@ def issue_ref(item: dict[str, Any] | None) -> str:
     return f"#{item['number']} ({str(item.get('state', '?')).lower()})" if item else "-"
 
 
+def other_fields(issue: Issue) -> dict[str, str]:
+    """The issue fields other than Priority and Effort (Target date): name -> value."""
+    return {name: value for name, value in issue.fields.items() if name not in (PRIORITY_FIELD, EFFORT_FIELD)}
+
+
 def print_issue(issue: Issue) -> None:
     print(f"#{issue.number} {issue.title} ({issue.state.lower()})")
     print(f"  {issue.url}")
-    extra = "".join(f" · {name} {value}" for name, value in issue.fields.items() if name not in (PRIORITY_FIELD, EFFORT_FIELD))
+    extra = "".join(f" · {name} {value}" for name, value in other_fields(issue).items())
     print(f"  type {issue.type or '-'} · {PRIORITY_FIELD} {issue.fields.get(PRIORITY_FIELD, '-')} · {EFFORT_FIELD} "
           f"{issue.fields.get(EFFORT_FIELD, '-')}{extra} · {SEQ_FIELD} {seq_text(issue.seq)} · {STATUS_FIELD} "
           f"{issue.status or '-'}{'' if issue.item_id else ' (not in the project)'}")
     blockers = ", ".join(issue_ref(b) for b in issue.blockers) or "-"
     print(f"  labels {', '.join(issue.labels) or '-'} · milestone {issue.milestone or '-'} · parent {issue_ref(issue.parent)}"
           f" · blocked by {blockers}")
+
+
+def issue_json(issue: Issue, comments: list[dict[str, Any]]) -> str:
+    """What print_issue prints, and the author, date, body and comments, as one JSON object."""
+    return json.dumps({
+        "number": issue.number, "title": issue.title, "url": issue.url, "state": issue.state, "author": issue.author, "date": issue.date,
+        "type": issue.type, "priority": issue.fields.get(PRIORITY_FIELD), "effort": issue.fields.get(EFFORT_FIELD),
+        "otherFields": other_fields(issue), "seq": issue.seq, "status": issue.status, "inProject": issue.item_id is not None,
+        "labels": issue.labels, "milestone": issue.milestone, "parent": issue.parent, "blockers": issue.blockers,
+        "body": issue.body, "comments": comments}, ensure_ascii=False, indent=2)
 
 
 def single_selects(content: dict[str, Any]) -> dict[str, str]:
@@ -615,7 +652,11 @@ class Context:
 
 
 def cmd_show(args: argparse.Namespace, ctx: Context) -> int:
-    print_issue(read_issue(ctx.repo, (ctx.project.owner, ctx.project.number), args.number))
+    issue = read_issue(ctx.repo, (ctx.project.owner, ctx.project.number), args.number)
+    if args.json:
+        print(issue_json(issue, read_comments(ctx.repo, args.number)))
+    else:
+        print_issue(issue)
     return 0
 
 
@@ -833,6 +874,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
     show = commands.add_parser("show", parents=[common], help="print the issue's fields")
     show.add_argument("number", type=issue_number)
+    show.add_argument("--json", action="store_true", help="one JSON object, with the author, body and every comment too")
     show.set_defaults(run=cmd_show)
     ready = commands.add_parser("ready", parents=[common], help="the Ready issues without maintainer-only, by Priority, then Seq")
     ready.set_defaults(run=cmd_ready)

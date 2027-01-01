@@ -10,7 +10,9 @@ Status Triage once, as the project's "Item added to project" workflow sets it; N
 autoadd (CreateIssue also adds the new issue to the project, as the auto-add workflow may before project.py does), lateadd (the
 auto-add workflow adds the issue, with Status Triage, just before project.py's AddItem, which then fails as GitHub answers it;
 with the content "ghost", AddItem fails so but the issue stays outside the project), stuck (a Status write is accepted but never
-changes anything). Repo answers the first 100 labels and open milestones; Labels and Milestones the pages after them.
+changes anything). Repo answers the first 100 labels and open milestones; Labels and Milestones the pages after them. Comments
+answers an issue's comments in pages of COMMENT_PAGE: a comment in the state file is its body (by me), or an object with its author
+(null: a deleted account) and body; its date is its index in seconds.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from pathlib import Path
 WDIR = Path(os.environ["WDIR"])
 STATE = WDIR / "state.json"
 PAGE = 2  # the Ready query's page size here, so two pages are read
+COMMENT_PAGE = 2  # the page size of Comments here, so more than one page is read
 LIST_PAGE = 100  # the page size of Items, OpenIssues, Labels, Milestones and Repo's labels and milestones: GitHub's largest
 
 
@@ -121,19 +124,27 @@ def main() -> None:
         chunk, info = page(list(state["milestones"].items()), LIST_PAGE)
         return {"pageInfo": info, "nodes": [{"id": i, "title": n} for n, i in chunk]}
 
-    repo_ops = ("Issue", "IssueId", "Repo", "OpenIssues", "Labels", "Milestones")
+    def comments_page(issue: dict) -> dict:
+        comments = [c if isinstance(c, dict) else {"author": "me", "body": c} for c in issue.get("comments", [])]
+        chunk, info = page([{"author": {"login": c["author"]} if c["author"] else None, "createdAt": f"2027-01-01T00:00:{n:02}Z",
+                             "body": c["body"]} for n, c in enumerate(comments)], COMMENT_PAGE)
+        return {"pageInfo": info, "nodes": chunk}
+
+    repo_ops = ("Issue", "IssueId", "Comments", "Repo", "OpenIssues", "Labels", "Milestones")
     if op in repo_ops and f"{variables['owner']}/{variables['name']}" != state["repo"]:
         not_found("a Repository", {"repository": None})
     if op in ("Project", "Ready", "Items") and (variables["login"] != project["owner"] or variables["number"] != project["number"]):
         not_found("a ProjectV2", {"repositoryOwner": {"projectV2": None}})
 
-    if op in ("Issue", "IssueId"):
+    if op in ("Issue", "IssueId", "Comments"):
         number = str(variables["number"])
         if number not in issues:
             not_found("an Issue", {"repository": {"issue": None}})
         issue = issues[number]
         if op == "IssueId":
             out({"data": {"repository": {"issue": {"id": f"I{number}", "number": int(number)}}}})
+        if op == "Comments":
+            out({"data": {"repository": {"issue": {"comments": comments_page(issue)}}}})
         pending = state.get("pending_workflow")
         if pending and pending["number"] == number:
             pending["reads"] -= 1
@@ -150,7 +161,8 @@ def main() -> None:
                           "fieldValues": {"nodes": values}})
         node = {
             "id": f"I{number}", "number": int(number), "title": issue["title"], "url": f"https://github.com/{state['repo']}/issues/{number}",
-            "state": issue.get("state", "OPEN"), "issueType": {"name": issue["type"]} if issue.get("type") else None,
+            "state": issue.get("state", "OPEN"), "author": {"login": "me"}, "createdAt": "2026-12-31T00:00:00Z",
+            "body": issue.get("body", ""), "issueType": {"name": issue["type"]} if issue.get("type") else None,
             "labels": {"nodes": [{"name": label} for label in issue.get("labels", [])]},
             "milestone": {"title": issue["milestone"]} if issue.get("milestone") else None,
             "parent": ref(issue["parent"]) if issue.get("parent") else None,
