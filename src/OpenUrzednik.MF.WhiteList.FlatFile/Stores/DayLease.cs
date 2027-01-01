@@ -7,7 +7,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// mapping even when the day is deleted or replaced meanwhile (ADR-0027). The store holds one reference until it retires the lease;
 /// the last <see cref="Release"/> unmaps the day.
 /// </summary>
-internal sealed class DayLease(DayLookup lookup, long fileLength, DateTime lastWriteTimeUtc)
+internal sealed class DayLease(DayLookup lookup, string path, long fileLength, DateTime lastWriteTimeUtc)
 {
     // The store's own reference, until Retire.
     private int _references = 1;
@@ -15,6 +15,12 @@ internal sealed class DayLease(DayLookup lookup, long fileLength, DateTime lastW
 
     /// <summary>The mapped day.</summary>
     internal DayLookup Lookup { get; } = lookup;
+
+    /// <summary>
+    /// The path of the day's file, where the store checks on each <c>GetDayAsync</c> that the file is still the one this lease maps,
+    /// without building the path again (#630).
+    /// </summary>
+    internal string Path { get; } = path;
 
     /// <summary>Whether the file at the day's path is still the one this lease maps: the same length and last write time.</summary>
     internal bool Maps(FileInfo file) => file.Length == fileLength && file.LastWriteTimeUtc == lastWriteTimeUtc;
