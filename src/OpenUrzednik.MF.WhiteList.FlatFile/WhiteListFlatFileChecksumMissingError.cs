@@ -8,7 +8,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// its <see cref="OpenUrzednikError.Code"/> and carries no details. An archive of the JSON alone as 7-Zip writes it (its file list
 /// unpacked) has another layout than the ministry's (#576), so by default it fails as a <see cref="SerializationError"/> first, and
 /// this error comes for it only with <see cref="WhiteListFlatFileOptions.AcceptOtherArchiveLayouts"/> set; one whose file list is
-/// packed passes the layout check and gets this error by default.
+/// packed, of the ministry's layout otherwise, passes the layout check and gets this error by default.
 /// </summary>
 public sealed class WhiteListFlatFileChecksumMissingError : IntegrityCheckFailedError
 {
