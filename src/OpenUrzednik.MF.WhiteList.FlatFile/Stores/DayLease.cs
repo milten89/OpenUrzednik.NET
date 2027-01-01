@@ -12,6 +12,7 @@ internal sealed class DayLease(DayLookup lookup, string path, long fileLength, D
     // The store's own reference, until Retire.
     private int _references = 1;
     private int _retired;
+    private int _damagedIndexReported;
 
     /// <summary>The mapped day.</summary>
     internal DayLookup Lookup { get; } = lookup;
@@ -24,6 +25,12 @@ internal sealed class DayLease(DayLookup lookup, string path, long fileLength, D
 
     /// <summary>Whether the file at the day's path is still the one this lease maps: the same length and last write time.</summary>
     internal bool Maps(FileInfo file) => file.Length == fileLength && file.LastWriteTimeUtc == lastWriteTimeUtc;
+
+    /// <summary>
+    /// Whether this is the first call, so the store logs a prefix index that doesn't fit its list once per mapped file, however many
+    /// lookups find it (#560).
+    /// </summary>
+    internal bool TryReportDamagedIndex() => Interlocked.Exchange(ref _damagedIndexReported, 1) == 0;
 
     /// <summary>Takes a reference for a lookup, unless the store retired the lease (the day was deleted or replaced).</summary>
     /// <returns><see langword="false"/> when the lease is retired: open the day again.</returns>

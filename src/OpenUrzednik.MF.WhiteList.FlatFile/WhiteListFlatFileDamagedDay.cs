@@ -4,7 +4,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// What <see cref="WhiteListFlatFileDiskStore"/> does with a stored day file that fails its check (ADR-0027): the store checks the
 /// header, the block table and the masks once per process, the first time it maps the day, and each 4 KiB block the first time a lookup
 /// reads it (#506); the call that finds the damage returns the check's <see cref="Core.Errors.IntegrityCheckFailedError"/> in every
-/// case (<see cref="WhiteListFlatFileBlockDamagedError"/> for a damaged block).
+/// case (<see cref="WhiteListFlatFileBlockDamagedError"/> for a damaged block). A prefix index that a lookup finds not to fit its list
+/// (<see cref="WhiteListFlatFileHeaderInvalidError"/>, #560) is handled as a damaged block is.
 /// </summary>
 public enum WhiteListFlatFileDamagedDay
 {
