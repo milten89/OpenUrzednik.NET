@@ -212,16 +212,7 @@ internal sealed class WhiteListFlatFileRepairService : BackgroundService
 
     // The wait a rate limit of the download asked for; the download's error comes after the archive's when that was damaged too.
     private static TimeSpan? RetryAfter(IReadOnlyList<OpenUrzednikError> errors)
-    {
-        foreach (var error in errors)
-        {
-            var rateLimit = error as RateLimitExceededError;
-            if (rateLimit is not null)
-                return rateLimit.RetryAfter;
-        }
-
-        return null;
-    }
+        => errors.OfType<RateLimitExceededError>().FirstOrDefault()?.RetryAfter;
 
     // The instant of the next attempt after a failed one, as the daily refresh retries; null once the day's attempts are used up.
     private DateTimeOffset? NextAfterFailure(int attempt, TimeSpan? retryAfter)
