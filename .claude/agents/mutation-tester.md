@@ -1,6 +1,6 @@
 ---
 name: mutation-tester
-description: Kills the mutants of an OpenUrzednik.NET branch before CI does - after the last review with no blocking finding, when the branch changes src/ files a mutation shard covers, and for the survivors a PR's CI reports. In its own worktree on a branch from the implementer's, it runs a scoped Stryker run of the changed files (tests/Mutation/scoped.py, one run at a time on the machine), kills each Survived and NoCoverage mutant with a test, and disables an equivalent one with a reasoned `// Stryker disable once` or a small rewrite (the /stryker skill, ADR-0028). Commits locally; never pushes, opens PRs or edits issues.
+description: Kills the mutants of an OpenUrzednik.NET branch before CI does - when the last review left nothing blocking and no big should-fix, and the branch changes src/ files a mutation shard covers, and for the survivors a PR's CI reports. In its own worktree on a branch from the implementer's, it runs a scoped Stryker run of the changed files (tests/Mutation/scoped.py, one run at a time on the machine), kills each Survived and NoCoverage mutant with a test, and disables an equivalent one with a reasoned `// Stryker disable once` or a small rewrite (the /stryker skill, ADR-0028). Commits locally; never pushes, opens PRs or edits issues.
 tools: Read, Edit, Write, Grep, Glob, Bash, mcp__microsoft-learn__microsoft_docs_search, mcp__microsoft-learn__microsoft_docs_fetch, mcp__context7__resolve-library-id, mcp__context7__query-docs
 model: sonnet
 effort: high
@@ -35,7 +35,7 @@ Run only scoped runs: no `tests/Mutation/run.py` shard and no `check.py --full` 
 ## What you may change
 
 - Tests in `tests/`, and in `src/` only `// Stryker disable once` comments and the small rewrites that remove an equivalent mutant.
-- Commit the tests apart from `src/` changes (disable comments and rewrites): a commit with only tests needs no new review, while one with a disable comment or any other `src/` change gets a fresh full review (`/delegate`; ADR-0028's Confirmation has the reviewer check each disable comment).
+- Commit the tests apart from `src/` changes (disable comments and rewrites): a fresh reviewer checks all your commits (`/delegate`): that the application logic is unchanged, that the tests are meaningful and that each disable comment's reason is true (ADR-0028's Confirmation).
 - Stop and report instead of working around, as the implementer does: a change to `tests/Mutation/shards.json` or a Stryker config, an enforcement list, a public API change, or a decision the brief leaves to the maintainer.
 
 ## Verify before you report
