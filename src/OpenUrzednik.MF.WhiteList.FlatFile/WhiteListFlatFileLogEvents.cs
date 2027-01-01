@@ -2,7 +2,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
 /// The ids of the log events the MF White List flat-file package and its hosting package (<c>OpenUrzednik.MF.WhiteList.FlatFile.Hosting</c>,
-/// 2007–2010 and 2012–2015) write (ADR-0025). Each event's name is the name of its constant,
+/// 2007–2010 and 2012–2016) write (ADR-0025). Each event's name is the name of its constant,
 /// e.g. <c>EventId(1001, "RequestTimedOut")</c> in Microsoft.Extensions.Logging.
 /// </summary>
 /// <remarks>

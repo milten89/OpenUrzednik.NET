@@ -15,8 +15,10 @@ public enum WhiteListFlatFileDamagedDay
     /// imports from a damaged archive as a last resort (#553) is stored with its damaged blocks, which the lookups then find. A day whose opening failed (its header, its table
     /// or its masks) returns the same error for later calls without checking the file again, until the file changes (its length or last
     /// write time): a replaced file is checked again. A good copy restored with the damaged file's
-    /// length and last write time is checked again after <see cref="WhiteListFlatFileDiskStore.ImportAsync"/> or
-    /// <see cref="WhiteListFlatFileDiskStore.DeleteDayAsync"/> of the day, or in a new store (a restart).
+    /// length and last write time is checked again after <see cref="WhiteListFlatFileDiskStore.ImportAsync"/>,
+    /// <see cref="WhiteListFlatFileDiskStore.ReplaceAsync"/> or <see cref="WhiteListFlatFileDiskStore.DeleteDayAsync"/> of the day, or in a
+    /// new store (a restart). Only with this value the store also raises <see cref="WhiteListFlatFileDiskStore.DayDamaged"/>, so that the
+    /// app or the hosting package can repair the day (<see cref="WhiteListFlatFileRefresher.RepairAsync"/>, #554).
     /// </summary>
     Keep = 0,
 

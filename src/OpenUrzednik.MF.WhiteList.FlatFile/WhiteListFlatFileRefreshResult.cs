@@ -1,9 +1,9 @@
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
-/// What a refresh or a restore of <see cref="WhiteListFlatFileRefresher"/> did (ADR-0027): the day it brought into the hot store, where
-/// it took the day from, the days the retention policy deleted from the hot store, whether a damaged archive was replaced, and how many
-/// damaged blocks a day imported from a damaged archive has.
+/// What a refresh, a restore or a repair of <see cref="WhiteListFlatFileRefresher"/> did (ADR-0027): the day it brought into the hot
+/// store, where it took the day from, the days the retention policy deleted from the hot store, whether a damaged archive was replaced,
+/// and how many damaged blocks a day imported from a damaged archive has.
 /// </summary>
 /// <remarks>Two results are equal when their values and their deleted days, in order, are equal.</remarks>
 public sealed record WhiteListFlatFileRefreshResult

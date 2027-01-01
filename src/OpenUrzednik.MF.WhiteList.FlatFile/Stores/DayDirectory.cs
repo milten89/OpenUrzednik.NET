@@ -515,8 +515,8 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
 
     // Retires the day's lease under the lock of the mappings: a first mapping of the old file in progress no longer stores its lease
     // (its lookups open the day again), and one that stored it before is retired here, never left to answer from a day that is gone.
-    // A damage recorded for the day is forgotten too: an import or a delete of the day resets it, even for a file restored with the
-    // damaged one's length and last write time.
+    // A damage recorded for the day is forgotten too: an import, a replace or a delete of the day resets it, even for a file restored
+    // with the damaged one's length and last write time.
     private void RetireLease(int number)
     {
         lock (_opening)

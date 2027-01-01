@@ -1,13 +1,13 @@
 namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
-/// Where a refresh or a restore of <see cref="WhiteListFlatFileRefresher"/> took the day from (ADR-0027); the refresher's span tags the
-/// same with <c>mf_white_list_flat_file.source</c> (<c>hot_store</c>, <c>archive</c>, <c>download</c>, <c>previous_archive</c>,
+/// Where a refresh, a restore or a repair of <see cref="WhiteListFlatFileRefresher"/> took the day from (ADR-0027); the refresher's span
+/// tags the same with <c>mf_white_list_flat_file.source</c> (<c>hot_store</c>, <c>archive</c>, <c>download</c>, <c>previous_archive</c>,
 /// <c>ministry_archive</c>).
 /// </summary>
 public enum WhiteListFlatFileRefreshSource
 {
-    /// <summary>The hot store had the day: nothing was imported.</summary>
+    /// <summary>The hot store had the day: nothing was imported. Never the source of a repair.</summary>
     HotStore = 0,
 
     /// <summary>The day was restored from its archive in the archive store.</summary>

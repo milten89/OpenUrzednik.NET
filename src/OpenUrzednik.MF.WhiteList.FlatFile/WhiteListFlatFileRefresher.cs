@@ -121,7 +121,8 @@ public sealed partial class WhiteListFlatFileRefresher : IWhiteListFlatFileRefre
     /// <param name="store">The hot store, e.g. a <see cref="WhiteListFlatFileDiskStore"/>.</param>
     /// <param name="archiveStore">The cold cache, e.g. a <see cref="WhiteListFlatFileDiskArchiveStore"/>; <see langword="null"/> only
     /// when <see cref="WhiteListFlatFileOptions.MaxArchiveDays"/> is 0 (then <see cref="RestoreAsync"/> can't be called). With
-    /// <see cref="WhiteListFlatFileOptions.MaxArchiveDays"/> 0 a refresh neither reads nor writes it; a restore still reads it.</param>
+    /// <see cref="WhiteListFlatFileOptions.MaxArchiveDays"/> 0 a refresh neither reads nor writes it; a restore and a repair still
+    /// read it.</param>
     /// <param name="archiveFormat">What the cold cache keeps; <see langword="null"/> uses <see cref="WhiteListFlatFileBinaryArchiveFormat"/>.</param>
     /// <param name="retentionPolicy">Which hot days go after a refresh or a restore; <see langword="null"/> uses a
     /// <see cref="WhiteListFlatFileNewestDaysRetentionPolicy"/> of <see cref="WhiteListFlatFileOptions.MaxStoreDays"/>.</param>

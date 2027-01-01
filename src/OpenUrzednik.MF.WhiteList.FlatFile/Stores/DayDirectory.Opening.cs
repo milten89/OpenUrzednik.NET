@@ -19,8 +19,8 @@ internal sealed partial class DayDirectory
         while (true)
         {
             // A damaged file still in place answers with its check's errors, without a second check or log, until another file takes
-            // its place or an import or a delete of the day forgets it: one kept stays, and one whose removal or quarantine failed is
-            // tried again (that failure propagates again).
+            // its place or an import, a replace or a delete of the day forgets it: one kept stays, and one whose removal or quarantine
+            // failed is tried again (that failure propagates again).
             DamagedFile? damaged;
             if (_damaged.TryGetValue(number, out damaged) && damaged.Identity.IsAt(DayPath(day)))
             {
@@ -68,7 +68,7 @@ internal sealed partial class DayDirectory
             if (opened.IsFailure || opened.Value.TryAcquire())
                 return opened;
 
-            // A delete or an import of the day retired the new lease before this lookup took it: open the day again.
+            // A delete, a replace or an import of the day retired the new lease before this lookup took it: open the day again.
         }
     }
 
@@ -84,8 +84,8 @@ internal sealed partial class DayDirectory
     }
 
     // A first mapping, on the thread pool: maps and checks the day for every lookup waiting for it, then stores the day's lease, unless
-    // a delete or an import of the day came first (the lookups then open the day again) or the store was disposed (the lookups then
-    // throw, and a damaged file is left as it is). A damaged file is handled as the options say.
+    // a delete, a replace or an import of the day came first (the lookups then open the day again) or the store was disposed (the
+    // lookups then throw, and a damaged file is left as it is). A damaged file is handled as the options say.
     private async Task<OpenUrzednikResult<DayLease>> OpenDayAsync(DateOnly day, DayOpening opening)
     {
         var number = day.DayNumber;
