@@ -28,9 +28,10 @@
   read-only-bash   PreToolUse on Bash, in the frontmatter of the read-only agents only (the reviewer and the designer, #571;
               `reviewer-bash` is its old name, still accepted): read-only git commands (no wildcards, and no option that writes a file or
               starts a program, #651; git still runs what the repository's own config names, such as a textconv in a plain `git diff`;
-              no option or `git diff` form that prints a file git doesn't have, one outside the work tree or an untracked one;
-              only where the folder git starts in, `-C <path>` or else the cwd, has its own `.git`, so git can't pick up the config of a
-              bare repository laid out in the reviewed branch's files),
+              the known forms that print a file outside the work tree or an untracked one are denied too, as a guard against mistakes: a
+              deliberately built `git diff` can still print one;
+              only where the folder git starts in, `-C <path>` or else the cwd, has its own `.git` and isn't on a network share, so git
+              can't pick up the config of a bare repository laid out in the reviewed branch's files, or another computer's),
               `uv run .github/scripts/project.py show <n> --json` (the issue, #640; only that command and the relative path, and only
               when the cwd is the root of CLAUDE_PROJECT_DIR's checkout, so the script comes from the checkout this guard comes from,
               not from another worktree; when that checkout is itself on the reviewed branch, both are that branch's), its fallback
@@ -102,7 +103,7 @@ SHELL_SYNTAX = re.compile(r"""[;&|<>`$()\\{}'"*?\[\]\x00-\x08\x0a-\x1f\x7f]|(?:^
 READ_ONLY_GIT = re.compile(r"^git (?:-C (?P<path>(?!-)\S+) )?"
                            r"(?:(?P<command>diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame)(?: |$)"
                            r"|(?:branch --show-current|fetch (?:origin|upstream))$)")
-# Options that write a file, start a program or print a file git doesn't have. They write: --output. They start: the diff, text conversion, smudge filter or merge driver (--remerge-diff, --diff-merges=remerge)
+# Options that write a file, start a program or print a file outside the work tree or an untracked one. They write: --output. They start: the diff, text conversion, smudge filter or merge driver (--remerge-diff, --diff-merges=remerge)
 # the config names, gpg (--show-signature), the manual's viewer or a browser (--help). They print: --no-index (git diff),
 # --contents and --ignore-revs-file (git blame; the second quotes the file's lines in its error). --stdin reads revisions and
 # paths this check doesn't see. Git accepts any unambiguous prefix of a long option, so a word that is a
@@ -116,6 +117,7 @@ DIFF_REVISION_OPTIONS = ("all", "branches", "tags", "remotes", "glob", "reflog",
                          "end-of-options", "default")
 # An absolute path, a drive or a `..` segment. Git for Windows takes any character before the colon for a drive, also two of two UTF-8 bytes.
 OUTSIDE = re.compile(r"^(?:/|(?:.|[^\x00-\x7f]{2}):)|(?:^|/)\.\.(?:/|$)")
+NETWORK_PATH = re.compile(r"[/\\]{2}")  # //server/share, also //wsl.localhost/<distro>
 SIGNATURE_FORMAT = re.compile(r"%[+-]?G")  # a --format placeholder that runs gpg (%G?, %GS), also with git's + or - modifier (%+G?)
 # The issue the agent reads itself: its fields, body and comments as JSON. The path is relative on purpose, and it counts only from the
 # root of CLAUDE_PROJECT_DIR's checkout (in_project_root): another worktree's script would be the code of the branch under review.
@@ -463,16 +465,19 @@ def has_option(command: str, options: tuple[str, ...]) -> bool:
 def at_work_tree_root(folder: object) -> bool:
     """True when `folder` is an absolute path with a `.git` of its own, so git started there uses that repository. In any other folder git
     walks up and takes the first one laid out as a bare repository (HEAD, objects/, refs/), with a config that can name programs to run
-    (safe.bareRepository in git-config(1)). A branch can bring such a folder but no `.git`: git refuses to track or check out that name."""
-    return isinstance(folder, str) and Path(folder).is_absolute() and os.path.exists(os.path.join(folder, ".git"))
+    (safe.bareRepository in git-config(1)). A branch can bring such a folder but no `.git`: git refuses to track or check out that name.
+    A network path is refused before anything opens it: the config there is another computer's, and even looking for `.git` contacts it."""
+    return (isinstance(folder, str) and not NETWORK_PATH.match(folder) and Path(folder).is_absolute()
+            and os.path.exists(os.path.join(folder, ".git")))
 
 
 def diff_prints_other_files(arguments: str, root: Path) -> bool:
-    """True when `git diff <arguments>` could print a file that git doesn't have as an object or a tracked file. Git does so for two paths
-    when one is outside the work tree, or when it rejects the repository (another owner), and for one blob and one path, tracked or not
-    (`git diff HEAD:a.txt .env`). So no word may point outside, and git must resolve HEAD and, next to a path or another word, each word
-    before `--` to a commit or a range of commits. A word with a colon names a blob or a folder, and it must not reach that question: with
-    a tracked file named `a.txt^{commit}`, git resolves `HEAD:a.txt^{commit}`."""
+    """True when `git diff <arguments>` has a known form that prints a file outside the work tree or an untracked one. It is a guard against
+    mistakes, not a proof: a deliberately built command can still print such a file (#651). Git does so for two paths when one is outside
+    the work tree, or when it rejects the repository (another owner), and for one blob and one path, tracked or not
+    (`git diff HEAD:a.txt .env`). So no revision or path may point outside, and git must resolve HEAD and, next to a path or another
+    word, each word before `--` to a commit or a range of commits. A word with a colon names a blob or a folder, and it must not reach
+    that question: with a tracked file named `a.txt^{commit}`, git resolves `HEAD:a.txt^{commit}`."""
     words = re.split(r"[ \t]+", arguments)  # as Bash splits them: no quotes here
     dashes = words.index("--") if "--" in words else len(words)
     revisions = [word for word in words[:dashes] if word and not word.startswith("-")]
@@ -524,7 +529,7 @@ def read_only_bash(event: dict) -> int:
                                                  "permissionDecisionReason": "a read-only command"}}))
         return 0
     return deny("This agent is read-only: Bash runs only `git diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame`, `git branch --show-current` and "
-                "`git fetch origin|upstream`, each optionally after `git -C <path>` (<path> is the absolute path of a work tree's root, the folder with `.git`, as C:/... on Windows; without -C your cwd must be such a root; no quotes, wildcards or other shell syntax: for a path pattern, name the folder, as in `git diff -- src`, or use Glob and Grep; no option that writes a file or starts a program, such as --output, --filters, --show-signature, --help or a %G format; and none that prints a file git doesn't have, such as --no-index, --contents, --ignore-revs-file or blame -S, or hides a revision, such as --stdin; in `git diff`, paths are relative and come after `--`, and next to a path or another revision each revision is a commit or a range of commits: `git diff HEAD -- src/A.cs`, `git diff A...B -- src`), `uv run .github/scripts/project.py show <n> --json [--repo <owner>/<name>]` (no other path, and only when your cwd is the root of the session's checkout; anywhere else read the issue with `gh issue view <n>` and `gh issue view <n> --comments`), `gh issue view <n> [--comments]`, and `curl -s` (or `-sL`) of `https://raw.githubusercontent.com/dotnet/<repo>/<40-hex commit>/<path>`, `https://code.claude.com/docs/<page>` or `https://learn.microsoft.com/<page>` (no `.` or `..` segment). "
+                "`git fetch origin|upstream`, each optionally after `git -C <path>` (<path> is the absolute path of a work tree's root, the folder with `.git`, as C:/... on Windows, not on a network share; without -C your cwd must be such a root; no quotes, wildcards or other shell syntax: for a path pattern, name the folder, as in `git diff -- src`, or use Glob and Grep; no option that writes a file or starts a program, such as --output, --filters, --show-signature, --help or a %G format; and none that prints a file outside the work tree or an untracked one, such as --no-index, --contents, --ignore-revs-file or blame -S, or hides a revision, such as --stdin; in `git diff`, paths are relative and come after `--`, and next to a path or another revision each revision is a commit or a range of commits: `git diff HEAD -- src/A.cs`, `git diff A...B -- src`), `uv run .github/scripts/project.py show <n> --json [--repo <owner>/<name>]` (no other path, and only when your cwd is the root of the session's checkout; anywhere else read the issue with `gh issue view <n>` and `gh issue view <n> --comments`), `gh issue view <n> [--comments]`, and `curl -s` (or `-sL`) of `https://raw.githubusercontent.com/dotnet/<repo>/<40-hex commit>/<path>`, `https://code.claude.com/docs/<page>` or `https://learn.microsoft.com/<page>` (no `.` or `..` segment). "
                 "Use Read, Grep and Glob for files; report what needs more.")
 
 

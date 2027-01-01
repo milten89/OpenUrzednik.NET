@@ -1169,7 +1169,7 @@ for cmd in "curl -s https://raw.githubusercontent.com/dotnet/runtime/$sha/../../
   expect "P14b hooks read-only-bash: denies $cmd" 0 "\"permissionDecision\": \"deny\".*agent is read-only" pguard "$d" "$cmd" "$d"
 done
 expect "P14j hooks read-only-bash: the deny message says that wildcards aren't allowed and what to use instead" 0 "no quotes, wildcards.*name the folder.*Glob and Grep" pguard "$d" "git diff -- src/*.cs" "$d"
-# No command prints a file git doesn't have: one outside the work tree, or an untracked one (#651). These cases run with $gw as the root.
+# The known forms that print a file outside the work tree or an untracked one are denied (#651). These cases run with $gw as the root.
 expect "P14q git prints an untracked file next to a blob, so git diff takes only commits there" 0 "^.untracked$" git -C "$gw" diff HEAD:CLAUDE.md -- local.txt
 expect "P14r git blame quotes the lines of an --ignore-revs-file, so the option is denied" 128 "untracked" git -C "$gw" blame --ignore-revs-file local.txt CLAUDE.md
 for args in "" "--stat" "HEAD" "--cached" "-- src" "-- src/A.cs CLAUDE.md" "src" "HEAD -- src/A.cs" "HEAD~0 -- src" "origin/develop -- src/A.cs" "--name-only origin/develop...HEAD -- src" "origin/develop..guard-root -- src" "origin/develop.. -- src" "...origin/develop -- src" "HEAD origin/develop" "--merge-base origin/develop -- src" "--no-indent-heuristic -Sclass HEAD -- src"; do
@@ -1218,6 +1218,11 @@ for cwd in "$gw/evil" "$gw/evil/sub" "$gw/src" "$work/no-repo" "" "."; do
   expect "P14o hooks read-only-bash: denies git without -C from the cwd '${cwd#"$work/"}'" 0 "\"permissionDecision\": \"deny\"" bash -c "$(declare -f phook pguard); cd '$gw' && pguard '$d' 'git status' '$cwd'"
 done
 expect "P14p hooks read-only-bash: ... and when the event has no cwd, but allows git -C <root> then" 0 "" bash -c "$(declare -f phook pguard); cd '$gw' && pguard '$d' 'git status' | grep -q '\"permissionDecision\": \"deny\"' && pguard '$d' 'git -C $gw status' | grep -q '\"permissionDecision\": \"allow\"'"
+# On Linux //tmp is /tmp, so without the check for network paths these would pass.
+for path in "/$gw" "//$gw"; do
+  expect "P14ac hooks read-only-bash: denies git -C '${path/"$work/"/…/}', a path that starts like a network share" 0 "\"permissionDecision\": \"deny\".*not on a network share" pguard "$d" "git -C $path status" "$gw"
+  expect "P14ad hooks read-only-bash: ... and git without -C from that cwd" 0 "\"permissionDecision\": \"deny\"" pguard "$d" "git status" "$path"
+done
 # The issue script's path is relative, so it passes only from the root of CLAUDE_PROJECT_DIR's checkout (#640); git passes from any work tree's root and gh from anywhere.
 show="uv run .github/scripts/project.py show 565 --json"
 expect "P14e hooks read-only-bash: allows the issue script from a symlink to the project root" 0 "\"permissionDecision\": \"allow\"" pguard "$dg" "$show" "$work/p guard-link"
