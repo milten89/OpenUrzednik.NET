@@ -26,7 +26,8 @@
               once when the same failing tree comes back, and then lets the agent report. Other agent types are never touched,
               and the main session's `stop` is unchanged.
   read-only-bash   PreToolUse on Bash, in the frontmatter of the read-only agents only (the reviewer and the designer, #571;
-              `reviewer-bash` is its old name, still accepted): read-only git commands,
+              `reviewer-bash` is its old name, still accepted): read-only git commands (no wildcards, and no option that writes a file or
+              starts a program, #651; git still runs what the repository's own config names, such as a textconv in a plain `git diff`),
               `uv run .github/scripts/project.py show <n> --json` (the issue, #640; only that command and the relative path, and only
               when the cwd is the root of CLAUDE_PROJECT_DIR's checkout, so the script comes from the checkout this guard comes from,
               not from another worktree; when that checkout is itself on the reviewed branch, both are that branch's), its fallback
@@ -83,15 +84,20 @@ CODEQL_SKIP = 3  # codeql_local.py's exit codes: offline or no bundle for this O
 CODEQL_LOCKED = 4  # ... and another live run holds the worktree's CodeQL lock, so it didn't start (#614)
 MAX_GATE_BLOCKS = 3  # blocks of one agent before the gate lets it report whatever fails
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
-# A read-only agent's Bash (the reviewer, the designer): one read-only git command with no shell syntax and no option that writes (--output), or a GET of a dotnet/
-# file at a commit (a polyfill's source). SHELL_SYNTAX is anything that could chain, redirect or substitute.
-SHELL_SYNTAX = re.compile(r"""[;&|<>`$()\n\\{}'"]""")  # quotes too: --out''put is --output to git, but not to a text match
+# A read-only agent's Bash (the reviewer, the designer): one read-only git command with no shell syntax and no option that writes a file or starts a
+# program, or a GET of a dotnet/ file at a commit (a polyfill's source). SHELL_SYNTAX is anything that could chain, redirect or substitute.
+# Quotes too: --out''put is --output to git, but not to a text match. Wildcards too: Bash expands them after this check, so `git diff *`
+# passes --output=x to git when a file has that name (#651).
+SHELL_SYNTAX = re.compile(r"""[;&|<>`$()\n\\{}'"*?\[\]]""")
 # `git -C <path>` (a path without shell syntax or spaces) lets the agent read the branch in a worktree: its cwd is the main checkout.
-READ_ONLY_GIT = re.compile(r"^(?:git (?:-C (?!-)\S+ )?(?:diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame|branch --show-current)(?: |$)"
-                           r"|git (?:-C (?!-)\S+ )?fetch (?:origin|upstream)$)")
-# Options that write a file or run a configured program. Git accepts any unambiguous prefix of a long option, so a word that is a
+# `branch --show-current` takes nothing after it: --no-show-current cancels it, and -D then deletes a branch.
+READ_ONLY_GIT = re.compile(r"^(?:git (?:-C (?!-)\S+ )?(?:diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame)(?: |$)"
+                           r"|git (?:-C (?!-)\S+ )?(?:branch --show-current|fetch (?:origin|upstream))$)")
+# Options that write a file or start a program: the diff, text conversion, smudge filter or merge driver (--remerge-diff, --diff-merges=remerge)
+# the config names, gpg (--show-signature), the manual's viewer or a browser (--help). Git accepts any unambiguous prefix of a long option, so a word that is a
 # prefix of one of these (--out, --ext) counts too.
-WRITING_OPTIONS = ("output", "ext-diff", "textconv")
+WRITING_OPTIONS = ("output", "ext-diff", "textconv", "filters", "remerge-diff", "diff-merges", "show-signature", "help")
+SIGNATURE_FORMAT = re.compile(r"%[+-]?G")  # a --format placeholder that runs gpg (%G?, %GS), also with git's + or - modifier (%+G?)
 # The issue the agent reads itself: its fields, body and comments as JSON. The path is relative on purpose, and it counts only from the
 # root of CLAUDE_PROJECT_DIR's checkout (in_project_root): another worktree's script would be the code of the branch under review.
 ISSUE_SHOW = re.compile(r"^uv run \.github/scripts/project\.py show [0-9]+ --json(?: --repo \w[\w.-]*/[\w.-]+)?$")
@@ -426,7 +432,10 @@ def subagent_handback(event: dict) -> int:
 
 
 def writes_or_runs(command: str) -> bool:
-    """True when a word of the command is (a prefix of) a long option that writes a file or runs a program; unparseable counts."""
+    """True when a word of the command is (a prefix of) a long option that writes a file or runs a program, or the
+    command has a format that runs gpg; unparseable counts."""
+    if SIGNATURE_FORMAT.search(command):
+        return True
     try:
         words = shlex.split(command)
     except ValueError:
@@ -464,8 +473,8 @@ def read_only_bash(event: dict) -> int:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                                  "permissionDecisionReason": "a read-only command"}}))
         return 0
-    return deny("This agent is read-only: Bash runs only `git diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame`, "
-                "`git fetch origin|upstream`, each optionally after `git -C <path>` (no quotes or other shell syntax, no --output), `uv run .github/scripts/project.py show <n> --json [--repo <owner>/<name>]` (no other path, and only when your cwd is the root of the session's checkout; anywhere else read the issue with `gh issue view <n>` and `gh issue view <n> --comments`), `gh issue view <n> [--comments]`, and `curl -s` (or `-sL`) of `https://raw.githubusercontent.com/dotnet/<repo>/<40-hex commit>/<path>`, `https://code.claude.com/docs/<page>` or `https://learn.microsoft.com/<page>` (no `.` or `..` segment). "
+    return deny("This agent is read-only: Bash runs only `git diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame`, `git branch --show-current` and "
+                "`git fetch origin|upstream`, each optionally after `git -C <path>` (no quotes, wildcards or other shell syntax: for a path pattern, name the folder, as in `git diff -- src`, or use Glob and Grep; no option that writes a file or starts a program, such as --output, --filters, --show-signature, --help or a %G format), `uv run .github/scripts/project.py show <n> --json [--repo <owner>/<name>]` (no other path, and only when your cwd is the root of the session's checkout; anywhere else read the issue with `gh issue view <n>` and `gh issue view <n> --comments`), `gh issue view <n> [--comments]`, and `curl -s` (or `-sL`) of `https://raw.githubusercontent.com/dotnet/<repo>/<40-hex commit>/<path>`, `https://code.claude.com/docs/<page>` or `https://learn.microsoft.com/<page>` (no `.` or `..` segment). "
                 "Use Read, Grep and Glob for files; report what needs more.")
 
 
