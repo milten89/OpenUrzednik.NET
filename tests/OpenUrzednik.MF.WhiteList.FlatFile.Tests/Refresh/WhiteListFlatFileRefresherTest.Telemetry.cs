@@ -431,4 +431,105 @@ public sealed partial class WhiteListFlatFileRefresherTest
         // Assert
         restore.Received(1).SetTag("error.type", result.Errors[0].Code);
     }
+
+    [Fact]
+    public async Task RestoreAsync_OriginalRestored_LogsArchiveDamagedOnceAndTagsTheMinistryArchive()
+    {
+        // Arrange: the archive's damage, the failed download, the missing previous archive, then the original (#628).
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        Respond = static () => new HttpResponseMessage(HttpStatusCode.NotFound);
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var (tracer, _, restore, _) = Spans();
+        var sut = CreateSut(ministryArchiveStore: MinistryStoreWithTheOriginal(),
+            telemetry: new OpenUrzednikTelemetry { Logger = logger, TraceSource = tracer });
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        result.Value.Source.ShouldBe(WhiteListFlatFileRefreshSource.MinistryArchive);
+        logger.Received(1).Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.ArchiveDamaged, null, ArchiveDamagedTemplate,
+            "date", "2019-11-21", "code", IntegrityCheckFailedError.ErrorCode, "source", "ministry_archive");
+        logger.ReceivedCalls().Count().ShouldBe(1);
+        SourceTags(restore).ShouldBe(["archive", "download", "previous_archive", "ministry_archive"]);
+        restore.DidNotReceive().SetTag("mf_white_list_flat_file.damaged_blocks", Arg.Any<long>());
+    }
+
+    [Fact]
+    public async Task RefreshAsync_OriginalRestoredWithKeepPrevious_LogsArchiveDamagedAndTagsTheMinistryArchive()
+    {
+        // Arrange
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var (tracer, refresh, _, _) = Spans();
+        var sut = CreateSut(ministryArchiveStore: MinistryStoreWithTheOriginal(), options: KeepPrevious,
+            telemetry: new OpenUrzednikTelemetry { Logger = logger, TraceSource = tracer });
+
+        // Act
+        await sut.RefreshAsync(Day, Token);
+
+        // Assert
+        logger.Received(1).Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.ArchiveDamaged, null, ArchiveDamagedTemplate,
+            "date", "2019-11-21", "code", IntegrityCheckFailedError.ErrorCode, "source", "ministry_archive");
+        logger.ReceivedCalls().Count().ShouldBe(1);
+        SourceTags(refresh).ShouldBe(["archive", "previous_archive", "ministry_archive"]);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_NoOriginal_NeitherLogsNorTagsTheMinistryArchive()
+    {
+        // Arrange: the ministry archive store doesn't have the day.
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var (tracer, _, restore, _) = Spans();
+        var sut = CreateSut(ministryArchiveStore: new FakeArchiveStore(), options: KeepPrevious,
+            telemetry: new OpenUrzednikTelemetry { Logger = logger, TraceSource = tracer });
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        result.IsFailure.ShouldBeTrue();
+        logger.ReceivedCalls().ShouldBeEmpty();
+        SourceTags(restore).ShouldBe(["archive", "previous_archive"]);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_MinistryStoreFails_TagsTheMinistryArchiveAsTheLastSource()
+    {
+        // Arrange: the ministry archive store has the day but fails to open it, unlike a store without the day (the test above).
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        var ministry = MinistryStoreWithTheOriginal();
+        ministry.OpenError = new OpenUrzednik.TestCommon.TestError("Disk.");
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var (tracer, _, restore, _) = Spans();
+        var sut = CreateSut(ministryArchiveStore: ministry, options: KeepPrevious,
+            telemetry: new OpenUrzednikTelemetry { Logger = logger, TraceSource = tracer });
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        result.IsFailure.ShouldBeTrue();
+        logger.ReceivedCalls().ShouldBeEmpty();
+        SourceTags(restore).ShouldBe(["archive", "previous_archive", "ministry_archive"]);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_OriginalRestoredAndTheReplaceFails_LogsNothing()
+    {
+        // Arrange
+        _cold.Add(Day, await DamagedBinaryFileAsync());
+        _cold.ReplaceError = new OpenUrzednik.TestCommon.TestError("Full.");
+        Respond = static () => new HttpResponseMessage(HttpStatusCode.NotFound);
+        var logger = Substitute.For<IOpenUrzednikLogger>();
+        var sut = CreateSut(ministryArchiveStore: MinistryStoreWithTheOriginal(), telemetry: new OpenUrzednikTelemetry { Logger = logger });
+
+        // Act
+        var result = await sut.RestoreAsync(Day, Token);
+
+        // Assert
+        result.IsFailure.ShouldBeTrue();
+        logger.ReceivedCalls().ShouldBeEmpty();
+    }
 }

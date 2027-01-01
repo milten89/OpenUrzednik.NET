@@ -39,7 +39,7 @@ public interface IWhiteListFlatFileRefresher
     /// Brings a day into the hot store (nothing to do when it has the day; from the cold cache when it has the day's archive; otherwise
     /// downloaded, saved to the archive stores and imported), then applies the retention policy and the archive stores' limits. A
     /// stored archive that fails its check is downloaded again or replaced by the day's previous archive, as
-    /// <see cref="WhiteListFlatFileOptions.DamagedArchive"/> says.
+    /// <see cref="WhiteListFlatFileOptions.DamagedArchive"/> says, or else by the day's original in the ministry archive store.
     /// </summary>
     /// <param name="date">The day; only the date part is used. A download accepts at most tomorrow (Europe/Warsaw); the ministry keeps
     /// the last 30 days.</param>
@@ -58,7 +58,8 @@ public interface IWhiteListFlatFileRefresher
     /// <summary>
     /// Brings a day back from the cold cache into the hot store (nothing to do when the hot store has the day), then applies the
     /// retention policy. To check a past day, restore it, then call the verifier with that date. An archive that fails its check is
-    /// downloaded again or replaced by the day's previous archive, as <see cref="WhiteListFlatFileOptions.DamagedArchive"/> says.
+    /// downloaded again or replaced by the day's previous archive, as <see cref="WhiteListFlatFileOptions.DamagedArchive"/> says, or else
+    /// by the day's original in the ministry archive store.
     /// </summary>
     /// <param name="date">The day; only the date part is used.</param>
     /// <param name="cancellationToken">Cancels the restore; the stores keep what they had.</param>

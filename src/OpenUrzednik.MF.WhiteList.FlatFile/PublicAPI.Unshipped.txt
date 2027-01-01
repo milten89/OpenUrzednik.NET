@@ -12,6 +12,7 @@ OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshSource
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshSource.Archive = 1 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshSource
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshSource.Download = 2 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshSource
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshSource.HotStore = 0 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshSource
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshSource.MinistryArchive = 4 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshSource
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshSource.PreviousArchive = 3 -> OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshSource
 OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileTelemetry
 const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileTelemetry.SourceName = "OpenUrzednik.MF.WhiteList.FlatFile" -> string!

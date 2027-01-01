@@ -92,7 +92,7 @@ builder.Services.AddOpenUrzednikMFWhiteListFlatFile(options => options.WorkDirec
 | `UseOpenUrzednikMFWhiteListFlatFileStore<TStore, TOptions>(configure)` | The hot store, built with its options (`WhiteListFlatFileDiskStore` with `WhiteListFlatFileDiskStoreOptions` sets the built-in store's). |
 | `UseOpenUrzednikMFWhiteListFlatFileStore<TStore>()` | The hot store, built without options, e.g. `WhiteListFlatFileMemoryStore`. |
 | `UseOpenUrzednikMFWhiteListFlatFileArchiveStore<TStore, TOptions>(configure)` | The cold cache, built with its options. |
-| `UseOpenUrzednikMFWhiteListFlatFileMinistryArchiveStore<TStore, TOptions>(configure)` | Adds a second archive store, which keeps the ministry's original `.7z` of each downloaded day, unchanged, up to `MaxMinistryArchiveDays`; without it the refresher keeps none. |
+| `UseOpenUrzednikMFWhiteListFlatFileMinistryArchiveStore<TStore, TOptions>(configure)` | Adds a second archive store, which keeps the ministry's original `.7z` of each downloaded day, unchanged, up to `MaxMinistryArchiveDays`; without it the refresher keeps none. The refresher also restores a day from this store when the cold cache's archives of the day are damaged and no download replaces them ([Damaged archives](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#damaged-archives)). |
 | `UseOpenUrzednikMFWhiteListFlatFileArchiveFormat<TFormat>()` | The format the cold cache keeps: by default the binary day file (`WhiteListFlatFileBinaryArchiveFormat`), or the ministry's `.7z` (`WhiteListFlatFileMinistryArchiveFormat`). |
 | `UseOpenUrzednikMFWhiteListFlatFileRetentionPolicy<TPolicy>()` | The policy that picks the hot store's days to delete: by default the newest `MaxStoreDays` stay. |
 

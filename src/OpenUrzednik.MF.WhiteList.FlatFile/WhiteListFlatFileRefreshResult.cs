@@ -14,7 +14,8 @@ public sealed record WhiteListFlatFileRefreshResult
     /// <param name="day">The info of the day in the hot store.</param>
     /// <param name="source">Where the day came from.</param>
     /// <param name="deletedDays">The days the retention policy deleted from the hot store; empty when it deleted none.</param>
-    /// <param name="replacedDamagedArchive">Whether the day's stored archive failed its check and a checked download replaced it.</param>
+    /// <param name="replacedDamagedArchive">Whether the day's stored archive failed its check and a checked download, or the encoding of the
+    /// ministry archive store's original, replaced it.</param>
     /// <param name="damagedBlockCount">The number of damaged blocks the day was imported with; 0 for a day checked in full.</param>
     /// <exception cref="ArgumentNullException"><paramref name="day"/> or <paramref name="deletedDays"/> is <see langword="null"/>.</exception>
     public WhiteListFlatFileRefreshResult(WhiteListFlatFileDayInfo day, WhiteListFlatFileRefreshSource source, IReadOnlyList<DateTime> deletedDays,
@@ -33,7 +34,10 @@ public sealed record WhiteListFlatFileRefreshResult
     /// <summary>Gets the info of the day in the hot store.</summary>
     public WhiteListFlatFileDayInfo Day { get; }
 
-    /// <summary>Gets where the day came from: the hot store (nothing to import), its archive, a download or its previous archive.</summary>
+    /// <summary>
+    /// Gets where the day came from: the hot store (nothing to import), its archive, a download, its previous archive or its original in
+    /// the ministry archive store.
+    /// </summary>
     public WhiteListFlatFileRefreshSource Source { get; }
 
     /// <summary>
@@ -43,9 +47,10 @@ public sealed record WhiteListFlatFileRefreshResult
     public IReadOnlyList<DateTime> DeletedDays { get; }
 
     /// <summary>
-    /// Gets a value indicating whether the day's stored archive failed its check and a checked download replaced it; the archive store
-    /// keeps the damaged one as the day's previous archive (<see cref="WhiteListFlatFileOptions.DamagedArchive"/>). Then
-    /// <see cref="Source"/> is <see cref="WhiteListFlatFileRefreshSource.Download"/>.
+    /// Gets a value indicating whether the day's stored archive failed its check and a checked download, or the encoding of the day's
+    /// original in the ministry archive store (#628), replaced it; the archive store keeps the damaged one as the day's previous archive
+    /// (<see cref="WhiteListFlatFileOptions.DamagedArchive"/>). Then <see cref="Source"/> is
+    /// <see cref="WhiteListFlatFileRefreshSource.Download"/> or <see cref="WhiteListFlatFileRefreshSource.MinistryArchive"/>.
     /// </summary>
     public bool ReplacedDamagedArchive { get; }
 
@@ -53,7 +58,8 @@ public sealed record WhiteListFlatFileRefreshResult
     /// Gets the number of 4 KiB blocks of the day's lists and prefix indexes that don't match their checksums, when the day was
     /// imported from a damaged archive as a last resort (#553): a day more than 30 days back, which the ministry no longer keeps, whose
     /// archive failed its check and <see cref="WhiteListFlatFileOptions.DamagedArchive"/>'s handling didn't replace it (there was no
-    /// previous archive, or it couldn't be opened or failed its check too), the archive (else the previous one) only on such blocks, imported into a
+    /// previous archive, or it couldn't be opened or failed its check too, and no original in the ministry archive store restored the
+    /// day), the archive (else the previous one) only on such blocks, imported into a
     /// <see cref="WhiteListFlatFileMemoryStore"/> or a <see cref="WhiteListFlatFileDiskStore"/>. The lookups that would read a damaged
     /// block then return <see cref="WhiteListFlatFileBlockDamagedError"/>, and the others answer. <see cref="Source"/> is then
     /// <see cref="WhiteListFlatFileRefreshSource.Archive"/> or <see cref="WhiteListFlatFileRefreshSource.PreviousArchive"/>. 0 for a day

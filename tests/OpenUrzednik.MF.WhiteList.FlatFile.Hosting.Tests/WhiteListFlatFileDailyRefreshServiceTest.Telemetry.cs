@@ -39,6 +39,7 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
     [InlineData(WhiteListFlatFileRefreshSource.Archive, "archive")]
     [InlineData(WhiteListFlatFileRefreshSource.Download, "download")]
     [InlineData(WhiteListFlatFileRefreshSource.PreviousArchive, "previous_archive")]
+    [InlineData(WhiteListFlatFileRefreshSource.MinistryArchive, "ministry_archive")]
     [InlineData((WhiteListFlatFileRefreshSource)99, "unknown")]
     public async Task ExecuteAsync_Success_LogsWhereTheDayCameFrom(WhiteListFlatFileRefreshSource source, string expected)
     {
