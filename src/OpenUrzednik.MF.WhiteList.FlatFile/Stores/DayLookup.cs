@@ -38,6 +38,13 @@ internal abstract class DayLookup(WhiteListFlatFileDayInfo info) : IDisposable
     internal WhiteListFlatFileDayInfo Info { get; } = info;
 
     /// <summary>
+    /// The completed task of <see cref="Info"/>, as a store's <c>GetDayAsync</c> returns it for this stored day: one for the day's every
+    /// call, so a call allocates no task (#631). It goes with this object, so a day that takes this one's place answers with its own. It
+    /// doesn't use the day's file, so it may be read after the call's lease is given back.
+    /// </summary>
+    internal Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> CompletedInfo { get; } = Task.FromResult(OpenUrzednikResult.Success(info));
+
+    /// <summary>
     /// The completed task of an answer of this day's lookup, as a store's <c>FindAsync</c> returns it once the answer is known: one the
     /// day's lookups share for <see cref="WhiteListFlatFileMatch.None"/> and for a match of one of the first
     /// <see cref="CachedCandidates"/> candidates, so the usual answer allocates no task (#547); a new one for a failure or a later
