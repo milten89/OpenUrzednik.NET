@@ -238,7 +238,7 @@ public sealed class WhiteListFlatFileArchiveContent : IDisposable
 * An app's own format implements the interface (a different container, encryption, its own compression). Its decode returns one of the two contents, so a day is still built and verified only by `WhiteListFlatFileDownloadClient` (`OpenArchiveAsync` for the `.7z`, `OpenBinaryAsync` for the binary file, which checks the header, the checksum, the counts, the sort order, the indexes and the masks); a third-party format never builds a `WhiteListFlatFileDay` itself.
 * A format that changes later doesn't break the archives kept before: the built-in formats recognize their own bytes (the 7z signature, the binary file's magic number) and decode both, and a stored archive neither of them recognizes is a `SerializationError` from the restore.
 
-**The contracts (both stores, the archive format and the retention policy) are frozen once released** (ADR-0029): a new capability is a new interface that the base package uses when `store is …`, as with the telemetry interfaces ([ADR-0025](0025-telemetry-abstractions-with-metrics.md)). The types the library creates (the day, the reader, the infos, the structs) are sealed classes, sealed records or structs, so they may gain members.
+**The contracts (both stores, the hot store's two optional interfaces of #554, the archive format and the retention policy) are frozen once released** (ADR-0029): a new capability is a new interface that the base package uses when `store is …`, as with the telemetry interfaces ([ADR-0025](0025-telemetry-abstractions-with-metrics.md)). The types the library creates (the day, the reader, the infos, the structs) are sealed classes, sealed records or structs, so they may gain members.
 
 **The built-in stores:**
 
