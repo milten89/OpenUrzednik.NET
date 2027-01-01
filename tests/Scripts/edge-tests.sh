@@ -1756,9 +1756,11 @@ for c in list ready; do
 done
 rm -f "$d/fail"
 # A new issue the issue-status workflow failed on stays in Backlog, without a Priority: #20, and #21 (maintainer-only).
-wset "$d" 's["issues"].update({"20": {"title": "New in Backlog", "item": "PVTI20", "status": "Backlog", "fields": {"Effort": "S"}}, "21": {"title": "Maintainer new", "labels": ["maintainer-only"], "item": "PVTI21", "status": "Backlog"}})'
+# #22 is an epic, which may have no Priority.
+wset "$d" 's["issues"].update({"20": {"title": "New in Backlog", "item": "PVTI20", "status": "Backlog", "fields": {"Effort": "S"}}, "21": {"title": "Maintainer new", "labels": ["maintainer-only"], "item": "PVTI21", "status": "Backlog"}, "22": {"title": "Epic without a Priority", "type": "Epic", "item": "PVTI22", "status": "Backlog"}})'
 expect "W14v project list --status Draft: an issue in Backlog without a Priority is listed too, marked so" 0 "^#20 +- +Backlog +- +S +New in Backlog · in Backlog without a Priority: not sorted yet · labels - · " wrun "$d" list --status Draft
 expect "W14w project list --status Draft: ... and not one with a Priority (#1); the maintainer-only one only with --all" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; out=\$(wlist '$d' list --status draft); all=\$(wlist '$d' list --status Draft --all); [[ \" \$out\" == *' #20 '* && \" \$out\" != *' #1 '* && \" \$out\" != *' #21 '* && \" \$all\" == *' #21 '* ]]"
+expect "W14y project list --status Draft: ... and not an epic without a Priority, which --status Backlog lists" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; out=\$(wlist '$d' list --status Draft --all); backlog=\$(wlist '$d' list --status Backlog); [[ \" \$out\" == *' #20 '* && \" \$out\" != *' #22 '* && \" \$backlog\" == *' #22 '* ]]"
 expect "W14x project list: ... without the mark when Draft isn't asked for, with another --status or none" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; for s in '--status Backlog' ''; do out=\$(wrun '$d' list \$s) || exit 1; grep -q '^#20 ' <<< \"\$out\" && ! grep -q 'not sorted yet' <<< \"\$out\" || exit 1; done"
 # Past GitHub's page size of 100 (the #575/#576 miss at 323 items): 250 items (the 10 above and #100…#339,
 # #339 the only Draft one, on the third page) and 271 issues of o/r (#340…#359 outside the project, at the end of the third page).

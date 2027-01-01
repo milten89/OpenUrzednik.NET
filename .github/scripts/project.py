@@ -50,8 +50,9 @@ checks or alerts can't be read, its issue counts. Lifting the limit is the maint
 `ready` and `list` read every open issue of the repository page by page and filter them themselves (the Status, maintainer-only), so
 GitHub's search can't drop an issue. `list` also reads every item of the project. Its last lines name the closed issues whose board
 shows an open Status, and the open ones whose board shows another Status than the issue, when either value is one of the Statuses asked
-for. With Draft asked for, `list` also names the open issues in Backlog without a Priority, marked so: every sorted issue has one, so
-these are new issues the issue-status workflow didn't make a Draft. Labels and open milestones are read past their first 100 too.
+for. With Draft asked for, `list` also names the open issues in Backlog without a Priority, marked so: every sorted issue but an epic
+has one, so these are new issues the issue-status workflow didn't make a Draft. Labels and open milestones are read past their first
+100 too.
 `show --json` is for agents: it prints only the JSON, after everything is read, so a failure leaves stdout empty. Every key is always
 there (null, "", [] or {} when the issue has no such value; an author is null when the account is deleted), `date` is when the issue or
 the comment was created, and `otherFields` holds the issue fields other than Priority and Effort, by name.
@@ -82,6 +83,7 @@ STATUS_FIELD = "Status"
 SEQ_FIELD = "Seq"
 PRIORITY_FIELD = "Priority"
 EFFORT_FIELD = "Effort"
+EPIC = "Epic"  # the issue type that may have no Priority
 # GitHub's issue statuses (a public preview), in its order: the only place that has the names.
 DRAFT, BACKLOG, TODO, IN_PROGRESS, IN_REVIEW = "Draft", "Backlog", "Todo", "In progress", "In review"
 DONE, NOT_PLANNED, DUPLICATE = "Done", "Not planned", "Duplicate"
@@ -188,7 +190,7 @@ OPEN_ISSUES_QUERY = """query OpenIssues($owner: String!, $name: String!, $after:
   issues(first: 100, after: $after, states: OPEN) {
     pageInfo { hasNextPage endCursor }
     nodes { number title state status { name } repository { nameWithOwner } labels(first: 100) { nodes { name } }
-      milestone { title } parent { number } blockedBy(first: 50) { nodes { number state } }
+      issueType { name } milestone { title } parent { number } blockedBy(first: 50) { nodes { number state } }
       issueFieldValues(first: 20) { nodes {
         ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } } } }
       """ + PROJECT_ITEMS + """ } } } }"""
@@ -833,8 +835,10 @@ def cmd_list(args: argparse.Namespace, ctx: Context) -> int:
     untriaged = not statuses or DRAFT in statuses
 
     def unsorted(content: dict[str, Any]) -> bool:
-        """Listed with the Drafts: a sorted issue has a Priority, so the issue-status workflow didn't make this one a Draft."""
-        return DRAFT in statuses and issue_status(content) == BACKLOG and PRIORITY_FIELD not in single_selects(content)
+        """Listed with the Drafts: a sorted issue has a Priority (an epic may have none), so the issue-status workflow didn't make
+        this one a Draft."""
+        return (DRAFT in statuses and issue_status(content) == BACKLOG and PRIORITY_FIELD not in single_selects(content)
+                and (content.get("issueType") or {}).get("name") != EPIC)
 
     def asked(status: str | None) -> bool:
         return not statuses or status in statuses

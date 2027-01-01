@@ -173,6 +173,7 @@ def main() -> None:
                 "projectItems": project_items(issue), "blockedBy": {"nodes": [ref(n) for n in issue.get("blockedBy", [])]},
                 "repository": {"nameWithOwner": issue.get("repo", state["repo"])},
                 "labels": {"nodes": [{"name": label} for label in issue.get("labels", [])]},
+                "issueType": {"name": issue["type"]} if issue.get("type") else None,
                 "milestone": {"title": issue["milestone"]} if issue.get("milestone") else None,
                 "parent": {"number": issue["parent"]} if issue.get("parent") else None, "issueFieldValues": issue_fields(issue)}
 
