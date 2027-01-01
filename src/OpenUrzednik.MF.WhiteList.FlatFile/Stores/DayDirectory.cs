@@ -340,14 +340,15 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
     }
 
     // Looks the candidates up in a lease the lookup acquired, which it gives back. A damaged block fails only this lookup with
-    // WhiteListFlatFileDamagedDay.Keep; the other values remove or quarantine the day, which completes asynchronously.
+    // WhiteListFlatFileDamagedDay.Keep; the other values remove or quarantine the day, which completes asynchronously. An answer known
+    // here completes at once, in a task the day's lookups share for the usual ones (DayLookup.Completed, #547).
     private Task<OpenUrzednikResult<WhiteListFlatFileMatch>> Find(DateOnly day, DayLease lease, IReadOnlyList<WhiteListFlatFileHash> hashes,
         CancellationToken cancellationToken)
     {
         var found = Find(lease, hashes);
         var damagedBlock = found.IsFailure ? found.Errors[0] as WhiteListFlatFileBlockDamagedError : null;
         return damagedBlock is null || damagedDay == WhiteListFlatFileDamagedDay.Keep
-            ? Task.FromResult(found)
+            ? lease.Lookup.Completed(found)
             : BlockDamagedAsync(day, lease, damagedBlock, cancellationToken);
     }
 

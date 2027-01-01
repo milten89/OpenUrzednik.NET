@@ -85,9 +85,8 @@ internal sealed class MappedDayLookup : FileDayLookup
     /// <inheritdoc />
     protected override int Contains(WhiteListFlatFileList list, in WhiteListFlatFileHash hash, out long damagedOffset)
     {
-        Span<byte> bytes = stackalloc byte[WhiteListFlatFileHash.Size];
-        hash.CopyTo(bytes);
-        var prefix = (bytes[0] << 8) | bytes[1];
+        // The prefix comes from the hash's first field, and the search compares the stored bytes with its fields: no copy of the hash (#547).
+        var prefix = PrefixIndex.Of(hash.Key);
         long count;
         long listOffset;
         long indexOffset;
@@ -131,7 +130,7 @@ internal sealed class MappedDayLookup : FileDayLookup
 
         var bucket = _view.Read(bucketOffset, bucketLength);
         var lowKey = BucketLowKey(prefix);
-        return Search(bucket, bytes, lowKey, BucketHighKey(lowKey)) ? Found : Missing;
+        return Search(bucket, hash, lowKey, BucketHighKey(lowKey)) ? Found : Missing;
     }
 
     /// <summary>
@@ -178,15 +177,15 @@ internal sealed class MappedDayLookup : FileDayLookup
 
     // The bucket's hashes, 64 bytes each, are sorted by their bytes. Interpolation on the first eight bytes finds the first hash whose
     // key isn't below the hash's; the hashes with that key, which their other bytes tell apart, follow it.
-    internal static bool Search(ReadOnlySpan<byte> bucket, ReadOnlySpan<byte> hash, ulong lowKey, ulong highKey)
+    internal static bool Search(ReadOnlySpan<byte> bucket, in WhiteListFlatFileHash hash, ulong lowKey, ulong highKey)
     {
         var count = bucket.Length / WhiteListFlatFileHash.Size;
-        var key = BinaryPrimitives.ReadUInt64BigEndian(hash);
+        var key = hash.Key;
         for (var i = InterpolationSearch.LowerBound(default(Keys), bucket, count, lowKey, highKey, key);
             i < count && default(Keys).KeyAt(bucket, i) == key;
             i++)
         {
-            if (bucket.Slice(i * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size).SequenceEqual(hash))
+            if (hash.HasBytes(bucket.Slice(i * WhiteListFlatFileHash.Size, WhiteListFlatFileHash.Size)))
                 return true;
         }
 
