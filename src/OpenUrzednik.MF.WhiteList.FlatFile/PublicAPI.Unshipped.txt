@@ -383,3 +383,4 @@ const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RepairSuccee
 const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RepairAttemptFailed = 2013 -> int
 const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RepairFileSystemFailed = 2014 -> int
 const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RepairGaveUp = 2015 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RepairDayMissing = 2016 -> int

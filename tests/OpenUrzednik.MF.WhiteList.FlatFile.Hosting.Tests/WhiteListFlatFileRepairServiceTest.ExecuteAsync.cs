@@ -261,7 +261,7 @@ public sealed partial class WhiteListFlatFileRepairServiceTest
     }
 
     [Fact]
-    public async Task ExecuteAsync_DayGoneFromTheHotStore_DropsItQuietly()
+    public async Task ExecuteAsync_DayGoneAtTheFirstAttempt_DropsItQuietly()
     {
         // Arrange
         await StartAsync();
@@ -278,6 +278,25 @@ public sealed partial class WhiteListFlatFileRepairServiceTest
         next.Date.ShouldBe(OtherDay);
         entry.Values["date"].ShouldBe("2019-11-18");
         Logger.Entries.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_DayGoneAfterAFailedAttempt_EndsItsRepairUntilItIsReportedAgain()
+    {
+        // Arrange: the failed attempt may have lost the day.
+        await StartAsync();
+        _store.Report(Day);
+        Clock.Advance(await FailNextAsync(new TestError("not now")));
+        (await NextRepairAsync()).Fail(new WhiteListFlatFileDayNotFoundError("The hot store doesn't have the day.", Day));
+        for (var entry = 0; entry < 2; entry++)
+            await NextEntryAsync();
+
+        // Act: the attempts start from the first one again.
+        _store.Report(Day);
+        var wait = await FailNextAsync(new TestError("not now"));
+
+        // Assert
+        wait.ShouldBe(TimeSpan.FromMinutes(5));
     }
 
     [Fact]

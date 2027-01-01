@@ -45,7 +45,7 @@ public static class WhiteListFlatFileHostingServiceCollectionExtensions
     /// one at a time and never during the daily refresh. A failed repair is retried with the same delays and number of attempts as a failed
     /// refresh; then the service logs an error and forgets the day until the store reports it again. It treats exceptions as the daily
     /// refresh does, and logs in the category <c>OpenUrzednik.MF.WhiteList.FlatFile.Hosting.WhiteListFlatFileRepairService</c> (ids
-    /// 2012–2015).
+    /// 2012–2016).
     /// </para>
     /// <para>
     /// Run one refresh per set of directories: two processes refreshing the same stores both download the day. Invalid options throw an

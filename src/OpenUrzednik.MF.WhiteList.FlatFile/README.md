@@ -468,7 +468,8 @@ Every entry has an event id; `WhiteListFlatFileLogEvents` lists them as constant
 | 2012 | `RepairSucceeded` | Information | The hosting package repaired a day the disk store reported as damaged ([A damaged hot day](#a-damaged-hot-day)). Only the day, the attempt, where the day came from (`archive`, `download`, `previous_archive`, `ministry_archive`) and its numbers of active and exempt entries are logged. |
 | 2013 | `RepairAttemptFailed` | Warning | An attempt of a repair returned an error. Only the day, the attempt, the error code and the time of the next attempt (UTC; `none` after the last one) are logged. |
 | 2014 | `RepairFileSystemFailed` | Warning | An attempt of a repair failed on the local file system (`IOException`, `UnauthorizedAccessException`). The exception, the day, the attempt and the time of the next attempt (`none` after the last one) are logged. |
-| 2015 | `RepairGaveUp` | Error | The repair of a day used up its attempts (`MaxRefreshAttempts`); the day stays damaged until the store reports it again. Only the day and the number of attempts are logged. |
+| 2015 | `RepairGaveUp` | Error | The repair of a day used up its attempts (`MaxRefreshAttempts`); the day stays damaged until the store reports it again, or is missing when the last attempt lost it. Only the day and the number of attempts are logged. |
+| 2016 | `RepairDayMissing` | Warning | A repair found the day missing from the hot store on its second or a later attempt and ended: a failed attempt lost it ([A damaged hot day](#a-damaged-hot-day)), or something else deleted it. `RefreshAsync` or `RestoreAsync` brings it back. Only the day and the attempt are logged. |
 
 ## .NET Framework
 

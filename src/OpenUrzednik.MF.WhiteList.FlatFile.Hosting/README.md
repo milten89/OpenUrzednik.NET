@@ -49,7 +49,7 @@ The disk store checks a day as lookups read it. With its default, `DamagedDay` =
 
 - The repair starts at once after the report, one day at a time and never during the setup's daily refresh. The lookup that found the damage only queues the day, and returns its error.
 - A failed repair is retried with the daily refresh's `RetryDelay`, `MaxRetryDelay` and `MaxRefreshAttempts`, and a longer `Retry-After` is kept. No wait goes past the next `RefreshTime`, but the attempts go on counting then. After the last one the service logs an error, and the day stays damaged until the store reports it again: when a lookup finds another damaged part, or after a restart.
-- A day that is no longer in the hot store is dropped without a log entry.
+- A day that is no longer in the hot store at the first attempt is dropped without a log entry: something else deleted it. At a later attempt the service logs a warning and ends the repair, since the failed attempt may have lost the day ([when that happens](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#a-damaged-hot-day)). `RefreshAsync` or `RestoreAsync` for that day brings it back; the daily refresh does only for today.
 - Each process repairs the damage its own lookups find. The reported days aren't kept over a restart; a lookup that reads the damaged part again reports it again.
 
 ## Options
@@ -108,6 +108,7 @@ The services log through the registered `ILoggerFactory`, the daily refresh unde
 | `RepairSucceeded` (2012) | Information | A damaged day was replaced, with where the new one came from and its numbers of entries. |
 | `RepairAttemptFailed` (2013) | Warning | A repair returned an error; with its code and the time of the next attempt (UTC), `none` after the last one. |
 | `RepairFileSystemFailed` (2014) | Warning | A repair failed on the local file system; with the exception and the time of the next attempt, `none` after the last one. |
-| `RepairGaveUp` (2015) | Error | A repair's last attempt failed; the day stays damaged until the store reports it again. |
+| `RepairGaveUp` (2015) | Error | A repair's last attempt failed; the day stays damaged until the store reports it again, or is missing when that attempt lost it. |
+| `RepairDayMissing` (2016) | Warning | The day was missing from the hot store at a repair's second or a later attempt. |
 
 No entry carries a NIP, an account number or a hash. Each one has the day and the attempt (2010 and 2015: the number of attempts); 2008 and 2013 add the error code (not its message), 2008 to 2010, 2013 and 2014 the time of the next attempt, 2009 and 2014 the exception (its message and stack trace included), 2012 where the day came from and its numbers of active and exempt entries, and 2007 where the day came from, its numbers of active and exempt entries and the number of days the limits deleted.

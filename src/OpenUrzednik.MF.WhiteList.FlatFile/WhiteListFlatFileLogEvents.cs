@@ -162,21 +162,31 @@ public static class WhiteListFlatFileLogEvents
     public const int RepairSucceeded = 2012;
 
     /// <summary>
-    /// An attempt of the automatic repair returned an error; the hot store keeps the damaged day. Warning. Only the day, the attempt, the
-    /// error code and the time of the next attempt (UTC; <c>none</c> after the last one) are logged.
+    /// An attempt of the automatic repair returned an error; the hot store keeps the damaged day, unless the swap lost it
+    /// (<see cref="RepairDayMissing"/>). Warning. Only the day, the attempt, the error code and the time of the next attempt (UTC;
+    /// <c>none</c> after the last one) are logged.
     /// </summary>
     public const int RepairAttemptFailed = 2013;
 
     /// <summary>
     /// An attempt of the automatic repair failed on the local file system (an <see cref="IOException"/> or an
-    /// <see cref="UnauthorizedAccessException"/>, e.g. a full disk); the hot store keeps the damaged day. Warning, with the exception. Only
-    /// the day, the attempt and the time of the next attempt (UTC; <c>none</c> after the last one) are logged besides it.
+    /// <see cref="UnauthorizedAccessException"/>, e.g. a full disk); the hot store keeps the damaged day, unless the swap lost it
+    /// (<see cref="RepairDayMissing"/>). Warning, with the exception. Only the day, the attempt and the time of the next attempt (UTC;
+    /// <c>none</c> after the last one) are logged besides it.
     /// </summary>
     public const int RepairFileSystemFailed = 2014;
 
     /// <summary>
     /// The automatic repair used up its attempts for a damaged day and forgot it: the day stays damaged until the store reports another
-    /// damage of it, or the app repairs it. Error. Only the day and the number of attempts are logged.
+    /// damage of it, or the app repairs it; if the last attempt's swap lost the day, a refresh or a restore brings it back. Error. Only the
+    /// day and the number of attempts are logged.
     /// </summary>
     public const int RepairGaveUp = 2015;
+
+    /// <summary>
+    /// The automatic repair found a day missing from the hot store on a later attempt than its first, and ended: a failed attempt lost the
+    /// day (<see cref="WhiteListFlatFileRefresher.RepairAsync"/>), or something else deleted it meanwhile. A refresh or a restore brings it
+    /// back. Warning. Only the day and the attempt are logged. A day missing at the first attempt is dropped without an entry.
+    /// </summary>
+    public const int RepairDayMissing = 2016;
 }

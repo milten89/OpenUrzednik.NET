@@ -85,6 +85,28 @@ public sealed partial class WhiteListFlatFileRepairServiceTest
     }
 
     [Fact]
+    public async Task ExecuteAsync_DayGoneAfterAFailedAttempt_LogsThatItIsMissing()
+    {
+        // Arrange
+        await StartAsync();
+        _store.Report(Day);
+        (await NextRepairAsync()).Throw(new IOException("The disk is full."));
+        Clock.Advance(await NextTimerAsync());
+        await NextEntryAsync();
+
+        // Act
+        (await NextRepairAsync()).Fail(new WhiteListFlatFileDayNotFoundError("The hot store doesn't have the day.", Day));
+        var entry = await NextEntryAsync();
+
+        // Assert
+        entry.Level.ShouldBe(OpenUrzednikLogLevel.Warning);
+        entry.EventId.ShouldBe(new OpenUrzednikEventId(2016, "RepairDayMissing"));
+        entry.Exception.ShouldBeNull();
+        entry.Values.ShouldBe(new Dictionary<string, object?> { ["date"] = "2019-11-20", ["attempt"] = 2 }, ignoreOrder: true);
+        entry.Template.ShouldContain("{date}");
+    }
+
+    [Fact]
     public async Task ExecuteAsync_LastAttemptFails_LogsItsWarningThenAnError()
     {
         // Arrange

@@ -32,6 +32,9 @@ internal sealed class WhiteListFlatFileRepairService : BackgroundService
     private static readonly OpenUrzednikEventId RepairGaveUp =
         new(WhiteListFlatFileLogEvents.RepairGaveUp, nameof(WhiteListFlatFileLogEvents.RepairGaveUp));
 
+    private static readonly OpenUrzednikEventId RepairDayMissing =
+        new(WhiteListFlatFileLogEvents.RepairDayMissing, nameof(WhiteListFlatFileLogEvents.RepairDayMissing));
+
     private readonly WhiteListFlatFileSetupRefresher _refresher;
     private readonly WhiteListFlatFileDailyRefreshOptions _options;
     private readonly TimeProvider _timeProvider;
@@ -169,6 +172,7 @@ internal sealed class WhiteListFlatFileRepairService : BackgroundService
             else if (IsGone(result.Errors[0]))
             {
                 Forget(pending);
+                LogIfMissing(pending);
             }
             else
             {
@@ -185,9 +189,23 @@ internal sealed class WhiteListFlatFileRepairService : BackgroundService
         }
     }
 
-    // The hot store no longer has the day (the retention policy or the app deleted it), so there is nothing to repair. The ministry's 404
+    // The hot store no longer has the day (the retention policy or the app deleted it, or a failed attempt lost it), so there is nothing
+    // to repair. The ministry's 404
     // for a day without an archive (not published, or expired) is an HttpNotFoundError: the damaged day is still there, and is tried again.
     private static bool IsGone(OpenUrzednikError error) => error is NotFoundError and not HttpNotFoundError;
+
+    // A day gone at the first attempt was deleted by someone else, and is dropped quietly. After a failed attempt it may be that attempt
+    // that lost it (a swap whose old file couldn't be put back, or an import that failed after the delete), and the failure's entry
+    // announced another attempt.
+    private void LogIfMissing(PendingDay pending)
+    {
+        if (pending.Attempts == 1)
+            return;
+
+        _logger.Log(OpenUrzednikLogLevel.Warning, RepairDayMissing, null,
+            "MF White List flat file repair of {date} ended on attempt {attempt}: the day is missing from the hot store; a refresh or a restore brings it back",
+            "date", pending.Day.ToIso8601String(), "attempt", pending.Attempts);
+    }
 
     private void AttemptFailed(PendingDay pending, IReadOnlyList<OpenUrzednikError> errors)
     {
@@ -231,7 +249,7 @@ internal sealed class WhiteListFlatFileRepairService : BackgroundService
 
         Forget(pending);
         _logger.Log(OpenUrzednikLogLevel.Error, RepairGaveUp, null,
-            "MF White List flat file repair of {date} gave up after {attempts} attempts; the day stays damaged in the hot store",
+            "MF White List flat file repair of {date} gave up after {attempts} attempts; the day isn't repaired",
             "date", pending.Day.ToIso8601String(), "attempts", pending.Attempts);
     }
 
