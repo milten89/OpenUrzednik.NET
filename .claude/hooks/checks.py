@@ -27,7 +27,9 @@
               and the main session's `stop` is unchanged.
   read-only-bash   PreToolUse on Bash, in the frontmatter of the read-only agents only (the reviewer and the designer, #571;
               `reviewer-bash` is its old name, still accepted): read-only git commands (no wildcards, and no option that writes a file or
-              starts a program, #651; git still runs what the repository's own config names, such as a textconv in a plain `git diff`),
+              starts a program, #651; git still runs what the repository's own config names, such as a textconv in a plain `git diff`;
+              only where the folder git starts in, `-C <path>` or else the cwd, has its own `.git`, so git can't pick up the config of a
+              bare repository laid out in the reviewed branch's files),
               `uv run .github/scripts/project.py show <n> --json` (the issue, #640; only that command and the relative path, and only
               when the cwd is the root of CLAUDE_PROJECT_DIR's checkout, so the script comes from the checkout this guard comes from,
               not from another worktree; when that checkout is itself on the reviewed branch, both are that branch's), its fallback
@@ -90,9 +92,11 @@ EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 # passes --output=x to git when a file has that name (#651).
 SHELL_SYNTAX = re.compile(r"""[;&|<>`$()\n\\{}'"*?\[\]]""")
 # `git -C <path>` (a path without shell syntax or spaces) lets the agent read the branch in a worktree: its cwd is the main checkout.
+# The path counts only when it is a work tree's root (at_work_tree_root).
 # `branch --show-current` takes nothing after it: --no-show-current cancels it, and -D then deletes a branch.
-READ_ONLY_GIT = re.compile(r"^(?:git (?:-C (?!-)\S+ )?(?:diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame)(?: |$)"
-                           r"|git (?:-C (?!-)\S+ )?(?:branch --show-current|fetch (?:origin|upstream))$)")
+READ_ONLY_GIT = re.compile(r"^git (?:-C (?P<path>(?!-)\S+) )?"
+                           r"(?:(?:diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame)(?: |$)"
+                           r"|(?:branch --show-current|fetch (?:origin|upstream))$)")
 # Options that write a file or start a program: the diff, text conversion, smudge filter or merge driver (--remerge-diff, --diff-merges=remerge)
 # the config names, gpg (--show-signature), the manual's viewer or a browser (--help). Git accepts any unambiguous prefix of a long option, so a word that is a
 # prefix of one of these (--out, --ext) counts too.
@@ -444,6 +448,19 @@ def writes_or_runs(command: str) -> bool:
     return any(option.startswith(name) for name in names for option in WRITING_OPTIONS)
 
 
+def at_work_tree_root(folder: object) -> bool:
+    """True when `folder` is an absolute path with a `.git` of its own, so git started there uses that repository. In any other folder git
+    walks up and takes the first one laid out as a bare repository (HEAD, objects/, refs/), with a config that can name programs to run
+    (safe.bareRepository in git-config(1)). A branch can bring such a folder but no `.git`: git refuses to track or check out that name."""
+    return isinstance(folder, str) and Path(folder).is_absolute() and os.path.exists(os.path.join(folder, ".git"))
+
+
+def is_read_only_git(command: str, cwd: object) -> bool:
+    match = READ_ONLY_GIT.match(command)
+    return (match is not None and not SHELL_SYNTAX.search(command) and not writes_or_runs(command)
+            and at_work_tree_root(match["path"] or cwd))
+
+
 def in_project_root(cwd: object) -> bool:
     """True when `cwd` is the root folder of CLAUDE_PROJECT_DIR's checkout itself (samefile: case, slashes and symlinks don't matter).
     Anything else counts as no: a missing, relative or nonexistent cwd, another worktree, and a subfolder, where the script's relative
@@ -466,15 +483,14 @@ def read_only_bash(event: dict) -> int:
     """A read-only agent (the reviewer, the designer): pass one read-only git command, `project.py show <n> --json`, `gh issue view`,
     or a GET of a dotnet/ file or a docs page; deny the rest."""
     command = str((event.get("tool_input") or {}).get("command") or "").strip()
-    git_ok = bool(READ_ONLY_GIT.match(command)) and not SHELL_SYNTAX.search(command) and not writes_or_runs(command)
     url_ok = bool(RUNTIME_FILE.match(command) or DOC_PAGE.match(command)) and not has_dot_segment(command)
     show_ok = bool(ISSUE_SHOW.match(command)) and in_project_root(event.get("cwd"))
-    if git_ok or url_ok or show_ok or ISSUE_VIEW.match(command):
+    if is_read_only_git(command, event.get("cwd")) or url_ok or show_ok or ISSUE_VIEW.match(command):
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                                  "permissionDecisionReason": "a read-only command"}}))
         return 0
     return deny("This agent is read-only: Bash runs only `git diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame`, `git branch --show-current` and "
-                "`git fetch origin|upstream`, each optionally after `git -C <path>` (no quotes, wildcards or other shell syntax: for a path pattern, name the folder, as in `git diff -- src`, or use Glob and Grep; no option that writes a file or starts a program, such as --output, --filters, --show-signature, --help or a %G format), `uv run .github/scripts/project.py show <n> --json [--repo <owner>/<name>]` (no other path, and only when your cwd is the root of the session's checkout; anywhere else read the issue with `gh issue view <n>` and `gh issue view <n> --comments`), `gh issue view <n> [--comments]`, and `curl -s` (or `-sL`) of `https://raw.githubusercontent.com/dotnet/<repo>/<40-hex commit>/<path>`, `https://code.claude.com/docs/<page>` or `https://learn.microsoft.com/<page>` (no `.` or `..` segment). "
+                "`git fetch origin|upstream`, each optionally after `git -C <path>` (<path> is the absolute path of a work tree's root, the folder with `.git`, as C:/... on Windows; without -C your cwd must be such a root; no quotes, wildcards or other shell syntax: for a path pattern, name the folder, as in `git diff -- src`, or use Glob and Grep; no option that writes a file or starts a program, such as --output, --filters, --show-signature, --help or a %G format), `uv run .github/scripts/project.py show <n> --json [--repo <owner>/<name>]` (no other path, and only when your cwd is the root of the session's checkout; anywhere else read the issue with `gh issue view <n>` and `gh issue view <n> --comments`), `gh issue view <n> [--comments]`, and `curl -s` (or `-sL`) of `https://raw.githubusercontent.com/dotnet/<repo>/<40-hex commit>/<path>`, `https://code.claude.com/docs/<page>` or `https://learn.microsoft.com/<page>` (no `.` or `..` segment). "
                 "Use Read, Grep and Glob for files; report what needs more.")
 
 
