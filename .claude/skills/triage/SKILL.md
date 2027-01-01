@@ -12,7 +12,7 @@ Guardrails, for every step:
 
 - Never triage, change or start an issue labelled `maintainer-only`.
 - Never close an issue (as a duplicate, as fixed or otherwise), edit an issue body or post a comment without approval. Propose the text in the table's notes instead.
-- Never move an issue to `Todo` unless the maintainer says so in the approval: only the maintainer decides what starts. Never assign a person either: GitHub then moves the issue from `Backlog` to `Todo`, which counts as the maintainer's approval.
+- Move an issue to `Todo`, or assign a person to it, only when the maintainer explicitly confirmed it for that issue ([`/start-issue`](../start-issue/SKILL.md)).
 - PRs aren't triaged: they arrive without a Status and wait in the Review queue view.
 
 With issue numbers as arguments, triage only those issues (whatever their Status) and skip the list query in step 1; otherwise every Draft. An issue that already has a Seq keeps it unless it is wrong (say why in the notes). Repository: `milten89/OpenUrzednik.NET`; examples use bash. In Git Bash, run `git show` with `MSYS_NO_PATHCONV=1`: otherwise it rewrites `origin/develop:<path>` as a Windows path list.
@@ -23,7 +23,7 @@ With issue numbers as arguments, triage only those issues (whatever their Status
 uv run .github/scripts/project.py list --status Draft
 ```
 
-It pages through every open issue of the repository and every item of the project, leaves out `maintainer-only` issues, and prints each issue with its Seq, Status, Priority, Effort, labels, milestone and parent. An issue whose Status is `-`, or that is marked `not in the project`, was missed by a workflow; triage it too. If the list is empty (`no open issue with Status Draft …`), say so and stop. For an issue given as an argument, `uv run .github/scripts/project.py show <n>` prints its current fields; `(not in the project)` after its Status means step 5's `triage` adds it first.
+It pages through every open issue of the repository and every item of the project, leaves out `maintainer-only` issues, and prints each issue with its Seq, Status, Priority, Effort, labels, milestone and parent. An issue whose Status is `-`, or that is marked `not in the project`, was missed by a workflow; triage it too. So was one marked `in Backlog without a Priority: not sorted yet`: every sorted issue has a Priority, so the workflow that makes new issues a Draft didn't run for it. If the list is empty (`no open issue with Status Draft …`), say so and stop. For an issue given as an argument, `uv run .github/scripts/project.py show <n>` prints its current fields; `(not in the project)` after its Status means step 5's `triage` adds it first.
 
 For each issue, read it in full, including the comments and the issues it links:
 
