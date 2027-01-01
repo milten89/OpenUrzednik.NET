@@ -9,7 +9,7 @@ Usage (from anywhere in the repository; needs gh, signed in with the `project` s
     uv run .github/scripts/project.py ready                 # Ready issues without maintainer-only, by Priority, then Seq; open blockers
     uv run .github/scripts/project.py list [--status S]... [--all]   # open issues by Seq; with Triage or no --status also those
                                                             # without a Status or outside the project; --all keeps maintainer-only
-    uv run .github/scripts/project.py start <n>             # Status In progress; refused unless Ready and unblocked
+    uv run .github/scripts/project.py start <n>             # Status In progress; refused unless Ready, unblocked and a slot is free
     uv run .github/scripts/project.py status <n> <Status>   # any Status, e.g. Backlog
     uv run .github/scripts/project.py triage <n> [--type T] [--priority P] [--effort E] [--target-date YYYY-MM-DD] [--seq 631.3]
                                              [--label L]... [--remove-label L]... [--parent <n>] [--milestone <title>] [--status S]
@@ -30,7 +30,13 @@ the issue.
 Refused, before anything is written: an issue labelled maintainer-only (every command that writes), a closed issue (triage, start,
 status), Status Done (a merged PR's Closes line closes the issue; the maintainer sets Done by hand), and `start` of an issue whose
 Status isn't Ready or that an open issue blocks (when the maintainer decides it starts anyway, `status <n> "In progress"` is their
-override).
+override; the limit below still applies to it).
+At most MAX_IN_PROGRESS issues hold a slot: an issue with Status In progress holds one until an open PR that closes it isn't a draft and
+has every check in and passed (or skipped; pr_status.py's Checks.green), which is when the PR is ready for the maintainer. With every
+slot taken, `start` refuses, and so does any other command that would set In progress (`status`, `triage`, `new`), also on a dry run;
+the refusal lists the issues that hold a slot and why. An issue that is In progress already isn't checked again. Every item of the
+project counts, whatever its labels, state or repository. When the items or a PR can't be read, nothing is set (exit 3, or the PR's
+issue counts). Lifting the limit is the maintainer's: no option does it.
 `list` reads every item of the project (and, with Triage or no --status, every open issue of the repository) page by page, and
 filters them itself (open, this repository, the Status, maintainer-only), so the project's size or GitHub's search can't drop an
 issue from it; a last line names the closed issues of the Statuses asked for whose Status isn't Done. Labels and open milestones
@@ -67,6 +73,7 @@ EFFORT_FIELD = "Effort"
 IN_PROGRESS = "In progress"
 READY = "Ready"
 DONE = "Done"
+MAX_IN_PROGRESS = 3  # the maintainer's limit (#640)
 TRIAGE = "Triage"
 TARGET_DATE_FIELD = "Target date"
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -163,6 +170,11 @@ ITEMS_QUERY = """query Items($login: String!, $number: Int!, $after: String) { r
       fieldValues(first: 30) { nodes {
         ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2FieldCommon { name } } }
         ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { name } } } } } } } } } } }"""
+
+# The PRs whose merge closes the issue. GitHub links only a PR into the default branch by its `Closes` line.
+CLOSING_PRS_QUERY = """query ClosingPrs($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) {
+  issue(number: $number) { closedByPullRequestsReferences(first: 50, after: $after, includeClosedPrs: false) {
+    pageInfo { hasNextPage endCursor } nodes { number state isDraft repository { nameWithOwner } } } } } }"""
 
 OPEN_ISSUES_QUERY = """query OpenIssues($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {
   issues(first: 100, after: $after, states: OPEN) {
@@ -651,6 +663,54 @@ class Context:
         return project["items"]
 
 
+def item_status(node: dict[str, Any]) -> str | None:
+    """A project item's Status, from a node of an item query."""
+    return next((v.get("name") for v in node["fieldValues"]["nodes"] if v and (v.get("field") or {}).get("name") == STATUS_FIELD), None)
+
+
+def slot_reason(content: dict[str, Any]) -> str | None:
+    """Why an In progress issue holds a slot, or None when a PR that closes it is ready for the maintainer: open, not a draft, green."""
+    owner, _, name = content["repository"]["nameWithOwner"].partition("/")
+    repo, number = Repo(owner, name), content["number"]
+    reasons: list[str] = []
+    for pr in pages(CLOSING_PRS_QUERY, {"owner": owner, "name": name, "number": number},
+                    lambda data: issue_node(data, repo, number)["closedByPullRequestsReferences"]):
+        if pr["state"] != "OPEN":
+            continue
+        if pr["isDraft"]:
+            reasons.append(f"PR #{pr['number']} is a draft")
+            continue
+        checks = pr_status.read_checks(str(pr["number"]), pr["repository"]["nameWithOwner"])
+        if checks.green:
+            return None
+        reasons.append(f"PR #{pr['number']} isn't green: {checks.progress()}")
+    return "; ".join(reasons) or "no open PR closes it"
+
+
+def refuse_over_limit(ctx: Context, wanted: str | None, current: str | None = None) -> None:
+    """Refuses to set In progress while MAX_IN_PROGRESS issues hold a slot; an issue already In progress (`current`) has its own."""
+    if not wanted:
+        return
+    assert ctx.project.status is not None
+    wanted = ctx.project.status.pick(wanted)[0]
+    if wanted != IN_PROGRESS or current == IN_PROGRESS:
+        return
+    variables = {"login": ctx.project.owner, "number": ctx.project.number}
+    items = [node.get("content") for node in pages(ITEMS_QUERY, variables, ctx.project_items) if item_status(node) == IN_PROGRESS]
+    # null is an item the token can't see: it may be an issue, so it counts. {} is a pull request or a draft issue.
+    items = [content for content in items if content is None or "number" in content]
+    if len(items) < MAX_IN_PROGRESS:
+        return
+    held: list[str] = []
+    for content in items:
+        reason = slot_reason(content) if content else "gh can't see this item"
+        if reason:
+            held.append(f"  {issue_ref(content)} {content['title'] if content else ''}: {reason}")
+    if len(held) >= MAX_IN_PROGRESS:
+        raise Refused(f"{len(held)} issues {IN_PROGRESS} hold a slot, and the limit is {MAX_IN_PROGRESS}:\n" + "\n".join(held)
+                      + "\nA slot is free once an issue's PR is open, not a draft and green; only the maintainer lifts the limit")
+
+
 def cmd_show(args: argparse.Namespace, ctx: Context) -> int:
     issue = read_issue(ctx.repo, (ctx.project.owner, ctx.project.number), args.number)
     if args.json:
@@ -671,7 +731,7 @@ def cmd_ready(args: argparse.Namespace, ctx: Context) -> int:
         values = [v for v in node["fieldValues"]["nodes"] if v]
         # The item query filters on these too; checked again here, so a change of the query (or of GitHub's search) can't
         # list a closed, maintainer-only or not-Ready issue as one to start.
-        status = next((v.get("name") for v in values if (v.get("field") or {}).get("name") == STATUS_FIELD), None)
+        status = item_status(node)
         labels = [label["name"].casefold() for label in content["labels"]["nodes"]]
         if content.get("state") != "OPEN" or status != READY or MAINTAINER_ONLY.casefold() in labels:
             continue
@@ -716,7 +776,7 @@ def cmd_list(args: argparse.Namespace, ctx: Context) -> int:
             continue
         in_project.add(content["number"])
         values = [v for v in node["fieldValues"]["nodes"] if v]
-        status = next((v.get("name") for v in values if (v.get("field") or {}).get("name") == STATUS_FIELD), None)
+        status = item_status(node)
         if statuses and status not in statuses and not (status is None and untriaged):
             continue
         if content.get("state") != "OPEN":
@@ -758,6 +818,7 @@ def cmd_status(args: argparse.Namespace, ctx: Context, status: str | None = None
         if issue.open_blockers:
             raise Refused(f"#{issue.number} is blocked by " + ", ".join(issue_ref(b) for b in issue.open_blockers)
                           + ": start it only when they are closed, or when the maintainer decides it starts anyway")
+    refuse_over_limit(ctx, status or args.status, issue.status)
     triage = argparse.Namespace(**{**vars(blank_triage()), "status": status or args.status, "settle": args.settle})
     return apply(triage, ctx.repo, ctx.project, issue, ctx.writer)
 
@@ -771,6 +832,7 @@ def cmd_triage(args: argparse.Namespace, ctx: Context) -> int:
     if needs_repo(args):
         ctx.repo.load()
     issue = read_issue(ctx.repo, (ctx.project.owner, ctx.project.number), args.number)
+    refuse_over_limit(ctx, args.status, issue.status)
     return apply(args, ctx.repo, ctx.project, issue, ctx.writer)
 
 
@@ -793,6 +855,7 @@ def cmd_new(args: argparse.Namespace, ctx: Context) -> int:
     # Every name, the parent and the Status checked before the issue exists: a usage error after CreateIssue would leave an
     # issue behind, and a re-run would open a duplicate.
     plan(args, Issue(number=0, id=NEW_ISSUE_ID), ctx.repo, ctx.project)
+    refuse_over_limit(ctx, args.status)
     change = Change(f"issue {args.title!r} in {ctx.repo.full}", CREATE_ISSUE,
                     {"repositoryId": ctx.repo.id, "title": args.title, "body": body}, lambda i: True)
     data = ctx.writer.run(change, "create")
@@ -883,10 +946,11 @@ def parse(argv: list[str]) -> argparse.Namespace:
                          "issues without a Status or outside the project")
     listing.add_argument("--all", action="store_true", help=f"also issues labelled {MAINTAINER_ONLY}")
     listing.set_defaults(run=cmd_list)
-    start = commands.add_parser("start", parents=[common, writes], help="Status In progress (refused unless Ready and unblocked)")
+    start = commands.add_parser("start", parents=[common, writes], help=f"Status In progress (refused unless Ready, unblocked "
+                                   f"and fewer than {MAX_IN_PROGRESS} issues In progress hold a slot)")
     start.add_argument("number", type=issue_number)
     start.set_defaults(run=cmd_start)
-    status = commands.add_parser("status", parents=[common, writes], help="set the Status")
+    status = commands.add_parser("status", parents=[common, writes], help="set the Status (In progress within the same limit as start)")
     status.add_argument("number", type=issue_number)
     status.add_argument("status")
     status.set_defaults(run=cmd_status)

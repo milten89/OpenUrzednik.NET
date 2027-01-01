@@ -1,5 +1,9 @@
-"""A fake `gh` for the section W edge tests of .github/scripts/project.py: it answers `gh repo view` and the GraphQL operations
-project.py sends (`gh api graphql --input -`, by operation name) from a state file, and applies the mutations to it.
+"""A fake `gh` for the section W edge tests of .github/scripts/project.py: it answers `gh repo view`, `gh pr checks` and the GraphQL
+operations project.py sends (`gh api graphql --input -`, by operation name) from a state file, and applies the mutations to it.
+
+An issue's `prs` in the state file are the PRs that close it, each {"number", "checks"} and, when it isn't open and ready, "state" or
+"draft". `checks` is a bucket per check, the first one CodeQL's (null: that check isn't registered). ClosingPrs answers them in pages of
+COMMENT_PAGE, whatever their state. `gh pr checks` exits as gh does: 1 without output for no checks, 1 when one failed, 8 on a pending one.
 
 Files in $WDIR: state.json (the repository, the project and the issues; edge-tests.sh writes it), calls (a line per call:
 `<operation> <variables as JSON>`, appended), and the switches: fail (an operation name: that call fails as gh does, exit 1 with
@@ -26,7 +30,7 @@ from pathlib import Path
 WDIR = Path(os.environ["WDIR"])
 STATE = WDIR / "state.json"
 PAGE = 2  # the Ready query's page size here, so two pages are read
-COMMENT_PAGE = 2  # the page size of Comments here, so more than one page is read
+COMMENT_PAGE = 2  # the page size of Comments and ClosingPrs here, so more than one page is read
 LIST_PAGE = 100  # the page size of Items, OpenIssues, Labels, Milestones and Repo's labels and milestones: GitHub's largest
 
 
@@ -55,6 +59,15 @@ def main() -> None:
     if args[:2] == ["repo", "view"]:
         print(state["repo"])
         return
+    if args[:2] == ["pr", "checks"]:
+        with (WDIR / "calls").open("a", encoding="utf-8") as calls:
+            calls.write(f"PrChecks {args[2]}\n")
+        buckets = next(pr["checks"] for issue in state["issues"].values() for pr in issue.get("prs", []) if str(pr["number"]) == args[2])
+        if not buckets or switch("fail") == "PrChecks":
+            print("no checks reported on the 'x' branch" if not buckets else "error connecting to api.github.com", file=sys.stderr)
+            sys.exit(1)
+        print(json.dumps([{"name": f"check {n}" if n else "CodeQL", "bucket": bucket} for n, bucket in enumerate(buckets) if bucket]))
+        sys.exit(8 if "pending" in buckets else 1 if "fail" in buckets else 0)
     if args[:2] != ["api", "graphql"]:
         print(f"unexpected gh {' '.join(args)}", file=sys.stderr)
         sys.exit(9)
@@ -135,13 +148,13 @@ def main() -> None:
                              "body": c["body"]} for n, c in enumerate(comments)], COMMENT_PAGE)
         return {"pageInfo": info, "nodes": chunk}
 
-    repo_ops = ("Issue", "IssueId", "Comments", "Repo", "OpenIssues", "Labels", "Milestones")
+    repo_ops = ("Issue", "IssueId", "Comments", "ClosingPrs", "Repo", "OpenIssues", "Labels", "Milestones")
     if op in repo_ops and f"{variables['owner']}/{variables['name']}" != state["repo"]:
         not_found("a Repository", {"repository": None})
     if op in ("Project", "Ready", "Items") and (variables["login"] != project["owner"] or variables["number"] != project["number"]):
         not_found("a ProjectV2", {"repositoryOwner": {"projectV2": None}})
 
-    if op in ("Issue", "IssueId", "Comments"):
+    if op in ("Issue", "IssueId", "Comments", "ClosingPrs"):
         number = str(variables["number"])
         if number not in issues:
             not_found("an Issue", {"repository": {"issue": None}})
@@ -150,6 +163,11 @@ def main() -> None:
             out({"data": {"repository": {"issue": {"id": f"I{number}", "number": int(number)}}}})
         if op == "Comments":
             out({"data": {"repository": {"issue": {"comments": comments_page(issue)}}}})
+        if op == "ClosingPrs":
+            chunk, info = page(issue.get("prs", []), COMMENT_PAGE)
+            out({"data": {"repository": {"issue": {"closedByPullRequestsReferences": {"pageInfo": info, "nodes": [
+                {"number": pr["number"], "state": pr.get("state", "OPEN"), "isDraft": pr.get("draft", False),
+                 "repository": {"nameWithOwner": state["repo"]}} for pr in chunk]}}}}})
         pending = state.get("pending_workflow")
         if pending and pending["number"] == number:
             pending["reads"] -= 1
@@ -217,12 +235,13 @@ def main() -> None:
 
     if op == "Items":
         # Every item of the project, whatever its state, Status, labels or repository: project.py must filter itself. The first
-        # page also has an item the token can't see (content null) and a pull request (content {}, as `... on Issue` gives).
+        # page also has an item the token can't see (content null, with the state's `unseen` as its Status) and a pull request (content {},
+        # as `... on Issue` gives, with the state's `pull_request` as its Status, else Triage).
         items = [(n, i) for n, i in issues.items() if i.get("item")]
         chunk, info = page(items, LIST_PAGE)
         nodes = [] if variables.get("after") else [
-            {"content": None, "fieldValues": {"nodes": []}},
-            {"content": {}, "fieldValues": {"nodes": [{"name": "Triage", "field": {"name": "Status"}}]}}]
+            {"content": None, "fieldValues": {"nodes": item_values({"status": state.get("unseen")})}},
+            {"content": {}, "fieldValues": {"nodes": item_values({"status": state.get("pull_request", "Triage")})}}]
         for number, issue in chunk:
             values = item_values(issue)
             nodes.append({"content": listed(number, issue), "fieldValues": {"nodes": values}})
