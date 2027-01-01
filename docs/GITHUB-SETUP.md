@@ -247,6 +247,8 @@ Set in the web UI (project → ⋯ → Workflows). The Free plan allows one auto
 | Auto-add sub-issues to project | On (default) |
 | Code changes requested, Code review approved | Off |
 
+"Pull request linked to issue" sets `In progress` itself, without `project.py`'s check that one of the 3 slots is free (`/start-issue`).
+
 ### Intake
 
 Issues (from the forms, or opened by agents) arrive through auto-add with Status `Triage`. PRs, Dependabot's included, are added without a Status and show in the Review queue view. Security reports never arrive (they stay private, see `SECURITY.md`). The maintainer, or an agent with the `/triage` skill and the maintainer's approval of its proposal, sets the issue type, labels and the project fields, puts an Urgent or High bug into the next milestone, and moves provider proposals to `Backlog` with Priority Low. Only the maintainer decides that an issue moves to `Ready`.
