@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Implements one OpenUrzednik.NET issue or task on a given base branch, in its own git worktree, following CLAUDE.md, .claude/rules and the ADRs, and verifies it (every target's build, check.py, the net472 tests, local CodeQL for C# changes, the affected edge tests for script changes; tests that kill the mutants of new strict code). Runs on Opus at effort high until the flat-file epic #385 closes, then on Sonnet at high; a design-heavy issue comes with the designer agent's note, which it implements. Use for delegated implementation work. Commits locally; never pushes, opens PRs or edits issues.
+description: Implements one OpenUrzednik.NET issue or task on a given base branch, in its own git worktree, following CLAUDE.md, .claude/rules and the ADRs, and verifies it (every target's build, check.py, the net472 tests, local CodeQL for C# changes, the affected edge tests for script changes; tests that kill the mutants of new strict code). Runs on Opus at effort high until the flat-file epic #385 closes, then on Sonnet at high; an issue that needed a design note comes with the designer agent's note, which it implements. Use for delegated implementation work. Commits locally; never pushes, opens PRs or edits issues.
 tools: Read, Edit, Write, Grep, Glob, Bash, mcp__microsoft-learn__microsoft_docs_search, mcp__microsoft-learn__microsoft_docs_fetch, mcp__context7__resolve-library-id, mcp__context7__query-docs
 model: opus
 effort: high
