@@ -1,3 +1,5 @@
+using OpenUrzednik.Core.Errors;
+
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Hosting;
 
 /// <summary>
@@ -61,6 +63,14 @@ internal static class RefreshSchedule
         var doublings = Math.Min(failures - 1, MaxDoublings);
         return TimeSpan.FromTicks(Math.Min(options.RetryDelay.Ticks << doublings, options.MaxRetryDelay.Ticks));
     }
+
+    /// <summary>
+    /// The wait a rate limit among a failed attempt's <paramref name="errors"/> asked for, or <see langword="null"/>. It isn't always the
+    /// first error: a damaged archive's comes before the error of the download that should have replaced it.
+    /// </summary>
+    /// <param name="errors">The errors the attempt returned.</param>
+    internal static TimeSpan? RetryAfter(IReadOnlyList<OpenUrzednikError> errors)
+        => errors.OfType<RateLimitExceededError>().FirstOrDefault()?.RetryAfter;
 
     /// <summary>
     /// The instant of the next attempt after a failed one at <paramref name="now"/>: after <paramref name="delay"/>, or after the

@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Hosting;
 
-using OpenUrzednik.Core.Errors;
 using OpenUrzednik.Core.Telemetry;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Hosting;
@@ -107,12 +106,11 @@ internal sealed class WhiteListFlatFileDailyRefreshService : BackgroundService
                 return nextDay;
             }
 
-            var error = result.Errors[0];
-            var next = NextAfterFailure(attempt, (error as RateLimitExceededError)?.RetryAfter, nextDay);
+            var next = NextAfterFailure(attempt, RefreshSchedule.RetryAfter(result.Errors), nextDay);
             _logger.Log(OpenUrzednikLogLevel.Warning, RefreshAttemptFailed, null,
                 "MF White List flat file daily refresh of {date} failed on attempt {attempt}: {code}; next attempt at {nextAttempt}",
                 [
-                    new("date", day.ToIso8601String()), new("attempt", attempt), new("code", error.Code),
+                    new("date", day.ToIso8601String()), new("attempt", attempt), new("code", result.Errors[0].Code),
                     new("nextAttempt", RefreshLogValues.FormatInstant(next)),
                 ]);
             LogIfGaveUp(day, attempt, nextDay);

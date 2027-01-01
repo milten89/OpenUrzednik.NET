@@ -191,7 +191,7 @@ internal sealed class WhiteListFlatFileRepairService : BackgroundService
 
     private void AttemptFailed(PendingDay pending, IReadOnlyList<OpenUrzednikError> errors)
     {
-        var next = NextAfterFailure(pending.Attempts, RetryAfter(errors));
+        var next = NextAfterFailure(pending.Attempts, RefreshSchedule.RetryAfter(errors));
         _logger.Log(OpenUrzednikLogLevel.Warning, RepairAttemptFailed, null,
             "MF White List flat file repair of {date} failed on attempt {attempt}: {code}; next attempt at {nextAttempt}",
             [
@@ -209,10 +209,6 @@ internal sealed class WhiteListFlatFileRepairService : BackgroundService
             "date", pending.Day.ToIso8601String(), "attempt", pending.Attempts, "nextAttempt", FormatNext(next));
         Settle(pending, next);
     }
-
-    // The wait a rate limit of the download asked for; the download's error comes after the archive's when that was damaged too.
-    private static TimeSpan? RetryAfter(IReadOnlyList<OpenUrzednikError> errors)
-        => errors.OfType<RateLimitExceededError>().FirstOrDefault()?.RetryAfter;
 
     // The instant of the next attempt after a failed one, as the daily refresh retries; null once the day's attempts are used up.
     private DateTimeOffset? NextAfterFailure(int attempt, TimeSpan? retryAfter)

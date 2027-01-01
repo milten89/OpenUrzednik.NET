@@ -209,6 +209,20 @@ public sealed partial class WhiteListFlatFileDailyRefreshServiceTest
     }
 
     [Fact]
+    public async Task ExecuteAsync_DamagedArchiveAndRateLimitedDownload_WaitsForRetryAfter()
+    {
+        // Arrange: the archive's damage comes first, then the error of the download that should have replaced it.
+        await StartAsync(Noon);
+
+        // Act
+        (await NextCallAsync()).Fail(new WhiteListFlatFileBlockDamagedError("A block is damaged.", 4096), RateLimited(TimeSpan.FromMinutes(40)));
+        var wait = await NextTimerAsync();
+
+        // Assert
+        wait.ShouldBe(TimeSpan.FromMinutes(40));
+    }
+
+    [Fact]
     public async Task ExecuteAsync_RateLimitShorterThanTheDelay_WaitsForTheDelay()
     {
         // Arrange
