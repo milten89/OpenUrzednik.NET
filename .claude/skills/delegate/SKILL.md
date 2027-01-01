@@ -5,7 +5,7 @@ description: Hand an OpenUrzednik.NET issue through the agent pipeline to a revi
 
 # Delegate an issue
 
-You (the main session) brief, review and publish; the agents do the work, each with its own agent file, model and effort. Don't use a general-purpose agent for any step.
+You (the main session) brief, review and publish; the agents do the work, each with its own agent file, model and effort. Don't use a general-purpose agent for any step. Read issue and PR status through `project.py` and `pr_status.py`, and use `gh` only for what they don't print.
 
 ## The pipeline
 

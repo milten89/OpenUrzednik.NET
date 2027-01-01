@@ -28,8 +28,7 @@ It pages through every item of the project and every open issue of the repositor
 For each issue, read it in full, including the comments and the issues it links:
 
 ```bash
-gh issue view <n> -R milten89/OpenUrzednik.NET --json state,title,body,labels,milestone,author,createdAt,comments,blockedBy \
-  --jq '{state, title, author: .author.login, createdAt, labels: [.labels[].name], milestone: .milestone.title, blockedBy: [.blockedBy.nodes[] | "#\(.number) \(.state)"], body, comments: [.comments[] | "\(.author.login): \(.body)"]}'
+uv run .github/scripts/project.py show <n> --json
 ```
 
 Skip closed issues and report them: `list` leaves them out and names, in its last line (`closed, but Status isn't Done …`), each closed issue of the Statuses asked for that isn't `Done`, which means the project's "Item closed" workflow didn't run; an issue given as an argument shows its state in `show`.

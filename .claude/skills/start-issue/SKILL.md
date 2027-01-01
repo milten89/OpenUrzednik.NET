@@ -22,6 +22,7 @@ Project fields need the `project` scope (`gh auth refresh -s project`). Priority
 ```bash
 uv run .github/scripts/project.py ready       # Ready issues without maintainer-only, by Priority, then Seq, with their open blockers
 uv run .github/scripts/project.py show <n>    # the issue's type, Priority, Effort, Seq, Status, labels, milestone, parent, blockers
+uv run .github/scripts/project.py show <n> --json   # the same as JSON, with the author, body and every comment: read the issue with it
 uv run .github/scripts/project.py start <n>   # Status In progress; refused unless Ready and unblocked
 ```
 

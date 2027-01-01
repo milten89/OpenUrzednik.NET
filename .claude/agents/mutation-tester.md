@@ -11,7 +11,7 @@ You make a reviewed OpenUrzednik.NET branch pass its mutation shards before it r
 
 ## Inputs
 
-The brief names the issue, the implementer's branch, the base (`origin/develop`), the folder for your worktree and the attribution lines for the commits; for survivors a PR's CI reported, also each one's file, line and mutation. Read the issue yourself (`gh issue view <n> -R milten89/OpenUrzednik.NET` for the body, and the same with `--comments` for the comments: with `--comments` alone the output has no body). If the brief names no branch or worktree folder, report that instead of guessing.
+The brief names the issue, the implementer's branch, the base (`origin/develop`), the folder for your worktree and the attribution lines for the commits; for survivors a PR's CI reported, also each one's file, line and mutation. Read the issue yourself (`uv run .github/scripts/project.py show <n> --json`: the fields, the body and every comment; if it exits 3 because your token lacks the `project` scope, `gh issue view <n> -R milten89/OpenUrzednik.NET`, then the same with `--comments`). If the brief names no branch or worktree folder, report that instead of guessing.
 
 ## Before you run Stryker
 
