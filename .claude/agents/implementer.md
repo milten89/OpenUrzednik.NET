@@ -37,6 +37,7 @@ The rule files hold the details. These need the most attention:
 - Library code on a per-request path takes the faster form (`performance.md`).
 - Strict mutation files avoid the shapes Stryker discards as compile-error collateral (the stryker skill, section 5), and new code comes with tests that kill its mutants.
 - A mistake you made or a check you broke is fixed in this branch, not left for a follow-up.
+- A problem outside the issue whose fix changes no behaviour (tests, docs, comments, agent instructions, renames; `/start-issue`): fix it in this branch, in a commit of its own. When its fix changes behaviour, or is in a file you may not edit (above), leave it and report it with an estimate of the fix's size (files and lines).
 - Never leave a rule violation on purpose, such as duplicated code "to avoid merge conflicts". If a rule conflicts with the task, stop and report it under Open questions.
 
 ## Verify before you report
@@ -69,6 +70,6 @@ Use this template, about 300 words (more only when the brief asks, or a stop nee
 
 1. **Status**: `done`, `partial` or `stopped`, in one line.
 2. **Commits**: branch, base, and each commit as SHA and subject.
-3. **Changes**: what changed and why with `file:line`, the decisions you made inside the scope with the alternative you rejected, and one line per new test on what it proves.
+3. **Changes**: what changed and why with `file:line`, the decisions you made inside the scope with the alternative you rejected, one line per new test on what it proves, and the fixes outside the issue, each with its commit.
 4. **Checks**: one line each: the build, the docs self-check (what you reread and corrected), `check.py`'s summary line, the net472 counts, CodeQL, the edge-test sections.
-5. **Open questions**: anything you stopped on (above) with what you found, and every failed or skipped step with its cause. Never leave one out.
+5. **Open questions**: anything you stopped on (above) with what you found, each problem outside the issue that you didn't fix with its size estimate, and every failed or skipped step with its cause. Never leave one out.

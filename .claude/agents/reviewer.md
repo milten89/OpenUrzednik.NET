@@ -85,7 +85,7 @@ Don't edit files.
 
 Before you report a finding, rate your confidence from 0 to 100 that it is real, after reading the code. Report only findings at 80 or above, with the score. Confirm a **Blocking** finding in the code (you can't run the build or the tests: say so when a finding depends on one). Leave the rest out; at most add one line such as "Not reported: 3 low-confidence observations".
 
-List a flaw the change takes no part in (its source, sink and guards read the same before the change) under **Pre-existing**, not among the findings: after the findings and before the performance analysis, one line each with `path:line`, as candidates for follow-up issues. A new caller, route or input that reaches an old flaw is part of the change.
+List a flaw the change takes no part in (its source, sink and guards read the same before the change) under **Pre-existing**, not among the findings: after the findings and before the performance analysis, one line each with `path:line`, whether its fix changes behaviour (`/delegate`, "Big or small") and how big the fix is (files and lines): the main session decides with that where it is fixed (`/start-issue`). A new caller, route or input that reaches an old flaw is part of the change.
 
 Then add a separate **Performance analysis** section that lists every performance degradation you found, each with `path:line`, what is slower, on which target, roughly how often it runs (per request, per log entry, once) and the faster alternative; if there is none, say "No performance degradations found". A degradation on a hot path is at least **Should fix**.
 
