@@ -16,18 +16,21 @@ public class ProjectListsTest
 
     private static readonly Lazy<List<string>> SrcProjects = new(() => RepositoryFiles.Projects("src").Select(Name).OrderBy(n => n, StringComparer.Ordinal).ToList());
 
-    // The projects of OpenUrzednik.Packages.slnf that pack: every one without IsPackable=false.
-    private static readonly Lazy<List<string>> PackableProjects = new(() =>
+    // The src/ projects of OpenUrzednik.Packages.slnf, by repository-relative path.
+    private static readonly Lazy<List<string>> FilterProjects = new(() =>
     {
         using var filter = JsonDocument.Parse(RepositoryFiles.Read("OpenUrzednik.Packages.slnf"));
         using var projects = filter.RootElement.GetProperty("solution").GetProperty("projects").EnumerateArray();
-        return projects
-            .Select(project => project.GetString()!)
-            .Where(path => !Regex.IsMatch(RepositoryFiles.Read(path), @"<IsPackable>\s*false\s*</IsPackable>", RegexOptions.IgnoreCase, RegexTimeouts.Default))
-            .Select(Name)
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToList();
+        return projects.Select(project => project.GetString()!.Replace('\\', '/')).ToList();
     });
+
+    // The packages of OpenUrzednik.Packages.slnf: every project that packs, and every one that stays unpackable until the release its
+    // OpenUrzednikPackableFromRelease names, when /prepare-release makes it packable (#632).
+    private static readonly Lazy<List<string>> PackageProjects = new(() => FilterProjects.Value
+        .Where(path => !NotPackable(RepositoryFiles.Read(path)) || PackableFromRelease(RepositoryFiles.Read(path)).Success)
+        .Select(Name)
+        .OrderBy(name => name, StringComparer.Ordinal)
+        .ToList());
 
     [Fact]
     public void SrcProject_Always_IsInThePackagesSolutionFilter()
@@ -81,11 +84,66 @@ public class ProjectListsTest
         Missing(Includes(tests, "ProjectReference").Select(Name)).ShouldBeEmpty("add a ProjectReference here and a type of it to SrcAssemblies.All");
     }
 
-    // The lists that name the published packages (/new-provider, section 5 and 6) hold exactly the packable projects of the solution
-    // filter: a package missing from one isn't checked after a release, can't be picked in an issue, or has no documented icon; an
-    // extra entry names a package that isn't published.
+    // An unpackable project of the solution filter names the release that makes it packable (#632): /prepare-release finds the
+    // marker on the release branch of that version and removes it with IsPackable=false, and until then the lists below name the
+    // package already. Without a marker it would never be published; a marker the version has reached means a release that
+    // didn't ship it.
     [Fact]
-    public void PackableProject_Always_IsInTheReleaseCheckPackages()
+    public void PackagesFilterProject_NotPackable_NamesALaterRelease()
+    {
+        // Arrange
+        using var version = JsonDocument.Parse(RepositoryFiles.Read("version.json"));
+        var building = version.RootElement.GetProperty("version").GetString()!;
+
+        // Act
+        var problems = FilterProjects.Value
+            .Select(path => (Path: path, Problem: PackabilityProblem(RepositoryFiles.Read(path), building)))
+            .Where(project => project.Problem is not null)
+            .Select(project => project.Path + ": " + project.Problem)
+            .ToList();
+
+        // Assert
+        FilterProjects.Value.ShouldNotBeEmpty("no projects found in OpenUrzednik.Packages.slnf");
+        problems.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("<IsPackable>false</IsPackable><OpenUrzednikPackableFromRelease>2.0.0</OpenUrzednikPackableFromRelease>", "2.0.0-preview.{height}", null)]
+    [InlineData("<IsPackable>False</IsPackable><OpenUrzednikPackableFromRelease>2.1.0</OpenUrzednikPackableFromRelease>", "2.0.0", null)]
+    [InlineData("<IsPackable>false</IsPackable><OpenUrzednikPackableFromRelease>10.0.0</OpenUrzednikPackableFromRelease>", "9.1.0-preview.{height}", null)]
+    [InlineData("<PackageTags>A</PackageTags>", "2.0.0-preview.{height}", null)]
+    [InlineData("<IsPackable>false</IsPackable>", "2.0.0-preview.{height}", "names no release")]
+    [InlineData("<IsPackable>false</IsPackable><OpenUrzednikPackableFromRelease></OpenUrzednikPackableFromRelease>", "2.0.0-preview.{height}", "isn't a version")]
+    [InlineData("<IsPackable>false</IsPackable><OpenUrzednikPackableFromRelease>2.0</OpenUrzednikPackableFromRelease>", "2.0.0-preview.{height}", "isn't a version")]
+    [InlineData("<IsPackable>false</IsPackable><OpenUrzednikPackableFromRelease>v2.0.0</OpenUrzednikPackableFromRelease>", "2.0.0-preview.{height}", "isn't a version")]
+    [InlineData("<IsPackable>false</IsPackable><OpenUrzednikPackableFromRelease>2.0.0-preview</OpenUrzednikPackableFromRelease>", "2.0.0-preview.{height}", "isn't a version")]
+    [InlineData("<IsPackable>false</IsPackable><OpenUrzednikPackableFromRelease> 2.0.0</OpenUrzednikPackableFromRelease>", "2.0.0-preview.{height}", "isn't a version")]
+    [InlineData("<IsPackable>false</IsPackable><OpenUrzednikPackableFromRelease>2.0.0</OpenUrzednikPackableFromRelease>", "2.0.0", "has reached")]
+    [InlineData("<IsPackable>false</IsPackable><OpenUrzednikPackableFromRelease>1.9.0</OpenUrzednikPackableFromRelease>", "2.0.0-preview.{height}", "has reached")]
+    [InlineData("<IsPackable>false</IsPackable><OpenUrzednikPackableFromRelease>2.0.0</OpenUrzednikPackableFromRelease>", "2.0.1", "has reached")]
+    [InlineData("<IsPackable>false</IsPackable><OpenUrzednikPackableFromRelease>2.0.0\n</OpenUrzednikPackableFromRelease>", "2.0.0-preview.{height}", "isn't a version")]
+    [InlineData("<IsPackable>false</IsPackable><OpenUrzednikPackableFromRelease>2.0.0</OpenUrzednikPackableFromRelease>", "2.0", "version.json")]
+    [InlineData("<OpenUrzednikPackableFromRelease>2.0.0</OpenUrzednikPackableFromRelease>", "2.0.0-preview.{height}", "packable already")]
+    public void PackabilityProblem_OnASnippet_FindsAMissingMalformedOrReachedRelease(string properties, string building, string? expected)
+    {
+        // Arrange
+        var project = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup>" + properties + "</PropertyGroup></Project>";
+
+        // Act
+        var problem = PackabilityProblem(project, building);
+
+        // Assert
+        if (expected is null)
+            problem.ShouldBeNull();
+        else
+            problem.ShouldNotBeNull().ShouldContain(expected);
+    }
+
+    // The lists that name the packages (/new-provider, section 5 and 6) hold exactly the packages of the solution filter, those still
+    // unpackable until the release their marker names included: a package missing from one isn't checked after a release, can't be
+    // picked in an issue, or has no documented icon; an extra entry names a package that is never published.
+    [Fact]
+    public void PackageProject_Always_IsInTheReleaseCheckPackages()
     {
         // Arrange: the PACKAGES list of check_nuget.py, which /prepare-release after checks on nuget.org.
         var script = RepositoryFiles.Read(".claude/skills/prepare-release/scripts/check_nuget.py");
@@ -96,25 +154,25 @@ public class ProjectListsTest
 
         // Act & Assert
         list.Success.ShouldBeTrue("no PACKAGES list found in check_nuget.py");
-        Difference(listed).ShouldBeEmpty("list exactly the packable projects of OpenUrzednik.Packages.slnf in PACKAGES of check_nuget.py");
+        Difference(listed).ShouldBeEmpty("list exactly the packages of OpenUrzednik.Packages.slnf in PACKAGES of check_nuget.py");
     }
 
     [Theory]
     [InlineData(".github/ISSUE_TEMPLATE/bug_report.yml")]
     [InlineData(".github/ISSUE_TEMPLATE/feature_request.yml")]
     [InlineData(".github/ISSUE_TEMPLATE/0-question.yml")]
-    public void PackableProject_Always_IsInTheIssueFormPackageDropdown(string form)
+    public void PackageProject_Always_IsInTheIssueFormPackageDropdown(string form)
     {
         // Act
         var listed = PackageDropdown(RepositoryFiles.Read(form)).Where(option => option.StartsWith("OpenUrzednik.", StringComparison.Ordinal)).ToList();
 
         // Assert
         listed.ShouldNotBeEmpty($"no package dropdown (id: package) found in {form}");
-        Difference(listed).ShouldBeEmpty($"list exactly the packable projects of OpenUrzednik.Packages.slnf in the package dropdown of {form}");
+        Difference(listed).ShouldBeEmpty($"list exactly the packages of OpenUrzednik.Packages.slnf in the package dropdown of {form}");
     }
 
     [Fact]
-    public void PackableProject_Always_IsInTheBrandingIconTable()
+    public void PackageProject_Always_IsInTheBrandingIconTable()
     {
         // Arrange
         var lines = RepositoryFiles.Read("assets/branding/BRANDING.md").Split('\n').Select(line => line.TrimEnd('\r')).ToList();
@@ -132,7 +190,7 @@ public class ProjectListsTest
 
         // Assert
         heading.ShouldBeGreaterThanOrEqualTo(0, "no \"Package → icon\" heading found in BRANDING.md");
-        Difference(listed).ShouldBeEmpty("list exactly the packable projects of OpenUrzednik.Packages.slnf in the Package → icon table of BRANDING.md");
+        Difference(listed).ShouldBeEmpty("list exactly the packages of OpenUrzednik.Packages.slnf in the Package → icon table of BRANDING.md");
     }
 
     [Fact]
@@ -306,13 +364,41 @@ public class ProjectListsTest
         }
     }
 
-    // The packable projects a list lacks and the entries it has that aren't one, each with a reason.
+    // The packages a list lacks and the entries it has that aren't one, each with a reason.
     private static List<string> Difference(IEnumerable<string> listed)
     {
         var names = listed.ToHashSet(StringComparer.Ordinal);
-        return PackableProjects.Value.Where(project => !names.Contains(project)).Select(project => project + ": missing")
-            .Concat(names.Where(name => !PackableProjects.Value.Contains(name, StringComparer.Ordinal)).OrderBy(name => name, StringComparer.Ordinal).Select(name => name + ": not a packable project"))
+        return PackageProjects.Value.Where(project => !names.Contains(project)).Select(project => project + ": missing")
+            .Concat(names.Where(name => !PackageProjects.Value.Contains(name, StringComparer.Ordinal)).OrderBy(name => name, StringComparer.Ordinal).Select(name => name + ": not a package"))
             .ToList();
+    }
+
+    private static bool NotPackable(string project)
+        => Regex.IsMatch(project, @"<IsPackable>\s*false\s*</IsPackable>", RegexOptions.IgnoreCase, RegexTimeouts.Default);
+
+    private static Match PackableFromRelease(string project)
+        => Regex.Match(project, "<OpenUrzednikPackableFromRelease>(?<version>[^<]*)</OpenUrzednikPackableFromRelease>", RegexOptions.None, RegexTimeouts.Default);
+
+    // Why a project of the solution filter breaks the release marker rule (#632), or null: an unpackable project names the release that
+    // makes it packable as X.Y.Z, above the version the branch builds (version.json's "version"; a preview of that release counts as
+    // below it), and a packable one has no marker.
+    private static string? PackabilityProblem(string project, string building)
+    {
+        var marker = PackableFromRelease(project);
+        if (!NotPackable(project))
+            return marker.Success ? "is packable already, but keeps its OpenUrzednikPackableFromRelease marker: /prepare-release removes both together" : null;
+        if (!marker.Success)
+            return "isn't packable and names no release: add <OpenUrzednikPackableFromRelease>X.Y.Z</OpenUrzednikPackableFromRelease> with the release that ships it (/prepare-release)";
+        var value = marker.Groups["version"].Value;
+        if (!Regex.IsMatch(value, @"^[0-9]+\.[0-9]+\.[0-9]+\z", RegexOptions.None, RegexTimeouts.Default) || !Version.TryParse(value, out var release))
+            return $"OpenUrzednikPackableFromRelease '{value}' isn't a version X.Y.Z";
+        var version = Regex.Match(building, @"^(?<core>[0-9]+\.[0-9]+\.[0-9]+)(?<suffix>-.*)?\z", RegexOptions.None, RegexTimeouts.Default);
+        if (!version.Success)
+            return $"the version '{building}' of version.json isn't X.Y.Z with an optional suffix";
+        var core = Version.Parse(version.Groups["core"].Value);
+        return release > core || (release == core && version.Groups["suffix"].Success)
+            ? null
+            : $"OpenUrzednikPackableFromRelease {value}: the version {building} has reached it, so /prepare-release of {value} should have made the project packable";
     }
 
     private static List<string> Missing(IEnumerable<string> listed)
