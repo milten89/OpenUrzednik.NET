@@ -473,7 +473,8 @@ def pre_bash(event: dict) -> int:
     command = str((event.get("tool_input") or {}).get("command") or "")
     if DOTNET_FORMAT.search(command) and "--verify-no-changes" not in command:
         return deny("Run `dotnet format` only with `--verify-no-changes`, on a tree that builds (CLAUDE.md, Commands): "
-                    "its fix mode has broken code before. Fix what it reports by hand.")
+                    "its fix mode can insert casts into code that doesn't compile, and merge-conflict markers into multi-target "
+                    "projects. Fix what it reports by hand.")
     if pr := GH_PR_CREATE.search(command):
         root = repo_root(command_dir(command, pr.end(), event.get("cwd")))  # the end: the separator before it counts too
         if not has_checks(root):
