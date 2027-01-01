@@ -39,7 +39,10 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// them, so a day answers after a few milliseconds instead of a full check (#506). A block that doesn't match (changed on disk, a bit
 /// error) fails the lookups that read it with <see cref="WhiteListFlatFileBlockDamagedError"/>, logs
 /// <see cref="WhiteListFlatFileLogEvents.StoredDayDamaged"/> once, and with <see cref="WhiteListFlatFileDamagedDay.Keep"/> the
-/// lookups that read other blocks still answer. A table that doesn't match the header's checksum can't vouch for the blocks, so the
+/// lookups that read other blocks still answer. A prefix index entry that doesn't fit its list although its block passed the check (a
+/// file written or rewritten with it, or changed after the check) fails the lookups that read it with
+/// <see cref="WhiteListFlatFileHeaderInvalidError"/> (<c>activeIndex</c> or <c>exemptIndex</c>) and is handled the same way, logged once
+/// per opened file, however many lookups or entries fail (#560). A table that doesn't match the header's checksum can't vouch for the blocks, so the
 /// opening fails with <see cref="WhiteListFlatFileChecksumMismatchError"/> (<c>XXH128</c>), without a check of the whole file. A file
 /// that fails the opening (an interrupted copy, a damaged header, table or masks, other bytes than zeros before the table) makes that
 /// call return its <see cref="Core.Errors.IntegrityCheckFailedError"/>, logs <see cref="WhiteListFlatFileLogEvents.StoredDayDamaged"/>
