@@ -120,6 +120,54 @@ public sealed partial class WhiteListFlatFileVerifierTest
         span.Received(1).SetTag("error.type", IntegrityCheckFailedError.ErrorCode);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task CheckNipAsync_AppStoreFailsWithAnAsyncLocalChanged_LogsInTheStoresContext(bool getDayFails, bool later)
+    {
+        // Arrange: a store whose failing method isn't async and leaves an AsyncLocal changed when it returns, as one that starts an activity
+        // for its task to end leaves Activity.Current. The failure's log entry is written in that context (#631).
+        var ambient = new AsyncLocal<string?>();
+        var logged = new List<string?>();
+        var (logger, _, _) = TelemetrySubstitutes();
+        logger.When(l => l.Log(OpenUrzednikLogLevel.Warning, Arg.Any<OpenUrzednikEventId>(), Arg.Any<Exception?>(), Arg.Any<string>(),
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>()))
+            .Do(_ => logged.Add(ambient.Value));
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var error = new TestError("The store failed.");
+        var store = SubstituteStore();
+        if (getDayFails)
+            store.GetDayAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(_ => Fail<WhiteListFlatFileDayInfo>());
+        else
+            store.FindAsync(Arg.Any<DateTime>(), Arg.Any<IReadOnlyList<WhiteListFlatFileHash>>(), Arg.Any<CancellationToken>()).Returns(_ => Fail<WhiteListFlatFileMatch>());
+        var sut = CreateSut(store, logger);
+
+        // Act
+        var check = sut.CheckNipAsync("1810004094", Day, Token);
+        var completedAtOnce = check.IsCompleted;
+        gate.SetResult(true);
+        var result = await check;
+
+        // Assert
+        completedAtOnce.ShouldBe(!later);
+        result.Errors.ShouldHaveSingleItem().ShouldBeSameAs(error);
+        logged.ShouldBe(["the store's"]);
+
+        Task<OpenUrzednikResult<T>> Fail<T>()
+        {
+            ambient.Value = "the store's";
+            return later ? FailLaterAsync<T>() : Task.FromResult(OpenUrzednikResult.Failure<T>(error));
+        }
+
+        async Task<OpenUrzednikResult<T>> FailLaterAsync<T>()
+        {
+            await gate.Task;
+            return OpenUrzednikResult.Failure<T>(error);
+        }
+    }
+
     [Fact]
     public async Task CheckNipAsync_InvalidNip_LogsValidationFailedAtDebug()
     {

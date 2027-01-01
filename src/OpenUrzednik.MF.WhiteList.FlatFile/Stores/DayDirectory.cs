@@ -104,11 +104,17 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
         if (!file.Exists)
             return Missing(day);
 
-        // The cached mapping of the same file answers here, without an async method's state machine (performance.md).
+        // The cached mapping of the same file answers here, without an async method's state machine (performance.md) or a task of the
+        // call's own (DayLookup.CompletedInfo, #631).
         if (!lease.Maps(file))
+        {
             Retire(number, lease);
+        }
         else if (lease.TryAcquire())
-            return Task.FromResult(Info(lease));
+        {
+            lease.Release();
+            return lease.Lookup.CompletedInfo;
+        }
 
         return GetDayCoreAsync(day, cancellationToken);
     }
