@@ -30,7 +30,7 @@ namespace OpenUrzednik.Architecture.Tests;
 // and only TestCommon's ThreadAllocations reads GC.GetAllocatedBytesForCurrentThread (#572: one measured call can read bytes a background GC adds).
 public class TestConventionsTest
 {
-    // The one file that may read the thread's allocation count: ThreadAllocations.Measure, the fewest bytes of several calls.
+    // The one file that may read the thread's allocation count: ThreadAllocations.Measure and MeasureBetween, the fewest bytes of several calls.
     private const string ThreadAllocationsFile = "tests/OpenUrzednik.TestCommon/ThreadAllocations.cs";
 
     // File parts of unit-test classes that name a concern spanning several methods, not a method. Add one only for such a concern.
@@ -234,7 +234,7 @@ public class TestConventionsTest
 
         // Assert
         reads.ShouldContain(read => read.source.Path == ThreadAllocationsFile, "ThreadAllocations reads no allocation count: the detection broke");
-        violations.ShouldBeEmpty("measure with ThreadAllocations.Measure (TestCommon): one measured call can read bytes a background GC adds (#572)");
+        violations.ShouldBeEmpty("measure with ThreadAllocations.Measure or MeasureBetween (TestCommon): one measured call can read bytes a background GC adds (#572)");
     }
 
     [Fact]

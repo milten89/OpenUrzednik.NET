@@ -224,7 +224,8 @@ public sealed class WhiteListFlatFileVerifier : IWhiteListFlatFileVerifier
     }
 
     // A day the store doesn't have becomes the verifier's own error; any other error of the store is returned as it is. Logged while
-    // the operation's span is current (ADR-0015), with the day and the code only.
+    // the operation's span is current (ADR-0015), unless an app's own store returned with an activity of its own still current: the entry
+    // then belongs to that one. Only the day and the code are logged.
     private IReadOnlyList<OpenUrzednikError> StoreFailure(string operation, IReadOnlyList<OpenUrzednikError> errors, DateOnly day, IOpenUrzednikSpan span)
     {
         var logger = _operations.Telemetry.Logger;
