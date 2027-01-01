@@ -305,6 +305,10 @@ expect "H4 packages: a README path with Windows separators is found" 0 "0 proble
 d=$(h wording); mkpkg "$d/P.1.0.0.nupkg" $'# P\n\xf0\x9f\xa7\xaa Preview: may still change\n[x](https://github.com/milten89/OpenUrzednik.NET/blob/develop/a.md)\n'
 expect "H5 packages: preview wording is reported" nonzero "README.md:2: preview wording" python3 "$cp_py" "$d" 1.0.0
 expect "H5b packages: a blob/develop link is reported with its line" nonzero "README.md:3: link not on main" python3 "$cp_py" "$d" 1.0.0
+d=$(h unreleased); mkpkg "$d/P.1.0.0.nupkg" $'# P\n> \xf0\x9f\x86\x95 **Not published yet:** this package ships with 1.0.0.\n'
+expect "H5c packages: the note of a package not released yet is reported (#632)" nonzero "README.md:2: preview wording" python3 "$cp_py" "$d" 1.0.0
+d=$(h notyet); mkpkg "$d/P.1.0.0.nupkg" $'# P\nA day not published yet returns an error; retry it later.\n'
+expect "H5d packages: a day not published yet, without the note's colon, isn't preview wording" 0 "1 package\(s\), 0 problem" python3 "$cp_py" "$d" 1.0.0
 d=$(h symbols); mkpkg "$d/P.1.0.0.nupkg"; echo junk > "$d/P.1.0.0.symbols.nupkg"
 expect "H6 packages: .symbols.nupkg files are ignored" 0 "1 package\(s\), 0 problem" python3 "$cp_py" "$d" 1.0.0
 d=$(h version); mkpkg "$d/P.1.0.0.nupkg" "# ok" README.md icon.png "OpenUrzednik client."

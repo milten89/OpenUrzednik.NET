@@ -11,8 +11,9 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 REPO = "github.com/milten89/OpenUrzednik.NET"
-# Wording that belongs to a preview, not to a stable package page.
-PREVIEW_WORDING = re.compile(r"\bpreview\b|may still change|not (yet )?stable", re.IGNORECASE)
+# Wording that belongs to a preview, not to a stable package page; "Not published yet:" starts the note of a package that stays
+# unpackable until a release, which /prepare-release removes on that release's branch (#632).
+PREVIEW_WORDING = re.compile(r"\bpreview\b|may still change|not (yet )?stable|\bnot published yet:", re.IGNORECASE)
 # Links into the repository must point at main, which holds the released code.
 NON_MAIN_LINK = re.compile(re.escape(REPO) + r"/(?:blob|tree)/(?!main/)[^\s)\"'>]+")
 
