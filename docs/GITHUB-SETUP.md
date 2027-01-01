@@ -142,7 +142,7 @@ Release notes (`.github/release.yml`) group PRs by the **release labels**; every
 | `provider-proposal` | `#C5DEF5` | Proposal for a new provider (issue form) |
 | `question` | `#d876e3` | A question rather than a change (GitHub default); the question form applies it |
 
-GitHub's other default labels (`good first issue`, `help wanted`, `duplicate`, `invalid`, `wontfix`) were deleted on 2026-12-07: a duplicate or a rejected issue is closed as "not planned" with a comment instead.
+GitHub's other default labels (`good first issue`, `help wanted`, `duplicate`, `invalid`, `wontfix`) were deleted on 2026-12-07: a duplicate is closed with GitHub's own "Duplicate", which names the issue it duplicates, and a rejected issue as "not planned" with a comment.
 
 Every provider, and every variant package of one ([ADR-0016](adr/0016-next-providers-and-package-naming.md)), has a `provider:<name>` label (`<name>` in kebab case, color `#FBCA04`, "Affects `<package>`"), created when it is proposed (`/triage`), or by `/new-provider` if that was skipped. It goes on the proposal and on every issue and PR connected with it; a variant's items carry the base provider's label too.
 
@@ -196,21 +196,23 @@ gh project field-list 2 --owner milten89
 gh api graphql -f query='query{user(login:"milten89"){projectV2(number:2){views(first:20){nodes{name layout filter groupByFields(first:5){nodes{... on ProjectV2FieldCommon{name}}} verticalGroupByFields(first:5){nodes{... on ProjectV2FieldCommon{name}}} sortByFields(first:5){nodes{direction field{... on ProjectV2FieldCommon{name}}}}}} workflows(first:20){nodes{name enabled}}}}}'
 ```
 
-Reading or changing the project needs the `project` scope on the `gh` token (`gh auth refresh -s project`). Agents read and set an issue's project and issue fields with `.github/scripts/project.py` (`ready`, `list`, `show`, `start`, `status`, `triage`, `new`, `note`; `/start-issue` and `/triage`), which looks every id up by name, refuses a `maintainer-only` or closed issue, Status `Done`, and `In progress` while 3 other issues hold a slot (`/start-issue`), and prints the mutations with `--dry-run`.
+Reading or changing the project needs the `project` scope on the `gh` token (`gh auth refresh -s project`). Agents read and set an issue's status, project and issue fields with `.github/scripts/project.py` (`ready`, `list`, `show`, `start`, `status`, `triage`, `new`, `note`; `/start-issue` and `/triage`), which looks every id up by name, refuses a `maintainer-only` or closed issue, a status that closes the issue (`Done`, `Not planned`, `Duplicate`), and `In progress` or `In review` while 3 other issues hold a slot (`/start-issue`), and prints the writes with `--dry-run`.
 
 ### Fields
 
-The project's own fields are Status and Seq. Priority, Effort and Target date are **issue fields** ([docs](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/managing-issue-fields)): defined on the account `milten89` (Settings → Planning → Issue fields), stored on the issue, visibility public, and added to the project as columns. Issue search finds them (`is:open field.priority:high`, `field.effort:l`); `gh project item-list` doesn't return them, so `project.py` reads and sets them through GraphQL (the repository's `issueFields` and the `setIssueFieldValue` mutation).
+Status is GitHub's **issue status** ([docs](https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/about-issue-statuses), a public preview): stored on the issue, with fixed names. The project's own Status field has an option for each of them and is synced with it ([Workflows](#workflows)), so a card moved on the board changes the issue and the other way round. `project.py` reads and sets only the issue's status, and every command first checks that GitHub still has all its names (`STATUSES` in the script); the last lines of `project.py list` name the issues whose board shows another one. Issue search finds it (`is:open status:todo`).
+
+The project's own field is Seq. Priority, Effort and Target date are **issue fields** ([docs](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/managing-issue-fields)): defined on the account `milten89` (Settings → Planning → Issue fields), stored on the issue, visibility public, and added to the project as columns. Issue search finds them (`is:open field.priority:high`, `field.effort:l`); `gh project item-list` doesn't return them, so `project.py` reads and sets them through GraphQL (the repository's `issueFields` and the `setIssueFieldValue` mutation).
 
 | Field | Kind | Type | Values |
 |---|---|---|---|
-| Status | project | single select | `Triage` (new; not sorted yet), `Backlog` (accepted; blocked or not next), `Ready` (approved to start by the maintainer; no open blockers), `In progress` (branch or PR open, or waiting on an outside party), `Done` (merged, closed or completed) |
+| Status | issue status, synced with the project's field | single select | `Draft` (new; not sorted yet), `Backlog` (accepted; blocked or not next), `Todo` (approved to start by the maintainer; no open blockers), `In progress` (branch or draft PR open, or waiting on an outside party), `In review` (its PR is ready for review; it waits for the maintainer once it is also green, without conflicts and without open alerts), and for a closed issue `Done` (merged or completed), `Not planned` or `Duplicate` |
 | Priority | issue field | single select | `Urgent` (harm now or a calendar deadline), `High` (needed for the next release), `Medium` (should do; may slip), `Low` (later, or after the release). Views sort by the options' order, not by name |
 | Seq | project | number | Execution order of the work, leaving room to insert (new items take free numbers between their neighbours) |
 | Effort | issue field | single select | Maintainer effort to review or do it: `XS` (< 15 min), `S` (< 30 min), `M` (about 1 h), `L` (several hours) |
 | Target date | issue field | date | Only for calendar deadlines |
 
-The ids, for reference (`project.py` looks them up by name): project `PVT_kwHOAJh3Rs4BnebI`, Status field `PVTSSF_lAHOAJh3Rs4BnebIzhmC35A`, option `In progress` `e0ec58a2`. Issue fields: Priority `IFSS_kgDOAwp7qg` (`Urgent` `IFSSO_kgDOBVM4Yw`, `High` `IFSSO_kgDOBVM4ZA`, `Medium` `IFSSO_kgDOBVM4ZQ`, `Low` `IFSSO_kgDOBVM4Zg`), Effort `IFSS_kgDOAwp7qw` (`XS` `IFSSO_kgDOBVM4Zw`, `S` `IFSSO_kgDOBVM4aA`, `M` `IFSSO_kgDOBVM4aQ`, `L` `IFSSO_kgDOBVM4ag`), Target date `IFD_kgDOAwp7sA`.
+The ids, for reference (`project.py` looks them up by name): project `PVT_kwHOAJh3Rs4BnebI`, Status field `PVTSSF_lAHOAJh3Rs4BnebIzhmC35A`. The issue statuses' REST ids (`gh api repos/milten89/OpenUrzednik.NET/planning-statuses`): `Draft` 0, `Backlog` 2, `Todo` 3, `In progress` 4, `In review` 8, `Done` 5, `Not planned` 6, `Duplicate` 7. Issue fields: Priority `IFSS_kgDOAwp7qg` (`Urgent` `IFSSO_kgDOBVM4Yw`, `High` `IFSSO_kgDOBVM4ZA`, `Medium` `IFSSO_kgDOBVM4ZQ`, `Low` `IFSSO_kgDOBVM4Zg`), Effort `IFSS_kgDOAwp7qw` (`XS` `IFSSO_kgDOBVM4Zw`, `S` `IFSSO_kgDOBVM4aA`, `M` `IFSSO_kgDOBVM4aQ`, `L` `IFSSO_kgDOBVM4ag`), Target date `IFD_kgDOAwp7sA`.
 
 Dependencies between issues use GitHub's native "blocked by" relationships, not a field. The release an issue belongs to is its milestone, and the body of work its parent issue ([Epics](#epics)); the fields `Phase` and `Plan` of the 1.0 plan were removed after 1.1.0 (#384), and Priority, Size and Due moved to the issue fields Priority, Effort and Target date (#394).
 
@@ -220,13 +222,13 @@ Sorts are ascending unless marked ↓; for a single-select field, ascending foll
 
 | # | View | Layout | Filter | Group / columns | Sort |
 |---|---|---|---|---|---|
-| 1 | Next | Table | `is:issue is:open status:Ready,"In progress"` | Status | Priority, Seq |
-| 2 | Board | Board | `is:issue -status:Done` | columns: Status | Priority, Seq |
+| 1 | Next | Table | `is:issue is:open status:Todo,"In progress","In review"` | Status | Priority, Seq |
+| 2 | Board | Board | `is:issue is:open` | columns: Status | Priority, Seq |
 | 3 | Maintainer | Table | `is:open label:maintainer-only` | Status | Target date, Effort |
 | 4 | Review queue | Table | `is:pr is:open` | — | Updated |
 | 5 | Release 2.0 | Table | `is:issue milestone:2.0.0` | — | Seq |
 | 6 | Deadlines | Table | `is:open has:"target date"` | — | Target date |
-| 7 | Triage | Table | `is:issue is:open status:Triage` | — | Created ↓ |
+| 7 | Triage | Table | `is:issue is:open status:Draft` | — | Created ↓ |
 
 The release view shows the next release's milestone, done issues included; after a release, rename it and change its filter to the next milestone.
 
@@ -236,19 +238,24 @@ Set in the web UI (project → ⋯ → Workflows). The Free plan allows one auto
 
 | Workflow | Setting |
 |---|---|
+| Sync with issue status (under "Statuses") | On |
 | Auto-add to project | Repository `milten89/OpenUrzednik.NET`, filter `is:issue,pr is:open` |
-| Item added to project | Issues → Status `Triage` |
+| Item added to project | Issues → Status `Draft` |
 | Item reopened | Issues → Status `Backlog` |
 | Item closed | Issues and pull requests → Status `Done` |
 | Pull request merged | Status `Done` |
 | Pull request linked to issue | The issue → Status `In progress` |
-| Auto-close issue | Status changed to `Done` → close the issue |
+| Auto-close issue | Status changed to `Done` → close the issue (the sync closes it too, also for `Not planned`) |
 | Auto-archive items | `is:pr is:closed updated:<@today-2w` |
 | Auto-add sub-issues to project | On (default) |
 | Code changes requested, Code review approved | Off |
 
-"Pull request linked to issue" sets `In progress` itself, without `project.py`'s check that one of the 3 slots is free (`/start-issue`).
+With the sync on, the workflows that set an issue's Status set the option that matches the issue's own status instead of the one in the table, which applies to pull requests and when no option matches ([docs](https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/about-issue-statuses#syncing-statuses-with-projects)). Turning the sync on changes no item by itself: each one follows at the next change of its status.
+
+GitHub changes an open issue's status itself, without `project.py`'s check that one of the 3 slots is free (`/start-issue`): a linked draft PR moves it to `In progress`, a linked PR that is ready for review to `In review`, and back to `In progress` when the last such PR becomes a draft again, is closed without a merge or is unlinked. It looks at neither the checks nor conflicts. Assigning a person moves an issue from `Backlog` to `Todo`. Closing one sets `Done`, `Not planned` or `Duplicate` by the reason, and reopening it sets `Backlog`.
+
+Two more statuses come from this repository: `.github/workflows/issue-status.yml` makes a new issue a `Draft` ([Intake](#intake)), and `project.py new` creates its issues as `Draft`.
 
 ### Intake
 
-Issues (from the forms, or opened by agents) arrive through auto-add with Status `Triage`. PRs, Dependabot's included, are added without a Status and show in the Review queue view. Security reports never arrive (they stay private, see `SECURITY.md`). The maintainer, or an agent with the `/triage` skill and the maintainer's approval of its proposal, sets the issue type, labels and the project fields, puts an Urgent or High bug into the next milestone, and moves provider proposals to `Backlog` with Priority Low. Only the maintainer decides that an issue moves to `Ready`. An agent sets it without asking in two cases, where the maintainer has decided already: an issue opened for work the maintainer asked for (`/triage`), and an issue whose benchmark is prepared and waits for a free machine, which goes back to `Ready` (`/start-issue`).
+Every new issue starts as `Draft`. GitHub gives it `Backlog`, and the project can't give it another status while the sync is on, so the workflow `.github/workflows/issue-status.yml` (on `issues: opened`) sets `Draft`; an issue opened with another status than `Backlog` (`project.py new`, or one chosen in the web form) keeps it. When the workflow fails, the issue stays in `Backlog`, without a Priority; `project.py list --status Draft` lists such issues with the drafts, marked so (not an epic, which may have no Priority), and `/triage` sorts them. Issues arrive in the project through auto-add. PRs, Dependabot's included, are added without a Status and show in the Review queue view. Security reports never arrive (they stay private, see `SECURITY.md`). The maintainer, or an agent with the `/triage` skill and the maintainer's approval of its proposal, sets the issue type, labels, status and fields, puts an Urgent or High bug into the next milestone, and moves provider proposals to `Backlog` with Priority Low. Only the maintainer decides that an issue moves to `Todo`; assigning a person to it, which moves it there from `Backlog`, counts as that decision. When an agent may do either: [`/start-issue`](../.claude/skills/start-issue/SKILL.md).

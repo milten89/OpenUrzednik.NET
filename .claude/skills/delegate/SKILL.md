@@ -1,6 +1,6 @@
 ---
 name: delegate
-description: Hand an OpenUrzednik.NET issue through the agent pipeline to a reviewed PR - what to do when an issue touches the same files as an open PR, the designer's note for an issue that isn't defined well enough, the implementer's brief and model, what its done-gate checks, the reviewer's brief and which findings need a clean review, the mutation-tester and the review of its changes and watching the PR's checks. Use when delegating implementation, when a PR's CI reports a mutation survivor, or before you run the reviewer or the mutation-tester.
+description: Hand an OpenUrzednik.NET issue through the agent pipeline to a reviewed PR - what to do when an issue touches the same files as an open PR, the designer's note for an issue that isn't defined well enough, the implementer's brief and model, what its done-gate checks, the reviewer's brief, which findings need a clean review and how a better design it proposes is decided, the mutation-tester and the review of its changes and watching the PR's checks. Use when delegating implementation, when a PR's CI reports a mutation survivor, or before you run the reviewer or the mutation-tester.
 ---
 
 # Delegate an issue
@@ -14,6 +14,7 @@ You (the main session) brief, review and publish; the agents do the work, each w
 | 1 | `designer` | Opus, `xhigh` | the issue isn't defined well enough to implement: writes the design note |
 | 2 | `implementer` | Opus, `high` (the dated rule below) | the issue, or the design note, is clear: builds and proves the change in its own worktree, commits locally |
 | 3 | `reviewer` | Opus, `xhigh` | the implementer has finished and `check.py` passes |
+| 3a | `designer`, fresh | Opus, `xhigh` | a review (step 3 or 5) proposes a better design: compares it with the current one, and the maintainer decides before step 4 |
 | 4 | you, the `implementer` | | fix every blocking finding, and the should-fix findings and nits you decide to fix |
 | 5 | `reviewer`, fresh | Opus, `xhigh` | step 4 fixed a blocking finding or a big should-fix: a clean review of the whole branch, then step 4 again |
 | 6 | `mutation-tester` | Sonnet, `high` | the last review left no blocking finding and no big should-fix to fix, and the branch changes `src/` files a mutation shard covers |
@@ -24,7 +25,7 @@ The `benchmarker` (Opus, `high`) runs when the issue needs numbers, while nothin
 
 ## Before you spawn
 
-- The issue is `In progress`, started with the maintainer's answer and within the limit of 3 (`/start-issue`).
+- The issue is `In progress`, started with the maintainer's answer and within the limit of 3 slots (`/start-issue`).
 - `git fetch origin`, and base the work on a `develop` that contains every merged PR: merge `origin/develop` into a stale base branch first, so the implementer never solves conflicts that a merge you could have done already settled.
 - **An issue that touches the same files as an open PR doesn't wait for it**: issues are proposed by Priority, then Seq. Name the conflicts you expect when you propose it, and merge `origin/develop` into its branch once the other PR is merged. The areas where two PRs conflict by construction: a package's options types, a package's `PublicAPI.Shipped.txt`/`PublicAPI.Unshipped.txt`, the flat-file code of ADR-0027, `tests/Mutation/shards.json`, `version.json`, `Directory.Packages.props`, `docs/adr/` (numbers), `.claude/` and `CLAUDE.md`. Each issue has its own worktree.
 
@@ -50,6 +51,12 @@ It runs `check.py --quiet`, the net472 tests, `codeql_local.py` for `.cs` change
 
 - Run the `reviewer` agent **once per review round**, on the committed diff, after `check.py` (the default tier) has passed, and give it the worktree path and the branch (the reviewer's cwd is the main checkout, so it reads the branch with `git -C <path> …`): it reviews decisions against the ADRs and rules, not style, and it is read-only.
   - **The reviewer's brief is minimal and blind.** It gives the branch, the worktree path, the issue number, the design (the designer's note and the decisions the maintainer settled, when there are any), the list of changed files (`git diff --stat`), the scope (correctness, the ADRs and rules; skip style) and the report template. It says nothing about the implementation: no summary of the change, no claims or rationale of its author, no "focus on" hints. They anchor the reviewer, who reads the issue and the diff itself.
+  - **A better design (step 3a).** When a review proposes one, settle it before you fix any other finding of that review, and before you go on when there is none to fix.
+    - A **fresh** `designer` verifies it, never the one that wrote the design note. Its brief asks it to verify a proposal and names the issue, the branch and the worktree path. It describes the current design and every proposal of that review in the same detail, without your opinion.
+    - Only the maintainer approves a redesign. Ask with `AskUserQuestion`, with the designer's comparison and recommendation: redesign now, a new issue (`/start-issue`), or reject.
+    - **Redesign now**: back to step 1 for a new design note, then steps 2 and 3 with a fresh reviewer. The findings that still apply go into the implementer's brief. When the proposal concerns one part of the design, the new note covers only that part, and the implementer changes only it and what depends on it; the rest of the work stays. The review still covers the whole branch.
+    - **A new issue or reject**: record the proposal, the answer and its reason on the issue (`project.py note`), so that a later reviewer, who reads the issue and not your brief, doesn't propose it again. Then go on with step 4.
+    - **At most 2 redesigns per issue**, of a part or of the whole. When a third is needed, the design was bad from the start, so "redesign now" becomes "start from scratch" in the question: once the maintainer approves it, discard the current work completely and begin again at step 1, on a new branch.
   - **What to fix (step 4).** Every blocking finding is fixed. For each should-fix finding, and each nit from another source (the reviewer reports none; a comment on the PR may), decide whether to fix it. When you aren't sure, ask the maintainer with `AskUserQuestion`: say what the finding is and explain every option with its consequences. Tell the maintainer which findings you left out and why. The fixes go to the same implementer, and you check with a diff or grep that each one was made.
   - **Big or small.** A should-fix finding is **big** when its fix changes behaviour: what `src/` does, the public API, threading or async code (its test helpers included), the error or telemetry contract, or the logic of a script, hook or workflow. Docs, comments, agent instructions, added tests and renames are **small**.
   - **Problems outside the issue** (the reviewer's Pre-existing list, the finds the implementer reports): `/start-issue` says which are fixed in this PR and which you ask the maintainer about, with a size estimate. The fixes go to the same implementer.

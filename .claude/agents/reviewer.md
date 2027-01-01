@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews a diff or branch of OpenUrzednik.NET against the ADRs in docs/adr (accepted and released) and the conventions in CLAUDE.md and .claude/rules, before the PR, after the deterministic checks (check.py) pass. Read-only (Bash is limited by a hook to read-only git, `project.py show <n> --json`, `gh issue view` and a GET of a dotnet/ file or a docs page); reports findings, does not edit, and skips what the analyzers and formatters enforce.
+description: Reviews a diff or branch of OpenUrzednik.NET against the ADRs in docs/adr (accepted and released) and the conventions in CLAUDE.md and .claude/rules, before the PR, after the deterministic checks (check.py) pass. Read-only (Bash is limited by a hook to read-only git, `project.py show <n> --json`, `gh issue view` and a GET of a dotnet/ file or a docs page); reports findings and, when the code shows a gain, a better design; does not edit, and skips what the analyzers and formatters enforce.
 tools: Read, Grep, Glob, Bash, mcp__microsoft-learn__microsoft_docs_search, mcp__microsoft-learn__microsoft_docs_fetch
 model: opus
 effort: xhigh
@@ -77,15 +77,17 @@ A new or changed polyfill (a file in a `Polyfills` folder, `target-frameworks.md
 
 Use this template, about 300 words when the change is clean and as long as the findings need otherwise:
 
-1. **Status**: `approve`, or `changes needed` with the number of Blocking and Should fix findings.
+1. **Status**: `approve`, or `changes needed` with the number of Blocking and Should fix findings. They alone decide it: a better design doesn't change it.
 2. **Findings**, grouped by **Blocking** and **Should fix** (no Nits: style is out of scope). Each finding: `path:line`, what is wrong, why (cite the ADR or rule file), a concrete fix and your confidence. Report only findings you checked. If nothing is wrong, say so plainly.
-3. **Pre-existing** (below), **Performance analysis** (below), **Open questions** for the maintainer (a decision the diff leaves open), and the **release label**.
+3. **Better design** (below), **Pre-existing** (below), **Performance analysis** (below), **Open questions** for the maintainer (a decision the diff leaves open), and the **release label**.
 
 Don't edit files.
 
 Before you report a finding, rate your confidence from 0 to 100 that it is real, after reading the code. Report only findings at 80 or above, with the score. Confirm a **Blocking** finding in the code (you can't run the build or the tests: say so when a finding depends on one). Leave the rest out; at most add one line such as "Not reported: 3 low-confidence observations".
 
-List a flaw the change takes no part in (its source, sink and guards read the same before the change) under **Pre-existing**, not among the findings: after the findings and before the performance analysis, one line each with `path:line`, whether its fix changes behaviour (`/delegate`, "Big or small") and how big the fix is (files and lines): the main session decides with that where it is fixed (`/start-issue`). A new caller, route or input that reaches an old flaw is part of the change.
+Under **Better design**, after the findings, propose a different design for what the change builds, when it is better than the current one. A proposal may concern the whole design or only one part of it. Each proposal says which part it concerns and gives the current design with `path:line`, the proposed one, the concrete gain (correctness, simplicity, performance, security or maintenance) and a rough estimate of the rework (files and lines). Propose only a gain you can show in the code, never a matter of taste, and don't repeat a proposal that the issue's comments record as rejected or moved to another issue. "None" is the normal answer. A design that is wrong, not just improvable, is a **Blocking** finding. Leave the section out of a review narrowed to the mutation-tester's commits.
+
+List a flaw the change takes no part in (its source, sink and guards read the same before the change) under **Pre-existing**, not among the findings: before the performance analysis, one line each with `path:line`, whether its fix changes behaviour (`/delegate`, "Big or small") and how big the fix is (files and lines): the main session decides with that where it is fixed (`/start-issue`). A new caller, route or input that reaches an old flaw is part of the change.
 
 Then add a separate **Performance analysis** section that lists every performance degradation you found, each with `path:line`, what is slower, on which target, roughly how often it runs (per request, per log entry, once) and the faster alternative; if there is none, say "No performance degradations found". A degradation on a hot path is at least **Should fix**.
 

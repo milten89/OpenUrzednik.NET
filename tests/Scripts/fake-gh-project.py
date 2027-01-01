@@ -1,6 +1,9 @@
 """A fake `gh` for the section W edge tests of .github/scripts/project.py: it answers `gh repo view`, `gh pr view`, `gh pr checks`, a PR's open
-code-scanning alerts (`gh api --paginate`) and the GraphQL operations project.py sends (`gh api graphql --input -`, by operation name) from
-a state file, and applies the mutations to it.
+code-scanning alerts (`gh api --paginate`), the REST request that sets an issue's status (`gh api --method PATCH`, called SetStatus here) and
+the GraphQL operations project.py sends (`gh api graphql --input -`, by operation name) from a state file, and applies the changes to it.
+
+An issue's `status` in the state file is GitHub's issue status (`statuses` names them, with their ids), and the board's column follows it,
+as with the project's sync on; `board` is a column that differs (null: none).
 
 An issue's `prs` in the state file are the PRs that close it, each {"number", "checks"} and, when it isn't open, ready and free of
 conflicts, "state", "draft", "mergeable" or "merge_state" (GitHub's mergeable and mergeStateStatus). `checks` is a bucket per check, the
@@ -10,17 +13,17 @@ state=open, and the switch fail with PrAlerts makes that call fail. `gh pr check
 one failed, 8 on a pending one.
 
 Files in $WDIR: state.json (the repository, the project and the issues; edge-tests.sh writes it), calls (a line per call:
-`<operation> <variables as JSON>`, appended), and the switches: fail (an operation name: that call fails as gh does, exit 1 with
-a message on stderr), error (an operation name: that call answers with a GraphQL error that isn't NOT_FOUND, INSUFFICIENT_SCOPES, as
-GitHub does for a token without the `project` scope), notfound (an operation name: that call answers NOT_FOUND, as for an id
-that no longer resolves), workflow (after an add to the project, the Nth Issue read of that issue finds
-Status Triage once, as the project's "Item added to project" workflow sets it; N is the file's content, 1 when it is empty),
-autoadd (CreateIssue also adds the new issue to the project, as the auto-add workflow may before project.py does), lateadd (the
-auto-add workflow adds the issue, with Status Triage, just before project.py's AddItem, which then fails as GitHub answers it;
-with the content "ghost", AddItem fails so but the issue stays outside the project), stuck (a Status write is accepted but never
-changes anything). Repo answers the first 100 labels and open milestones; Labels and Milestones the pages after them. Comments
-answers an issue's comments in pages of COMMENT_PAGE: a comment in the state file is its body, or an object with its author and
-body; its date is its index in seconds. An issue's or a comment's author is me, unless the state file sets it (null: a deleted account).
+`<operation> <variables as JSON>`, appended), and the switches: fail (an operation name: that call fails as gh does, exit 1 with a
+message on stderr), error (an operation name: that call answers with a GraphQL error that isn't NOT_FOUND, INSUFFICIENT_SCOPES, as
+GitHub does for a token without the `project` scope), notfound (an operation name: that call answers NOT_FOUND, as for an id that
+no longer resolves), workflow (after an add to the project, the Nth Issue read of that issue finds Status Draft once, as a
+workflow may set it; N is the file's content, 1 when it is empty), autoadd (CreateIssue also adds the new issue to the project, as
+the auto-add workflow may before project.py does), lateadd (the auto-add workflow adds the issue just before project.py's AddItem,
+which then fails as GitHub answers it; with the content "ghost", AddItem fails so but the issue stays outside the project), stuck
+(a Status write is accepted but never changes anything, as in a repository without issue statuses). Repo answers the first 100
+labels and open milestones; Labels and Milestones the pages after them. Comments answers an issue's comments in pages of
+COMMENT_PAGE: a comment in the state file is its body, or an object with its author and body; its date is its index in seconds. An
+issue's or a comment's author is me, unless the state file sets it (null: a deleted account).
 """
 
 from __future__ import annotations
@@ -33,7 +36,6 @@ from pathlib import Path
 
 WDIR = Path(os.environ["WDIR"])
 STATE = WDIR / "state.json"
-PAGE = 2  # the Ready query's page size here, so two pages are read
 COMMENT_PAGE = 2  # the page size of Comments and ClosingPrs here, so more than one page is read
 LIST_PAGE = 100  # the page size of Items, OpenIssues, Labels, Milestones and Repo's labels and milestones: GitHub's largest
 
@@ -92,6 +94,19 @@ def main() -> None:
             for number, rule in enumerate(pr.get("alerts", []), 1):
                 print(json.dumps({"number": number, "rule": {"id": rule, "severity": "warning"}, "tool": {"name": "CodeQL"}}))
             return
+    if args[:3] == ["api", "--method", "PATCH"] and args[4:] == ["--input", "-"]:
+        number = args[3].removeprefix(f"repos/{state['repo']}/issues/")
+        body = json.loads(sys.stdin.read())
+        with (WDIR / "calls").open("a", encoding="utf-8") as calls:
+            calls.write(f"SetStatus {number} {json.dumps(body)}\n")
+        if switch("fail") == "SetStatus" or number not in state["issues"] or list(body) != ["status"] or body["status"] not in state["statuses"]:
+            print("gh: Validation Failed (HTTP 422)", file=sys.stderr)
+            sys.exit(1)
+        if not switch("stuck"):
+            state["issues"][number]["status"] = body["status"]
+            STATE.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+        print(json.dumps({"number": int(number)}))
+        return
     if args[:2] != ["api", "graphql"]:
         print(f"unexpected gh {' '.join(args)}", file=sys.stderr)
         sys.exit(9)
@@ -133,17 +148,32 @@ def main() -> None:
                           for name, value in issue.get("fields", {}).items()]}
 
     def item_values(issue: dict) -> list:
-        """The item's Status and Seq (an empty node first, as a field value of another type gives)."""
-        values = [{}, {"name": issue["status"], "field": {"name": "Status"}} if issue.get("status") else {}]
+        """The board's Status and Seq (an empty node first, as a field value of another type gives)."""
+        board = issue.get("board", issue.get("status"))
+        values = [{}, {"name": board, "field": {"name": "Status"}} if board else {}]
         if issue.get("seq") is not None:
             values.append({"number": issue["seq"], "field": {"name": "Seq"}})
         return values
 
+    def project_items(issue: dict) -> dict:
+        """The issue's items: every issue is also in another project of the same owner, whose item project.py must not take for its own."""
+        items = [{"id": "PVTI_other", "project": {"number": project["number"] + 7, "owner": {"login": project["owner"]}},
+                  "fieldValues": {"nodes": [{"name": "Done", "field": {"name": "Status"}}, {"number": 999, "field": {"name": "Seq"}}]}}]
+        if issue.get("item"):
+            items.append({"id": issue["item"], "project": {"number": project["number"], "owner": {"login": project["owner"]}},
+                          "fieldValues": {"nodes": item_values(issue)}})
+        return {"nodes": items}
+
+    def status_of(issue: dict) -> dict | None:
+        return {"name": issue["status"]} if issue.get("status") else None
+
     def listed(number: str, issue: dict) -> dict:
         """The issue as the Items and OpenIssues queries ask for it."""
-        return {"number": int(number), "title": issue["title"], "state": issue.get("state", "OPEN"),
+        return {"number": int(number), "title": issue["title"], "state": issue.get("state", "OPEN"), "status": status_of(issue),
+                "projectItems": project_items(issue), "blockedBy": {"nodes": [ref(n) for n in issue.get("blockedBy", [])]},
                 "repository": {"nameWithOwner": issue.get("repo", state["repo"])},
                 "labels": {"nodes": [{"name": label} for label in issue.get("labels", [])]},
+                "issueType": {"name": issue["type"]} if issue.get("type") else None,
                 "milestone": {"title": issue["milestone"]} if issue.get("milestone") else None,
                 "parent": {"number": issue["parent"]} if issue.get("parent") else None, "issueFieldValues": issue_fields(issue)}
 
@@ -172,12 +202,16 @@ def main() -> None:
                              "body": c["body"]} for n, c in enumerate(comments)], COMMENT_PAGE)
         return {"pageInfo": info, "nodes": chunk}
 
-    repo_ops = ("Issue", "IssueId", "Comments", "ClosingPrs", "Repo", "OpenIssues", "Labels", "Milestones")
-    if op in repo_ops and f"{variables['owner']}/{variables['name']}" != state["repo"]:
+    repo_ops = ("Statuses", "Issue", "IssueId", "Comments", "ClosingPrs", "Repo", "OpenIssues", "Labels", "Milestones")
+    # The PRs of an issue are asked for in its own repository, which another one's issue in the project names in `repo`.
+    asked = issues.get(str(variables.get("number")), {}) if op == "ClosingPrs" else {}
+    if op in repo_ops and f"{variables['owner']}/{variables['name']}" != asked.get("repo", state["repo"]):
         not_found("a Repository", {"repository": None})
-    if op in ("Project", "Ready", "Items") and (variables["login"] != project["owner"] or variables["number"] != project["number"]):
+    if op in ("Project", "Items") and (variables["login"] != project["owner"] or variables["number"] != project["number"]):
         not_found("a ProjectV2", {"repositoryOwner": {"projectV2": None}})
 
+    if op == "Statuses":
+        out({"data": {"repository": {"planningStatuses": {"nodes": [{"id": i, "name": n} for n, i in state["statuses"].items()]}}}})
     if op in ("Issue", "IssueId", "Comments", "ClosingPrs"):
         number = str(variables["number"])
         if number not in issues:
@@ -191,31 +225,24 @@ def main() -> None:
             chunk, info = page(issue.get("prs", []), COMMENT_PAGE)
             out({"data": {"repository": {"issue": {"closedByPullRequestsReferences": {"pageInfo": info, "nodes": [
                 {"number": pr["number"], "state": pr.get("state", "OPEN"), "isDraft": pr.get("draft", False),
-                 "repository": {"nameWithOwner": state["repo"]}} for pr in chunk]}}}}})
+                 "repository": {"nameWithOwner": issue.get("repo", state["repo"])}} for pr in chunk]}}}}})
         pending = state.get("pending_workflow")
         if pending and pending["number"] == number:
             pending["reads"] -= 1
             if pending["reads"] == 0:
-                issue["status"] = "Triage"
+                issue["status"] = "Draft"
                 state.pop("pending_workflow")
             save()
-        # Every issue is also in another project of the same owner, whose item project.py must not take for its own.
-        items = [{"id": "PVTI_other", "project": {"number": project["number"] + 7, "owner": {"login": project["owner"]}},
-                  "fieldValues": {"nodes": [{"name": "Done", "field": {"name": "Status"}}]}}]
-        if issue.get("item"):
-            values = item_values(issue)
-            items.append({"id": issue["item"], "project": {"number": project["number"], "owner": {"login": project["owner"]}},
-                          "fieldValues": {"nodes": values}})
         node = {
             "id": f"I{number}", "number": int(number), "title": issue["title"], "url": f"https://github.com/{state['repo']}/issues/{number}",
-            "state": issue.get("state", "OPEN"), "author": author(issue), "createdAt": "2026-12-31T00:00:00Z",
+            "state": issue.get("state", "OPEN"), "status": status_of(issue), "author": author(issue), "createdAt": "2026-12-31T00:00:00Z",
             "body": issue.get("body", ""), "issueType": {"name": issue["type"]} if issue.get("type") else None,
             "labels": {"nodes": [{"name": label} for label in issue.get("labels", [])]},
             "milestone": {"title": issue["milestone"]} if issue.get("milestone") else None,
             "parent": ref(issue["parent"]) if issue.get("parent") else None,
             "blockedBy": {"nodes": [ref(n) for n in issue.get("blockedBy", [])]},
             "issueFieldValues": issue_fields(issue),
-            "projectItems": {"nodes": items},
+            "projectItems": project_items(issue),
         }
         out({"data": {"repository": {"issue": node}}})
     if op == "Repo":
@@ -234,38 +261,21 @@ def main() -> None:
     if op == "Milestones":
         out({"data": {"repository": {"milestones": milestones_page()}}})
     if op == "Project":
-        status = project["status"]
         out({"data": {"repositoryOwner": {"projectV2": {"id": project["id"], "fields": {"nodes": [
             {"id": "F_title", "name": "Title", "dataType": "TITLE"},
-            {"id": "F_prio", "name": "Priority", "dataType": "SINGLE_SELECT", "options": []},
-            {"id": status["id"], "name": "Status", "dataType": "SINGLE_SELECT",
-             "options": [{"id": i, "name": n} for n, i in status["options"].items()]},
+            {"id": "F_prio", "name": "Priority", "dataType": "SINGLE_SELECT"},
+            {"id": "F_status", "name": "Status", "dataType": "SINGLE_SELECT"},
             {"id": project["seq"], "name": "Seq", "dataType": "NUMBER"},
         ]}}}}})
-    if op == "Ready":
-        # Every item of the project, whatever the query's filter says: project.py must filter (state, labels, Status) itself.
-        chunk, info = page([(n, i) for n, i in issues.items() if i.get("item")], PAGE)
-        nodes = []
-        for number, issue in chunk:
-            values = item_values(issue)
-            if "Priority" in issue.get("fields", {}):
-                values.append({"issueFieldValue": {"name": issue["fields"]["Priority"], "field": {"name": "Priority"}}})
-            nodes.append({"content": {"number": int(number), "title": issue["title"], "state": issue.get("state", "OPEN"),
-                                      "labels": {"nodes": [{"name": label} for label in issue.get("labels", [])]},
-                                      "repository": {"nameWithOwner": issue.get("repo", state["repo"])},
-                                      "blockedBy": {"nodes": [ref(n) for n in issue.get("blockedBy", [])]}},
-                          "fieldValues": {"nodes": values}})
-        out({"data": {"repositoryOwner": {"projectV2": {"items": {"pageInfo": info, "nodes": nodes}}}}})
-
     if op == "Items":
         # Every item of the project, whatever its state, Status, labels or repository: project.py must filter itself. The first
         # page also has an item the token can't see (content null, with the state's `unseen` as its Status) and a pull request (content {},
-        # as `... on Issue` gives, with the state's `pull_request` as its Status, else Triage).
+        # as `... on Issue` gives, with the state's `pull_request` as its Status, else Draft).
         items = [(n, i) for n, i in issues.items() if i.get("item")]
         chunk, info = page(items, LIST_PAGE)
         nodes = [] if variables.get("after") else [
             {"content": None, "fieldValues": {"nodes": item_values({"status": state.get("unseen")})}},
-            {"content": {}, "fieldValues": {"nodes": item_values({"status": state.get("pull_request", "Triage")})}}]
+            {"content": {}, "fieldValues": {"nodes": item_values({"status": state.get("pull_request", "Draft")})}}]
         for number, issue in chunk:
             values = item_values(issue)
             nodes.append({"content": listed(number, issue), "fieldValues": {"nodes": values}})
@@ -279,7 +289,7 @@ def main() -> None:
         number = variables["contentId"].removeprefix("I")
         if switch("lateadd"):
             if switch("lateadd") != "ghost":
-                issues[number].update(item=f"PVTI{number}", status="Triage")
+                issues[number]["item"] = f"PVTI{number}"
                 save()
             print("gh: Content already exists in this project", file=sys.stderr)
             out({"data": {"addProjectV2ItemById": None},
@@ -290,11 +300,10 @@ def main() -> None:
         out({"data": {"addProjectV2ItemById": {"item": {"id": f"PVTI{number}"}}}})
     if op == "SetProjectField":
         issue = next(i for i in issues.values() if i.get("item") == variables["itemId"])
-        if variables["fieldId"] == project["status"]["id"]:
-            if not switch("stuck"):
-                issue["status"] = by_id(project["status"]["options"], variables["value"]["singleSelectOptionId"])
-        elif variables["fieldId"] == project["seq"]:
-            issue["seq"] = variables["value"]["number"]
+        if variables["fieldId"] != project["seq"]:
+            print(f"fake gh: project.py writes only Seq in the project, not {variables['fieldId']}", file=sys.stderr)
+            sys.exit(9)
+        issue["seq"] = variables["value"]["number"]
         save()
         out({"data": {"updateProjectV2ItemFieldValue": {"projectV2Item": {"id": variables["itemId"]}}}})
     if op == "SetIssueField":
@@ -331,9 +340,11 @@ def main() -> None:
         out({"data": {"addSubIssue": {"issue": {"number": issue["parent"]}}}})
     if op == "CreateIssue":
         number = str(max(int(n) for n in issues) + 1)
-        issues[number] = {"title": variables["title"], "body": variables["body"]}
+        # An issue created without a status is Backlog, as GitHub makes it.
+        issues[number] = {"title": variables["title"], "body": variables["body"],
+                          "status": by_id(state["statuses"], variables["statusId"]) if "statusId" in variables else "Backlog"}
         if switch("autoadd"):
-            issues[number].update(item=f"PVTI{number}", status="Triage")
+            issues[number]["item"] = f"PVTI{number}"
             workflow(number)
         save()
         out({"data": {"createIssue": {"issue": {"number": int(number), "url": f"https://github.com/{state['repo']}/issues/{number}"}}}})

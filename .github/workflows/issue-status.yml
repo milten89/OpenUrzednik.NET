@@ -1,0 +1,58 @@
+name: Issue status
+
+# A new issue starts as Draft, so the maintainer sees which issues aren't sorted yet (docs/GITHUB-SETUP.md, Intake). GitHub gives
+# every new issue Backlog, and the project can't change that: with its sync on, the board follows the issue's status.
+# An issue opened with a status of its own keeps it: project.py and the maintainer choose one.
+# GitHub runs `issues` workflows only from the default branch.
+on:
+  issues:
+    types: [ opened ]
+
+permissions: {}
+
+concurrency:
+  group: issue-status-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    name: draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write  # the step sets the issue's status
+
+    steps:
+    # The statuses are matched by id, as GitHub's docs ask ("Issue status webhooks and workflows"): a name can change.
+    # OPENED_AS is the status the issue was opened with: one that got Backlog by hand since then keeps it.
+    - name: Make a new Backlog issue a Draft
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ISSUE_NUMBER: ${{ github.event.issue.number }}
+        OPENED_AS: ${{ github.event.issue.status.id }}
+      run: |
+        backlog=2
+        issue="repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER"
+        if [ -z "$OPENED_AS" ]; then
+          echo "::error::The event has no status for issue #$ISSUE_NUMBER: GitHub changed its issue statuses (a public preview)."
+          exit 1
+        fi
+        if [ "$OPENED_AS" != "$backlog" ]; then
+          echo "Issue #$ISSUE_NUMBER was opened with another status than Backlog: it keeps it."
+          exit 0
+        fi
+        # The status now: a linked PR or an assignment may have moved the issue since the event.
+        if ! status=$(gh api "$issue" --jq '.status.id'); then
+          echo "::error::Could not read the status of issue #$ISSUE_NUMBER."
+          exit 1
+        fi
+        if [ "$status" != "$backlog" ]; then
+          echo "Issue #$ISSUE_NUMBER isn't in Backlog any more: it keeps its status."
+          exit 0
+        fi
+        # GitHub ignores the status, without an error, when the repository has no issue statuses, so the answer is checked.
+        if ! status=$(gh api --method PATCH "$issue" -f status=Draft --jq '.status.name') || [ "$status" != Draft ]; then
+          echo "::error::Could not set issue #$ISSUE_NUMBER to Draft."
+          exit 1
+        fi
+        echo "Issue #$ISSUE_NUMBER is a Draft."
