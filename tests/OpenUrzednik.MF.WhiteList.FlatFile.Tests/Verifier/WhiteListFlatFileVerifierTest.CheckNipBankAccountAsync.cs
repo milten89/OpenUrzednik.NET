@@ -296,6 +296,36 @@ public sealed partial class WhiteListFlatFileVerifierTest
         Should.Throw<ArgumentNullException>(() => { _ = sut.CheckNipBankAccountAsync(LeakNip, null!, Day, Token); }).ParamName.ShouldBe("bankAccount");
     }
 
+#if NET
+    [Theory]
+    [MemberData(nameof(AtOnceStoreKinds))]
+    public async Task CheckNipBankAccountAsync_VirtualAccountAndStoreAnswersAtOnce_AllocatesNothingForTheStoreCalls(string kind)
+    {
+        // Arrange: the part CheckNipAsync_StoreAnswersAtOnce_AllocatesNothingForTheStoreCalls measures, with two lookups: the account's own hash, then the mask's candidate.
+        Assert.SkipWhen(ThreadAllocations.UnderStryker, ThreadAllocations.SkippedUnderStryker);
+        using var span = new MarkingSpan(TransformationCountTag, ListTag);
+        var sut = await AtOnceSutAsync(kind, await MinistryStoreAsync(kind), span);
+        var (nip, account, _, _) = MinistryTestPairs.All.First(pair => pair.VirtualAccount);
+        var expected = ThreadAllocations.Measure(() =>
+        {
+            var prefix = new byte[ChainInput.NipMessageLength];
+            _sink = prefix;
+            _sink = new WhiteListFlatFileHash[1];
+            NewFindStateMachine();
+            _sink = MaskCandidates.Messages(DayInfo.Masks, account, prefix, out var count);
+            _sink = new WhiteListFlatFileHash[count];
+            NewFindStateMachine();
+        });
+
+        // Act
+        var allocated = MeasurePart(span, () => sut.CheckNipBankAccountAsync(nip, account, Day, Token));
+
+        // Assert
+        allocated.ShouldBe(expected, "only the hashes to look up and their messages, no task of a store call (#631)");
+        (await sut.CheckNipBankAccountAsync(nip, account, Day, Token)).Value.VirtualAccount.ShouldBeTrue();
+    }
+#endif
+
     [Fact]
     public async Task CheckNipBankAccountAsync_Cancelled_ThrowsOperationCanceledException()
     {

@@ -2,7 +2,13 @@ using System.Text;
 
 using NSubstitute;
 
+#if NET
+using OpenUrzednik.Core;
+#endif
 using OpenUrzednik.Core.Errors;
+#if NET
+using OpenUrzednik.Core.Telemetry;
+#endif
 using OpenUrzednik.MF.WhiteList.FlatFile.Checks;
 using OpenUrzednik.TestCommon;
 
@@ -159,6 +165,60 @@ public sealed partial class WhiteListFlatFileVerifierTest
         result.IsSuccess.ShouldBe(outcome == "found");
         result.ShouldNotLeak(telemetry, nip);
     }
+
+#if NET
+    [Theory]
+    [MemberData(nameof(AtOnceStoreKinds))]
+    public async Task CheckNipAsync_StoreAnswersAtOnce_AllocatesNothingForTheStoreCalls(string kind)
+    {
+        // Arrange: from the end of GetDayAsync, where the verifier tags the rounds, to the tag of FindAsync's match.
+        Assert.SkipWhen(ThreadAllocations.UnderStryker, ThreadAllocations.SkippedUnderStryker);
+        using var span = new MarkingSpan(TransformationCountTag, ListTag);
+        var sut = await AtOnceSutAsync(kind, await MinistryStoreAsync(kind), span);
+        var expected = ThreadAllocations.Measure(() =>
+        {
+            _sink = new WhiteListFlatFileHash[1];
+            NewFindStateMachine();
+        });
+
+        // Act
+        var allocated = MeasurePart(span, () => sut.CheckNipAsync("1810004094", Day, Token));
+
+        // Assert
+        allocated.ShouldBe(expected, "only the array of the hash to look up, no task of a store call (#631)");
+        (await sut.CheckNipAsync("1810004094", Day, Token)).IsSuccess.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("memoryWithoutTheDay")]
+    [InlineData("appGetDayFails")]
+    [InlineData("appFindFails")]
+    public async Task CheckNipAsync_StoreFailsAtOnce_AllocatesNoTaskForTheFailure(string failure)
+    {
+        // Arrange: from the span's status, which the verifier sets in the method around the store call, to the check's end.
+        Assert.SkipWhen(ThreadAllocations.UnderStryker, ThreadAllocations.SkippedUnderStryker);
+        using var span = new MarkingSpan(MarkingSpan.Status, MarkingSpan.Ended);
+        var store = failure == "memoryWithoutTheDay"
+            ? new WhiteListFlatFileMemoryStore()
+            : FailingAppStore(failure == "appGetDayFails");
+        var sut = CreateSut(store, traceSource: span, metrics: NullOpenUrzednikMetrics.Instance);
+        IReadOnlyList<OpenUrzednikError> errors = [new TestError("The store failed.")];
+        var success = false;
+        var expected = ThreadAllocations.Measure(() =>
+        {
+            success |= OpenUrzednikResult.Failure<WhiteListFlatFileDayInfo>(errors).IsSuccess;
+            success |= OpenUrzednikResult.Failure<WhiteListFlatFileCheckResult>(errors).IsSuccess;
+        });
+
+        // Act
+        var allocated = MeasurePart(span, () => sut.CheckNipAsync("1810004094", Day, Token));
+
+        // Assert
+        allocated.ShouldBe(expected, "only the errors of the verifier's and the check's failure, no task (#631)");
+        success.ShouldBeFalse();
+        (await sut.CheckNipAsync("1810004094", Day, Token)).IsFailure.ShouldBeTrue();
+    }
+#endif
 
     private WhiteListFlatFileDiskStore DiskStore()
     {
