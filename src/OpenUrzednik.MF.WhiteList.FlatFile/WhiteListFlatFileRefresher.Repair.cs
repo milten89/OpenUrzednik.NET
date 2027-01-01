@@ -22,8 +22,9 @@ public sealed partial class WhiteListFlatFileRefresher
     /// The hot store answers from the day it has until the new one is ready: lookups that read the damaged parts keep failing, and the
     /// others answer. Then a store that implements <see cref="IWhiteListFlatFileReplaceableStore"/>, as both built-in ones do, replaces the
     /// day in one swap. From another store the repair deletes the day and imports the new one, so the day is missing in between, and it
-    /// stays missing when that import fails or is cancelled: a later repair then returns the store's <see cref="NotFoundError"/>, and a
-    /// refresh or a restore brings the day back.
+    /// stays missing when that import fails or is cancelled. The disk store too can lose the day, when its swap takes two renames and fails
+    /// between them (<see cref="WhiteListFlatFileDiskStore.ReplaceAsync"/>). A later repair of a missing day returns the store's
+    /// <see cref="NotFoundError"/>, and a refresh or a restore brings the day back.
     /// </remarks>
     /// <param name="date">The day; only the date part is used.</param>
     /// <param name="cancellationToken">Cancels the repair; the hot store keeps the day it had (but see the remarks for a store that can't

@@ -85,7 +85,8 @@ public interface IWhiteListFlatFileRefresher
     /// swap (<see cref="IWhiteListFlatFileReplaceableStore"/>) and the repair had already deleted it.</param>
     /// <returns>What the repair did (<see cref="WhiteListFlatFileRefreshResult"/>); a <see cref="NotFoundError"/> when the hot store doesn't
     /// have the day; or the first other error, which <see cref="WhiteListFlatFileRefresher.RepairAsync(DateTime, CancellationToken)"/>
-    /// lists. The hot store then keeps the day as it was (with the same exception).</returns>
+    /// lists. The hot store then keeps the day as it was, unless the repair lost it: then the day is missing until a refresh or a
+    /// restore brings it back (that method's remarks say when).</returns>
     /// <exception cref="IOException">The download client's work directory or a built-in store's files can't be written or read (e.g. a
     /// full disk).</exception>
     /// <exception cref="UnauthorizedAccessException">The process may not write or read them.</exception>

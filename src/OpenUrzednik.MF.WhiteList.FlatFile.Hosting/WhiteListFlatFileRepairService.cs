@@ -87,7 +87,8 @@ internal sealed class WhiteListFlatFileRepairService : BackgroundService
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // The host is stopping: the wait or the repair in progress was cancelled, and the hot store keeps the day it had.
+            // The host is stopping: the wait or the repair in progress was cancelled, and the hot store keeps the day it had (one that
+            // can't replace a day in one swap may have deleted it already).
         }
     }
 

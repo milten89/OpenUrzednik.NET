@@ -13,8 +13,8 @@ public interface IWhiteListFlatFileReplaceableStore
 {
     /// <summary>
     /// Replaces a stored day with a newly verified one. Until the swap the store answers from the stored day, and a lookup already running
-    /// on it finishes on it; afterwards every lookup answers from the new one. When the replace fails or is cancelled, the stored day
-    /// stays.
+    /// on it finishes on it; afterwards every lookup answers from the new one. When the replace is cancelled, the stored day stays; it
+    /// stays too when the replace fails, unless the store documents a failure that loses it.
     /// </summary>
     /// <param name="day">The day; the caller still disposes it.</param>
     /// <param name="cancellationToken">Cancels the replace; the store then keeps the stored day.</param>

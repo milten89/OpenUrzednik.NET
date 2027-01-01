@@ -50,9 +50,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> says. A removal or quarantine that the operating system refuses
 /// propagates, and the next lookup of the day tries only that again, without a new check. An
 /// <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> of the directory (a full disk, a missing permission) propagates
-/// after clean-up: no partial file stays, and a failed import leaves the stored days as they were.
-/// The day's own working file is never deleted: one that can't be moved back stays under its hidden import name, still the day's, and
-/// disposing the day deletes it. A day that <see cref="WhiteListFlatFileRefresher"/> imports from a damaged archive as a last resort
+/// after clean-up: no partial file stays, and a failed import leaves the stored days as they were
+/// (for a replace, see <see cref="ReplaceAsync"/>). The day's own working file is never deleted: one that can't be moved back stays under
+/// its hidden import name, still the day's, and disposing the day deletes it. A day that <see cref="WhiteListFlatFileRefresher"/> imports from a damaged archive as a last resort
 /// (#553) is stored with its damaged blocks when <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> is
 /// <see cref="WhiteListFlatFileDamagedDay.Keep"/>, and the lookups find them as above; with the other values the import returns the
 /// <see cref="WhiteListFlatFileBlockDamagedError"/> of its first damaged block and stores nothing.
@@ -168,8 +168,11 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IWhite
     /// A day with damaged blocks (#553) is refused with its first block's <see cref="WhiteListFlatFileBlockDamagedError"/>.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The store or <paramref name="day"/> was disposed.</exception>
-    /// <exception cref="IOException">The day can't be written to the directory (e.g. a full disk); the stored day stays.</exception>
-    /// <exception cref="UnauthorizedAccessException">The process may not write to the directory; the stored day stays.</exception>
+    /// <exception cref="IOException">The day can't be written to the directory (e.g. a full disk). The stored day stays, except when the
+    /// swap took two renames (see the class remarks), the second one failed and the old file couldn't be put back either: the day is then
+    /// missing, and a refresh or a restore brings it back.</exception>
+    /// <exception cref="UnauthorizedAccessException">The process may not write to the directory. The stored day stays, except in the case
+    /// above.</exception>
     public Task<OpenUrzednikResult> ReplaceAsync(WhiteListFlatFileDay day, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(day);

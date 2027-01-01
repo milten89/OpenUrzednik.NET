@@ -78,7 +78,7 @@ Both services handle two kinds of failure themselves and retry them:
 - An error the refresher returns, such as `WhiteListFlatFileNotPublishedError` before the ministry publishes the day.
 - A local file-system failure (`IOException`, `UnauthorizedAccessException`), such as a full disk or a directory the process may not write.
 
-Any other exception ends the service it came from, and the host handles it as `HostOptions.BackgroundServiceExceptionBehavior` says: by default (`StopHost`) the host stops and logs the exception. Such an exception means a bug, for example a retention policy of your own that returns `null`. Stopping the host cancels the wait or the attempt in progress; the stores keep what they had.
+Any other exception ends the service it came from, and the host handles it as `HostOptions.BackgroundServiceExceptionBehavior` says: by default (`StopHost`) the host stops and logs the exception. Such an exception means a bug, for example a retention policy of your own that returns `null`. Stopping the host cancels the wait or the attempt in progress; the stores keep what they had, except that a hot store of your own without `IWhiteListFlatFileReplaceableStore` may already have deleted the day being repaired.
 
 Run one daily refresh per set of directories. Two processes (or two instances of a scaled-out app) refreshing the same stores both download the day; give one of them the refresh, or give each its own directories.
 

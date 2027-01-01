@@ -274,7 +274,7 @@ await foreach (var damagedDay in damagedDays.Reader.ReadAllAsync(cancellationTok
 {
     var repair = await refresher.RepairAsync(damagedDay, cancellationToken);
     if (repair.IsFailure)
-        Console.WriteLine($"{damagedDay:yyyy-MM-dd} stays damaged: {repair.Errors[0].Message}"); // try again later
+        Console.WriteLine($"{damagedDay:yyyy-MM-dd} isn't repaired: {repair.Errors[0].Message}"); // try again later
 }
 ```
 
@@ -290,7 +290,7 @@ The repair:
 - Until the new day is ready, the hot store answers from the old one. Then the store replaces it in one swap (`IWhiteListFlatFileReplaceableStore.ReplaceAsync`, which both built-in stores have), and a lookup already running finishes on the old day.
 - On Windows the swap takes two renames when the day's file is open (in the package's `netstandard2.0` build always), so a lookup that opens the day between them finds no day (`NotFoundError`).
 - From a hot store of your own without `IWhiteListFlatFileReplaceableStore`, the repair deletes the day and imports the new one. The day is missing in between, and stays missing when that import fails; `RefreshAsync` or `RestoreAsync` brings it back.
-- It replaces the day whether or not it is damaged, and applies neither the retention policy nor the archives' limits. A day the hot store doesn't have is a `NotFoundError`. Any other failure keeps the stored day (except as in the previous point).
+- It replaces the day whether or not it is damaged, and applies neither the retention policy nor the archives' limits. A day the hot store doesn't have is a `NotFoundError`. Any other failure keeps the stored day, with two exceptions: the import after a delete in the previous point, and a swap in two renames whose second rename fails when the old file can't be put back either. The day is then missing until `RefreshAsync` or `RestoreAsync` brings it back.
 - It returns the same `WhiteListFlatFileRefreshResult` as a refresh, with no deleted days.
 
 ### With dependency injection or a host
