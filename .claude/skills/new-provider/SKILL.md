@@ -30,7 +30,7 @@ Notation, with MF White List as the example:
 
 - [ ] `src/<Package>/<Package>.csproj`:
   - `Description` ("Unofficial …", "Not affiliated with …"), `PackageTags`, `OpenUrzednikPackageIcon` = `<icon>.png`, `<None Include="README.md" Pack="true" PackagePath="\" Visible="false" />`;
-  - **`IsPackable=false` until the package has a usable client** (ADR-0016): every merge into `develop` publishes previews of all packable projects;
+  - **`IsPackable=false` until the package has a usable client** (ADR-0016): every merge into `develop` publishes previews of all packable projects. Next to it, `<OpenUrzednikPackableFromRelease>X.Y.Z</OpenUrzednikPackableFromRelease>` names the release planned to ship it (`ProjectListsTest` fails an unpackable project without one, #632); the PR that makes the package packable removes both, or `/prepare-release` of that version does on the release branch, as for the flat-file packages;
   - `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` next to the csproj, each starting with `#nullable enable` (a missing one fails the build, CS2001); the new API goes into Unshipped, and `PublicAPI/net/` holds members only the .NET builds have;
   - an **empty** `PackageValidationBaselineVersion` until its first release (the back-merge after that release removes it; `.github/scripts/package_guard.py` fails once a released package still has it);
   - `InternalsVisibleTo` for its test projects, and `DynamicProxyGenAssembly2` with Castle's `Key` if tests mock internals (copy it from `OpenUrzednik.Nbp.csproj`);
@@ -68,7 +68,7 @@ Notation, with MF White List as the example:
 
 - [ ] Icon: an `[[icons.icon]]` entry in `assets/branding/branding.toml`, then `uv run assets/branding/generate.py` writes `<icon>.svg` and `<icon>.png`; a row in the "Package → icon" table of `assets/branding/BRANDING.md`.
 - [ ] The icon PNG in `version.json` `pathFilters` and in the `paths` filter of `.github/workflows/nuget-pre-release.yml`, and in the icon list of `docs/RELEASE-PROCESS.md` (its `pathFilters` description).
-- [ ] The package ids in `PACKAGES` of `.claude/skills/prepare-release/scripts/check_nuget.py`.
+- [ ] The package ids in `PACKAGES` of `.claude/skills/prepare-release/scripts/check_nuget.py`. `ProjectListsTest` checks that it, the issue forms' package dropdowns (section 6) and the icon table above list exactly the packages of the solution filter, those still unpackable with a release marker included.
 - [ ] Each netstandard2.0 dependency the provider adds: a patch-only `ignore` entry and a pattern in the `published-dependencies` group of `.github/dependabot.yml`, unless an existing one covers it.
 - [ ] `dotnet pack OpenUrzednik.Packages.slnf -c Release` passes package validation once the package is packable.
 

@@ -49,13 +49,13 @@ All of these must hold:
   ```
 
   If any are listed, the version must raise the major (`1.4.0` → `2.0.0`). Otherwise stop and ask the user: a breaking change in a minor violates [ADR-0029](../../../docs/adr/0029-compatibility-policy-with-marked-caller-only-interfaces.md).
-- **Above nuget.org:** the version must sort above every **listed** version of every published package (the packable projects, `PACKAGES` in `scripts/check_nuget.py`):
+- **Above nuget.org:** the version must sort above every **listed** version of every package (`PACKAGES` in `scripts/check_nuget.py`: the packable projects and those still unpackable with a release marker):
 
   ```bash
   python .claude/skills/prepare-release/scripts/check_nuget.py before <version>
   ```
 
-  It reads the registration API and compares in SemVer order (`1.1.0-preview.3` sorts below `1.1.0`). Any listed version that isn't below the release version stops the skill: it usually means an old preview is still listed, and unlisting is the maintainer's job.
+  It reads the registration API and compares in SemVer order (`1.1.0-preview.3` sorts below `1.1.0`). Any listed version that isn't below the release version stops the skill: it usually means an old preview is still listed, and unlisting is the maintainer's job. A package this release ships for the first time (step 3) prints `not on nuget.org`, which passes here.
 
 ### 3. Release branch
 
@@ -64,10 +64,17 @@ git switch -c release/<major>.<minor> origin/develop
 ```
 
 - `version.json`: set `"version"` to the release version; change nothing else.
+- **Packages this release ships for the first time:** a `src/` project that stays unpackable on `develop` until a release keeps `<IsPackable>false</IsPackable>` and names that release in `<OpenUrzednikPackableFromRelease>` (the flat-file packages until 2.0.0, [#632](https://github.com/milten89/OpenUrzednik.NET/issues/632); `ProjectListsTest` checks the marker). Do this before the public API step: `ship_public_api.py` leaves the entries of an unpackable project unshipped.
+
+  ```bash
+  git grep -n "<OpenUrzednikPackableFromRelease>" -- 'src/*.csproj'
+  ```
+
+  For each project whose marker names this version, delete the `IsPackable` line, the marker line and the comment above them that names `/prepare-release`; keep its empty `PackageValidationBaselineVersion` and its comment (the back-merge after the release removes them, step 4 of `after`). Also delete the note line of its `README.md` (`> 🆕 **Not published yet:** …`) and `README.pl.md` (`> 🆕 **Jeszcze nieopublikowany:** …`) with the blank line before it. A marker that names a lower version stops the skill (a release that should have shipped it didn't); one that names a higher version stays. Afterwards `git grep -n "<OpenUrzednikPackableFromRelease><version><" -- src` prints nothing, and `git grep -nE "Not published yet:|Jeszcze nieopublikowany:" -- src` prints no line of these projects. Step 4's pack must then produce their packages and pass package validation.
 - **Public API:** `python .claude/skills/prepare-release/scripts/ship_public_api.py` moves every package's `PublicAPI.Unshipped.txt` entries into its `PublicAPI.Shipped.txt` and leaves the unshipped files with their header only; a second run changes nothing. It stops without writing on a problem (an unshipped file without a shipped one, a `*REMOVED*` entry the shipped list lacks): fix it on `develop`. Then `dotnet build OpenUrzednik.Packages.slnf` must report no RS0016 or RS0017.
 - Root `README.md` and `README.pl.md` (ADR-0009: the table is an informational part), the package table: `🧪 Preview` → `✅ Stable` for each published package, and `🆕 <major>.<minor>` → `✅ Stable` for each package this release ships for the first time (the state a new package has on `develop`, `/new-provider`); afterwards `git grep -n "🆕 <major>.<minor>" -- README.md README.pl.md` prints nothing. Drop text that only fits a preview ("The public API may still change", "API publiczne może się jeszcze zmienić", a "(preview)" after a client list). The package READMEs aren't edited here: their wording is checked in step 4.
 - **ADRs** ([ADR-0022](../../../docs/adr/0022-record-architecture-decisions-frozen-at-release.md)): every ADR with `status: accepted` ships in this release. Set `status: released`, add `released-in: v<version>` under it, and change its row in `docs/adr/README.md` to `released (v<version>)`; change nothing else in the file. A `proposed` ADR on `develop` is a stop: ask the maintainer to accept or reject it first. Afterwards `git grep -lE '^status: (accepted|proposed)' -- 'docs/adr/[0-9]*.md'` must print nothing (numbered records only: `docs/adr/template.md` keeps `status: proposed` for new records, and is never changed here).
-- Commit with explicit paths, `git add` and `git commit` as separate commands: `git add version.json README.md README.pl.md` plus the changed `docs/adr/` and `src/**/PublicAPI*.txt` files, message `Set the version to <version>`.
+- Commit with explicit paths, `git add` and `git commit` as separate commands: `git add version.json README.md README.pl.md` plus the changed `docs/adr/` and `src/**/PublicAPI*.txt` files and the `.csproj`, `README.md` and `README.pl.md` files of the packages made packable above, message `Set the version to <version>`.
 - **Release notes:** run `/release-notes <version> <commit>`, where `<commit>` is the full id of `origin/develop` the branch was made from: the branch isn't pushed yet, and the merged PRs are the same. Then commit `docs/release-notes/v<version>.md` (explicit path). `/release-notes` also checks that every PR in the range has a release label.
 
 ### 4. Checks on the branch
@@ -86,9 +93,9 @@ dotnet pack OpenUrzednik.Packages.slnf -c Release -o artifacts/release \
 python .claude/skills/prepare-release/scripts/check_packages.py artifacts/release <version>
 ```
 
-- The pack also runs package validation; it must pass with no new suppression.
-- `check_packages.py` checks every `.nupkg`: the exact version, `releaseNotes` linking `…/releases/tag/v<version>`, the icon, a Description starting with "Unofficial", no preview wording in the packed README, and repository links on `main`. Each line it prints is a problem; fix it on `develop` (a normal PR), not on the release branch, unless the fix is the release's own (version, README table).
-- `git diff origin/develop --stat` lists only `version.json`, `README.md`, `README.pl.md`, the notes file, step 3's ADR status and index changes in `docs/adr/`, and the `PublicAPI*.txt` files of step 3's public API move; `git grep -n "🆕 <major>.<minor>" -- README.md README.pl.md` still prints nothing.
+- The pack also runs package validation; it must pass with no new suppression. It must produce one `.nupkg` for each name in `PACKAGES` of `scripts/check_nuget.py` (`check_packages.py` prints the count), the packages made packable in step 3 included.
+- `check_packages.py` checks every `.nupkg`: the exact version, `releaseNotes` linking `…/releases/tag/v<version>`, the icon, a Description starting with "Unofficial", no preview wording in the packed README (a `Not published yet:` note left from step 3 included), and repository links on `main`. Each line it prints is a problem; fix it on `develop` (a normal PR), not on the release branch, unless the fix is the release's own (version, README table).
+- `git diff origin/develop --stat` lists only `version.json`, `README.md`, `README.pl.md`, the notes file, step 3's ADR status and index changes in `docs/adr/`, the `PublicAPI*.txt` files of step 3's public API move, and the `.csproj` and README files of the packages step 3 made packable; `git grep -n "🆕 <major>.<minor>" -- README.md README.pl.md` still prints nothing.
 
 ### 5. Confirm, push and open the PR
 
