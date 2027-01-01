@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>Unofficial Microsoft.Extensions.Hosting background service for the OpenUrzednik.NET MF White List flat file: refreshes the day after the ministry publishes it each night (Warsaw time), retries with backoff and logs each attempt.</Description>
+    <Description>Unofficial Microsoft.Extensions.Hosting background service for the OpenUrzednik.NET MF White List flat file: refreshes the day after the ministry publishes it each night (Warsaw time), retries with backoff, logs each attempt, and repairs the days the hot store reports as damaged.</Description>
     <PackageTags>MF;WhiteList;BialaLista;FlatFile;VAT;Hosting;BackgroundService;Poland;Gov</PackageTags>
     <OpenUrzednikPackageIcon>icon-mf.png</OpenUrzednikPackageIcon>
     <!-- Not packable until the flat-file packages are released together (ADR-0027, #361): every merge into develop publishes previews

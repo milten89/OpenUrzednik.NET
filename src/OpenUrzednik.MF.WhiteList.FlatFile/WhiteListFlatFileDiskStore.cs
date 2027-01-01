@@ -63,7 +63,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// that day from the archives or the ministry. A replace never changes the stored file in place. It writes the new day under a hidden
 /// <c>.import-…</c> name, as an import does, and renames it over the stored file; lookups already running finish on the old file. On
 /// Windows a file that is open or mapped can't be renamed over, so there the store renames the old file to a <c>.deleted-…</c> name
-/// first, and a lookup that opens the day between the two renames (a moment, usually microseconds) finds none. Another process that shares
+/// first, and a lookup that opens the day between the two renames finds none. Another process that shares
 /// the directory goes on reading the old file until its next <see cref="GetDayAsync"/>.
 /// </para>
 /// <para>
@@ -78,11 +78,10 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <see cref="FileShare.Read"/> | <see cref="FileShare.Delete"/> on the mapped file keeps no other process out. On Windows that share
 /// mode makes the operating system refuse other writers, but it lets them delete or rename the file. On Linux a file that another process
 /// deletes or renames while it is mapped is harmless: the mapping stays valid until the store unmaps it. A file rewritten in place
-/// doesn't crash the app, but the lookups read whatever the file holds then. To restore a day from a backup, import it, or
-/// replace the stored one with <see cref="ReplaceAsync"/>; don't copy over its file. The store never changes a stored file in place: it moves or copies the day
-/// into a hidden file that is already flushed, then renames it into place, and it deletes, renames or replaces a day's file, never edits
-/// it. With <see cref="WhiteListFlatFileReadMethod.RandomAccess"/>
-/// the store holds the file open instead of mapped, with the same sharing: another process that truncates it makes the next lookup that
+/// doesn't crash the app, but the lookups read whatever the file holds then. To restore a day from a backup, import it, or replace the
+/// stored one with <see cref="ReplaceAsync"/>; don't copy over its file. The store never changes a stored file in place: it moves or
+/// copies the day into a hidden file that is already flushed, then renames it into place, and it deletes, renames or replaces a day's
+/// file, never edits it. With <see cref="WhiteListFlatFileReadMethod.RandomAccess"/> the store holds the file open instead of mapped, with the same sharing: another process that truncates it makes the next lookup that
 /// reads past the new end throw an <see cref="EndOfStreamException"/> (an <see cref="IOException"/>) instead of crashing the app, and a
 /// file rewritten in place is read as it is then. A block is checked against the block table the first time any lookup reads it, so a
 /// block rewritten after that isn't caught by later lookups; the prefix indexes are the ones the opening read and checked.
