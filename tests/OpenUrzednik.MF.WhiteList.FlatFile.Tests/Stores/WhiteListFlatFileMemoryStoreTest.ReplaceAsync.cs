@@ -25,6 +25,24 @@ public sealed partial class WhiteListFlatFileMemoryStoreTest
     }
 
     [Fact]
+    public async Task ReplaceAsync_Cancelled_ThrowsBeforeReadingTheDay()
+    {
+        // Arrange
+        var reads = 0;
+        var store = (WhiteListFlatFileMemoryStore)await StoreWithAsync(await MinistryAsync());
+        var read = store.Read;
+        store.Read = (day, cancellationToken) =>
+        {
+            reads++;
+            return read(day, cancellationToken);
+        };
+
+        // Act & Assert
+        await Should.ThrowAsync<OperationCanceledException>(async () => await store.ReplaceAsync(await MinistryAsync(), Cancelled()));
+        reads.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task ReplaceAsync_DayDeletedDuringTheRead_ReturnsNotFoundAndStoresNothing()
     {
         // Arrange
