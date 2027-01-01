@@ -91,8 +91,10 @@ internal sealed partial class DayDirectory
         var number = day.DayNumber;
         try
         {
+            var path = DayPath(day);
+
             // Stryker disable once Boolean : equivalent, a first mapping runs on the thread pool (Task.Run), where no SynchronizationContext is captured
-            var opened = await MapAsync(day, opening).ConfigureAwait(false);
+            var opened = await MapAsync(day, path, opening).ConfigureAwait(false);
             if (opened.IsFailure)
             {
                 // Disposed during the check: the lookups throw, as they do for a good file, and a damaged file is left as it is.
@@ -113,7 +115,7 @@ internal sealed partial class DayDirectory
                 // Under the lock of the mappings: Dispose either retires this lease or this sees its flag (and the guard unmaps the day).
                 ThrowIfDisposed();
                 var lookup = guard.Value;
-                var lease = new DayLease(lookup, lookup.FileLength, lookup.LastWriteTimeUtc);
+                var lease = new DayLease(lookup, path, lookup.FileLength, lookup.LastWriteTimeUtc);
                 guard.Release();
                 if (Unregister(number, opening))
                     _leases[number] = lease;
@@ -129,11 +131,10 @@ internal sealed partial class DayDirectory
         }
     }
 
-    // Opens the day's file with the store's read method and checks its header, its block table and its masks (FileDayLookup.Open). A damaged
-    // file's errors and identity go to the opening.
-    private async Task<OpenUrzednikResult<FileDayLookup>> MapAsync(DateOnly day, DayOpening opening)
+    // Opens the day's file at `path` with the store's read method and checks its header, its block table and its masks
+    // (FileDayLookup.Open). A damaged file's errors and identity go to the opening.
+    private async Task<OpenUrzednikResult<FileDayLookup>> MapAsync(DateOnly day, string path, DayOpening opening)
     {
-        var path = DayPath(day);
         FileIdentity identity;
         OpenUrzednikResult<FileDayLookup> opened;
         try
