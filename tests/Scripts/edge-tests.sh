@@ -179,6 +179,17 @@ if touch "$work/CaseProbe" && [ -e "$work/caseprobe" ]; then
 else
   expect "C5 notes: wrong case (V1.0.0.md) fails" nonzero "missing or empty" run-step --event push --base main --workspace "$d" --env VERSION=1.0.0 "$notes_step"
 fi
+# The draft line /release-notes gives to an unfinished notes file, read from the skill: both checks must match the line it writes.
+draft_line="$(sed -n 's/^ *\(> \*\*Draft:\*\* .*\)$/\1/p' "$repo/.claude/skills/release-notes/SKILL.md")"
+# draft <file>: unfinished notes, as a PR with a breaking change leaves them
+draft() { printf '# OpenUrzednik.NET\n\n%s\n\n## Upgrading\n\n- A note.\n' "$draft_line" > "$1"; }
+expect "C6 notes: the skill's draft line is found, once" 0 "^> \*\*Draft:\*\* " bash -c '[ "$(wc -l <<< "$1")" = 1 ] && echo "$1"' _ "$draft_line"
+d=$(c draft); draft "$d/docs/release-notes/v1.0.0.md"
+expect "C7 notes: a draft fails, saying what to do" nonzero "::error::docs/release-notes/v1.0.0.md is still a draft. Run /release-notes " run-step --event push --base main --workspace "$d" --env VERSION=1.0.0 "$notes_step"
+sed -i.bak '/^> /d' "$d/docs/release-notes/v1.0.0.md"; echo '- Draft: the word alone is no draft line.' >> "$d/docs/release-notes/v1.0.0.md"
+expect "C8 notes: ... and passes once the draft line is gone" 0 "" run-step --event push --base main --workspace "$d" --env VERSION=1.0.0 "$notes_step"
+draft "$d/docs/release-notes/v2.0.0.md"
+expect "C9 notes: another version's draft doesn't stop this release" 0 "" run-step --event push --base main --workspace "$d" --env VERSION=1.0.0 "$notes_step"
 
 # ---------- D: build.yml notes check on PRs into main ----------
 pr_step="$(step build.yml build "Check the release notes")"
@@ -196,6 +207,21 @@ expect "D4 PR check: invalid version.json fails" nonzero "" run-step --base main
 d=$(dd nonotes 1.2.0); expect "D5 PR check: missing notes fails" nonzero "missing or empty" run-step --base main --workspace "$d" "$pr_step"
 d=$(dd comments 1.2.0); printf '{\n  // comment\n  "version": "1.2.0"\n}\n' > "$d/version.json"; echo x > "$d/docs/release-notes/v1.2.0.md"
 expect "D6 PR check: version.json with a // comment (NBGV allows it)" 0 "" run-step --base main --workspace "$d" "$pr_step"
+d=$(dd draft 1.2.0); draft "$d/docs/release-notes/v1.2.0.md"
+expect "D7 PR check: a draft fails, saying what to do" nonzero "::error::docs/release-notes/v1.2.0.md is still a draft. Run /release-notes " run-step --base main --workspace "$d" "$pr_step"
+sed -i.bak '/^> /d' "$d/docs/release-notes/v1.2.0.md"; draft "$d/docs/release-notes/v2.0.0.md"
+expect "D8 PR check: ... and passes once the draft line is gone, whatever the next major's file holds" 0 "" run-step --base main --workspace "$d" "$pr_step"
+# The step's own `if:`, evaluated for a PR into <base>: prints "runs" or "skipped". A PR into develop never runs the check, so a draft there fails nothing.
+pr_if="$(yq '.jobs.build.steps[] | select(.name == "Check the release notes") | .if' "$repo/.github/workflows/build.yml")"
+dif() { python3 -I -c '
+import sys
+expression = sys.argv[1].strip().removeprefix("${{").removesuffix("}}").strip()
+for name, value in (("matrix.tfm", "net10.0"), ("github.event_name", "pull_request"), ("github.base_ref", sys.argv[2])):
+    expression = expression.replace(name, repr(value))
+scope = {"__builtins__": {}, "startsWith": str.startswith, "endsWith": str.endswith}
+print("runs" if eval(expression.replace("&&", " and ").replace("||", " or "), scope) else "skipped")' "$pr_if" "$1"; }
+expect "D9 PR check: a PR into develop skips it, so the next major's draft fails no normal PR" 0 "^skipped$" dif develop
+for base in main release/1.x; do expect "D9b PR check: ... and a PR into $base runs it" 0 "^runs$" dif "$base"; done
 
 # ---------- E: release-label (a stub gh answers the API call with $LABELS, or fails with GH_FAIL set) ----------
 label_step="$(step release-label.yml release-label "Require a release label")"

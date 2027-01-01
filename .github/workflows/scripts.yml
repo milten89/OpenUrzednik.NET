@@ -21,6 +21,8 @@ on:
       - '.claude/agents/**'
       - '.claude/settings.json'
       - '.claude/skills/prepare-release/scripts/**'
+      # The draft line of the release notes, which the section C and D cases take from it.
+      - '.claude/skills/release-notes/SKILL.md'
       - 'tests/Mutation/**'
       - 'benchmarks/compare.py'
       # The committed run section X compares.

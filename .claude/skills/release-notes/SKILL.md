@@ -6,7 +6,7 @@ argument-hint: "<version, e.g. 1.1.0> [branch or commit on origin, default: the 
 
 # Draft release notes
 
-The notes are the body of the GitHub Release and the page every package's `releaseNotes` links to (`…/releases/tag/v<version>`). `nuget-release.yml` publishes nothing without `docs/release-notes/v<version>.md`, and the `build (net10.0)` job checks the file on every PR into `main` or a support branch `release/N.x` (`docs/RELEASE-PROCESS.md`). Write them for people who use the packages: what changed for them and what they must do.
+The notes are the body of the GitHub Release and the page every package's `releaseNotes` links to (`…/releases/tag/v<version>`). `nuget-release.yml` publishes nothing without `docs/release-notes/v<version>.md` or while it is a draft (section 4), and the `build (net10.0)` job checks the same on every PR into `main` or a support branch `release/N.x` (`docs/RELEASE-PROCESS.md`). Write them for people who use the packages: what changed for them and what they must do.
 
 ## 1. Range
 
@@ -55,7 +55,7 @@ If the file already exists as a draft (the line starting with `> **Draft:**` und
 
 - Keep the generated lines (`* <title> by @<author> in <PR url>`); shorten or clarify a title only when it says nothing to a user. Keep the "New Contributors" section, but remove bots (`dependabot[bot]`) from it, and the whole section if nobody else is left.
 - **Breaking changes:** for each PR in that category, read its body (`gh pr view <n> --json body`), especially "Breaking changes / notes for reviewers", and add what the user has to change under **Upgrading**: the old and new API, the new error code, the renamed tag. A breaking change outside a major version is a policy violation ([ADR-0029](../../../docs/adr/0029-compatibility-policy-with-marked-caller-only-interfaces.md)): stop and tell the user.
-- **The next major's draft:** a PR with a breaking change adds its note under **Upgrading** in `docs/release-notes/v<next major>.0.0.md`. If the file doesn't exist, the PR creates it with the heading, the draft line and the **Upgrading** section:
+- **The next major's draft:** a PR with a breaking change adds its note under **Upgrading** in `docs/release-notes/v<next major>.0.0.md`. If the file doesn't exist, the PR creates it with the heading, the draft line (word for word: the release checks look for it) and the **Upgrading** section:
 
   ```markdown
   > **Draft:** the release PR completes these notes and removes this line.
