@@ -1595,7 +1595,7 @@ cat > "$work/w-state.json" <<'STATE'
  "statuses": {"Draft": "S0", "Backlog": "S1", "Todo": "S2", "In progress": "S3", "In review": "S4", "Done": "S5", "Not planned": "S6", "Duplicate": "S7"},
  "project": {"owner": "me", "number": 2, "id": "PRJ", "seq": "FQ"},
  "issues": {
-  "1": {"title": "Epic one", "type": "Epic", "item": "PVTI1", "status": "Backlog", "seq": 1},
+  "1": {"title": "Epic one", "type": "Epic", "item": "PVTI1", "status": "Backlog", "seq": 1, "fields": {"Priority": "Low"}},
   "2": {"title": "Epic two", "type": "Epic"},
   "3": {"title": "Triaged", "type": "Task", "labels": ["area:repo", "bug"], "item": "PVTI3", "status": "Draft", "fields": {"Priority": "Low"}},
   "4": {"title": "Not in the project", "type": "Bug"},
@@ -1663,7 +1663,7 @@ wset "$d" 's["statuses"] = {}'
 expect "W7k project: ... and so is a repository without issue statuses" 2 "has no issue status Draft, Backlog, .* \(it has none\)" wrun "$d" ready
 d=$(wcase start)
 expect "W7g project start: an issue whose Status isn't Todo (Draft, Backlog, none) is refused, leaving it to the maintainer" 1 "REFUSED: #3 has Status Draft, not Todo: only the maintainer decides that it starts$" wrun "$d" start 3
-expect "W7h project start: ... Backlog and an issue outside the project too, with nothing written" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; rm -f '$d/calls'; wrun '$d' start 1; [ \$? = 1 ] || exit 1; wrun '$d' start 4 | grep -q 'Status (none), not Todo'; wrun '$d' start 4; [ \$? = 1 ] && [ \"\$(wwrites '$d')\" = 0 ]"
+expect "W7h project start: ... Backlog and an issue outside the project too, with nothing written" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; rm -f '$d/calls'; wrun '$d' start 1; [ \$? = 1 ] || exit 1; out=\$(wrun '$d' start 4 2>&1); [ \$? = 1 ] && grep -qF 'REFUSED: #4 has Status (none), not Todo' <<< \"\$out\" && [ \"\$(wwrites '$d')\" = 0 ]"
 expect "W7c project start: an issue whose only blocker is closed starts" 0 "^set Status In progress$" wrun "$d" start 8
 expect "W7d project start: ... and a second start writes nothing" 0 "^Status In progress already$" wrun "$d" start 8
 d=$(wcase unknown)
@@ -1748,10 +1748,21 @@ expect "W14q project list: the last line names the open issues whose board shows
 expect "W14r project list --status: ... only those where the issue or the board has one of the Statuses asked for" 0 "^the board shows another Status than the issue: #9 \(Todo, board Backlog\)$" wrun "$d" list --status Backlog
 expect "W14s project list --all: ... maintainer-only ones too" 0 "^the board shows .*#13 \(-, board In review\), #14 \(Draft, board Todo\)$" wrun "$d" list --all
 expect "W14t project list: the Status column and filter are the issue's: #9 is Todo, and #2, Todo outside the project, is listed by its Status" 0 "^#2 +- +Todo +- +- +Epic two · not in the project · " bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; wrun '$d' list --status Todo; [ \"\$(wlist '$d' list --status Todo)\" = '#12 #8 #9 #7 #10 #2 ' ] && [ \"\$(wlist '$d' list --status Backlog)\" = '#1 ' ]"
-expect "W14k project list: a project gh can't see is a usage error, a failing gh call exits 3" 0 "" bash -c "WDIR='$d' PATH='$work/wbin':\$PATH python3 -I -B '$pj' list --repo o/r --project me/9 2>&1 | grep -q 'no project me/9' || exit 1; WDIR='$d' PATH='$work/wbin':\$PATH python3 -I -B '$pj' list --repo o/r --project me/9; [ \$? = 2 ] || exit 1; echo OpenIssues > '$d/fail'; WDIR='$d' PATH='$work/wbin':\$PATH python3 -I -B '$pj' list --repo o/r --project me/2; [ \$? = 3 ]"
+for c in list ready; do
+  rm -f "$d/fail"
+  expect "W14k project $c: a project gh can't see is a usage error" 2 "^project.py: error: no project me/9$" env WDIR="$d" PATH="$work/wbin:$PATH" python3 -I -B "$pj" "$c" --repo o/r --project me/9
+  echo OpenIssues > "$d/fail"
+  expect "W14u project $c: a failing gh call exits 3" 3 "^OpenIssues: gh api graphql failed" wrun "$d" "$c"
+done
+rm -f "$d/fail"
+# A new issue the issue-status workflow failed on stays in Backlog, without a Priority: #20, and #21 (maintainer-only).
+wset "$d" 's["issues"].update({"20": {"title": "New in Backlog", "item": "PVTI20", "status": "Backlog", "fields": {"Effort": "S"}}, "21": {"title": "Maintainer new", "labels": ["maintainer-only"], "item": "PVTI21", "status": "Backlog"}})'
+expect "W14v project list --status Draft: an issue in Backlog without a Priority is listed too, marked so" 0 "^#20 +- +Backlog +- +S +New in Backlog · in Backlog without a Priority: not sorted yet · labels - · " wrun "$d" list --status Draft
+expect "W14w project list --status Draft: ... and not one with a Priority (#1); the maintainer-only one only with --all" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; out=\$(wlist '$d' list --status draft); all=\$(wlist '$d' list --status Draft --all); [[ \" \$out\" == *' #20 '* && \" \$out\" != *' #1 '* && \" \$out\" != *' #21 '* && \" \$all\" == *' #21 '* ]]"
+expect "W14x project list: ... without the mark when Draft isn't asked for, with another --status or none" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; for s in '--status Backlog' ''; do out=\$(wrun '$d' list \$s) || exit 1; grep -q '^#20 ' <<< \"\$out\" && ! grep -q 'not sorted yet' <<< \"\$out\" || exit 1; done"
 # Past GitHub's page size of 100 (the #575/#576 miss at 323 items): 250 items (the 10 above and #100…#339,
 # #339 the only Draft one, on the third page) and 271 issues of o/r (#340…#359 outside the project, at the end of the third page).
-d=$(wcase many); wset "$d" 's["issues"].update({str(n): {"title": f"Item {n}", "item": f"PVTI{n}", "status": "Draft" if n == 339 else "Backlog", "seq": n} for n in range(100, 340)}); s["issues"].update({str(n): {"title": f"Outside {n}"} for n in range(340, 360)})'
+d=$(wcase many); wset "$d" 's["issues"].update({str(n): {"title": f"Item {n}", "item": f"PVTI{n}", "status": "Draft" if n == 339 else "Backlog", "seq": n, "fields": {"Priority": "Low"}} for n in range(100, 340)}); s["issues"].update({str(n): {"title": f"Outside {n}"} for n in range(340, 360)})'
 expect "W15 project list: reads every page of items and of the repository's issues, each after the last one's cursor" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \"\$(wlist '$d' list --status Draft)\" = \"#339 #2 #3 #4 \$(seq -s ' ' -f '#%g' 340 359) \" ] && [ \$(grep -c '^Items ' '$d/calls') = 3 ] && [ \$(grep -c '^OpenIssues ' '$d/calls') = 3 ] && grep -q '^Items .*\"after\": \"200\"' '$d/calls' && grep -q '^OpenIssues .*\"after\": \"200\"' '$d/calls'"
 expect "W15b project list: ... and lists all 269 open issues of o/r that aren't maintainer-only without --status" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \$(wlist '$d' list | wc -w) = 269 ]"
 expect "W15c project list writes nothing, also on the path that reads the repository's issues" 0 "" bash -c "[ \"\$($(declare -f wwrites); wwrites '$d')\" = 0 ] && grep -q '^OpenIssues ' '$d/calls'"

@@ -8,7 +8,8 @@ Usage (from anywhere in the repository; needs gh, signed in with the `project` s
     uv run .github/scripts/project.py show <n> --json       # the same as one JSON object, with the author, body and every comment
     uv run .github/scripts/project.py ready                 # Todo issues without maintainer-only, by Priority, then Seq; open blockers
     uv run .github/scripts/project.py list [--status S]... [--all]   # open issues by Seq; with Draft or no --status also those
-                                                            # without a Status or outside the project; --all keeps maintainer-only
+                                                            # without a Status or outside the project, and with Draft those in Backlog
+                                                            # without a Priority; --all keeps maintainer-only
     uv run .github/scripts/project.py start <n>             # Status In progress; refused unless Todo, unblocked and a slot is free
     uv run .github/scripts/project.py status <n> <Status>   # Draft, Backlog, Todo, In progress or In review
     uv run .github/scripts/project.py triage <n> [--type T] [--priority P] [--effort E] [--target-date YYYY-MM-DD] [--seq 631.3]
@@ -49,7 +50,8 @@ checks or alerts can't be read, its issue counts. Lifting the limit is the maint
 `ready` and `list` read every open issue of the repository page by page and filter them themselves (the Status, maintainer-only), so
 GitHub's search can't drop an issue. `list` also reads every item of the project. Its last lines name the closed issues whose board
 shows an open Status, and the open ones whose board shows another Status than the issue, when either value is one of the Statuses asked
-for. Labels and open milestones are read past their first 100 too.
+for. With Draft asked for, `list` also names the open issues in Backlog without a Priority, marked so: every sorted issue has one, so
+these are new issues the issue-status workflow didn't make a Draft. Labels and open milestones are read past their first 100 too.
 `show --json` is for agents: it prints only the JSON, after everything is read, so a failure leaves stdout empty. Every key is always
 there (null, "", [] or {} when the issue has no such value; an author is null when the account is deleted), `date` is when the issue or
 the comment was created, and `otherFields` holds the issue fields other than Priority and Effort, by name.
@@ -128,7 +130,7 @@ PATCH = "PATCH "  # a REST request in a Change, which else holds a mutation
 STATUSES_QUERY = """query Statuses($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
   planningStatuses(first: 100) { nodes { id name } } } }"""
 
-# An issue's items in its projects, with the project's Status and Seq (Issue.board picks the project's).
+# An issue's items in its projects, with the project's Status and Seq (Project.item picks this project's).
 PROJECT_ITEMS = """projectItems(first: 20) { nodes { id project { number owner { ... on User { login } ... on Organization { login } } }
       fieldValues(first: 30) { nodes {
         ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2FieldCommon { name } } }
@@ -506,11 +508,11 @@ def outside_note(item: Item | None) -> str:
     return "" if item else " · not in the project"
 
 
-def list_line(content: dict[str, Any], item: Item | None) -> str:
+def list_line(content: dict[str, Any], item: Item | None, note: str = "") -> str:
     fields = single_selects(content)
     parent = (content.get("parent") or {}).get("number")
     return (f"#{content['number']:<5} {seq_text(item.seq if item else None):<9} {issue_status(content) or '-':<12} "
-            f"{fields.get(PRIORITY_FIELD) or '-':<8} {fields.get(EFFORT_FIELD) or '-':<6} {content['title']}{outside_note(item)}"
+            f"{fields.get(PRIORITY_FIELD) or '-':<8} {fields.get(EFFORT_FIELD) or '-':<6} {content['title']}{outside_note(item)}{note}"
             f" · labels {', '.join(n['name'] for n in content['labels']['nodes']) or '-'}"
             f" · milestone {(content.get('milestone') or {}).get('title') or '-'} · parent {f'#{parent}' if parent else '-'}")
 
@@ -803,6 +805,7 @@ def cmd_show(args: argparse.Namespace, ctx: Context) -> int:
 
 
 def cmd_ready(args: argparse.Namespace, ctx: Context) -> int:
+    ctx.project.load()  # a project gh can't see is an error, not a list of issues outside it
     ctx.repo.load()
     priorities = list(ctx.repo.issue_field(PRIORITY_FIELD).options)
     rows: list[tuple[int, float, int, str]] = []
@@ -829,6 +832,10 @@ def cmd_list(args: argparse.Namespace, ctx: Context) -> int:
     # Issues without a Status, and open ones outside the project, are ones a workflow missed: to triage, as a Draft is.
     untriaged = not statuses or DRAFT in statuses
 
+    def unsorted(content: dict[str, Any]) -> bool:
+        """Listed with the Drafts: a sorted issue has a Priority, so the issue-status workflow didn't make this one a Draft."""
+        return DRAFT in statuses and issue_status(content) == BACKLOG and PRIORITY_FIELD not in single_selects(content)
+
     def asked(status: str | None) -> bool:
         return not statuses or status in statuses
 
@@ -841,9 +848,10 @@ def cmd_list(args: argparse.Namespace, ctx: Context) -> int:
         if not shown(content):
             continue
         number, status = content["number"], issue_status(content)
-        listed = asked(status) or (untriaged and (status is None or item is None))
+        listed = asked(status) or unsorted(content) or (untriaged and (status is None or item is None))
         if listed:
-            rows.append((math.inf if item is None or item.seq is None else item.seq, number, list_line(content, item)))
+            rows.append((math.inf if item is None or item.seq is None else item.seq, number,
+                         list_line(content, item, f" · in {BACKLOG} without a {PRIORITY_FIELD}: not sorted yet" if unsorted(content) else "")))
         if item and (item.status or "").casefold() != (status or "").casefold() and (listed or asked(item.status)):
             other.append((number, f"{status or '-'}, board {item.status or '-'}"))
     # Closed issues whose board still shows an open Status: the project's "Item closed" workflow didn't run for them.
@@ -1005,7 +1013,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     ready.set_defaults(run=cmd_ready)
     listing = commands.add_parser("list", parents=[common], help="open issues by Seq, filtered by Status (maintainer-only left out)")
     listing.add_argument("--status", action="append", default=[], help=f"a Status to list (repeatable); with {DRAFT} or none, also "
-                         "issues without a Status or outside the project")
+                         f"issues without a Status or outside the project; with {DRAFT}, also those in {BACKLOG} without a {PRIORITY_FIELD}")
     listing.add_argument("--all", action="store_true", help=f"also issues labelled {MAINTAINER_ONLY}")
     listing.set_defaults(run=cmd_list)
     start = commands.add_parser("start", parents=[common, writes], help=f"Status {IN_PROGRESS} (refused unless {TODO}, unblocked "
