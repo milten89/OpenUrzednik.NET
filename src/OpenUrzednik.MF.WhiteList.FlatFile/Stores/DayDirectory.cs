@@ -24,7 +24,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// with the other values.
 /// </remarks>
 /// <param name="directory">The directory of the days.</param>
-/// <param name="damagedDay">What to do with a stored file that fails its check.</param>
+/// <param name="damagedDay">What to do with a stored file that fails its check, or whose prefix index a lookup finds not to fit its
+/// list.</param>
 /// <param name="logger">The logger of the damaged files.</param>
 /// <param name="readMethod">How the lookups read a day file (a defined value).</param>
 internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDamagedDay damagedDay, IOpenUrzednikLogger logger,

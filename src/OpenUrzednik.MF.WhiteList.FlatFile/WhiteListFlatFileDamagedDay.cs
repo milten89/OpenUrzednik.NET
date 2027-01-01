@@ -10,7 +10,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 public enum WhiteListFlatFileDamagedDay
 {
     /// <summary>
-    /// The file stays where it is (the default). A damaged block fails only the lookups that read it: the others, and
+    /// The file stays where it is (the default). A damaged block or index entry fails only the lookups that read it: the others, and
     /// <see cref="WhiteListFlatFileDiskStore.GetDayAsync"/>, still answer from the day. A day that <see cref="WhiteListFlatFileRefresher"/>
     /// imports from a damaged archive as a last resort (#553) is stored with its damaged blocks, which the lookups then find. A day whose opening failed (its header, its table
     /// or its masks) returns the same error for later calls without checking the file again, until the file changes (its length or last
@@ -21,7 +21,8 @@ public enum WhiteListFlatFileDamagedDay
     Keep = 0,
 
     /// <summary>
-    /// The day is deleted, as <see cref="WhiteListFlatFileDiskStore.DeleteDayAsync"/> deletes it, also when only one block is damaged:
+    /// The day is deleted, as <see cref="WhiteListFlatFileDiskStore.DeleteDayAsync"/> deletes it, also when only one block or index
+    /// entry is damaged:
     /// the lookup that finds it returns the error, then the day is gone. The import of a day that <see cref="WhiteListFlatFileRefresher"/>
     /// opened from a damaged archive as a last resort (#553) returns <see cref="WhiteListFlatFileBlockDamagedError"/> instead, so the
     /// refresher doesn't import it again and again. Later calls for the day return
@@ -31,8 +32,8 @@ public enum WhiteListFlatFileDamagedDay
     Remove = 1,
 
     /// <summary>
-    /// The file is renamed to a hidden <c>.damaged-yyyyMMdd-…</c> name in the same directory, also when only one block is damaged, and
-    /// kept for inspection: the store never
+    /// The file is renamed to a hidden <c>.damaged-yyyyMMdd-…</c> name in the same directory, also when only one block or index
+    /// entry is damaged, and kept for inspection: the store never
     /// lists, reads or deletes it, so it stays until the app deletes it. The import of a day that <see cref="WhiteListFlatFileRefresher"/>
     /// opened from a damaged archive as a last resort (#553) returns <see cref="WhiteListFlatFileBlockDamagedError"/> instead, so no
     /// copy of it piles up. Later calls for the day return
