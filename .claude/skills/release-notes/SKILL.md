@@ -19,7 +19,7 @@ The notes are the body of the GitHub Release and the page every package's `relea
   git tag -l "v*" --sort=-v:refname | grep -v -- '-' | head -1   # skips prerelease tags, v0.1.0-preview included
   ```
 
-  For a hotfix, it is the tag the branch was made from. For a backport to a support branch `release/N.x` (`docs/RELEASE-PROCESS.md`), it is the latest `vN.*` release tag, not the latest tag overall (that belongs to the newer major): `git tag -l "vN.*" --sort=-v:refname | grep -v -- '-' | head -1`. None before 1.0.0: the notes then cover the whole history.
+  For a hotfix, it is the tag the branch was made from. For a backport to a support branch `release/N.x` (`docs/RELEASE-PROCESS.md`), it is the latest `vN.*` release tag, not the latest tag overall (that belongs to the newer major): `git tag -l "vN.*" --sort=-v:refname | grep -v -- '-' | head -1`.
 
 ## 2. Draft from GitHub
 
@@ -34,8 +34,6 @@ Leave out `previous_tag_name` when there is no previous release. The API lists o
 ## 3. Check the labels
 
 PRs under **Other changes** have no release label. The `release-label` check should have stopped them, so each one is a gap (an old PR, or the check was skipped): list them to the user with a proposed label, and after they agree, add it (`gh pr edit <n> --add-label <label>`) and draft again. Don't file a PR under a category yourself without the label: the next generated notes would disagree with the file.
-
-For 1.0.0 this step doesn't apply: the range is the whole preview history, and its early PRs (#1–#50) predate the release labels. The 1.0.0 notes replace the generated list with a summary (below), so leave those PRs as they are.
 
 ## 4. Write `docs/release-notes/v<version>.md`
 
@@ -77,27 +75,6 @@ Under **Upgrading**, these notes, in substance (the error contract is [ADR-0031]
 - **New dependency minimums:** `Microsoft.Extensions.Logging.Abstractions` 10.0.0 (OpenUrzednik.Extensions.Logging), and `Microsoft.Extensions.Http` and `Microsoft.Extensions.Options` 10.0.x in the DI packages on every target ([ADR-0024](../../../docs/adr/0024-dependency-policy-with-a-7z-reader.md), #286).
 - **The assembly version is 2.0.0.0:** update every OpenUrzednik package together; a .NET Framework app that mixes versions needs binding redirects.
 - The System.IO.Hashing raise (#528) needs no note: users don't see it.
-
-### 1.1.0 only
-
-Under **Upgrading**, these notes, in substance:
-
-- **The NBP clients take their telemetry as one `OpenUrzednikTelemetry`** ([ADR-0025](../../../docs/adr/0025-telemetry-abstractions-with-metrics.md), #329). The constructor with `logger` and `traceSource` parameters is obsolete and is removed in 2.0; code using it still compiles, with a warning, except a literal `null` as the fourth argument (`new NbpGoldPriceClient(http, options, timeProvider, null)` is ambiguous: drop the `null` or write `telemetry: null`). Pass the logger, trace source and the new metrics in an `OpenUrzednikTelemetry`, as the last argument after `options` and `timeProvider` (either may be `null`): `new NbpGoldPriceClient(httpClient, options: null, timeProvider: null, telemetry: new OpenUrzednikTelemetry { Logger = logger, TraceSource = traceSource })`. `AddOpenUrzednikNbp()` needs no change. 2.0 removes the obsolete constructor, leaving `(HttpClient)` and one whose other parameters are all optional ([ADR-0026](../../../docs/adr/0026-client-api-with-one-public-namespace-per-provider.md)).
-- **`new ServiceUnavailableError(message, null)` no longer compiles** (CS0121; binaries keep working): write `new ServiceUnavailableError(message)`, or `new ServiceUnavailableError(message, exception: null)` ([ADR-0021](../../../docs/adr/0021-transport-subclasses-of-condition-errors.md), #366).
-- **`RateLimitExceededError.RetryAfterMetadataKey` is obsolete** and is removed in 2.0 with the `retryAfter` key and its `TimeSpan`: read `RetryAfterDurationMetadataKey` (an ISO 8601 duration) or the `RetryAfter` property (#366).
-- **Spans of a failed call:** a client method that threw or was cancelled now marks its span and its `<provider>.http.get` span with `error.type` `_OTHER` and the `Error` status (1.0 left them unset), as its metric does (#364).
-- **NBP error messages** show the configured address, never a `DelegatingHandler`'s rewritten URI or query (#364).
-- The behaviour changes in ADR-0021's Consequences: exact-type checks no longer match (`GetType() == typeof(NotFoundError)` fails for NBP's `HttpNotFoundError`, `is NotFoundError` holds); NBP's validation metadata changes form (a date `value` is an ISO string, a range error has `startName`/`start`/`endName`/`end` instead of `name`/`value`); `ValidationError`'s `object` constructor converts an app's value (a `DateTime` becomes a string).
-
-### 1.0.0 only
-
-The first stable release follows a long preview period: the generated list has about a hundred PRs of preview churn, many without a label. Its notes therefore have, instead of that list:
-
-- **Changes since the previews:** the user-visible changes of the preview period, grouped like the categories above (breaking changes first), one line each with the PR links. Build it from the merged PRs (`gh pr list --state merged --base develop --limit 300 --json number,title,labels`), not from commits. Point to the package READMEs instead of repeating them.
-- **Full changelog:** `https://github.com/milten89/OpenUrzednik.NET/commits/v1.0.0` (there is no previous tag to compare with).
-- Under **Upgrading**, these two notes, in substance:
-  - **Update all OpenUrzednik packages together, with an explicit version.** The earlier previews were numbered `1.0.N-preview`, and NuGet sorts `1.0.0` below `1.0.36-preview`, so it won't offer 1.0.0 as an update. Mixing 1.0.0 with a preview can cause NU1605 (package downgrade) errors, or silently keep a preview. Those previews are unlisted on nuget.org.
-  - **Dates are `DateTime` on every target** ([ADR-0005](../../../docs/adr/0005-target-frameworks.md)). Calls with a `DateOnly` still compile on .NET 8 and later, through extension methods, but two things break: a mock setup like `client.GetAsync(Arg.Any<DateOnly>())` compiles against the extension method and no longer matches the interface method (set up `Arg.Any<DateTime>()`), and positional deconstruction of a model into `DateOnly` variables no longer compiles.
 
 ## 5. Finish
 
