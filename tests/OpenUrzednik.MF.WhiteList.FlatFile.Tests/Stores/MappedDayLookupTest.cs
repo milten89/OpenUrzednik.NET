@@ -96,7 +96,7 @@ public sealed partial class MappedDayLookupTest : IDisposable
         var bucket = Bucket(out var lowKey, out var highKey);
 
         // Act & Assert
-        MappedDayLookup.Search(bucket, HashOf(lowKey + keyOffset, last), lowKey, highKey).ShouldBeTrue();
+        MappedDayLookup.Search(bucket, WhiteListFlatFileHash.FromBytes(HashOf(lowKey + keyOffset, last)), lowKey, highKey).ShouldBeTrue();
     }
 
     [Theory]
@@ -115,6 +115,6 @@ public sealed partial class MappedDayLookupTest : IDisposable
         var bucket = Bucket(out var lowKey, out var highKey);
 
         // Act & Assert
-        MappedDayLookup.Search(bucket, HashOf(lowKey + keyOffset, last), lowKey, highKey).ShouldBeFalse();
+        MappedDayLookup.Search(bucket, WhiteListFlatFileHash.FromBytes(HashOf(lowKey + keyOffset, last)), lowKey, highKey).ShouldBeFalse();
     }
 }

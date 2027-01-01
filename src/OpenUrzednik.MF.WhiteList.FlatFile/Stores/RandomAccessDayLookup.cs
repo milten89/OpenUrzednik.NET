@@ -108,9 +108,8 @@ internal sealed class RandomAccessDayLookup : FileDayLookup
     /// <inheritdoc />
     protected override int Contains(WhiteListFlatFileList list, in WhiteListFlatFileHash hash, out long damagedOffset)
     {
-        Span<byte> bytes = stackalloc byte[WhiteListFlatFileHash.Size];
-        hash.CopyTo(bytes);
-        var prefix = (bytes[0] << 8) | bytes[1];
+        // The prefix comes from the hash's first field, and the search compares the read bytes with its fields: no copy of the hash (#547).
+        var prefix = PrefixIndex.Of(hash.Key);
         long count;
         long listOffset;
         long indexOffset;
@@ -150,7 +149,7 @@ internal sealed class RandomAccessDayLookup : FileDayLookup
 
         var bucketOffset = listOffset + (start * WhiteListFlatFileHash.Size);
         var bucketLength = (int)(end - start) * WhiteListFlatFileHash.Size;
-        return SearchBucket(bucketOffset, bucketLength, bytes, prefix, out damagedOffset);
+        return SearchBucket(bucketOffset, bucketLength, hash, prefix, out damagedOffset);
     }
 
     // The offset of the first block of [offset, offset + length) of an index that didn't match the table at the opening (the store
@@ -176,7 +175,7 @@ internal sealed class RandomAccessDayLookup : FileDayLookup
     // Searches the bucket [offset, offset + length) (length at least 1) of a list for the hash. When every block the bucket lies in
     // was checked, one read of the bucket does; otherwise one read of those whole blocks and one of their table entries, which the
     // check needs, into the same buffer: the bucket is searched in the bytes that were checked.
-    private int SearchBucket(long offset, int length, ReadOnlySpan<byte> hash, int prefix, out long damagedOffset)
+    private int SearchBucket(long offset, int length, in WhiteListFlatFileHash hash, int prefix, out long damagedOffset)
     {
         damagedOffset = BlockChecks.NoneDamaged;
         var first = BlockTable.Of(offset);
