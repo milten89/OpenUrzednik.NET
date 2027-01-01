@@ -1629,6 +1629,12 @@ expect "W2c project ready: a Todo issue whose blockers are all closed shows none
 expect "W2d project show and ready write nothing" 0 "" bash -c "[ \"\$($(declare -f wwrites); wwrites '$d')\" = 0 ]"
 d=$(wcase board); wset "$d" 's["issues"]["10"]["board"] = "Backlog"; s["issues"]["3"]["board"] = "Todo"; s["issues"]["4"]["status"] = "Todo"'
 expect "W2e project ready: the issue's status counts, not the board's column (#10 is in, #3 out), and a Todo issue outside the project is listed last, marked so" 0 "^#4 +- +- +Not in the project · not in the project$" bash -c "$(declare -f wrun); work='$work' pj='$pj'; out=\$(wrun '$d' ready); echo \"\$out\"; [ \"\$(awk '{printf \"%s \", \$1}' <<< \"\$out\")\" = '#7 #10 #9 #8 #12 #4 ' ]"
+# The same board (#3 is a Draft that it shows as Todo, #10 a Todo that it shows as Backlog) for the commands that read one issue.
+expect "W2g project show: the issue's status, not the board's column" 0 "· Status Todo$" wrun "$d" show 10
+expect "W2h project start: a Draft that the board shows as Todo is refused" 1 "REFUSED: #3 has Status Draft, not Todo" wrun "$d" start 3
+expect "W2i project status and triage: a Status that only the board shows is written" 0 "" bash -c "$(declare -f wrun wis); work='$work' pj='$pj'; wrun '$d' status 3 Todo | grep -qx 'set Status Todo' && wis '$d' 3 'i[\"status\"] == \"Todo\"' && wrun '$d' triage 10 --status Backlog | grep -qx 'set Status Backlog' && wis '$d' 10 'i[\"status\"] == \"Backlog\"'"
+rm -f "$d/calls"; wset "$d" 's["issues"]["10"].update(status="Todo", board="Backlog")'
+expect "W2j project status and triage: ... and one the issue has already isn't, whatever the board shows" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; wrun '$d' status 10 todo | grep -qx 'Status Todo already' && wrun '$d' triage 10 --status Todo | grep -qx 'Status Todo already' && [ \"\$(wwrites '$d')\" = 0 ]"
 d=$(wcase none); python3 -I -B -c 'import json, sys; p = sys.argv[1]; s = json.load(open(p, encoding="utf-8")); [i.update(status="Backlog") for i in s["issues"].values()]; json.dump(s, open(p, "w", encoding="utf-8"))' "$d/state.json"
 expect "W2f project ready: no Todo issue says so" 0 "^no Todo issue without maintainer-only$" wrun "$d" ready
 d=$(wcase triage)
@@ -1863,6 +1869,13 @@ expect "W20o project start: ... and an In review issue whose PR is ready for the
 d=$(wbusy fourth '[]'); wset "$d" 's["issues"]["9"]["status"] = "In progress"'
 expect "W20p project start: a fourth issue that GitHub made In progress is listed with the others, and nothing is moved back" 1 "^REFUSED: 4 issues In progress or In review hold a slot, and the limit is 3:$" wrun "$d" start 8
 expect "W20q project start: ... nothing written" 0 "" bash -c "[ \"\$($(declare -f wwrites); wwrites '$d')\" = 0 ] && $(declare -f wis); wis '$d' 9 'i[\"status\"] == \"In progress\"'"
+# The board alone says that #8 was started: that gives it no slot of its own.
+d=$(wbusy boardonly '[]'); wset "$d" 's["issues"]["8"]["board"] = "In progress"'
+expect "W20r project status: with every slot taken, an issue that only the board shows In progress is refused" 0 "^  #3 \(In progress\) Triaged: " wfull "$d" status 8 "In progress"
+expect "W20s project triage: ... and so it is by triage" 0 "^  #3 \(In progress\) Triaged: " wfull "$d" triage 8 --status "In progress"
+d=$(wbusy otherrepo '[]'); wset "$d" 's["issues"]["3"]["status"] = "Backlog"; s["issues"]["11"]["status"] = "In progress"'
+expect "W20t project start: an In progress issue of another repository in the project holds a slot, its PRs read there" 0 "^  #11 \(In progress\) Other repository: no open PR closes it$" wfull "$d" start 8
+expect "W20u project start: ... asked for in that repository" 0 "" grep -q '^ClosingPrs .*"name": "other", "number": 11, "owner": "o"' "$d/calls"
 # 250 items in the project; the three In progress are on its third page.
 d=$(wcase manybusy); wset "$d" 's["issues"].update({str(n): {"title": f"Item {n}", "item": f"PVTI{n}", "status": "In progress" if n > 336 else "Backlog"} for n in range(100, 340)})'
 expect "W21 project start: issues In progress past the first 100 items count" 0 "^  #339 \(In progress\) Item 339: no open PR closes it$" wfull "$d" start 8

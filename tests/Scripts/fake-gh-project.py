@@ -203,7 +203,9 @@ def main() -> None:
         return {"pageInfo": info, "nodes": chunk}
 
     repo_ops = ("Statuses", "Issue", "IssueId", "Comments", "ClosingPrs", "Repo", "OpenIssues", "Labels", "Milestones")
-    if op in repo_ops and f"{variables['owner']}/{variables['name']}" != state["repo"]:
+    # The PRs of an issue are asked for in its own repository, which another one's issue in the project names in `repo`.
+    asked = issues.get(str(variables.get("number")), {}) if op == "ClosingPrs" else {}
+    if op in repo_ops and f"{variables['owner']}/{variables['name']}" != asked.get("repo", state["repo"]):
         not_found("a Repository", {"repository": None})
     if op in ("Project", "Items") and (variables["login"] != project["owner"] or variables["number"] != project["number"]):
         not_found("a ProjectV2", {"repositoryOwner": {"projectV2": None}})
@@ -223,7 +225,7 @@ def main() -> None:
             chunk, info = page(issue.get("prs", []), COMMENT_PAGE)
             out({"data": {"repository": {"issue": {"closedByPullRequestsReferences": {"pageInfo": info, "nodes": [
                 {"number": pr["number"], "state": pr.get("state", "OPEN"), "isDraft": pr.get("draft", False),
-                 "repository": {"nameWithOwner": state["repo"]}} for pr in chunk]}}}}})
+                 "repository": {"nameWithOwner": issue.get("repo", state["repo"])}} for pr in chunk]}}}}})
         pending = state.get("pending_workflow")
         if pending and pending["number"] == number:
             pending["reads"] -= 1
