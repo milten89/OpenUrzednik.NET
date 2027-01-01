@@ -19,7 +19,7 @@
 # P the Claude Code hooks (.claude/hooks/checks.py), Q .github/scripts/install-hooks.py, R .github/scripts/codeql_local.py,
 # S .github/scripts/analyzer_globalconfig.py and build.yml's analyzer rule list step, T .github/scripts/pr_status.py,
 # U .github/scripts/stale_names.py, V tests/Mutation/scoped.py, W .github/scripts/project.py, X benchmarks/compare.py,
-# Y benchmarks/stalls.py.
+# Y benchmarks/stalls.py, Z issue-status.yml.
 # EDGE_TESTS_ONLY=<section letters> (e.g. EDGE_TESTS_ONLY=NT) runs only those sections' cases; the setup of the others still runs.
 # When a script or a workflow step with logic is added or changed, add its cases here: the normal case, then the edge cases
 # (empty or missing input, unusual names and characters, re-runs, failures of the tools it calls). Single-command steps
@@ -1580,10 +1580,10 @@ expect "V7c scoped: a run in another worktree waits for a live holder of the com
 pj="$repo/.github/scripts/project.py"
 mkdir -p "$work/wbin"
 printf '#!/usr/bin/env bash\nexec python3 -I -B %q "$@"\n' "$here/fake-gh-project.py" > "$work/wbin/gh"; chmod +x "$work/wbin/gh"
-# The state every case starts from: project me/2 of repository o/r. Ready (and not maintainer-only, in o/r): #7 High 20 (blocked by
+# The state every case starts from: project me/2 of repository o/r, its board in step with the issues' statuses. Todo (and not maintainer-only, in o/r): #7 High 20 (blocked by
 # the open #8 and the closed #6), #10 High 30, #9 Medium 15.5, #8 Low 10, #12 without a Priority; #5 (maintainer-only), #6 (closed)
-# and #11 (another repository) are Ready too and stay out. The fake answers the Ready query with every item of the project, so
-# project.py's own filters are what keeps #1 (Backlog), #3 (Triage), #5 and #6 out.
+# and #11 (another repository) are Todo too and stay out. The fake answers OpenIssues with every issue of o/r, closed ones too, so
+# project.py's own filters are what keeps #1 (Backlog), #3 (Draft), #5 and #6 out.
 cat > "$work/w-state.json" <<'STATE'
 {"repo": "o/r", "repo_id": "R1",
  "types": {"Task": "IT1", "Bug": "IT2", "Epic": "IT3"},
@@ -1592,49 +1592,51 @@ cat > "$work/w-state.json" <<'STATE'
  "labels": {"area:repo": "L1", "ci": "L2", "maintainer-only": "L3", "bug": "L4", "Ąę label": "L5"},
  "dates": {"Target date": "FD"},
  "milestones": {"2.0.0": "M1"},
- "project": {"owner": "me", "number": 2, "id": "PRJ", "seq": "FQ",
-             "status": {"id": "FS", "options": {"Triage": "S0", "Backlog": "S1", "Ready": "S2", "In progress": "S3", "Done": "S4"}}},
+ "statuses": {"Draft": "S0", "Backlog": "S1", "Todo": "S2", "In progress": "S3", "In review": "S4", "Done": "S5", "Not planned": "S6", "Duplicate": "S7"},
+ "project": {"owner": "me", "number": 2, "id": "PRJ", "seq": "FQ"},
  "issues": {
   "1": {"title": "Epic one", "type": "Epic", "item": "PVTI1", "status": "Backlog", "seq": 1},
   "2": {"title": "Epic two", "type": "Epic"},
-  "3": {"title": "Triaged", "type": "Task", "labels": ["area:repo", "bug"], "item": "PVTI3", "status": "Triage", "fields": {"Priority": "Low"}},
+  "3": {"title": "Triaged", "type": "Task", "labels": ["area:repo", "bug"], "item": "PVTI3", "status": "Draft", "fields": {"Priority": "Low"}},
   "4": {"title": "Not in the project", "type": "Bug"},
-  "5": {"title": "Maintainer", "labels": ["maintainer-only"], "item": "PVTI5", "status": "Ready", "seq": 5, "fields": {"Priority": "Urgent"}},
-  "6": {"title": "Closed", "state": "CLOSED", "item": "PVTI6", "status": "Ready", "seq": 3, "fields": {"Priority": "Urgent"}},
-  "7": {"title": "Blocked", "item": "PVTI7", "status": "Ready", "seq": 20, "fields": {"Priority": "High"}, "blockedBy": [8, 6]},
-  "8": {"title": "Blocker", "type": "Task", "item": "PVTI8", "status": "Ready", "seq": 10, "fields": {"Priority": "Low", "Effort": "XS"},
+  "5": {"title": "Maintainer", "labels": ["maintainer-only"], "item": "PVTI5", "status": "Todo", "seq": 5, "fields": {"Priority": "Urgent"}},
+  "6": {"title": "Closed", "state": "CLOSED", "item": "PVTI6", "status": "Todo", "seq": 3, "fields": {"Priority": "Urgent"}},
+  "7": {"title": "Blocked", "item": "PVTI7", "status": "Todo", "seq": 20, "fields": {"Priority": "High"}, "blockedBy": [8, 6]},
+  "8": {"title": "Blocker", "type": "Task", "item": "PVTI8", "status": "Todo", "seq": 10, "fields": {"Priority": "Low", "Effort": "XS"},
         "parent": 1, "milestone": "2.0.0", "labels": ["ci"], "blockedBy": [6]},
-  "9": {"title": "Medium one", "item": "PVTI9", "status": "Ready", "seq": 15.5, "fields": {"Priority": "Medium", "Effort": "S"}},
-  "10": {"title": "High second", "item": "PVTI10", "status": "Ready", "seq": 30, "fields": {"Priority": "High"}},
-  "11": {"title": "Other repository", "item": "PVTI11", "status": "Ready", "seq": 1, "fields": {"Priority": "Urgent"}, "repo": "o/other"},
-  "12": {"title": "No priority", "item": "PVTI12", "status": "Ready", "seq": 2}}}
+  "9": {"title": "Medium one", "item": "PVTI9", "status": "Todo", "seq": 15.5, "fields": {"Priority": "Medium", "Effort": "S"}},
+  "10": {"title": "High second", "item": "PVTI10", "status": "Todo", "seq": 30, "fields": {"Priority": "High"}},
+  "11": {"title": "Other repository", "item": "PVTI11", "status": "Todo", "seq": 1, "fields": {"Priority": "Urgent"}, "repo": "o/other"},
+  "12": {"title": "No priority", "item": "PVTI12", "status": "Todo", "seq": 2}}}
 STATE
 wcase() { local d="$work/w-$1"; rm -rf "$d"; mkdir -p "$d"; cp "$work/w-state.json" "$d/state.json"; echo "$d"; }   # wcase <name> -> a fresh state
 wrun() { WDIR="$1" PATH="$work/wbin:$PATH" python3 -I -B "$pj" "${@:2}" --repo o/r --project me/2; }   # wrun <dir> <command> <args…>
 # wwrites <dir>: how many mutations the fake gh received
-wwrites() { grep -cE '^(AddItem|SetProjectField|SetIssueField|SetType|SetMilestone|AddLabels|RemoveLabels|SetParent|CreateIssue|AddComment) ' "$1/calls" 2>/dev/null || true; }
+wwrites() { grep -cE '^(AddItem|SetStatus|SetProjectField|SetIssueField|SetType|SetMilestone|AddLabels|RemoveLabels|SetParent|CreateIssue|AddComment) ' "$1/calls" 2>/dev/null || true; }
 # wis <dir> <issue> <Python expression on the issue `i`>: the state file has it
 wis() { python3 -I -B -c 'import json, sys; i = json.load(open(sys.argv[1], encoding="utf-8"))["issues"][sys.argv[2]]; sys.exit(0 if eval(sys.argv[3]) else 1)' "$1/state.json" "$2" "$3"; }
+# wset <dir> <Python statements on the state `s`>: changes a case's state file
+wset() { python3 -I -B -c 'import json, sys; p = sys.argv[1]; s = json.load(open(p, encoding="utf-8")); exec(sys.argv[2]); json.dump(s, open(p, "w", encoding="utf-8"), ensure_ascii=False)' "$1/state.json" "$2"; }
 d=$(wcase show)
-expect "W1 project show: type, Priority, Effort, Seq, Status, labels, milestone, parent and blockers in two lines" 0 "type Task · Priority Low · Effort XS · Seq 10 · Status Ready" wrun "$d" show 8
+expect "W1 project show: type, Priority, Effort, Seq, Status, labels, milestone, parent and blockers in two lines" 0 "type Task · Priority Low · Effort XS · Seq 10 · Status Todo" wrun "$d" show 8
 expect "W1b project show: ... the second line" 0 "labels ci · milestone 2.0.0 · parent #1 \(open\) · blocked by #6 \(closed\)" wrun "$d" show 8
 expect "W1c project show: an issue only in another project of the owner isn't in this one" 0 "Status - \(not in the project\)" wrun "$d" show 4
 expect "W1d project show: an issue number that doesn't exist is a usage error" 2 "no issue #99 in o/r" wrun "$d" show 99
 expect "W1e project show: a repository gh can't see is a usage error, not a traceback" 2 "no repository o/nope" bash -c "WDIR='$d' PATH='$work/wbin':\$PATH python3 -I -B '$pj' show 8 --repo o/nope"
-expect "W2 project ready: by Priority (the field's option order), then Seq, across pages; maintainer-only and other repositories out" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; [ \"\$(wrun '$d' ready | awk '{printf \"%s \", \$1}')\" = '#7 #10 #9 #8 #12 ' ]"
+expect "W2 project ready: Todo issues by Priority (the field's option order), then Seq; maintainer-only and other repositories out" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; [ \"\$(wrun '$d' ready | awk '{printf \"%s \", \$1}')\" = '#7 #10 #9 #8 #12 ' ]"
 expect "W2b project ready: an open blocker is shown, a closed one isn't" 0 "^#7 +High +20 +Blocked  · blocked by #8$" wrun "$d" ready
-expect "W2c project ready: a Ready issue whose blockers are all closed shows none" 0 "^#8 +Low +10 +Blocker$" wrun "$d" ready
+expect "W2c project ready: a Todo issue whose blockers are all closed shows none" 0 "^#8 +Low +10 +Blocker$" wrun "$d" ready
 expect "W2d project show and ready write nothing" 0 "" bash -c "[ \"\$($(declare -f wwrites); wwrites '$d')\" = 0 ]"
-d=$(wcase pages)
-expect "W2e project ready: reads every page (five of two items here), each after the last one's cursor" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' ready > /dev/null && [ \$(grep -c '^Ready ' '$d/calls') = 5 ] && grep -q '\"after\": \"8\"' '$d/calls'"
+d=$(wcase board); wset "$d" 's["issues"]["10"]["board"] = "Backlog"; s["issues"]["3"]["board"] = "Todo"; s["issues"]["4"]["status"] = "Todo"'
+expect "W2e project ready: the issue's status counts, not the board's column (#10 is in, #3 out), and a Todo issue outside the project is listed last, marked so" 0 "^#4 +- +- +Not in the project · not in the project$" bash -c "$(declare -f wrun); work='$work' pj='$pj'; out=\$(wrun '$d' ready); echo \"\$out\"; [ \"\$(awk '{printf \"%s \", \$1}' <<< \"\$out\")\" = '#7 #10 #9 #8 #12 #4 ' ]"
 d=$(wcase none); python3 -I -B -c 'import json, sys; p = sys.argv[1]; s = json.load(open(p, encoding="utf-8")); [i.update(status="Backlog") for i in s["issues"].values()]; json.dump(s, open(p, "w", encoding="utf-8"))' "$d/state.json"
-expect "W2f project ready: no Ready issue says so" 0 "^no Ready issue without maintainer-only$" wrun "$d" ready
+expect "W2f project ready: no Todo issue says so" 0 "^no Todo issue without maintainer-only$" wrun "$d" ready
 d=$(wcase triage)
-expect "W3 project triage: sets every value given, names matched in any case" 0 "^set Status Ready$" wrun "$d" triage 3 --type bug --priority high --effort m --seq 12.25 --label ci --label "Ąę label" --remove-label BUG --parent 1 --milestone 2.0.0 --status ready
-expect "W3b project triage: ... and the issue has them" 0 "" wis "$d" 3 'i["type"] == "Bug" and i["fields"] == {"Priority": "High", "Effort": "M"} and i["seq"] == 12.25 and sorted(i["labels"]) == ["area:repo", "ci", "Ąę label"] and i["parent"] == 1 and i["milestone"] == "2.0.0" and i["status"] == "Ready"'
-expect "W3c project triage: ... and prints the issue as read back" 0 "type Bug · Priority High · Effort M · Seq 12.25 · Status Ready" wrun "$d" show 3
+expect "W3 project triage: sets every value given, names matched in any case" 0 "^set Status Todo$" wrun "$d" triage 3 --type bug --priority high --effort m --seq 12.25 --label ci --label "Ąę label" --remove-label BUG --parent 1 --milestone 2.0.0 --status todo
+expect "W3b project triage: ... and the issue has them" 0 "" wis "$d" 3 'i["type"] == "Bug" and i["fields"] == {"Priority": "High", "Effort": "M"} and i["seq"] == 12.25 and sorted(i["labels"]) == ["area:repo", "ci", "Ąę label"] and i["parent"] == 1 and i["milestone"] == "2.0.0" and i["status"] == "Todo"'
+expect "W3c project triage: ... and prints the issue as read back" 0 "type Bug · Priority High · Effort M · Seq 12.25 · Status Todo" wrun "$d" show 3
 rm -f "$d/calls"
-expect "W3d project triage: a re-run with the same values writes nothing" 0 "^nothing to change$" wrun "$d" triage 3 --type Bug --priority High --effort M --seq 12.25 --label ci --remove-label bug --parent 1 --milestone 2.0.0 --status Ready
+expect "W3d project triage: a re-run with the same values writes nothing" 0 "^nothing to change$" wrun "$d" triage 3 --type Bug --priority High --effort M --seq 12.25 --label ci --remove-label bug --parent 1 --milestone 2.0.0 --status Todo
 expect "W3e project triage: ... no mutation at all" 0 "" bash -c "[ \"\$($(declare -f wwrites); wwrites '$d')\" = 0 ]"
 d=$(wcase date)
 expect "W3f project triage: --target-date sets the Target date issue field, found by name" 0 "^set Target date 2027-01-15$" wrun "$d" triage 3 --target-date 2027-01-15
@@ -1643,7 +1645,8 @@ expect "W3h project triage: a date that isn't YYYY-MM-DD or doesn't exist is a u
 d=$(wcase dry)
 expect "W4 project triage --dry-run: prints each mutation with its variables" 0 "^would set Priority Urgent: mutation SetIssueField \{\"issueId\": \"I3\", \"fieldId\": \"FP\", \"optionId\": \"P0\"\}$" wrun "$d" triage 3 --priority urgent --status backlog --label ci --dry-run
 expect "W4b project triage --dry-run: ... and writes nothing" 0 "" bash -c "[ \"\$($(declare -f wwrites); wwrites '$d')\" = 0 ] && cmp -s '$d/state.json' '$work/w-state.json'"
-expect "W4c project triage --dry-run: an issue outside the project would be added first, its new item used after" 0 "^would set Status Backlog: mutation SetProjectField .*\"itemId\": \"<id of the new project item>\"" bash -c "$(declare -f wrun); work='$work' pj='$pj'; out=\$(wrun '$d' triage 4 --status backlog --dry-run); echo \"\$out\"; head -1 <<< \"\$out\" | grep -q '^would add #4 into project me/2: mutation AddItem'"
+expect "W4c project triage --dry-run: an issue outside the project would be added first, its new item used after" 0 "^would set Seq 41: mutation SetProjectField .*\"itemId\": \"<id of the new project item>\"" bash -c "$(declare -f wrun); work='$work' pj='$pj'; out=\$(wrun '$d' triage 4 --seq 41 --dry-run); echo \"\$out\"; head -1 <<< \"\$out\" | grep -q '^would add #4 into project me/2: mutation AddItem'"
+expect "W4d project status --dry-run: the Status is written on the issue, by name through REST" 0 "^would set Status Backlog: PATCH repos/o/r/issues/8 \{\"status\": \"Backlog\"\}$" wrun "$d" status 8 backlog --dry-run
 d=$(wcase refuse)
 expect "W5 project: a maintainer-only issue is refused (exit 1): triage" 1 "REFUSED: #5 is labelled maintainer-only" wrun "$d" triage 5 --priority low
 expect "W5b project: ... start, status and note too, also on a dry run, with nothing written" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; echo x > '$d/note.md'; for c in 'start 5' 'status 5 Backlog' 'note 5 --file $d/note.md' 'triage 5 --status Done --dry-run'; do wrun '$d' \$c; [ \$? = 1 ] || exit 1; done; [ \"\$(wwrites '$d')\" = 0 ]"
@@ -1651,11 +1654,16 @@ expect "W6 project: a closed issue is refused for triage" 1 "REFUSED: #6 is clos
 expect "W7 project start: refused while an open issue blocks it, naming the blocker and leaving the exception to the maintainer" 1 "REFUSED: #7 is blocked by #8 \(open\): start it only when they are closed, or when the maintainer decides it starts anyway$" wrun "$d" start 7
 expect "W7b project status: the maintainer's override sets In progress anyway" 0 "^set Status In progress$" wrun "$d" status 7 "in progress"
 d=$(wcase done)
-expect "W7e project: Status Done is refused (exit 1) for status, triage and new, naming who closes the issue, with nothing written" 1 "REFUSED: agents don't set Status Done: a merged PR's .Closes #<n>. line closes the issue, and the maintainer sets Done by hand" wrun "$d" status 3 done
-expect "W7f project: ... triage and new too, before anything is written (no CreateIssue)" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; echo body > '$d/body.md'; wrun '$d' triage 3 --priority High --status Done; [ \$? = 1 ] || exit 1; wrun '$d' new --title T --body-file '$d/body.md' --status DONE; [ \$? = 1 ] || exit 1; [ \"\$(wwrites '$d')\" = 0 ]"
+expect "W7e project: a Status that closes the issue is refused (exit 1) for status, triage and new, naming who closes it, with nothing written" 1 "REFUSED: agents don't set Status Done, which closes the issue: a merged PR's .Closes #<n>. line closes it, and the maintainer closes an issue by hand" wrun "$d" status 3 done
+expect "W7f project: ... Not planned and Duplicate too, and triage and new before anything is written (no CreateIssue)" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; echo body > '$d/body.md'; for s in done 'not planned' DUPLICATE; do wrun '$d' status 3 \"\$s\"; [ \$? = 1 ] || exit 1; wrun '$d' triage 3 --priority High --status \"\$s\"; [ \$? = 1 ] || exit 1; wrun '$d' new --title T --body-file '$d/body.md' --status \"\$s\"; [ \$? = 1 ] || exit 1; done; [ \"\$(wwrites '$d')\" = 0 ]"
+d=$(wcase renamed); wset "$d" 's["statuses"] = {("Ready" if n == "Todo" else n): i for n, i in s["statuses"].items()}'
+expect "W7i project: a status GitHub renamed (a public preview) is an error naming it, not an empty list" 2 "error: o/r has no issue status Todo \(it has Draft, Backlog, Ready, In progress, In review, Done, Not planned, Duplicate\): GitHub changed its statuses" wrun "$d" ready
+expect "W7j project: ... for every command, before anything else is read or written" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; echo body > '$d/body.md'; rm -f '$d/calls'; for c in 'show 8' 'list' 'start 8' 'status 8 Backlog' 'triage 8 --seq 4' 'new --title T --body-file $d/body.md' 'note 8 --file $d/body.md'; do wrun '$d' \$c; [ \$? = 2 ] || exit 1; done; ! grep -vq '^Statuses ' '$d/calls'"
+wset "$d" 's["statuses"] = {}'
+expect "W7k project: ... and so is a repository without issue statuses" 2 "has no issue status Draft, Backlog, .* \(it has none\)" wrun "$d" ready
 d=$(wcase start)
-expect "W7g project start: an issue whose Status isn't Ready (Triage, Backlog, none) is refused, leaving it to the maintainer" 1 "REFUSED: #3 has Status Triage, not Ready: only the maintainer decides that it starts$" wrun "$d" start 3
-expect "W7h project start: ... Backlog and an issue outside the project too, with nothing written" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; rm -f '$d/calls'; wrun '$d' start 1; [ \$? = 1 ] || exit 1; wrun '$d' start 4 | grep -q 'Status (none), not Ready'; wrun '$d' start 4; [ \$? = 1 ] && [ \"\$(wwrites '$d')\" = 0 ]"
+expect "W7g project start: an issue whose Status isn't Todo (Draft, Backlog, none) is refused, leaving it to the maintainer" 1 "REFUSED: #3 has Status Draft, not Todo: only the maintainer decides that it starts$" wrun "$d" start 3
+expect "W7h project start: ... Backlog and an issue outside the project too, with nothing written" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; rm -f '$d/calls'; wrun '$d' start 1; [ \$? = 1 ] || exit 1; wrun '$d' start 4 | grep -q 'Status (none), not Todo'; wrun '$d' start 4; [ \$? = 1 ] && [ \"\$(wwrites '$d')\" = 0 ]"
 expect "W7c project start: an issue whose only blocker is closed starts" 0 "^set Status In progress$" wrun "$d" start 8
 expect "W7d project start: ... and a second start writes nothing" 0 "^Status In progress already$" wrun "$d" start 8
 d=$(wcase unknown)
@@ -1663,23 +1671,31 @@ expect "W8 project triage: an unknown Priority is a usage error listing the opti
 expect "W8b project triage: ... an unknown label, milestone, type, Status or parent too, before anything is written (not even the add to the project)" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; for o in '--label nope' '--milestone 9.9' '--type Story' '--status Later' '--parent 99' '--parent 4' '--label ci --remove-label CI'; do wrun '$d' triage 4 \$o; [ \$? = 2 ] || exit 1; done; [ \"\$(wwrites '$d')\" = 0 ]"
 expect "W8c project: an issue number that isn't digits, a bad Seq and a bad --project are usage errors" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' show abc; [ \$? = 2 ] || exit 1; wrun '$d' triage 3 --seq nan; [ \$? = 2 ] || exit 1; WDIR='$d' PATH='$work/wbin':\$PATH python3 -I -B '$pj' show 3 --project me; [ \$? = 2 ]"
 d=$(wcase add)
-expect "W9 project triage: an issue outside the project is added, then its fields are set on the new item" 0 "^add #4 into project me/2$" wrun "$d" triage 4 --status Ready --seq 40 --settle 0
-expect "W9b project triage: ... and has them" 0 "" wis "$d" 4 'i["item"] == "PVTI4" and i["status"] == "Ready" and i["seq"] == 40'
+expect "W9 project triage: an issue outside the project is added, then its fields are set on the new item" 0 "^add #4 into project me/2$" wrun "$d" triage 4 --status Todo --seq 40 --settle 0
+expect "W9b project triage: ... and has them" 0 "" wis "$d" 4 'i["item"] == "PVTI4" and i["status"] == "Todo" and i["seq"] == 40'
 d=$(wcase workflow); : > "$d/workflow"
-expect "W9c project triage: Status overwritten by the project's workflow after the add is set again" 0 "^Status Ready didn't hold: setting it again$" wrun "$d" triage 4 --status Ready --settle 0
-expect "W9d project triage: ... and holds" 0 "" wis "$d" 4 'i["status"] == "Ready"'
+expect "W9c project triage: Status overwritten by the project's workflow after the add is set again" 0 "^Status Todo didn't hold: setting it again$" wrun "$d" triage 4 --status Todo --settle 0
+expect "W9d project triage: ... and holds" 0 "" wis "$d" 4 'i["status"] == "Todo"'
 d=$(wcase late); echo 2 > "$d/workflow"
-expect "W9g project triage: a newly added issue is read again after --settle, so a workflow Status that comes late is set again too" 0 "^Status Ready didn't hold: setting it again$" wrun "$d" triage 4 --status Ready --settle 0
-expect "W9h project triage: ... and holds" 0 "" wis "$d" 4 'i["status"] == "Ready"'
+expect "W9g project triage: a newly added issue is read again after --settle, so a workflow Status that comes late is set again too" 0 "^Status Todo didn't hold: setting it again$" wrun "$d" triage 4 --status Todo --settle 0
+expect "W9h project triage: ... and holds" 0 "" wis "$d" 4 'i["status"] == "Todo"'
 d=$(wcase stuck); echo x > "$d/stuck"
-expect "W9e project triage: a value that never holds fails (exit 1) after the retries, naming how often it was set again" 1 "FAILED: Status Ready didn't hold, set again 3 time\(s\)" wrun "$d" triage 3 --status Ready --settle 0
-expect "W9f project triage: ... having set it four times" 0 "" bash -c "[ \$(grep -c '^SetProjectField ' '$d/calls') = 4 ]"
+expect "W9e project triage: a value that never holds fails (exit 1) after the retries, naming how often it was set again" 1 "FAILED: Status Todo didn't hold, set again 3 time\(s\)" wrun "$d" triage 3 --status Todo --settle 0
+expect "W9f project triage: ... having set it four times" 0 "" bash -c "[ \$(grep -c '^SetStatus ' '$d/calls') = 4 ]"
+d=$(wcase failstatus); echo SetStatus > "$d/fail"
+expect "W9i project status: a refused write of the Status exits 3 with GitHub's message" 3 "^PATCH repos/o/r/issues/8: gh api failed \(1\): gh: Validation Failed \(HTTP 422\)$" wrun "$d" status 8 Backlog
 d=$(wcase new); printf 'The body: ąę\n\nline 3\n' > "$d/body.md"
-expect "W10 project new: creates the issue, prints its URL, then triages it" 0 "^https://github.com/o/r/issues/13$" wrun "$d" new --title "Nowe zadanie ąę" --body-file "$d/body.md" --type Task --priority Low --label area:repo --status Ready --settle 0
-expect "W10b project new: ... with the title, the body as written, and the fields" 0 "" wis "$d" 13 'i["title"] == "Nowe zadanie ąę" and i["body"] == "The body: ąę\n\nline 3\n" and i["type"] == "Task" and i["fields"] == {"Priority": "Low"} and i["labels"] == ["area:repo"] and i["status"] == "Ready" and i["item"] == "PVTI13"'
+expect "W10 project new: creates the issue, prints its URL, then triages it" 0 "^https://github.com/o/r/issues/13$" wrun "$d" new --title "Nowe zadanie ąę" --body-file "$d/body.md" --type Task --priority Low --label area:repo --status Todo --settle 0
+expect "W10b project new: ... with the title, the body as written, and the fields" 0 "" wis "$d" 13 'i["title"] == "Nowe zadanie ąę" and i["body"] == "The body: ąę\n\nline 3\n" and i["type"] == "Task" and i["fields"] == {"Priority": "Low"} and i["labels"] == ["area:repo"] and i["status"] == "Todo" and i["item"] == "PVTI13"'
+expect "W10j project new: ... created as Draft, then set (one that starts as Backlog is made a Draft by the issue-status workflow)" 0 "" bash -c "grep -q '^CreateIssue .*\"statusId\": \"S0\"' '$d/calls' && grep -qx 'SetStatus 13 {\"status\": \"Todo\"}' '$d/calls'"
+d=$(wcase newdraft); printf 'Body\n' > "$d/body.md"
+expect "W10k project new: without --status the issue is a Draft, with no second write" 0 "^Status Draft already$" wrun "$d" new --title T --body-file "$d/body.md" --settle 0
+expect "W10l project new: ... and stays one" 0 "" bash -c "! grep -q '^SetStatus ' '$d/calls' && $(declare -f wis); wis '$d' 13 'i[\"status\"] == \"Draft\" and i[\"item\"] == \"PVTI13\"'"
+d=$(wcase newbacklog); printf 'Body\n' > "$d/body.md"
+expect "W10m project new --status Backlog: created as Draft too, then Backlog" 0 "" bash -c "$(declare -f wrun wis); work='$work' pj='$pj'; wrun '$d' new --title T --body-file '$d/body.md' --status Backlog --settle 0 && grep -q '^CreateIssue .*\"statusId\": \"S0\"' '$d/calls' && wis '$d' 13 'i[\"status\"] == \"Backlog\"'"
 d=$(wcase newrace); printf 'Body\n' > "$d/body.md"; : > "$d/autoadd"; echo 3 > "$d/workflow"
-expect "W10f project new: when the auto-add workflow added the issue first, its late Status is still caught by the second read" 0 "^Status Ready didn't hold: setting it again$" wrun "$d" new --title T --body-file "$d/body.md" --status Ready --settle 0
-expect "W10g project new: ... no second AddItem, and the Status holds" 0 "" bash -c "! grep -q '^AddItem ' '$d/calls' && $(declare -f wis); wis '$d' 13 'i[\"status\"] == \"Ready\"'"
+expect "W10f project new: when the auto-add workflow added the issue first, its late Status is still caught by the second read" 0 "^Status Todo didn't hold: setting it again$" wrun "$d" new --title T --body-file "$d/body.md" --status Todo --settle 0
+expect "W10g project new: ... no second AddItem, and the Status holds" 0 "" bash -c "! grep -q '^AddItem ' '$d/calls' && $(declare -f wis); wis '$d' 13 'i[\"status\"] == \"Todo\"'"
 d=$(wcase newbad); printf 'Body\n' > "$d/body.md"
 expect "W10h project new: an unknown label (or another name) is a usage error before the issue is created, so a re-run opens no duplicate" 2 "unknown label 'nope'" wrun "$d" new --title T --body-file "$d/body.md" --label nope
 expect "W10i project new: ... no CreateIssue sent, for a missing parent either" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' new --title T --body-file '$d/body.md' --parent 99; [ \$? = 2 ] && ! grep -qE '^(CreateIssue|AddItem) ' '$d/calls'"
@@ -1702,37 +1718,45 @@ expect "W13d project: a mutation's NOT_FOUND is an error (exit 3), not a field l
 d=$(wcase scopes); echo Issue > "$d/error"
 expect "W13c project: a GraphQL error that isn't NOT_FOUND (a token without the project scope) exits 3 with GitHub's message, not as an issue outside the project" 3 "^Issue: gh api graphql failed \(1\): Your token has not been granted the required scopes$" wrun "$d" show 3
 expect "W13b project: no gh on PATH exits 3 without a traceback" 3 "^gh: " env PATH=/nonexistent "$(command -v python3)" -I -B "$pj" show 3 --repo o/r
-# wset <dir> <Python statements on the state `s`>: changes a case's state file
-wset() { python3 -I -B -c 'import json, sys; p = sys.argv[1]; s = json.load(open(p, encoding="utf-8")); exec(sys.argv[2]); json.dump(s, open(p, "w", encoding="utf-8"), ensure_ascii=False)' "$1/state.json" "$2"; }
 # wlist <dir> <list args…>: the issue numbers project.py list prints, in its order, on one line
 wlist() { wrun "$@" | awk '/^#[0-9]/ {printf "%s ", $1}'; }
-# The list state adds #13 (in the project without a Status, Seq 7), #14 (Triage, maintainer-only, Seq 4), #15 (closed, outside the
-# project), #16 (maintainer-only, outside the project), #17 (closed, Triage), #18 (closed, Done) and #19 (closed, Triage,
-# maintainer-only) to #2 and #4 (open, outside the project) and #6 (closed, Ready). The fake answers Items with every
+# The list state adds #13 (in the project without a Status, Seq 7), #14 (Draft, maintainer-only, Seq 4), #15 (closed, outside the
+# project), #16 (maintainer-only, outside the project), #17 (closed, its board Draft), #18 (closed, Done) and #19 (closed, its board Draft,
+# maintainer-only) to #2 and #4 (open, outside the project) and #6 (closed, Todo). The fake answers Items with every
 # item and OpenIssues with every issue of o/r, closed ones too, so project.py's own filters are what keeps the others out.
-d=$(wcase list); wset "$d" 's["issues"].update({"13": {"title": "No Status", "item": "PVTI13", "seq": 7}, "14": {"title": "Maintainer triage", "labels": ["maintainer-only"], "item": "PVTI14", "status": "Triage", "seq": 4}, "15": {"title": "Closed outside", "state": "CLOSED"}, "16": {"title": "Maintainer outside", "labels": ["maintainer-only"]}, "17": {"title": "Closed triage", "state": "CLOSED", "item": "PVTI17", "status": "Triage"}, "18": {"title": "Closed done", "state": "CLOSED", "item": "PVTI18", "status": "Done"}, "19": {"title": "Closed maintainer", "state": "CLOSED", "labels": ["maintainer-only"], "item": "PVTI19", "status": "Triage"}})'
-expect "W14 project list --status Triage: Triage, no Status and outside the project, by Seq, then the ones without a Seq by number" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \"\$(wlist '$d' list --status Triage)\" = '#13 #2 #3 #4 ' ]"
-expect "W14b project list: an issue outside the project is marked so, with its labels, milestone and parent" 0 "^#4 +- +- +- +- +Not in the project · not in the project · labels - · milestone - · parent -$" wrun "$d" list --status triage
-expect "W14c project list: ... an item without a Status shows -, and a header names the columns" 0 "^#13 +7 +- +- +- +No Status · labels - · milestone - · parent -$" bash -c "$(declare -f wrun); work='$work' pj='$pj'; out=\$(wrun '$d' list --status Triage); echo \"\$out\"; head -1 <<< \"\$out\" | grep -qE '^# +Seq +Status +Priority +Effort +Title$'"
-expect "W14d project list --all: maintainer-only issues too, in the project and outside it" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \"\$(wlist '$d' list --status Triage --all)\" = '#14 #13 #2 #3 #4 #16 ' ]"
+d=$(wcase list); wset "$d" 's["issues"].update({"13": {"title": "No Status", "item": "PVTI13", "seq": 7}, "14": {"title": "Maintainer triage", "labels": ["maintainer-only"], "item": "PVTI14", "status": "Draft", "seq": 4}, "15": {"title": "Closed outside", "state": "CLOSED"}, "16": {"title": "Maintainer outside", "labels": ["maintainer-only"]}, "17": {"title": "Closed triage", "state": "CLOSED", "item": "PVTI17", "status": "Done", "board": "Draft"}, "18": {"title": "Closed done", "state": "CLOSED", "item": "PVTI18", "status": "Done"}, "19": {"title": "Closed maintainer", "state": "CLOSED", "labels": ["maintainer-only"], "item": "PVTI19", "status": "Done", "board": "Draft"}})'
+expect "W14 project list --status Draft: Draft, no Status and outside the project, by Seq, then the ones without a Seq by number" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \"\$(wlist '$d' list --status Draft)\" = '#13 #2 #3 #4 ' ]"
+expect "W14b project list: an issue outside the project is marked so, with its labels, milestone and parent" 0 "^#4 +- +- +- +- +Not in the project · not in the project · labels - · milestone - · parent -$" wrun "$d" list --status draft
+expect "W14c project list: ... an item without a Status shows -, and a header names the columns" 0 "^#13 +7 +- +- +- +No Status · labels - · milestone - · parent -$" bash -c "$(declare -f wrun); work='$work' pj='$pj'; out=\$(wrun '$d' list --status Draft); echo \"\$out\"; head -1 <<< \"\$out\" | grep -qE '^# +Seq +Status +Priority +Effort +Title$'"
+expect "W14d project list --all: maintainer-only issues too, in the project and outside it" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \"\$(wlist '$d' list --status Draft --all)\" = '#14 #13 #2 #3 #4 #16 ' ]"
 expect "W14e project list: no --status lists every open issue of the repository, outside the project too; closed, maintainer-only and other repositories out" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \"\$(wlist '$d' list)\" = '#1 #12 #13 #8 #9 #7 #10 #2 #3 #4 ' ]"
-expect "W14f project list: every field of an issue in one line" 0 "^#8 +10 +Ready +Low +XS +Blocker · labels ci · milestone 2.0.0 · parent #1$" wrun "$d" list
+expect "W14f project list: every field of an issue in one line" 0 "^#8 +10 +Todo +Low +XS +Blocker · labels ci · milestone 2.0.0 · parent #1$" wrun "$d" list
 rm -f "$d/calls"
-expect "W14g project list --status (repeatable, any case): only those Statuses, no item without one and nothing outside the project (OpenIssues isn't read)" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \"\$(wlist '$d' list --status ready --status BACKLOG)\" = '#1 #12 #8 #9 #7 #10 ' ] && ! grep -q '^OpenIssues ' '$d/calls'"
-expect "W14h project list: an unknown Status is a usage error listing the Statuses" 2 "unknown Status 'Later': one of Triage, Backlog, Ready, In progress, Done" wrun "$d" list --status Ready --status Later
+expect "W14g project list --status (repeatable, any case): only those Statuses, no item without one and nothing outside the project" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \"\$(wlist '$d' list --status todo --status BACKLOG)\" = '#1 #12 #8 #9 #7 #10 ' ]"
+expect "W14h project list: an unknown Status is a usage error listing the Statuses" 2 "unknown Status 'Later': one of Draft, Backlog, Todo, In progress, In review, Done, Not planned, Duplicate" wrun "$d" list --status Todo --status Later
 expect "W14i project list: no match says so" 0 "^no open issue with Status In progress or Done without maintainer-only$" wrun "$d" list --status "in progress" --status done
 expect "W14j project list writes nothing" 0 "" bash -c "[ \"\$($(declare -f wwrites); wwrites '$d')\" = 0 ]"
-expect "W14l project list: a last line names the closed issues of the Statuses asked for that aren't Done (a workflow didn't run)" 0 "^closed, but Status isn't Done \(the project's Item closed workflow didn't run\): #17 \(Triage\)$" wrun "$d" list --status Triage
-expect "W14m project list: ... with no --status, every closed issue in the project that isn't Done (not #18, Done; not #15, outside)" 0 "^closed, but Status isn't Done .*: #6 \(Ready\), #17 \(Triage\)$" wrun "$d" list
-expect "W14o project list --all: ... a closed maintainer-only issue too" 0 "^closed, but Status isn't Done .*: #17 \(Triage\), #19 \(Triage\)$" wrun "$d" list --status Triage --all
-expect "W14n project list: ... also after the no-match line, and none for Done or a Status no closed issue has" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' list --status ready | tail -1 | grep -qx 'closed, but Status .*: #6 (Ready)' && wrun '$d' list --status 'In progress' | grep -qx 'no open issue with Status In progress without maintainer-only' && ! wrun '$d' list --status Done | grep -q '^closed'"
+expect "W14l project list: a last line names the closed issues whose board still shows one of the Statuses asked for (a workflow didn't run)" 0 "^closed, but the board shows an open Status \(the project's Item closed workflow didn't run\): #17 \(Draft\)$" wrun "$d" list --status Draft
+expect "W14m project list: ... with no --status, every closed issue whose board isn't Done (not #18, Done; not #15, outside)" 0 "^closed, but the board shows an open Status .*: #6 \(Todo\), #17 \(Draft\)$" wrun "$d" list
+expect "W14o project list --all: ... a closed maintainer-only issue too" 0 "^closed, but the board shows an open Status .*: #17 \(Draft\), #19 \(Draft\)$" wrun "$d" list --status Draft --all
+expect "W14n project list: ... also after the no-match line, and none for Done or a Status no closed issue has" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' list --status todo | tail -1 | grep -qx 'closed, but the board .*: #6 (Todo)' && wrun '$d' list --status 'In progress' | grep -qx 'no open issue with Status In progress without maintainer-only' && ! wrun '$d' list --status Done | grep -q '^closed'"
+expect "W14p project list: a board in step with the issues gives no line about it" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' list --all > '$d/out' && ! grep -q '^the board shows' '$d/out'"
+# The board shows another Status than the issue for #3, #9, #13 (nothing on the issue), #10 (nothing on the board) and #14 (maintainer-only);
+# #18 is closed as Not planned on both, #8's board differs in case only, which GitHub's sync ignores. #2 is Todo outside the project.
+wset "$d" 'i = s["issues"]; i["3"]["board"] = "Triage"; i["9"]["board"] = "Backlog"; i["13"]["board"] = "In review"; i["10"]["board"] = None; i["14"]["board"] = "Todo"; i["18"].update(status="Not planned", board="Not planned"); i["8"]["board"] = "TODO"; i["2"]["status"] = "Todo"'
+expect "W14q project list: the last line names the open issues whose board shows another Status than the issue" 0 "^the board shows another Status than the issue: #3 \(Draft, board Triage\), #9 \(Todo, board Backlog\), #10 \(Todo, board -\), #13 \(-, board In review\)$" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' list | tail -1"
+expect "W14r project list --status: ... only those where the issue or the board has one of the Statuses asked for" 0 "^the board shows another Status than the issue: #9 \(Todo, board Backlog\)$" wrun "$d" list --status Backlog
+expect "W14s project list --all: ... maintainer-only ones too" 0 "^the board shows .*#13 \(-, board In review\), #14 \(Draft, board Todo\)$" wrun "$d" list --all
+expect "W14t project list: the Status column and filter are the issue's: #9 is Todo, and #2, Todo outside the project, is listed by its Status" 0 "^#2 +- +Todo +- +- +Epic two · not in the project · " bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; wrun '$d' list --status Todo; [ \"\$(wlist '$d' list --status Todo)\" = '#12 #8 #9 #7 #10 #2 ' ] && [ \"\$(wlist '$d' list --status Backlog)\" = '#1 ' ]"
 expect "W14k project list: a project gh can't see is a usage error, a failing gh call exits 3" 0 "" bash -c "WDIR='$d' PATH='$work/wbin':\$PATH python3 -I -B '$pj' list --repo o/r --project me/9 2>&1 | grep -q 'no project me/9' || exit 1; WDIR='$d' PATH='$work/wbin':\$PATH python3 -I -B '$pj' list --repo o/r --project me/9; [ \$? = 2 ] || exit 1; echo OpenIssues > '$d/fail'; WDIR='$d' PATH='$work/wbin':\$PATH python3 -I -B '$pj' list --repo o/r --project me/2; [ \$? = 3 ]"
 # Past GitHub's page size of 100 (the #575/#576 miss at 323 items): 250 items (the 10 above and #100…#339,
-# #339 the only Triage one, on the third page) and 271 issues of o/r (#340…#359 outside the project, at the end of the third page).
-d=$(wcase many); wset "$d" 's["issues"].update({str(n): {"title": f"Item {n}", "item": f"PVTI{n}", "status": "Triage" if n == 339 else "Backlog", "seq": n} for n in range(100, 340)}); s["issues"].update({str(n): {"title": f"Outside {n}"} for n in range(340, 360)})'
-expect "W15 project list: reads every page of items and of the repository's issues, each after the last one's cursor" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \"\$(wlist '$d' list --status Triage)\" = \"#339 #2 #3 #4 \$(seq -s ' ' -f '#%g' 340 359) \" ] && [ \$(grep -c '^Items ' '$d/calls') = 3 ] && [ \$(grep -c '^OpenIssues ' '$d/calls') = 3 ] && grep -q '^Items .*\"after\": \"200\"' '$d/calls' && grep -q '^OpenIssues .*\"after\": \"200\"' '$d/calls'"
+# #339 the only Draft one, on the third page) and 271 issues of o/r (#340…#359 outside the project, at the end of the third page).
+d=$(wcase many); wset "$d" 's["issues"].update({str(n): {"title": f"Item {n}", "item": f"PVTI{n}", "status": "Draft" if n == 339 else "Backlog", "seq": n} for n in range(100, 340)}); s["issues"].update({str(n): {"title": f"Outside {n}"} for n in range(340, 360)})'
+expect "W15 project list: reads every page of items and of the repository's issues, each after the last one's cursor" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \"\$(wlist '$d' list --status Draft)\" = \"#339 #2 #3 #4 \$(seq -s ' ' -f '#%g' 340 359) \" ] && [ \$(grep -c '^Items ' '$d/calls') = 3 ] && [ \$(grep -c '^OpenIssues ' '$d/calls') = 3 ] && grep -q '^Items .*\"after\": \"200\"' '$d/calls' && grep -q '^OpenIssues .*\"after\": \"200\"' '$d/calls'"
 expect "W15b project list: ... and lists all 269 open issues of o/r that aren't maintainer-only without --status" 0 "" bash -c "$(declare -f wrun wlist); work='$work' pj='$pj'; [ \$(wlist '$d' list | wc -w) = 269 ]"
 expect "W15c project list writes nothing, also on the path that reads the repository's issues" 0 "" bash -c "[ \"\$($(declare -f wwrites); wwrites '$d')\" = 0 ] && grep -q '^OpenIssues ' '$d/calls'"
+wset "$d" 's["issues"]["359"].update(status="Todo", fields={"Priority": "Urgent"})'
+expect "W15d project ready: reads every page of the repository's issues (the first one listed is on the third)" 0 "^#359 +Urgent " bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' ready | head -1"
 # Past 100 labels and open milestones: 155 labels and 121 milestones, the ones asked for on the second page.
 d=$(wcase labels)
 expect "W16 project triage: up to 100 labels and milestones take no second query" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' triage 3 --label ci --milestone 2.0.0 > /dev/null && grep -q '^Repo ' '$d/calls' && ! grep -qE '^(Labels|Milestones) ' '$d/calls'"
@@ -1741,14 +1765,14 @@ expect "W16b project triage: a label and a milestone past the first 100 are foun
 expect "W16c project triage: ... and set, after one Labels and one Milestones query from Repo's cursor" 0 "" bash -c "$(declare -f wis); wis '$d' 3 '\"L 149\" in i[\"labels\"] and i[\"milestone\"] == \"M 119\"' && [ \$(grep -c '^Labels .*\"after\": \"100\"' '$d/calls') = 1 ] && [ \$(grep -c '^Milestones .*\"after\": \"100\"' '$d/calls') = 1 ]"
 # The auto-add workflow adds the issue after project.py read it, so AddItem fails with "Content already exists in this project" (#588).
 d=$(wcase lateadd); printf 'Body\n' > "$d/body.md"; : > "$d/lateadd"
-expect "W17 project new: when the auto-add workflow adds the issue just before AddItem, its item is used and the run goes on" 0 "^#13 is in project me/2 already \(the auto-add workflow added it\)$" wrun "$d" new --title T --body-file "$d/body.md" --type Task --priority Low --label area:repo --seq 50 --status Ready --settle 0
-expect "W17b project new: ... every field set, with one AddItem" 0 "" bash -c "$(declare -f wis); wis '$d' 13 'i[\"item\"] == \"PVTI13\" and i[\"status\"] == \"Ready\" and i[\"seq\"] == 50 and i[\"type\"] == \"Task\" and i[\"fields\"] == {\"Priority\": \"Low\"} and i[\"labels\"] == [\"area:repo\"]' && [ \$(grep -c '^AddItem ' '$d/calls') = 1 ]"
+expect "W17 project new: when the auto-add workflow adds the issue just before AddItem, its item is used and the run goes on" 0 "^#13 is in project me/2 already \(the auto-add workflow added it\)$" wrun "$d" new --title T --body-file "$d/body.md" --type Task --priority Low --label area:repo --seq 50 --status Todo --settle 0
+expect "W17b project new: ... every field set, with one AddItem" 0 "" bash -c "$(declare -f wis); wis '$d' 13 'i[\"item\"] == \"PVTI13\" and i[\"status\"] == \"Todo\" and i[\"seq\"] == 50 and i[\"type\"] == \"Task\" and i[\"fields\"] == {\"Priority\": \"Low\"} and i[\"labels\"] == [\"area:repo\"]' && [ \$(grep -c '^AddItem ' '$d/calls') = 1 ]"
 d=$(wcase lateghost); echo ghost > "$d/lateadd"
 expect "W17c project triage: that error with the issue still outside the project is gh's failure (exit 3)" 3 "^AddItem: gh api graphql failed \(1\): Content already exists in this project$" wrun "$d" triage 4 --status Backlog --settle 0
 # show --json (#640). wjson <dir> <issue> <Python expression on the object `j`>: exit code 0, stdout is one JSON object and nothing else, and it holds.
 wjson() ( set -o pipefail; wrun "$1" show "$2" --json | python3 -I -B -c 'import json, sys; j = json.loads(sys.stdin.buffer.read().decode("utf-8")); sys.exit(0 if eval(sys.argv[1]) else 1)' "$3" )
 d=$(wcase json); wset "$d" 's["issues"]["4"]["author"] = None; s["issues"]["8"].update(title="Zażółć gęślą jaźń", body="Treść: „ąę”\n\n```\ncode\n```\n", fields={"Priority": "Low", "Effort": "XS", "Target date": "2027-01-15"}, comments=["pierwszy: łódź", {"author": None, "body": "second"}, "third", "fourth", "fifth"])'
-expect "W18 project show --json: every field show prints, the blockers and the parent with their state, and the author, date and body" 0 "" wjson "$d" 8 '{k: v for k, v in j.items() if k != "comments"} == {"number": 8, "title": "Zażółć gęślą jaźń", "url": "https://github.com/o/r/issues/8", "state": "OPEN", "author": "me", "date": "2026-12-31T00:00:00Z", "type": "Task", "priority": "Low", "effort": "XS", "otherFields": {"Target date": "2027-01-15"}, "seq": 10, "status": "Ready", "inProject": True, "labels": ["ci"], "milestone": "2.0.0", "parent": {"number": 1, "title": "Epic one", "state": "OPEN"}, "blockers": [{"number": 6, "title": "Closed", "state": "CLOSED"}], "body": "Treść: „ąę”\n\n```\ncode\n```\n"}'
+expect "W18 project show --json: every field show prints, the blockers and the parent with their state, and the author, date and body" 0 "" wjson "$d" 8 '{k: v for k, v in j.items() if k != "comments"} == {"number": 8, "title": "Zażółć gęślą jaźń", "url": "https://github.com/o/r/issues/8", "state": "OPEN", "author": "me", "date": "2026-12-31T00:00:00Z", "type": "Task", "priority": "Low", "effort": "XS", "otherFields": {"Target date": "2027-01-15"}, "seq": 10, "status": "Todo", "inProject": True, "labels": ["ci"], "milestone": "2.0.0", "parent": {"number": 1, "title": "Epic one", "state": "OPEN"}, "blockers": [{"number": 6, "title": "Closed", "state": "CLOSED"}], "body": "Treść: „ąę”\n\n```\ncode\n```\n"}'
 rm -f "$d/calls"
 expect "W18b project show --json: every comment across pages (three of two here), in order, with author (null for a deleted account), date and body" 0 "" wjson "$d" 8 '[c["body"] for c in j["comments"]] == ["pierwszy: łódź", "second", "third", "fourth", "fifth"] and [c["author"] for c in j["comments"]] == ["me", None, "me", "me", "me"] and j["comments"][4] == {"author": "me", "date": "2027-01-01T00:00:04Z", "body": "fifth"}'
 expect "W18c project show --json: ... each page after the last one's cursor" 0 "^3 1$" bash -c "echo \$(grep -c '^Comments ' '$d/calls') \$(grep -c '^Comments .*\"after\": \"4\"' '$d/calls')"
@@ -1764,21 +1788,21 @@ expect "W18h project show --json: a token without the project scope exits 3 with
 rm "$d/error"
 expect "W18i project show --json: an unknown issue is a usage error with nothing on stdout" 0 "no issue #99 in o/r" bash -c "$(declare -f wrun); work='$work' pj='$pj'; out=\$(wrun '$d' show 99 --json); [ \$? = 2 ] && [ -z \"\$out\" ]"
 
-# The In progress limit (#640). wbusy <name> <PRs of #3 as JSON>: #1, #2 (added to the project) and #3 are In progress, #3 with those
-# PRs; #8 and #9 are Ready. wfull <dir> <args…>: refused (exit 1) at the limit with no mutation sent; prints the issues that hold a slot.
+# The In progress limit (#640), which an issue In review counts for too. wbusy <name> <PRs of #3 as JSON>: #1, #2 (added to the project) and #3 are In progress, #3 with those
+# PRs; #8 and #9 are Todo. wfull <dir> <args…>: refused (exit 1) at the limit with no mutation sent; prints the issues that hold a slot.
 wbusy() { local d; d=$(wcase "$1"); wset "$d" "[s['issues'][n].update(status='In progress', item='PVTI' + n) for n in '123']; s['issues']['3']['prs'] = json.loads('$2')"; echo "$d"; }
-wfull() { local out; rm -f "$1/calls"; out=$(wrun "$@" 2>&1); [ $? = 1 ] && grep -q '^REFUSED: 3 issues In progress hold a slot, and the limit is 3:$' <<< "$out" && [ "$(wwrites "$1")" = 0 ] && grep '^  #' <<< "$out"; }
+wfull() { local out; rm -f "$1/calls"; out=$(wrun "$@" 2>&1); [ $? = 1 ] && grep -q '^REFUSED: 3 issues In progress or In review hold a slot, and the limit is 3:$' <<< "$out" && [ "$(wwrites "$1")" = 0 ] && grep '^  #' <<< "$out"; }
 d=$(wbusy two '[]'); wset "$d" 's["issues"]["3"]["status"] = "Backlog"'
 expect "W19 project start: two issues In progress leave a slot, so the third starts" 0 "^set Status In progress$" wrun "$d" start 8
 expect "W19b project start: ... without reading any PR (below the limit)" 0 "" bash -c "grep -q '^Items ' '$d/calls' && ! grep -qE '^(ClosingPrs|PrView|PrChecks|PrAlerts) ' '$d/calls'"
-expect "W19c project start: ... and the fourth is refused, naming each issue that holds a slot and why, with nothing written" 0 "^  #8 \(open\) Blocker: no open PR closes it$" wfull "$d" start 9
+expect "W19c project start: ... and the fourth is refused, naming each issue that holds a slot and why, with nothing written" 0 "^  #8 \(In progress\) Blocker: no open PR closes it$" wfull "$d" start 9
 expect "W19d project status: an issue already In progress isn't refused when every slot is taken" 0 "^Status In progress already$" wrun "$d" status 8 "in progress"
 expect "W19e project start: ... nor by start" 0 "^Status In progress already$" wrun "$d" start 8
 d=$(wbusy none '[]'); printf 'Body\n' > "$d/body.md"
 for c in 'start 8' 'start 8 --dry-run' 'status 8 In\ progress' 'status 8 in\ PROGRESS --dry-run' 'triage 8 --status in\ progress' 'triage 4 --status In\ progress' "new --title T --body-file $d/body.md --status in\ progress"; do
-  expect "W19f project ${c/"$d/"/}: refused with three issues In progress without a PR, with nothing written" 0 "^  #3 \(open\) Triaged: no open PR closes it$" bash -c "$(declare -f wrun wwrites wfull); work='$work' pj='$pj'; wfull '$d' $c"
+  expect "W19f project ${c/"$d/"/}: refused with three issues In progress without a PR, with nothing written" 0 "^  #3 \(In progress\) Triaged: no open PR closes it$" bash -c "$(declare -f wrun wwrites wfull); work='$work' pj='$pj'; wfull '$d' $c"
 done
-expect "W19g project status and triage: another Status is set with every slot taken, and the items aren't read for it" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; rm -f '$d/calls'; wrun '$d' status 8 Backlog | grep -qx 'set Status Backlog' && wrun '$d' triage 8 --status Ready | grep -qx 'set Status Ready' && ! grep -q '^Items ' '$d/calls'"
+expect "W19g project status and triage: another Status is set with every slot taken, and the items aren't read for it" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; rm -f '$d/calls'; wrun '$d' status 8 Backlog | grep -qx 'set Status Backlog' && wrun '$d' triage 8 --status Todo | grep -qx 'set Status Todo' && ! grep -q '^Items ' '$d/calls'"
 d=$(wbusy green '[{"number": 101, "checks": ["pass", "pass", "skipping"]}]')
 expect "W20 project start: three In progress, one with an open, ready and green PR (a skipped check is fine), leave a slot" 0 "^set Status In progress$" wrun "$d" start 8
 expect "W20j project start: ... after reading that PR's code-scanning alerts, of which none is open" 0 "" grep -qx 'PrAlerts 101' "$d/calls"
@@ -1786,8 +1810,8 @@ d=$(wbusy green2 '[{"number": 101, "draft": true, "checks": ["pass"]}, {"number"
 expect "W20a project status: ... also when that PR is on the second page of the issue's PRs, after a draft and a closed one" 0 "^set Status In progress$" wrun "$d" status 8 "In progress"
 while IFS='|' read -r reason prs; do
   d=$(wbusy busy "$prs")
-  expect "W20b project start: refused, with nothing written: $reason" 0 "^  #3 \(open\) Triaged: $reason$" wfull "$d" start 8
-  expect "W20c project status: ... and so is status: $reason" 0 "^  #3 \(open\) Triaged: $reason$" wfull "$d" status 8 "In progress"
+  expect "W20b project start: refused, with nothing written: $reason" 0 "^  #3 \(In progress\) Triaged: $reason$" wfull "$d" start 8
+  expect "W20c project status: ... and so is status: $reason" 0 "^  #3 \(In progress\) Triaged: $reason$" wfull "$d" status 8 "In progress"
 done <<'CASES'
 PR #101 is a draft|[{"number": 101, "draft": true, "checks": ["pass", "pass"]}]
 PR #101 isn't green: 1 passed, 1 pending|[{"number": 101, "checks": ["pass", "pending"]}]
@@ -1804,29 +1828,41 @@ PR #101 has 2 open code-scanning alert\(s\); PR #102 is a draft|[{"number": 101,
 PR #101 is a draft; PR #102 isn't green: 1 passed, 1 failed|[{"number": 101, "draft": true, "checks": ["pass"]}, {"number": 102, "checks": ["pass", "fail"]}]
 CASES
 d=$(wbusy nocodeql '[{"number": 101, "checks": [null, "pass"]}]')
-expect "W20d project start: ... a PR whose CodeQL check isn't registered yet (right after a push) isn't green" 0 "^  #3 \(open\) Triaged: PR #101 isn't green: 1 passed · CodeQL not finished$" wfull "$d" start 8
-d=$(wbusy labels '[]'); wset "$d" 's["issues"]["1"]["status"] = "Backlog"; [s["issues"][n].update(status="In progress") for n in "56"]'
-expect "W20e project start: a closed issue with Status In progress holds a slot too" 0 "^  #6 \(closed\) Closed: no open PR closes it$" wfull "$d" start 8
-expect "W20h project start: ... and a maintainer-only one In progress isn't listed in the refusal" 0 "" bash -c "$(declare -f wrun wwrites wfull); work='$work' pj='$pj'; out=\$(wfull '$d' start 8) && [ \"\$(awk '{printf \"%s \", \$1}' <<< \"\$out\")\" = '#2 #3 #6 ' ]"
-wset "$d" 's["issues"]["6"]["status"] = "Done"'
+expect "W20d project start: ... a PR whose CodeQL check isn't registered yet (right after a push) isn't green" 0 "^  #3 \(In progress\) Triaged: PR #101 isn't green: 1 passed · CodeQL not finished$" wfull "$d" start 8
+d=$(wbusy labels '[]'); wset "$d" 's["issues"]["1"]["status"] = "Backlog"; s["issues"]["5"]["status"] = "In progress"; s["issues"]["4"]["status"] = "In progress"'
+expect "W20e project start: an In progress issue outside the project holds a slot too" 0 "^  #4 \(In progress\) Not in the project: no open PR closes it$" wfull "$d" start 8
+expect "W20h project start: ... and a maintainer-only one In progress isn't listed in the refusal" 0 "" bash -c "$(declare -f wrun wwrites wfull); work='$work' pj='$pj'; out=\$(wfull '$d' start 8) && [ \"\$(awk '{printf \"%s \", \$1}' <<< \"\$out\")\" = '#2 #3 #4 ' ]"
+wset "$d" 's["issues"]["4"]["status"] = "Done"; s["issues"]["4"]["state"] = "CLOSED"'
 expect "W20i project start: ... nor counted: two issues and a maintainer-only one In progress leave a slot" 0 "^set Status In progress$" wrun "$d" start 8
 d=$(wbusy unseen '[]'); wset "$d" 's["issues"]["3"]["status"] = "Backlog"; s["pull_request"] = "In progress"'
 expect "W20f project start: a pull request with Status In progress isn't an issue, so it holds no slot" 0 "^would set Status In progress: " wrun "$d" start 8 --dry-run
-wset "$d" 's["unseen"] = "In progress"'
-expect "W20g project start: ... but an item In progress that the token can't see may be one, so it counts" 0 "^REFUSED: 3 issues In progress" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' start 8 2>&1 | tee '$d/out'; grep -q \"gh can't see this item\" '$d/out'"
+wset "$d" 's["unseen"] = "In review"'
+expect "W20g project start: ... but an item that the token can't see and the board shows In review may be one, so it counts" 0 "^REFUSED: 3 issues In progress or In review" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' start 8 2>&1 | tee '$d/out'; grep -qxF \"  (gh can't see this item)\" '$d/out'"
+# In review: GitHub sets it when a linked PR is ready for review, whatever its checks say.
+d=$(wbusy review '[{"number": 101, "checks": ["pass", "fail"]}]'); wset "$d" 's["issues"]["3"]["status"] = "In review"'
+expect "W20k project start: an issue In review whose PR has a failed check holds its slot" 0 "^  #3 \(In review\) Triaged: PR #101 isn't green: 1 passed, 1 failed$" wfull "$d" start 8
+expect "W20l project status: In review needs a slot as In progress does" 0 "^  #3 \(In review\) Triaged: " wfull "$d" status 8 "in review"
+expect "W20m project status: ... but a move between the two doesn't, either way" 0 "" bash -c "$(declare -f wrun); work='$work' pj='$pj'; wrun '$d' status 2 'In review' | grep -qx 'set Status In review' && wrun '$d' status 2 'In progress' | grep -qx 'set Status In progress'"
+expect "W20n project start: an issue In review isn't Todo: refused" 1 "REFUSED: #3 has Status In review, not Todo" wrun "$d" start 3
+wset "$d" 's["issues"]["3"]["prs"][0]["checks"] = ["pass", "pass"]'
+expect "W20o project start: ... and an In review issue whose PR is ready for the maintainer frees its slot" 0 "^set Status In progress$" wrun "$d" start 8
+# GitHub starts an issue itself when a PR is linked, without the limit: four of them hold a slot here.
+d=$(wbusy fourth '[]'); wset "$d" 's["issues"]["9"]["status"] = "In progress"'
+expect "W20p project start: a fourth issue that GitHub made In progress is listed with the others, and nothing is moved back" 1 "^REFUSED: 4 issues In progress or In review hold a slot, and the limit is 3:$" wrun "$d" start 8
+expect "W20q project start: ... nothing written" 0 "" bash -c "[ \"\$($(declare -f wwrites); wwrites '$d')\" = 0 ] && $(declare -f wis); wis '$d' 9 'i[\"status\"] == \"In progress\"'"
 # 250 items in the project; the three In progress are on its third page.
 d=$(wcase manybusy); wset "$d" 's["issues"].update({str(n): {"title": f"Item {n}", "item": f"PVTI{n}", "status": "In progress" if n > 336 else "Backlog"} for n in range(100, 340)})'
-expect "W21 project start: issues In progress past the first 100 items count" 0 "^  #339 \(open\) Item 339: no open PR closes it$" wfull "$d" start 8
+expect "W21 project start: issues In progress past the first 100 items count" 0 "^  #339 \(In progress\) Item 339: no open PR closes it$" wfull "$d" start 8
 d=$(wbusy unread '[{"number": 101, "checks": ["pass"]}]')
-for op in Items ClosingPrs PrView; do
+for op in Items OpenIssues ClosingPrs PrView; do
   echo "$op" > "$d/fail"
   expect "W21b project start and status: a failed $op read exits 3, with nothing written" 0 "" bash -c "$(declare -f wrun wwrites); work='$work' pj='$pj'; for c in 'start 8' 'start 8 --dry-run' 'status 8 in\ progress'; do eval \"wrun '$d' \$c\"; [ \$? = 3 ] || exit 1; done; [ \"\$(wwrites '$d')\" = 0 ]"
 done
 echo PrChecks > "$d/fail"
-expect "W21c project start: a failed read of a PR's checks (gh exits 1 without output) doesn't count as green: refused" 0 "^  #3 \(open\) Triaged: PR #101 isn't green: no checks" wfull "$d" start 8
+expect "W21c project start: a failed read of a PR's checks (gh exits 1 without output) doesn't count as green: refused" 0 "^  #3 \(In progress\) Triaged: PR #101 isn't green: no checks" wfull "$d" start 8
 echo PrAlerts > "$d/fail"
 for c in 'start 8' 'start 8 --dry-run' 'status 8 in\ progress'; do
-  expect "W21d project $c: a green PR whose code-scanning alerts can't be read isn't ready: refused, with nothing written" 0 "^  #3 \(open\) Triaged: PR #101's code-scanning alerts can't be read: .*HTTP 403" bash -c "$(declare -f wrun wwrites wfull); work='$work' pj='$pj'; wfull '$d' $c"
+  expect "W21d project $c: a green PR whose code-scanning alerts can't be read isn't ready: refused, with nothing written" 0 "^  #3 \(In progress\) Triaged: PR #101's code-scanning alerts can't be read: .*HTTP 403" bash -c "$(declare -f wrun wwrites wfull); work='$work' pj='$pj'; wfull '$d' $c"
 done
 
 # ---------- X: benchmarks/compare.py (--base-params, #465; duplicate benchmarks), on generated BenchmarkDotNet JSON exports ----------
@@ -1965,6 +2001,34 @@ expect "Y5f stalls.py --factor 1 is a usage error (exit 2): every iteration abov
 # The committed run of #548: the script's output on it is its summary.md, byte for byte.
 yrun="$repo/docs/benchmarks/2026-12-31-write-stalls"
 expect "Y6 stalls.py on the committed write-stall run: the output is its summary.md" 0 "" bash -c "python3 -I -B '$stl' '$yrun' > '$work/y-summary.md' && diff '$work/y-summary.md' '$yrun/summary.md'"
+
+# ---------- Z: issue-status.yml (a stub gh answers the read with $STATUS_NOW and the write with $STATUS_SET, or fails for $GH_FAIL_ON) ----------
+draft_step="$(step issue-status.yml draft "Make a new Backlog issue a Draft")"
+zbin="$work/z-bin"; mkdir -p "$zbin"
+cat > "$zbin/gh" <<'STUB'
+#!/bin/sh
+echo "gh $*" >> "$ZLOG"
+case "$*" in
+  *"--method PATCH"*) [ "$GH_FAIL_ON" = write ] && { echo "gh: Validation Failed (HTTP 422)" >&2; exit 1; }; printf '%s\n' "$STATUS_SET" ;;
+  *) [ "$GH_FAIL_ON" = read ] && { echo '{"message":"Not Found"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; printf '%s\n' "$STATUS_NOW" ;;
+esac
+STUB
+chmod +x "$zbin/gh"
+# zrun <status id in the event> <status id now> <status name the write answers> [<call that fails>]
+zrun() { rm -f "$work/z.log"; : > "$work/z.log"; ZLOG="$work/z.log" STATUS_NOW="$2" STATUS_SET="$3" GH_FAIL_ON="${4:-}" PATH="$zbin:$PATH" run-step --event issues --env ISSUE_NUMBER=646 --env OPENED_AS="$1" "$draft_step"; }
+# zwrote: the writes the step sent
+zwrote() { grep -- '--method PATCH' "$work/z.log"; }
+expect "Z1 issue status: a new issue in Backlog becomes a Draft" 0 "^Issue #646 is a Draft\.$" zrun 2 2 Draft
+expect "Z1b issue status: ... with one write, of the status alone, on that issue" 0 "^gh api --method PATCH repos/milten89/OpenUrzednik.NET/issues/646 -f status=Draft --jq .status.name$" zwrote
+expect "Z2 issue status: an issue opened with another status (Draft has the id 0) keeps it, and nothing is read" 0 "opened with another status than Backlog" zrun 0 2 Draft
+expect "Z2b issue status: ... with no call at all" 0 "" bash -c "[ ! -s '$work/z.log' ]"
+expect "Z3 issue status: an issue that left Backlog since the event (a linked PR) keeps its status" 0 "isn't in Backlog any more" zrun 2 4 Draft
+expect "Z3b issue status: ... with no write" 1 "" zwrote
+expect "Z4 issue status: an event without a status (the preview changed) fails, and says so" 1 "::error::The event has no status for issue #646" zrun "" 2 Draft
+expect "Z5 issue status: a failed read fails the step" 1 "::error::Could not read the status of issue #646" zrun 2 2 Draft read
+expect "Z5b issue status: ... with no write" 1 "" zwrote
+expect "Z6 issue status: a failed write fails the step" 1 "::error::Could not set issue #646 to Draft" zrun 2 2 Draft write
+expect "Z7 issue status: a write GitHub answers with 200 but ignores fails the step" 1 "::error::Could not set issue #646 to Draft" zrun 2 2 Backlog
 
 printf '%s\n' "${results[@]}"
 echo "== $pass passed, $fail failed, $known known failures, $skipped skipped"
