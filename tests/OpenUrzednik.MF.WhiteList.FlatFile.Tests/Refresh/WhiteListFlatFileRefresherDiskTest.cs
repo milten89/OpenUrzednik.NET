@@ -81,6 +81,42 @@ public sealed class WhiteListFlatFileRefresherDiskTest : IDisposable
         Directory.GetFiles(WorkDirectory).ShouldBeEmpty();
     }
 
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public async Task RepairAsync_DiskStoresAndConcurrentLookups_ReplacesTheDamagedDay(WhiteListFlatFileArchiveKind kind)
+    {
+        // Arrange: the stored day loses a byte of its first list after its import, and a lookup finds the damage; lookups of another
+        // block go on through the repair.
+        var cold = new WhiteListFlatFileDiskArchiveStore(new WhiteListFlatFileDiskArchiveStoreOptions { Directory = _root.File("cold") });
+        using var hot = HotStore("hot");
+        (await CreateSut(hot, cold, kind).RefreshAsync(Day, Token)).IsSuccess.ShouldBeTrue();
+        var path = Path.Join(_root.File("hot"), "20191121.bin");
+        var damaged = await File.ReadAllBytesAsync(path, Token);
+        damaged[FlatFile.Binary.BinaryDayFormat.HeaderLength] ^= 0xFF;
+        await File.WriteAllBytesAsync(path, damaged, Token);
+        var first = WhiteListFlatFileHash.FromBytes(new byte[WhiteListFlatFileHash.Size]);
+        var last = WhiteListFlatFileHash.FromBytes([.. Enumerable.Repeat((byte)0xFF, WhiteListFlatFileHash.Size)]);
+        (await hot.FindAsync(Day, [first], Token)).Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileBlockDamagedError>();
+        using var stop = new CancellationTokenSource();
+        var lookups = StartLookups(hot, last, stop.Token);
+
+        // Act
+        var result = await CreateSut(hot, cold, kind).RepairAsync(Day, Token);
+        await stop.CancelAsync();
+        var errors = await Task.WhenAll(lookups);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue(string.Join("; ", result.Errors.Select(e => e.Message)));
+        result.Value.Source.ShouldBe(WhiteListFlatFileRefreshSource.Archive);
+        errors.SelectMany(static error => error).ShouldBeEmpty();
+        (await hot.FindAsync(Day, [first], Token)).Value.ShouldBe(WhiteListFlatFileMatch.None);
+        _requests.ShouldBe(1);
+        (await hot.ListDaysAsync(Token)).Value.ShouldBe([Day]);
+        Directory.GetFiles(_root.File("hot")).Select(Path.GetFileName).ShouldBe(["20191121.bin"]);
+        Directory.GetFiles(_root.File("cold")).Select(Path.GetFileName).ShouldBe(["20191121.archive"]);
+        Directory.GetFiles(WorkDirectory).ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task RestoreAsync_DayNotInTheDiskArchiveStore_ReturnsArchiveNotFoundErrorWithTheDay()
     {
@@ -172,6 +208,24 @@ public sealed class WhiteListFlatFileRefresherDiskTest : IDisposable
         Directory.GetFiles(_root.File("cold")).ShouldBeEmpty();
         Directory.Exists(_root.File("hot")).ShouldBeFalse();
         Directory.GetFiles(WorkDirectory).ShouldBeEmpty();
+    }
+
+    private static List<Task<List<string>>> StartLookups(WhiteListFlatFileDiskStore store, WhiteListFlatFileHash hash, CancellationToken stopped)
+        => Enumerable.Range(0, 2).Select(_ => Task.Run(() => ErrorsAsync(store, hash, stopped), Token)).ToList();
+
+    // Looks the hash up until the test stops it, and returns the errors other than the day missing, which is the accepted gap between the
+    // two renames of a file open on Windows.
+    private static async Task<List<string>> ErrorsAsync(WhiteListFlatFileDiskStore store, WhiteListFlatFileHash hash, CancellationToken stopped)
+    {
+        var errors = new List<string>();
+        while (!stopped.IsCancellationRequested)
+        {
+            var found = await store.FindAsync(Day, [hash], Token);
+            if (found.IsFailure && found.Errors[0] is not WhiteListFlatFileDayNotFoundError)
+                errors.Add(found.Errors[0].Message);
+        }
+
+        return errors;
     }
 
     private WhiteListFlatFileDiskStore HotStore(string name) => new(new WhiteListFlatFileDiskStoreOptions { Directory = _root.File(name) });

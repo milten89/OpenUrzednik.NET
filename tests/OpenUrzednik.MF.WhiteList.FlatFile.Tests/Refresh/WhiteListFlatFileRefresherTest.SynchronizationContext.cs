@@ -20,7 +20,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Tests.Refresh;
 // again for every mutant of the refresher.
 public sealed partial class WhiteListFlatFileRefresherTest
 {
-    public static TheoryData<string> Paths => ["download", "binary", "restore", "redownload", "previous", "original", "healed"];
+    public static TheoryData<string> Paths => ["download", "binary", "restore", "redownload", "previous", "original", "healed", "repair", "repair-delete"];
 
     [Theory]
     [MemberData(nameof(Paths))]
@@ -70,7 +70,8 @@ public sealed partial class WhiteListFlatFileRefresherTest
     // from the cold cache's binary day file; the restore path restores it from the archive store's ministry archive; the redownload
     // path replaces an unknown archive with a download, and the previous path restores the previous archive of a damaged one instead;
     // the original path restores an unknown archive's day from the ministry archive store's original (#628), and the healed path a
-    // damaged archive's after a failed download, replacing the damaged archive with the original's encoding.
+    // damaged archive's after a failed download, replacing the damaged archive with the original's encoding. The two repair paths (#554)
+    // download a day the hot store has, and replace it there in one swap or by a delete and an import.
     private async Task<(int Posts, OpenUrzednikResult<WhiteListFlatFileRefreshResult> Result)> RefreshOnContextAsync(string path, byte[] binary,
         byte[] damaged, YieldSchedule schedule, YieldSchedule clientSchedule, bool secondThread = false)
     {
@@ -99,7 +100,12 @@ public sealed partial class WhiteListFlatFileRefresherTest
         }
 
         var format = ArrangeDay(path, cold, ministry, binary, damaged);
-        var store = new Late.Store(HotStore(hasDay: false, D(17), D(18)), schedule);
+        var store = path switch
+        {
+            "repair" => new Late.ReplaceableStore(ReplaceableHotStore(), schedule),
+            "repair-delete" => new Late.Store(HotStore(hasDay: true), schedule),
+            _ => new Late.Store(HotStore(hasDay: false, D(17), D(18)), schedule),
+        };
         var sut = new WhiteListFlatFileRefresher(client, store, cold, new Late.Format(format, schedule), new RecordingPolicy(static _ => [D(17)]),
             ministry, new WhiteListFlatFileOptions
             {
@@ -111,7 +117,13 @@ public sealed partial class WhiteListFlatFileRefresherTest
 
         Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>>? refresh = null;
         var posts = await YieldSchedule.CountPostsAsync(
-            () => refresh = path == "restore" ? sut.RestoreAsync(Day, cancellationToken) : sut.RefreshAsync(Day, cancellationToken), schedule, clientSchedule);
+            () => refresh = path switch
+            {
+                "restore" => sut.RestoreAsync(Day, cancellationToken),
+                "repair" or "repair-delete" => sut.RepairAsync(Day, cancellationToken),
+                _ => sut.RefreshAsync(Day, cancellationToken),
+            },
+            schedule, clientSchedule);
         return (posts, await refresh!);
     }
 
