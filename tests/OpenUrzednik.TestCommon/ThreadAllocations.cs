@@ -54,5 +54,39 @@ public static class ThreadAllocations
 
         return fewest;
     }
+
+    /// <summary>
+    /// The fewest bytes the calling thread allocates between two points of one of <see cref="Calls"/> calls of
+    /// <paramref name="action"/>, each measured on its own as <see cref="Measure"/> does: a part of a path whose other allocations
+    /// aren't the test's subject.
+    /// </summary>
+    /// <param name="action">The call to measure. It calls its argument twice on the calling thread: where the part starts and where it
+    /// ends.</param>
+    /// <returns>The fewest bytes of one call's part.</returns>
+    /// <exception cref="InvalidOperationException">A call of <paramref name="action"/> didn't mark exactly two points.</exception>
+    public static long MeasureBetween(Action<Action> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var fewest = long.MaxValue;
+        var marks = 0;
+        var start = 0L;
+        var end = 0L;
+        Action mark = () =>
+        {
+            start = end;
+            end = GC.GetAllocatedBytesForCurrentThread();
+            marks++;
+        };
+        for (var call = 0; call < Calls; call++)
+        {
+            marks = 0;
+            action(mark);
+            if (marks != 2)
+                throw new InvalidOperationException("The call must mark two points: the start and the end of the part to measure.");
+            fewest = Math.Min(fewest, end - start);
+        }
+
+        return fewest;
+    }
 }
 #endif

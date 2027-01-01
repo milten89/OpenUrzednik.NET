@@ -128,5 +128,43 @@ public sealed class ThreadAllocationsTest
         allocated.ShouldBe(0);
         calls.ShouldBe(ThreadAllocations.Calls);
     }
+
+    [Fact]
+    public void MeasureBetween_AllocationsAroundThePart_ReportsOnlyTheParts()
+    {
+        // Arrange
+        Assert.SkipWhen(ThreadAllocations.UnderStryker, ThreadAllocations.SkippedUnderStryker);
+        object? sink = null;
+        var expected = ThreadAllocations.Measure(() => sink = new byte[100]);
+
+        // Act
+        var allocated = ThreadAllocations.MeasureBetween(mark =>
+        {
+            sink = new byte[OneOffBytes];
+            mark();
+            sink = new byte[100];
+            mark();
+            sink = new byte[OneOffBytes];
+        });
+
+        // Assert
+        allocated.ShouldBe(expected);
+        expected.ShouldBeGreaterThanOrEqualTo(100);
+        sink.ShouldNotBeNull();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void MeasureBetween_NotTwoMarks_Throws(int marks)
+    {
+        // Act & Assert
+        Should.Throw<InvalidOperationException>(() => ThreadAllocations.MeasureBetween(mark =>
+        {
+            for (var i = 0; i < marks; i++)
+                mark();
+        }));
+    }
 }
 #endif
