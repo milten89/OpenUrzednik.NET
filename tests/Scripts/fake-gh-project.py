@@ -11,8 +11,8 @@ autoadd (CreateIssue also adds the new issue to the project, as the auto-add wor
 auto-add workflow adds the issue, with Status Triage, just before project.py's AddItem, which then fails as GitHub answers it;
 with the content "ghost", AddItem fails so but the issue stays outside the project), stuck (a Status write is accepted but never
 changes anything). Repo answers the first 100 labels and open milestones; Labels and Milestones the pages after them. Comments
-answers an issue's comments in pages of COMMENT_PAGE: a comment in the state file is its body (by me), or an object with its author
-(null: a deleted account) and body; its date is its index in seconds.
+answers an issue's comments in pages of COMMENT_PAGE: a comment in the state file is its body, or an object with its author and
+body; its date is its index in seconds. An issue's or a comment's author is me, unless the state file sets it (null: a deleted account).
 """
 
 from __future__ import annotations
@@ -124,9 +124,14 @@ def main() -> None:
         chunk, info = page(list(state["milestones"].items()), LIST_PAGE)
         return {"pageInfo": info, "nodes": [{"id": i, "title": n} for n, i in chunk]}
 
+    def author(post: dict) -> dict | None:
+        """The author of an issue or a comment: me, unless the state file names another or null (a deleted account)."""
+        login = post.get("author", "me")
+        return {"login": login} if login else None
+
     def comments_page(issue: dict) -> dict:
-        comments = [c if isinstance(c, dict) else {"author": "me", "body": c} for c in issue.get("comments", [])]
-        chunk, info = page([{"author": {"login": c["author"]} if c["author"] else None, "createdAt": f"2027-01-01T00:00:{n:02}Z",
+        comments = [c if isinstance(c, dict) else {"body": c} for c in issue.get("comments", [])]
+        chunk, info = page([{"author": author(c), "createdAt": f"2027-01-01T00:00:{n:02}Z",
                              "body": c["body"]} for n, c in enumerate(comments)], COMMENT_PAGE)
         return {"pageInfo": info, "nodes": chunk}
 
@@ -161,7 +166,7 @@ def main() -> None:
                           "fieldValues": {"nodes": values}})
         node = {
             "id": f"I{number}", "number": int(number), "title": issue["title"], "url": f"https://github.com/{state['repo']}/issues/{number}",
-            "state": issue.get("state", "OPEN"), "author": {"login": "me"}, "createdAt": "2026-12-31T00:00:00Z",
+            "state": issue.get("state", "OPEN"), "author": author(issue), "createdAt": "2026-12-31T00:00:00Z",
             "body": issue.get("body", ""), "issueType": {"name": issue["type"]} if issue.get("type") else None,
             "labels": {"nodes": [{"name": label} for label in issue.get("labels", [])]},
             "milestone": {"title": issue["milestone"]} if issue.get("milestone") else None,
