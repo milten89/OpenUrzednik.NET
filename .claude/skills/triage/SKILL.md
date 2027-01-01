@@ -1,29 +1,29 @@
 ---
 name: triage
-description: Sort new OpenUrzednik.NET project items (Status Triage) - verify each issue against develop, propose the issue type, Priority, Effort, Seq, labels, milestone and parent issue in one table, and apply it only after the maintainer approves. Use whenever the user asks to triage, sort or groom the Triage column or new issues, decide "what to do with" incoming issues, or right after an agent opens an issue the maintainer asked for.
+description: Sort new OpenUrzednik.NET issues (Status Draft) - verify each issue against develop, propose the issue type, Priority, Effort, Seq, labels, milestone and parent issue in one table, and apply it only after the maintainer approves. Use whenever the user asks to triage, sort or groom the Draft column or new issues, decide "what to do with" incoming issues, or right after an agent opens an issue the maintainer asked for.
 argument-hint: "[issue number ...]"
 ---
 
-# Triage new project items
+# Triage new issues
 
-New issues land in the project [OpenUrzednik.NET](https://github.com/users/milten89/projects/2) with Status `Triage` ([`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#intake)). This skill sorts them: it checks each one against the code, proposes the project fields for all of them in one table, and writes nothing until the maintainer approves that table. CLAUDE.md lets agents change only an issue's Status; the approval in step 4 is what allows the other fields here.
+New issues start as `Draft`, GitHub's issue status for what isn't sorted yet, and land in the project [OpenUrzednik.NET](https://github.com/users/milten89/projects/2) ([`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#intake)). This skill sorts them: it checks each one against the code, proposes the project fields for all of them in one table, and writes nothing until the maintainer approves that table. CLAUDE.md lets agents change only an issue's Status; the approval in step 4 is what allows the other fields here.
 
 Guardrails, for every step:
 
 - Never triage, change or start an issue labelled `maintainer-only`.
 - Never close an issue (as a duplicate, as fixed or otherwise), edit an issue body or post a comment without approval. Propose the text in the table's notes instead.
-- Never move an item to `Ready` unless the maintainer says so in the approval: only the maintainer decides what starts.
+- Never move an issue to `Todo` unless the maintainer says so in the approval: only the maintainer decides what starts. Never assign a person either: GitHub then moves the issue from `Backlog` to `Todo`, which counts as the maintainer's approval.
 - PRs aren't triaged: they arrive without a Status and wait in the Review queue view.
 
-With issue numbers as arguments, triage only those issues (whatever their Status) and skip the list query in step 1; otherwise the whole Triage column. An issue that already has a Seq keeps it unless it is wrong (say why in the notes). Repository: `milten89/OpenUrzednik.NET`; examples use bash. In Git Bash, run `git show` with `MSYS_NO_PATHCONV=1`: otherwise it rewrites `origin/develop:<path>` as a Windows path list.
+With issue numbers as arguments, triage only those issues (whatever their Status) and skip the list query in step 1; otherwise every Draft. An issue that already has a Seq keeps it unless it is wrong (say why in the notes). Repository: `milten89/OpenUrzednik.NET`; examples use bash. In Git Bash, run `git show` with `MSYS_NO_PATHCONV=1`: otherwise it rewrites `origin/develop:<path>` as a Windows path list.
 
 ## 1. Collect
 
 ```bash
-uv run .github/scripts/project.py list --status Triage
+uv run .github/scripts/project.py list --status Draft
 ```
 
-It pages through every item of the project and every open issue of the repository, leaves out `maintainer-only` issues, and prints each issue with its Seq, Status, Priority, Effort, labels, milestone and parent. An issue whose Status is `-`, or that is marked `not in the project`, was missed by the auto-add workflow; triage it too. If the list is empty (`no open issue with Status Triage …`), say so and stop. For an issue given as an argument, `uv run .github/scripts/project.py show <n>` prints its current fields; `(not in the project)` after its Status means step 5's `triage` adds it first.
+It pages through every open issue of the repository and every item of the project, leaves out `maintainer-only` issues, and prints each issue with its Seq, Status, Priority, Effort, labels, milestone and parent. An issue whose Status is `-`, or that is marked `not in the project`, was missed by a workflow; triage it too. If the list is empty (`no open issue with Status Draft …`), say so and stop. For an issue given as an argument, `uv run .github/scripts/project.py show <n>` prints its current fields; `(not in the project)` after its Status means step 5's `triage` adds it first.
 
 For each issue, read it in full, including the comments and the issues it links:
 
@@ -31,7 +31,7 @@ For each issue, read it in full, including the comments and the issues it links:
 uv run .github/scripts/project.py show <n> --json
 ```
 
-Skip closed issues and report them: `list` leaves them out and names, in its last line (`closed, but Status isn't Done …`), each closed issue of the Statuses asked for that isn't `Done`, which means the project's "Item closed" workflow didn't run; an issue given as an argument shows its state in `show`.
+Skip closed issues and report them: `list` leaves them out and names (`closed, but the board shows an open Status …`) each closed issue that the board still shows in one of the Statuses asked for, which means the project's "Item closed" workflow didn't run; an issue given as an argument shows its state in `show`. Report the line `the board shows another Status than the issue …` too: the project's sync with the issue status didn't run for those, and the issue's status is the right one.
 
 ## 2. Verify against `develop`
 
@@ -84,7 +84,7 @@ Ask the maintainer once to approve or change the table. Write nothing before a c
 
 ## 5. Apply and report
 
-Status and Seq are project fields; Priority, Effort and Target date are issue fields ([`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#fields)). `.github/scripts/project.py triage` sets the approved values in one call per issue: it looks every id up by name, adds an issue that isn't in the project, skips a value the issue already has, refuses a `maintainer-only` issue, then reads the issue back and prints it (a value that didn't hold fails it, exit 1). Run it with `--dry-run` first when a row is unusual: that prints the mutations and writes nothing.
+Status is on the issue itself, Seq is the project's field, and Priority, Effort and Target date are issue fields ([`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#fields)). `.github/scripts/project.py triage` sets the approved values in one call per issue: it looks every id up by name, adds an issue that isn't in the project, skips a value the issue already has, refuses a `maintainer-only` issue, then reads the issue back and prints it (a value that didn't hold fails it, exit 1). Run it with `--dry-run` first when a row is unusual: that prints the writes and writes nothing.
 
 ```bash
 uv run .github/scripts/project.py triage <n> --type Task --priority Low --effort XS --seq 437 --label area:core \
@@ -94,10 +94,10 @@ gh label create provider:<name> -R milten89/OpenUrzednik.NET --color FBCA04 --de
 gh pr edit <n> -R milten89/OpenUrzednik.NET --add-label provider:<name>  # a provider's PRs
 ```
 
-`--label` and `--remove-label` repeat, and a label must exist (a provider label is created first). `--parent` replaces a parent the issue already has. The script refuses Status `Done` (a merged PR's `Closes` line closes the issue; the maintainer sets `Done` by hand). Status becomes `Backlog` (or `Ready` where the maintainer said so). Approved comments or closings come last. The script's output is the result read from GitHub; `uv run .github/scripts/project.py show <n>` prints it again.
+`--label` and `--remove-label` repeat, and a label must exist (a provider label is created first). `--parent` replaces a parent the issue already has. The script refuses Status `Done`, `Not planned` and `Duplicate`, each of which closes the issue (a merged PR's `Closes` line closes it; the maintainer closes one by hand). Status becomes `Backlog` (or `Todo` where the maintainer said so). Approved comments or closings come last. The script's output is the result read from GitHub; `uv run .github/scripts/project.py show <n>` prints it again.
 
 Report every failed write.
 
 ## Issues an agent opens for the maintainer
 
-When the maintainer asks an agent for work that needs a new issue (one issue per PR; a trivial fix the maintainer asks for may skip it, `/start-issue`), the agent opens it and triages it right away with the rules of step 3, without the table and approval: the request is the approval. `uv run .github/scripts/project.py new --title <title> --body-file <file> [the triage options]` creates the issue, triages it and prints its URL in one call. Status is `Ready`, or stays `In progress` if a linked PR already moved it there. The one exception is the milestone: a milestone gates the release, so set one only when the maintainer's request names the release; otherwise leave it out and say so in the report. A provider label the issue needs (step 3, **Provider labels**) is created and applied the same way, without approval: the request is the approval. An issue for a problem an agent found outside its issue, which the maintainer chose over a fix in the PR (`/start-issue`), stays in `Triage` for this skill.
+When the maintainer asks an agent for work that needs a new issue (one issue per PR; a trivial fix the maintainer asks for may skip it, `/start-issue`), the agent opens it and triages it right away with the rules of step 3, without the table and approval: the request is the approval. `uv run .github/scripts/project.py new --title <title> --body-file <file> [the triage options]` creates the issue, triages it and prints its URL in one call. Status is `Todo` (`--status Todo`: without it the issue stays a `Draft`), or stays `In progress` or `In review` if a linked PR already moved it there. The one exception is the milestone: a milestone gates the release, so set one only when the maintainer's request names the release; otherwise leave it out and say so in the report. A provider label the issue needs (step 3, **Provider labels**) is created and applied the same way, without approval: the request is the approval. An issue for a problem an agent found outside its issue, which the maintainer chose over a fix in the PR (`/start-issue`), stays a `Draft` for this skill.

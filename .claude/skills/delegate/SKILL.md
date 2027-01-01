@@ -24,7 +24,7 @@ The `benchmarker` (Opus, `high`) runs when the issue needs numbers, while nothin
 
 ## Before you spawn
 
-- The issue is `In progress`, started with the maintainer's answer and within the limit of 3 (`/start-issue`).
+- The issue is `In progress`, started with the maintainer's answer and within the limit of 3 slots (`/start-issue`).
 - `git fetch origin`, and base the work on a `develop` that contains every merged PR: merge `origin/develop` into a stale base branch first, so the implementer never solves conflicts that a merge you could have done already settled.
 - **An issue that touches the same files as an open PR doesn't wait for it**: issues are proposed by Priority, then Seq. Name the conflicts you expect when you propose it, and merge `origin/develop` into its branch once the other PR is merged. The areas where two PRs conflict by construction: a package's options types, a package's `PublicAPI.Shipped.txt`/`PublicAPI.Unshipped.txt`, the flat-file code of ADR-0027, `tests/Mutation/shards.json`, `version.json`, `Directory.Packages.props`, `docs/adr/` (numbers), `.claude/` and `CLAUDE.md`. Each issue has its own worktree.
 
