@@ -21,12 +21,12 @@ paths:
   - Detail interfaces are frozen: a new detail is a new interface.
   - A condition's own typed details are subclasses that keep its `Code`: `ValidationError<T>` (`Value`), `RangeValidationError<T>` (`Start`/`End`, for rules over two parameters; never a tuple).
   - Public dates in errors are `DateTime`, never `DateOnly` (ADR-0005).
-  - 2.0 removed the 1.0 `statusCode` constructors, `HttpErrorMetadata`, the accessors' metadata fallback and the `retryAfter` key: never bring a transport member back to Core; `GetHttpStatus()` reads only the interface.
+  - Never add a transport member to Core: no `statusCode` constructors, `HttpErrorMetadata`, metadata fallback in the accessors or `retryAfter` key; `GetHttpStatus()` reads only the interface.
   - A new condition gets a new condition type, never a transport base class or interface.
 - `Metadata` is the JSON-shaped view of an error's details (ADR-0031), built lazily: a type adds its keys in `protected override void CollectMetadata(...)`, not in its constructor.
   - The library's own keys hold only `string`, `bool`, `int`, `long`, `double`, `null` or arrays of one of these; `decimal` as an exact invariant string; dates, times and durations as ISO 8601 strings (`"2026-01-05"`, `"PT30S"`); enums by name unless their numbers carry a standard meaning (an HTTP status is an `int`); never tuples, ranges in one value, or other objects.
   - Keys are camelCase public constants.
-  - There is no exception: 2.0 removed `retryAfter` (`TimeSpan`); `retryAfterDuration` is the ISO form.
+  - There is no exception: a retry delay is `retryAfterDuration`, in the ISO form, never a `TimeSpan`.
   - `TestCommon`'s `ShouldFollowTheMetadataRule()` checks it in tests; `tests/OpenUrzednik.Architecture.Tests` (`ErrorMetadataTest`) runs it on a sample of every error type and fails when a type has none or isn't public (an app matches an error's details by its type).
 - Several errors (only validation produces them) are thrown by `EnsureSuccess()` as one `OpenUrzednikValidationException` listing all of them, never as `AggregateException`. Several errors of other kinds: the first error's exception, with all of them in `Errors`.
 - Results are not comparable: don't add `Equals`/`==` to `OpenUrzednikResult` (CA1815 stays suppressed); compare `IsSuccess`, the value or error codes.

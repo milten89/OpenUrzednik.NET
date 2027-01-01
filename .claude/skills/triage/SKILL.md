@@ -37,7 +37,7 @@ Skip closed issues and report them: `list` leaves them out and names, in its las
 
 Work from the latest `origin/develop` (`git fetch origin`; read files with `git show origin/develop:<path>` when the checkout is on another branch). For each claim in the issue, check the code and docs it names:
 
-- **Still true?** A bug may be fixed already, or a snippet may have moved (an earlier run found a broken README snippet that had moved into the packed Core README).
+- **Still true?** A bug may be fixed already, or a snippet may have moved.
 - **Duplicate?** Search open issues: `gh issue list -R milten89/OpenUrzednik.NET --state open --search "<keywords>"`.
 - **Blocked?** Note issues it depends on; a blocked issue stays in `Backlog`.
 - **Against an ADR?** An issue that contradicts an accepted or released ADR needs `/adr` first; say so in the notes.

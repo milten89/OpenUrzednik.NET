@@ -27,7 +27,7 @@ Report back without the change, with what you found, when the work needs any of 
 
 ## While you write code
 
-The rule files hold the details. These are the ones delegated work has missed before:
+The rule files hold the details. These need the most attention:
 
 - Use the library API or the project's code instead of a hand-written copy, and an existing constant instead of a literal that repeats it (`MediaTypeNames`, `HttpStatusCode`, the error types' metadata keys).
 - Join paths with `Path.Join`; `Path.Combine` is banned in every project.
