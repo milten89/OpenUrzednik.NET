@@ -26,7 +26,13 @@
               once when the same failing tree comes back, and then lets the agent report. Other agent types are never touched,
               and the main session's `stop` is unchanged.
   read-only-bash   PreToolUse on Bash, in the frontmatter of the read-only agents only (the reviewer and the designer, #571;
-              `reviewer-bash` is its old name, still accepted): read-only git commands,
+              `reviewer-bash` is its old name, still accepted): read-only git commands (no wildcards, and no option that writes a file or
+              starts a program, #651; git still runs what the repository's own config names, such as a textconv in a plain `git diff`;
+              the known forms that print a file outside the work tree or an untracked one are denied too, as a guard against mistakes: a
+              deliberately built `git diff` can still print one;
+              only where the folder git starts in, `-C <path>` or else the cwd, has its own `.git`, so git can't pick up
+              the config of a bare repository laid out in the reviewed branch's files, and isn't written as a network path
+              (`//server/share`; a share behind a drive letter or a link isn't recognised),
               `uv run .github/scripts/project.py show <n> --json` (the issue, #640; only that command and the relative path, and only
               when the cwd is the root of CLAUDE_PROJECT_DIR's checkout, so the script comes from the checkout this guard comes from,
               not from another worktree; when that checkout is itself on the reviewed branch, both are that branch's), its fallback
@@ -58,6 +64,9 @@ from pathlib import Path
 from urllib.parse import unquote
 
 FALLBACK_ROOT = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2])
+# Windows starts a program named without a path from the starting process's current folder before PATH: a git.exe in a reviewed branch.
+# This variable turns that off for everything this hook starts (#651).
+os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 
 # Build inputs: a change here makes the fast tier worth running at the end of a turn.
 BUILD_INPUTS = ["src", "tests", "samples", "benchmarks", "Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props",
@@ -83,15 +92,34 @@ CODEQL_SKIP = 3  # codeql_local.py's exit codes: offline or no bundle for this O
 CODEQL_LOCKED = 4  # ... and another live run holds the worktree's CodeQL lock, so it didn't start (#614)
 MAX_GATE_BLOCKS = 3  # blocks of one agent before the gate lets it report whatever fails
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
-# A read-only agent's Bash (the reviewer, the designer): one read-only git command with no shell syntax and no option that writes (--output), or a GET of a dotnet/
-# file at a commit (a polyfill's source). SHELL_SYNTAX is anything that could chain, redirect or substitute.
-SHELL_SYNTAX = re.compile(r"""[;&|<>`$()\n\\{}'"]""")  # quotes too: --out''put is --output to git, but not to a text match
+# A read-only agent's Bash (the reviewer, the designer): one read-only git command with no shell syntax and no option that writes a file or starts a
+# program, or a GET of a dotnet/ file at a commit (a polyfill's source). SHELL_SYNTAX is anything that could chain, redirect or substitute.
+# Quotes too: --out''put is --output to git, but not to a text match. Wildcards too: Bash expands them after this check, so `git diff *`
+# passes --output=x to git when a file has that name (#651). Also a `~` that Bash expands to the home folder (~/x, a=~/x; not HEAD~1), and
+# control characters, which Bash can drop or read in another way than this check.
+SHELL_SYNTAX = re.compile(r"""[;&|<>`$()\\{}'"*?\[\]\x00-\x08\x0a-\x1f\x7f]|(?:^|[ \t=:])~""")
 # `git -C <path>` (a path without shell syntax or spaces) lets the agent read the branch in a worktree: its cwd is the main checkout.
-READ_ONLY_GIT = re.compile(r"^(?:git (?:-C (?!-)\S+ )?(?:diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame|branch --show-current)(?: |$)"
-                           r"|git (?:-C (?!-)\S+ )?fetch (?:origin|upstream)$)")
-# Options that write a file or run a configured program. Git accepts any unambiguous prefix of a long option, so a word that is a
+# The path counts only when it is a work tree's root (at_work_tree_root).
+# `branch --show-current` takes nothing after it: --no-show-current cancels it, and -D then deletes a branch.
+READ_ONLY_GIT = re.compile(r"^git (?:-C (?P<path>(?!-)\S+) )?"
+                           r"(?:(?P<command>diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame)(?: |$)"
+                           r"|(?:branch --show-current|fetch (?:origin|upstream))$)")
+# Options that write a file, start a program or print a file outside the work tree or an untracked one. They write: --output. They start: the diff, text conversion, smudge filter or merge driver (--remerge-diff, --diff-merges=remerge)
+# the config names, gpg (--show-signature), the manual's viewer or a browser (--help). They print: --no-index (git diff),
+# --contents and --ignore-revs-file (git blame; the second quotes the file's lines in its error). --stdin reads revisions and
+# paths this check doesn't see. Git accepts any unambiguous prefix of a long option, so a word that is a
 # prefix of one of these (--out, --ext) counts too.
-WRITING_OPTIONS = ("output", "ext-diff", "textconv")
+DENIED_OPTIONS = ("output", "ext-diff", "textconv", "filters", "remerge-diff", "diff-merges", "show-signature", "help",
+                  "no-index", "contents", "ignore-revs-file", "stdin")
+BLAME_REVS_FILE = re.compile(r"[ \t]-[A-Za-z]*S")  # git blame -S <file>, also behind other short options (-wS<file>): it prints the file's lines
+# git diff takes these for revisions, so one can stand for a blob (a tag of one), or reads the word after them as a revision even when it
+# starts with `-` (--end-of-options, --default); the commit check of diff_prints_other_files doesn't see either.
+DIFF_REVISION_OPTIONS = ("all", "branches", "tags", "remotes", "glob", "reflog", "indexed-objects", "alternate-refs", "bisect",
+                         "end-of-options", "default")
+# An absolute path, a drive or a `..` segment. Git for Windows takes any character before the colon for a drive, also two of two UTF-8 bytes.
+OUTSIDE = re.compile(r"^(?:/|(?:.|[^\x00-\x7f]{2}):)|(?:^|/)\.\.(?:/|$)")
+NETWORK_PATH = re.compile(r"[/\\]{2}")  # //server/share, also //wsl.localhost/<distro>
+SIGNATURE_FORMAT = re.compile(r"%[+-]?G")  # a --format placeholder that runs gpg (%G?, %GS), also with git's + or - modifier (%+G?)
 # The issue the agent reads itself: its fields, body and comments as JSON. The path is relative on purpose, and it counts only from the
 # root of CLAUDE_PROJECT_DIR's checkout (in_project_root): another worktree's script would be the code of the branch under review.
 ISSUE_SHOW = re.compile(r"^uv run \.github/scripts/project\.py show [0-9]+ --json(?: --repo \w[\w.-]*/[\w.-]+)?$")
@@ -425,14 +453,52 @@ def subagent_handback(event: dict) -> int:
     return done_gate(event, handback=True)
 
 
-def writes_or_runs(command: str) -> bool:
-    """True when a word of the command is (a prefix of) a long option that writes a file or runs a program; unparseable counts."""
+def has_option(command: str, options: tuple[str, ...]) -> bool:
+    """True when a word of the command is (a prefix of) one of the long options; unparseable counts."""
     try:
         words = shlex.split(command)
     except ValueError:
         return True
     names = [word[2:].split("=", 1)[0] for word in words if word.startswith("--") and len(word) > 2]
-    return any(option.startswith(name) for name in names for option in WRITING_OPTIONS)
+    return any(option.startswith(name) for name in names for option in options)
+
+
+def at_work_tree_root(folder: object) -> bool:
+    """True when `folder` is an absolute path with a `.git` of its own, so git started there uses that repository. In any other folder git
+    walks up and takes the first one laid out as a bare repository (HEAD, objects/, refs/), with a config that can name programs to run
+    (safe.bareRepository in git-config(1)). A branch can bring such a folder but no `.git`: git refuses to track or check out that name.
+    A network path is refused before anything opens it: the config there is another computer's, and even looking for `.git` contacts it."""
+    return (isinstance(folder, str) and not NETWORK_PATH.match(folder) and Path(folder).is_absolute()
+            and os.path.exists(os.path.join(folder, ".git")))
+
+
+def diff_prints_other_files(arguments: str, root: Path) -> bool:
+    """True when `git diff <arguments>` has a known form that prints a file outside the work tree or an untracked one. It is a guard against
+    mistakes, not a proof: a deliberately built command can still print such a file (#651). Git does so for two paths when one is outside
+    the work tree, or when it rejects the repository (another owner), and for one blob and one path, tracked or not
+    (`git diff HEAD:a.txt .env`). So no revision or path may point outside, and git must resolve HEAD and, next to a path or another
+    word, each word before `--` to a commit or a range of commits. A word with a colon names a blob or a folder, and it must not reach
+    that question: with a tracked file named `a.txt^{commit}`, git resolves `HEAD:a.txt^{commit}`."""
+    words = re.split(r"[ \t]+", arguments)  # as Bash splits them: no quotes here
+    dashes = words.index("--") if "--" in words else len(words)
+    revisions = [word for word in words[:dashes] if word and not word.startswith("-")]
+    paths = words[dashes + 1:]
+    if has_option(arguments, DIFF_REVISION_OPTIONS) or any(OUTSIDE.search(word) for word in revisions + paths):
+        return True
+    named = revisions if paths or len(revisions) > 1 else []
+    commits = ["HEAD", *(side or "HEAD" for word in named for side in re.split(r"\.\.\.?", word, maxsplit=1))]
+    return (any(commit.startswith("-") or ":" in commit for commit in commits)  # rev-parse would take a leading `-` for an option
+            or git(root, "rev-parse", *(f"{commit}^{{commit}}" for commit in commits), "--").returncode != 0)
+
+
+def is_read_only_git(command: str, cwd: object) -> bool:
+    match = READ_ONLY_GIT.match(command)
+    if match is None or SHELL_SYNTAX.search(command) or SIGNATURE_FORMAT.search(command) or has_option(command, DENIED_OPTIONS):
+        return False
+    folder = match["path"] or cwd
+    if not at_work_tree_root(folder) or (match["command"] == "blame" and BLAME_REVS_FILE.search(command)):
+        return False
+    return match["command"] != "diff" or not diff_prints_other_files(command[match.end():], Path(folder))
 
 
 def in_project_root(cwd: object) -> bool:
@@ -457,15 +523,14 @@ def read_only_bash(event: dict) -> int:
     """A read-only agent (the reviewer, the designer): pass one read-only git command, `project.py show <n> --json`, `gh issue view`,
     or a GET of a dotnet/ file or a docs page; deny the rest."""
     command = str((event.get("tool_input") or {}).get("command") or "").strip()
-    git_ok = bool(READ_ONLY_GIT.match(command)) and not SHELL_SYNTAX.search(command) and not writes_or_runs(command)
     url_ok = bool(RUNTIME_FILE.match(command) or DOC_PAGE.match(command)) and not has_dot_segment(command)
     show_ok = bool(ISSUE_SHOW.match(command)) and in_project_root(event.get("cwd"))
-    if git_ok or url_ok or show_ok or ISSUE_VIEW.match(command):
+    if is_read_only_git(command, event.get("cwd")) or url_ok or show_ok or ISSUE_VIEW.match(command):
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                                  "permissionDecisionReason": "a read-only command"}}))
         return 0
-    return deny("This agent is read-only: Bash runs only `git diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame`, "
-                "`git fetch origin|upstream`, each optionally after `git -C <path>` (no quotes or other shell syntax, no --output), `uv run .github/scripts/project.py show <n> --json [--repo <owner>/<name>]` (no other path, and only when your cwd is the root of the session's checkout; anywhere else read the issue with `gh issue view <n>` and `gh issue view <n> --comments`), `gh issue view <n> [--comments]`, and `curl -s` (or `-sL`) of `https://raw.githubusercontent.com/dotnet/<repo>/<40-hex commit>/<path>`, `https://code.claude.com/docs/<page>` or `https://learn.microsoft.com/<page>` (no `.` or `..` segment). "
+    return deny("This agent is read-only: Bash runs only `git diff|log|show|status|merge-base|rev-parse|rev-list|ls-files|ls-tree|cat-file|blame`, `git branch --show-current` and "
+                "`git fetch origin|upstream`, each optionally after `git -C <path>` (<path> is the absolute path of a work tree's root, the folder with `.git`, as C:/... on Windows, not on a network share; without -C your cwd must be such a root; no quotes, wildcards or other shell syntax: for a path pattern, name the folder, as in `git diff -- src`, or use Glob and Grep; no option that writes a file or starts a program, such as --output, --filters, --show-signature, --help or a %G format; and none that prints a file outside the work tree or an untracked one, such as --no-index, --contents, --ignore-revs-file or blame -S, or hides a revision, such as --stdin; in `git diff`, paths are relative and come after `--`, and next to a path or another revision each revision is a commit or a range of commits: `git diff HEAD -- src/A.cs`, `git diff A...B -- src`), `uv run .github/scripts/project.py show <n> --json [--repo <owner>/<name>]` (no other path, and only when your cwd is the root of the session's checkout; anywhere else read the issue with `gh issue view <n>` and `gh issue view <n> --comments`), `gh issue view <n> [--comments]`, and `curl -s` (or `-sL`) of `https://raw.githubusercontent.com/dotnet/<repo>/<40-hex commit>/<path>`, `https://code.claude.com/docs/<page>` or `https://learn.microsoft.com/<page>` (no `.` or `..` segment). "
                 "Use Read, Grep and Glob for files; report what needs more.")
 
 
