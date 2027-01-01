@@ -400,8 +400,9 @@ public sealed class WhiteListFlatFileDownloadClient
         IOpenUrzednikSpan traceSpan, CancellationToken cancellationToken)
     {
         var path = WorkFilePath(day, DayFileExtension);
-        // A delegate only when the options accept another layout: by default the decoder refuses one and nothing is allocated.
-        Action<string>? otherLayout = _acceptOtherArchiveLayouts ? refusal => LayoutAccepted(operation, day, traceSpan, refusal) : null;
+        // A delegate only when the options accept another layout: by default the decoder refuses one, and no delegate or closure is
+        // allocated (the lambda is in OtherLayout, so this method captures nothing).
+        var otherLayout = _acceptOtherArchiveLayouts ? OtherLayout(operation, day, traceSpan) : null;
         var decoded = await ArchiveDecoder.DecodeAsync(archive, path, day, DecoderSettings, Pipeline, otherLayout, cancellationToken).ConfigureAwait(false);
         if (decoded.IsSuccess)
         {
@@ -456,6 +457,11 @@ public sealed class WhiteListFlatFileDownloadClient
         traceSpan.RecordErrors(errors);
         return OpenUrzednikResult.Failure<WhiteListFlatFileDay>(errors);
     }
+
+    // The decoder's callback for an archive of another layout: in a method of its own, so only a call that accepts one allocates the
+    // closure over the operation, the day and the span.
+    private Action<string> OtherLayout(string operation, DateOnly day, IOpenUrzednikSpan traceSpan)
+        => refusal => LayoutAccepted(operation, day, traceSpan, refusal);
 
     // An archive of another layout than the ministry's, decoded because the options accept it (#576): logged while the operation's span
     // is current (ADR-0015), with the day, the operation and the rule it breaks.
