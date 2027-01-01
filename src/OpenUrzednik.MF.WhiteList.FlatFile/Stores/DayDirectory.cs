@@ -19,11 +19,13 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Stores;
 /// the thread pool, outside the lock of the mappings: concurrent lookups of the day wait for that one opening, lookups of other days
 /// don't wait at all. Then each lookup checks the blocks it reads the first time it reads them. A table that the header's checksum doesn't
 /// cover fails the opening, as any damaged header does; no check of the whole file is the fallback. A damaged file is
-/// handled as <see cref="WhiteListFlatFileDamagedDay"/> says; a damaged block found by a lookup fails only the lookups that read it with
-/// <see cref="WhiteListFlatFileDamagedDay.Keep"/>, and removes or quarantines the day with the other values.
+/// handled as <see cref="WhiteListFlatFileDamagedDay"/> says; a damaged block, or a prefix index that doesn't fit its list (#560), found
+/// by a lookup fails only the lookups that read it with <see cref="WhiteListFlatFileDamagedDay.Keep"/>, and removes or quarantines the day
+/// with the other values.
 /// </remarks>
 /// <param name="directory">The directory of the days.</param>
-/// <param name="damagedDay">What to do with a stored file that fails its check.</param>
+/// <param name="damagedDay">What to do with a stored file that fails its check, or whose prefix index a lookup finds not to fit its
+/// list.</param>
 /// <param name="logger">The logger of the damaged files.</param>
 /// <param name="readMethod">How the lookups read a day file (a defined value).</param>
 internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDamagedDay damagedDay, IOpenUrzednikLogger logger,
@@ -339,32 +341,46 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
         return OpenUrzednikResult.Success(info);
     }
 
-    // Looks the candidates up in a lease the lookup acquired, which it gives back. A damaged block fails only this lookup with
-    // WhiteListFlatFileDamagedDay.Keep; the other values remove or quarantine the day, which completes asynchronously. An answer known
-    // here completes at once, in a task the day's lookups share for the usual ones (DayLookup.Completed, #547).
+    // Looks the candidates up in a lease the lookup acquired, which it gives back. An answer known here completes at once, in a task the
+    // day's lookups share for the usual ones (DayLookup.Completed, #547).
     private Task<OpenUrzednikResult<WhiteListFlatFileMatch>> Find(DateOnly day, DayLease lease, IReadOnlyList<WhiteListFlatFileHash> hashes,
         CancellationToken cancellationToken)
     {
         var found = Find(lease, hashes);
-        var damagedBlock = found.IsFailure ? found.Errors[0] as WhiteListFlatFileBlockDamagedError : null;
-        return damagedBlock is null || damagedDay == WhiteListFlatFileDamagedDay.Keep
-            ? lease.Lookup.Completed(found)
-            : BlockDamagedAsync(day, lease, damagedBlock, cancellationToken);
+        return found.IsFailure ? LookupFailed(day, lease, found, cancellationToken) : lease.Lookup.Completed(found);
     }
 
-    // A damaged block a lookup found, with WhiteListFlatFileDamagedDay.Remove or Quarantine: the day's file is recorded as damaged and
-    // its lease retired, so later lookups of the day go through the opening, which tries only the rename again if this one fails; then
-    // the file is removed or quarantined as a damaged file found by the opening is.
-    private async Task<OpenUrzednikResult<WhiteListFlatFileMatch>> BlockDamagedAsync(DateOnly day, DayLease lease,
-        WhiteListFlatFileBlockDamagedError found, CancellationToken cancellationToken)
+    // A lookup that found a damaged block or a prefix index that doesn't fit its list (#560). The index is logged here, once per opened
+    // file; the block was logged when its check failed (BlockDamaged). Either fails only this lookup with
+    // WhiteListFlatFileDamagedDay.Keep; the other values remove or quarantine the day, which completes asynchronously.
+    private Task<OpenUrzednikResult<WhiteListFlatFileMatch>> LookupFailed(DateOnly day, DayLease lease,
+        in OpenUrzednikResult<WhiteListFlatFileMatch> found, CancellationToken cancellationToken)
+    {
+        var damagedBlock = found.Errors[0] as WhiteListFlatFileBlockDamagedError;
+        if (damagedBlock is null && lease.TryReportDamagedIndex())
+            FileDamaged(day, found.Errors[0]);
+        if (damagedDay == WhiteListFlatFileDamagedDay.Keep)
+            return lease.Lookup.Completed(found);
+
+        return LookupDamagedAsync(day, lease, damagedBlock is null ? found.Errors : [HandledBlock(damagedBlock)], cancellationToken);
+    }
+
+    // The error of a damaged block whose day the store takes out: the lookup's own message says that the day's other lookups still work.
+    private WhiteListFlatFileBlockDamagedError HandledBlock(WhiteListFlatFileBlockDamagedError found)
+        => new(damagedDay == WhiteListFlatFileDamagedDay.Remove
+                ? "A block of the hot store's day file doesn't match its checksum; the store removes the day."
+                : "A block of the hot store's day file doesn't match its checksum; the store quarantines the day.",
+            found.Offset);
+
+    // Damage a lookup found, with WhiteListFlatFileDamagedDay.Remove or Quarantine: the day's file is recorded as damaged and its lease
+    // retired, so later lookups of the day go through the opening, which tries only the rename again if this one fails; then the file is
+    // removed or quarantined as a damaged file found by the opening is.
+    private async Task<OpenUrzednikResult<WhiteListFlatFileMatch>> LookupDamagedAsync(DateOnly day, DayLease lease,
+        IReadOnlyList<OpenUrzednikError> errors, CancellationToken cancellationToken)
     {
         var lookup = (FileDayLookup)lease.Lookup;
         var identity = new FileIdentity(lookup.FileLength, lookup.LastWriteTimeUtc);
-        var damaged = new DamagedFile(identity, [new WhiteListFlatFileBlockDamagedError(
-            damagedDay == WhiteListFlatFileDamagedDay.Remove
-                ? "A block of the hot store's day file doesn't match its checksum; the store removes the day."
-                : "A block of the hot store's day file doesn't match its checksum; the store quarantines the day.",
-            found.Offset)]);
+        var damaged = new DamagedFile(identity, errors);
         lock (_opening)
         {
             _damaged[day.DayNumber] = damaged;
@@ -394,14 +410,19 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
     // day tries only the rename again (HandleDamagedAsync), without a new check or log.
     private async Task DamagedAsync(DateOnly day, DamagedFile damaged, CancellationToken cancellationToken)
     {
-        logger.Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.StoredDayDamaged, null,
-            "MF White List flat file of {date} in the disk store is damaged: {code}; handled by {damagedDay}",
-            "date", day.ToIso8601String(), "code", damaged.Errors[0].Code, "damagedDay", damagedDay);
+        FileDamaged(day, damaged.Errors[0]);
         _damaged[day.DayNumber] = damaged;
 
         // Stryker disable once Boolean : equivalent, a first mapping runs on the thread pool (Task.Run), where no SynchronizationContext is captured
         await HandleDamagedAsync(day, damaged.Identity, cancellationToken).ConfigureAwait(false);
     }
+
+    // A damaged file the opening found, or a prefix index that doesn't fit its list (LookupFailed), logged in the execution context of the
+    // lookup that started the opening or found the index first.
+    private void FileDamaged(DateOnly day, OpenUrzednikError error)
+        => logger.Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.StoredDayDamaged, null,
+            "MF White List flat file of {date} in the disk store is damaged: {code}; handled by {damagedDay}",
+            "date", day.ToIso8601String(), "code", error.Code, "damagedDay", damagedDay);
 
     // A damaged block the first lookup that read it found, logged once per block in that lookup's execution context.
     private void BlockDamaged(DateOnly day, long offset)

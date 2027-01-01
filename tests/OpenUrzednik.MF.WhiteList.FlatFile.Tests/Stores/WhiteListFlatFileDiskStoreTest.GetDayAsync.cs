@@ -26,15 +26,19 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     [Fact]
     public async Task GetDayAsync_FileReplacedByAnotherProcess_ReadsTheNewFile()
     {
-        // Arrange: the day is mapped, then another process replaces its file with one of other counts.
+        // Arrange: the day is mapped, then another process replaces its file with one of other counts. Both files have the same length,
+        // and two quick writes may get the same last write time, so the new file's time is set apart.
         var faker = NewFaker();
         var first = Hashes(faker, 1);
         var second = Hashes(faker, 3);
         var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(first, []));
         (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
         using var replacement = await SyntheticAsync(second, []);
-        File.Move(directory.File("20261212.bin"), Work.File("moved-away.bin"));
-        File.Copy(replacement.CurrentPath, directory.File("20261212.bin"));
+        var path = directory.File(SyntheticName);
+        var firstTime = File.GetLastWriteTimeUtc(path);
+        File.Move(path, Work.File("moved-away.bin"));
+        File.Copy(replacement.CurrentPath, path);
+        File.SetLastWriteTimeUtc(path, firstTime.AddMinutes(1));
 
         // Act
         var result = await store.GetDayAsync(SyntheticDay, Token);
@@ -69,16 +73,20 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     public async Task GetDayAsync_DayReplacedByASecondStore_ReadsTheNewDay()
     {
         // Arrange: the day is mapped and checked once more through its lease (#630), then a second store of the directory, as another
-        // process has, deletes it and imports a day of other counts.
+        // process has, deletes it and imports a day of other counts. Both files have the same length, and two quick writes may get the
+        // same last write time, so the new file's time is set apart.
         var faker = NewFaker();
         var first = Hashes(faker, 1);
         var second = Hashes(faker, 3);
         var (store, directory) = await DiskStoreWithAsync(await SyntheticAsync(first, []));
         (await FindAsync(store, SyntheticDay, first[0])).ShouldBe(WhiteListFlatFileMatch.Active(0));
         (await store.GetDayAsync(SyntheticDay, Token)).Value.ActiveCount.ShouldBe(1);
+        var path = directory.File(SyntheticName);
+        var firstTime = File.GetLastWriteTimeUtc(path);
         using var other = CreateDiskStore(directory);
         (await other.DeleteDayAsync(SyntheticDay, Token)).IsSuccess.ShouldBeTrue();
         (await other.ImportAsync(await SyntheticAsync(second, []), Token)).IsSuccess.ShouldBeTrue();
+        File.SetLastWriteTimeUtc(path, firstTime.AddMinutes(1));
 
         // Act
         var result = await store.GetDayAsync(SyntheticDay, Token);
