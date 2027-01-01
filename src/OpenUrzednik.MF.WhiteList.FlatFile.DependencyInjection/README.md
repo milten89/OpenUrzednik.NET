@@ -4,7 +4,7 @@
 
 > ⚠️ **Unofficial:** OpenUrzednik.NET is a community project. It is not affiliated with, authorized or endorsed by the Polish Ministry of Finance, the National Revenue Administration (KAS) or any other Polish public institution.
 
-> 🆕 **Not published yet:** the flat-file packages ship together in 2.0.0. Until then they aren't on nuget.org, so `dotnet add package` and the nuget.org links below don't work yet.
+> 🆕 **Not published yet:** the flat-file packages ship together in 2.0.0. Until then they aren't on nuget.org, so `dotnet add package` and the links to the flat-file packages on nuget.org don't work yet.
 
 Registers the MF White List flat file from [OpenUrzednik.MF.WhiteList.FlatFile](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile) in Microsoft.Extensions.DependencyInjection: the verifier, the download client on a named `HttpClient`, the refresher and the disk stores, with validated options, logging, tracing and metrics. Each store, the archive format and the retention policy can be replaced with one call.
 

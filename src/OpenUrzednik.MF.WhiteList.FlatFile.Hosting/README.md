@@ -4,7 +4,7 @@
 
 > ⚠️ **Unofficial:** OpenUrzednik.NET is a community project. It is not affiliated with, authorized or endorsed by the Polish Ministry of Finance, the National Revenue Administration (KAS) or any other Polish public institution.
 
-> 🆕 **Not published yet:** the flat-file packages ship together in 2.0.0. Until then they aren't on nuget.org, so `dotnet add package` and the nuget.org links below don't work yet.
+> 🆕 **Not published yet:** the flat-file packages ship together in 2.0.0. Until then they aren't on nuget.org, so `dotnet add package` and the links to the flat-file packages on nuget.org don't work yet.
 
 Keeps the MF White List flat file of [OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList.FlatFile.DependencyInjection) up to date in a .NET generic host: a hosted service brings each day into the hot store after the ministry publishes it (after midnight, Warsaw time), retries with backoff while it isn't there yet, and logs each attempt.
 

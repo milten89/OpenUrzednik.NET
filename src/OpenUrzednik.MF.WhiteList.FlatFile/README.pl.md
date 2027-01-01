@@ -4,7 +4,7 @@
 
 > ⚠️ **Projekt nieoficjalny:** OpenUrzednik.NET to projekt społecznościowy. Nie jest powiązany z Ministerstwem Finansów, Krajową Administracją Skarbową (KAS) ani z żadną inną polską instytucją publiczną i nie działa z ich upoważnienia.
 
-> 🆕 **Jeszcze nieopublikowany:** pakiety pliku płaskiego ukażą się razem w wersji 2.0.0. Do tego czasu nie ma ich w nuget.org, więc `dotnet add package` i odnośniki do nuget.org poniżej jeszcze nie działają.
+> 🆕 **Jeszcze nieopublikowany:** pakiety pliku płaskiego ukażą się razem w wersji 2.0.0. Do tego czasu nie ma ich w nuget.org, więc `dotnet add package` i odnośniki do tych pakietów w nuget.org jeszcze nie działają.
 
 Sprawdza NIP i numer rachunku bankowego w dziennym [pliku płaskim](https://www.gov.pl/web/kas/plik-plaski) **Białej Listy VAT** (Wykaz podatników VAT Ministerstwa Finansów, archiwum 7z) bez wywoływania API. Do odczytu archiwum używa biblioteki [SharpCompress](https://github.com/adamhathcock/sharpcompress), a modele bierze z pakietu [OpenUrzednik.MF.WhiteList](https://www.nuget.org/packages/OpenUrzednik.MF.WhiteList).
 
