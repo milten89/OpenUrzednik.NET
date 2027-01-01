@@ -366,3 +366,20 @@ override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext.Ge
 override OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext.ToString() -> string!
 static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext.operator !=(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext? left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext? right) -> bool
 static OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext.operator ==(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext? left, OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRetentionContext? right) -> bool
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileDamageSource
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileDamageSource.DayDamaged -> System.EventHandler<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayDamagedEventArgs!>?
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileRefresher.RepairAsync(System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult!>>!
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileReplaceableStore
+OpenUrzednik.MF.WhiteList.FlatFile.IWhiteListFlatFileReplaceableStore.ReplaceAsync(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay! day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayDamagedEventArgs
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayDamagedEventArgs.Day.get -> System.DateTime
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayDamagedEventArgs.Error.get -> OpenUrzednik.Core.Errors.OpenUrzednikError!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayDamagedEventArgs.WhiteListFlatFileDayDamagedEventArgs(System.DateTime day, OpenUrzednik.Core.Errors.OpenUrzednikError! error) -> void
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.DayDamaged -> System.EventHandler<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDayDamagedEventArgs!>?
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDiskStore.ReplaceAsync(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay! day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileMemoryStore.ReplaceAsync(OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileDay! day, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult>!
+OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefresher.RepairAsync(System.DateTime date, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<OpenUrzednik.Core.OpenUrzednikResult<OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileRefreshResult!>>!
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RepairSucceeded = 2012 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RepairAttemptFailed = 2013 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RepairFileSystemFailed = 2014 -> int
+const OpenUrzednik.MF.WhiteList.FlatFile.WhiteListFlatFileLogEvents.RepairGaveUp = 2015 -> int

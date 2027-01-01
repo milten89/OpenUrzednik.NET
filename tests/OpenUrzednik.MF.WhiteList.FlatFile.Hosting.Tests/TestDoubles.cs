@@ -7,7 +7,7 @@ using OpenUrzednik.TestCommon;
 
 namespace OpenUrzednik.MF.WhiteList.FlatFile.Hosting.Tests;
 
-/// <summary>One call of <see cref="ScriptedRefresher"/>: the day asked for, and the result the test gives it.</summary>
+/// <summary>One refresh or repair asked of <see cref="ScriptedRefresher"/>: the day asked for, and the result the test gives it.</summary>
 internal sealed class RefreshCall(DateTime date, CancellationToken cancellationToken)
 {
     private readonly TaskCompletionSource<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> _result =
@@ -30,26 +30,35 @@ internal sealed class RefreshCall(DateTime date, CancellationToken cancellationT
 }
 
 /// <summary>
-/// A refresher whose every <see cref="RefreshAsync(DateTime, CancellationToken)"/> call waits for the test's answer; a cancelled token
-/// cancels the call, as the real refresher's does.
+/// A refresher whose every <see cref="RefreshAsync(DateTime, CancellationToken)"/> and <see cref="RepairAsync"/> call waits for the test's
+/// answer; a cancelled token cancels the call, as the real refresher's does.
 /// </summary>
 internal sealed class ScriptedRefresher : IWhiteListFlatFileRefresher
 {
     public Signals<RefreshCall> Calls { get; } = new();
 
+    public Signals<RefreshCall> Repairs { get; } = new();
+
     public Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RefreshAsync(CancellationToken cancellationToken = default)
         => throw new NotSupportedException("The daily refresh asks for its own date.");
 
     public Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RefreshAsync(DateTime date, CancellationToken cancellationToken = default)
+        => Ask(Calls, date, cancellationToken);
+
+    public Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RestoreAsync(DateTime date, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException("The hosted services never restore.");
+
+    public Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RepairAsync(DateTime date, CancellationToken cancellationToken = default)
+        => Ask(Repairs, date, cancellationToken);
+
+    private static Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> Ask(Signals<RefreshCall> calls, DateTime date,
+        CancellationToken cancellationToken)
     {
         var call = new RefreshCall(date, cancellationToken);
         cancellationToken.Register(call.Cancel);
-        Calls.Add(call);
+        calls.Add(call);
         return call.Result;
     }
-
-    public Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RestoreAsync(DateTime date, CancellationToken cancellationToken = default)
-        => throw new NotSupportedException("The daily refresh never restores.");
 }
 
 /// <summary>A refresher resolved per scope, which forwards to the scripted one and counts its disposals.</summary>
@@ -63,6 +72,9 @@ internal sealed class DisposableRefresher(ScriptedRefresher inner, Action dispos
 
     public Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RestoreAsync(DateTime date, CancellationToken cancellationToken = default)
         => inner.RestoreAsync(date, cancellationToken);
+
+    public Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RepairAsync(DateTime date, CancellationToken cancellationToken = default)
+        => inner.RepairAsync(date, cancellationToken);
 
     public void Dispose() => disposed();
 }
@@ -80,24 +92,28 @@ internal sealed class AsyncDisposedRefresher(Task disposal) : IWhiteListFlatFile
         => Task.FromResult(OpenUrzednikResult.Success(TestResults.Refreshed(date, WhiteListFlatFileRefreshSource.Download, deletedDays: 0)));
 
     public Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RestoreAsync(DateTime date, CancellationToken cancellationToken = default)
-        => throw new NotSupportedException("The daily refresh never restores.");
+        => throw new NotSupportedException("The hosted services never restore.");
+
+    public Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RepairAsync(DateTime date, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException("The daily refresh never repairs.");
 
     public ValueTask DisposeAsync() => new(disposal);
 }
 
 /// <summary>
 /// A scope factory over a service provider that implements only <see cref="IServiceProvider"/>, as a container without keyed services
-/// does: it hands out <paramref name="refresher"/> for the unkeyed <see cref="IWhiteListFlatFileRefresher"/> and nothing else.
+/// does: it hands out <paramref name="refresher"/> and <paramref name="store"/> for their unkeyed interfaces and nothing else.
 /// </summary>
-internal sealed class UnkeyedScopeFactory(IWhiteListFlatFileRefresher refresher) : IServiceScopeFactory
+internal sealed class UnkeyedScopeFactory(IWhiteListFlatFileRefresher refresher, IWhiteListFlatFileStore? store = null) : IServiceScopeFactory
 {
-    public IServiceScope CreateScope() => new Scope(refresher);
+    public IServiceScope CreateScope() => new Scope(refresher, store);
 
-    private sealed class Scope(IWhiteListFlatFileRefresher refresher) : IServiceScope, IServiceProvider
+    private sealed class Scope(IWhiteListFlatFileRefresher refresher, IWhiteListFlatFileStore? store) : IServiceScope, IServiceProvider
     {
         public IServiceProvider ServiceProvider => this;
 
-        public object? GetService(Type serviceType) => serviceType == typeof(IWhiteListFlatFileRefresher) ? refresher : null;
+        public object? GetService(Type serviceType)
+            => serviceType == typeof(IWhiteListFlatFileRefresher) ? refresher : serviceType == typeof(IWhiteListFlatFileStore) ? store : null;
 
         public void Dispose()
         {
@@ -109,7 +125,10 @@ internal sealed class UnkeyedScopeFactory(IWhiteListFlatFileRefresher refresher)
 internal sealed record LoggedEntry(OpenUrzednikLogLevel Level, OpenUrzednikEventId EventId, Exception? Exception, string Template,
     IReadOnlyDictionary<string, object?> Values);
 
-/// <summary>A logger that keeps every entry with its named values, every level enabled.</summary>
+/// <summary>
+/// A logger that keeps every entry with its named values, every level enabled, and hands each to the test as it is written
+/// (<see cref="Written"/>).
+/// </summary>
 internal sealed class RecordingLogger : IOpenUrzednikLogger
 {
     private readonly object _gate = new();
@@ -123,6 +142,8 @@ internal sealed class RecordingLogger : IOpenUrzednikLogger
                 return [.. _entries];
         }
     }
+
+    public Signals<LoggedEntry> Written { get; } = new();
 
     public bool IsEnabled(OpenUrzednikLogLevel level) => true;
 
@@ -151,8 +172,11 @@ internal sealed class RecordingLogger : IOpenUrzednikLogger
         foreach (var value in values)
             byName.Add(value.Key, value.Value);
 
+        var entry = new LoggedEntry(level, eventId, exception, template, byName);
         lock (_gate)
-            _entries.Add(new LoggedEntry(level, eventId, exception, template, byName));
+            _entries.Add(entry);
+
+        Written.Add(entry);
     }
 }
 

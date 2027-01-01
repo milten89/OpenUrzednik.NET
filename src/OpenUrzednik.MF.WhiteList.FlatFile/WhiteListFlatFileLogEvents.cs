@@ -2,7 +2,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
 /// The ids of the log events the MF White List flat-file package and its hosting package (<c>OpenUrzednik.MF.WhiteList.FlatFile.Hosting</c>,
-/// 2007–2010) write (ADR-0025). Each event's name is the name of its constant,
+/// 2007–2010 and 2012–2015) write (ADR-0025). Each event's name is the name of its constant,
 /// e.g. <c>EventId(1001, "RequestTimedOut")</c> in Microsoft.Extensions.Logging.
 /// </summary>
 /// <remarks>
@@ -153,4 +153,30 @@ public static class WhiteListFlatFileLogEvents
     /// or <c>previous_archive</c>) and the number of damaged blocks are logged.
     /// </summary>
     public const int DamagedDayImported = 2011;
+
+    /// <summary>
+    /// The automatic repair of the hosting package (<c>OpenUrzednik.MF.WhiteList.FlatFile.Hosting</c>) replaced a day the hot store reported
+    /// as damaged (#554). Information. Only the day, the attempt, where the day came from (<c>archive</c>, <c>download</c>,
+    /// <c>previous_archive</c> or <c>ministry_archive</c>) and the day's numbers of active and exempt entries are logged.
+    /// </summary>
+    public const int RepairSucceeded = 2012;
+
+    /// <summary>
+    /// An attempt of the automatic repair returned an error; the hot store keeps the damaged day. Warning. Only the day, the attempt, the
+    /// error code and the time of the next attempt (UTC; <c>none</c> after the last one) are logged.
+    /// </summary>
+    public const int RepairAttemptFailed = 2013;
+
+    /// <summary>
+    /// An attempt of the automatic repair failed on the local file system (an <see cref="IOException"/> or an
+    /// <see cref="UnauthorizedAccessException"/>, e.g. a full disk); the hot store keeps the damaged day. Warning, with the exception. Only
+    /// the day, the attempt and the time of the next attempt (UTC; <c>none</c> after the last one) are logged besides it.
+    /// </summary>
+    public const int RepairFileSystemFailed = 2014;
+
+    /// <summary>
+    /// The automatic repair used up its attempts for a damaged day and forgot it: the day stays damaged until the store reports another
+    /// damage of it, or the app repairs it. Error. Only the day and the number of attempts are logged.
+    /// </summary>
+    public const int RepairGaveUp = 2015;
 }
