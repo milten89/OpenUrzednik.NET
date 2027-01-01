@@ -77,7 +77,7 @@ jobs:
       run: python3 .github/scripts/analyzer_globalconfig.py --check
 
     # A release or hotfix PR into main, or a hotfix PR into a support branch release/N.x (ADR-0008), must bring its release
-    # notes; nuget-release.yml checks the same before publishing.
+    # notes, finished: no draft line (/release-notes, section 4). nuget-release.yml checks the same before publishing.
     - name: Check the release notes
       if: ${{ matrix.tfm == 'net10.0' && github.event_name == 'pull_request' && (github.base_ref == 'main' || (startsWith(github.base_ref, 'release/') && endsWith(github.base_ref, '.x'))) }}
       run: |
@@ -89,6 +89,10 @@ jobs:
         notes="docs/release-notes/v$version.md"
         if [ ! -f "$notes" ] || ! grep -q '[^[:space:]]' "$notes"; then
           echo "::error::$notes is missing or empty. Run /release-notes on this branch and commit the file."
+          exit 1
+        fi
+        if grep -qxF '> **Draft:** the release PR completes these notes and removes this line.' "$notes"; then
+          echo "::error::$notes is still a draft. Run /release-notes on this branch to complete it, remove the line starting with '> **Draft:**' and commit the file."
           exit 1
         fi
 

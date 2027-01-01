@@ -196,7 +196,7 @@ gh project field-list 2 --owner milten89
 gh api graphql -f query='query{user(login:"milten89"){projectV2(number:2){views(first:20){nodes{name layout filter groupByFields(first:5){nodes{... on ProjectV2FieldCommon{name}}} verticalGroupByFields(first:5){nodes{... on ProjectV2FieldCommon{name}}} sortByFields(first:5){nodes{direction field{... on ProjectV2FieldCommon{name}}}}}} workflows(first:20){nodes{name enabled}}}}}'
 ```
 
-Reading or changing the project needs the `project` scope on the `gh` token (`gh auth refresh -s project`). Agents read and set an issue's project and issue fields with `.github/scripts/project.py` (`ready`, `list`, `show`, `start`, `status`, `triage`, `new`, `note`; `/start-issue` and `/triage`), which looks every id up by name, refuses a `maintainer-only` or closed issue and Status `Done`, and prints the mutations with `--dry-run`.
+Reading or changing the project needs the `project` scope on the `gh` token (`gh auth refresh -s project`). Agents read and set an issue's project and issue fields with `.github/scripts/project.py` (`ready`, `list`, `show`, `start`, `status`, `triage`, `new`, `note`; `/start-issue` and `/triage`), which looks every id up by name, refuses a `maintainer-only` or closed issue, Status `Done`, and `In progress` while 3 other issues hold a slot (`/start-issue`), and prints the mutations with `--dry-run`.
 
 ### Fields
 
@@ -247,6 +247,8 @@ Set in the web UI (project → ⋯ → Workflows). The Free plan allows one auto
 | Auto-add sub-issues to project | On (default) |
 | Code changes requested, Code review approved | Off |
 
+"Pull request linked to issue" sets `In progress` itself, without `project.py`'s check that one of the 3 slots is free (`/start-issue`).
+
 ### Intake
 
-Issues (from the forms, or opened by agents) arrive through auto-add with Status `Triage`. PRs, Dependabot's included, are added without a Status and show in the Review queue view. Security reports never arrive (they stay private, see `SECURITY.md`). The maintainer, or an agent with the `/triage` skill and the maintainer's approval of its proposal, sets the issue type, labels and the project fields, puts an Urgent or High bug into the next milestone, and moves provider proposals to `Backlog` with Priority Low. Only the maintainer decides that an issue moves to `Ready`.
+Issues (from the forms, or opened by agents) arrive through auto-add with Status `Triage`. PRs, Dependabot's included, are added without a Status and show in the Review queue view. Security reports never arrive (they stay private, see `SECURITY.md`). The maintainer, or an agent with the `/triage` skill and the maintainer's approval of its proposal, sets the issue type, labels and the project fields, puts an Urgent or High bug into the next milestone, and moves provider proposals to `Backlog` with Priority Low. Only the maintainer decides that an issue moves to `Ready`. An agent sets it without asking in two cases, where the maintainer has decided already: an issue opened for work the maintainer asked for (`/triage`), and an issue whose benchmark is prepared and waits for a free machine, which goes back to `Ready` (`/start-issue`).
