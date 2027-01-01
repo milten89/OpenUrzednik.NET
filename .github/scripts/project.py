@@ -5,10 +5,11 @@
 
 Usage (from anywhere in the repository; needs gh, signed in with the `project` scope: `gh auth refresh -s project`):
     uv run .github/scripts/project.py show <n>              # type, Priority, Effort, Seq, Status, labels, milestone, parent, blockers
+    uv run .github/scripts/project.py show <n> --json       # the same as one JSON object, with the author, body and every comment
     uv run .github/scripts/project.py ready                 # Ready issues without maintainer-only, by Priority, then Seq; open blockers
     uv run .github/scripts/project.py list [--status S]... [--all]   # open issues by Seq; with Triage or no --status also those
                                                             # without a Status or outside the project; --all keeps maintainer-only
-    uv run .github/scripts/project.py start <n>             # Status In progress; refused unless Ready and unblocked
+    uv run .github/scripts/project.py start <n>             # Status In progress; refused unless Ready, unblocked and a slot is free
     uv run .github/scripts/project.py status <n> <Status>   # any Status, e.g. Backlog
     uv run .github/scripts/project.py triage <n> [--type T] [--priority P] [--effort E] [--target-date YYYY-MM-DD] [--seq 631.3]
                                              [--label L]... [--remove-label L]... [--parent <n>] [--milestone <title>] [--status S]
@@ -29,11 +30,24 @@ the issue.
 Refused, before anything is written: an issue labelled maintainer-only (every command that writes), a closed issue (triage, start,
 status), Status Done (a merged PR's Closes line closes the issue; the maintainer sets Done by hand), and `start` of an issue whose
 Status isn't Ready or that an open issue blocks (when the maintainer decides it starts anyway, `status <n> "In progress"` is their
-override).
+override; the limit below still applies to it).
+At most MAX_IN_PROGRESS issues hold a slot: an issue with Status In progress holds one until an open PR that closes it isn't a draft,
+doesn't conflict with its base (not known yet, GitHub's UNKNOWN, counts as a conflict), has every check in and passed (or skipped;
+pr_status.py's Checks.green) and has no open code-scanning alert, CodeQL's or zizmor's (pr_status.py's read_alerts; alerts that can't be
+read count as open), which is when the PR is ready for the maintainer. A conflict or an alert that comes later takes the slot again. GitHub
+links only a PR into the default branch by its `Closes` line, so the issue of a PR into main or release/N.x keeps its slot until the
+maintainer changes its Status or links the PR to it by hand. With every slot taken, `start` refuses, and so does any other command that
+would set In progress (`status`, `triage`, `new`), also on a dry run; the refusal lists the issues that hold a slot and why. An issue that
+is In progress already isn't checked again. Every issue in the project counts, closed ones and other repositories' too, except those
+labelled maintainer-only (the maintainer's own tasks). When the items or a PR can't be read, nothing is set (exit 3); when a PR's checks or
+alerts can't be read, its issue counts. Lifting the limit is the maintainer's: no option does it.
 `list` reads every item of the project (and, with Triage or no --status, every open issue of the repository) page by page, and
 filters them itself (open, this repository, the Status, maintainer-only), so the project's size or GitHub's search can't drop an
 issue from it; a last line names the closed issues of the Statuses asked for whose Status isn't Done. Labels and open milestones
 are read past their first 100 too.
+`show --json` is for agents: it prints only the JSON, after everything is read, so a failure leaves stdout empty. Every key is always
+there (null, "", [] or {} when the issue has no such value; an author is null when the account is deleted), `date` is when the issue or
+the comment was created, and `otherFields` holds the issue fields other than Priority and Effort, by name.
 Exit codes: 0 done, 1 refused or a value didn't hold, 2 a usage error (also an unknown name or an unreadable file), 3 gh failed.
 """
 
@@ -63,6 +77,7 @@ EFFORT_FIELD = "Effort"
 IN_PROGRESS = "In progress"
 READY = "Ready"
 DONE = "Done"
+MAX_IN_PROGRESS = 3  # the maintainer's limit (#640)
 TRIAGE = "Triage"
 TARGET_DATE_FIELD = "Target date"
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -101,7 +116,8 @@ class UsageError(Exception):
 OPERATION = re.compile(r"^\s*(?:query|mutation)\s+(\w+)")
 
 ISSUE_QUERY = """query Issue($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
-  issue(number: $number) { id number title url state issueType { name } labels(first: 100) { nodes { name } } milestone { title }
+  issue(number: $number) { id number title url state author { login } createdAt body
+    issueType { name } labels(first: 100) { nodes { name } } milestone { title }
     parent { number title state } blockedBy(first: 50) { nodes { number title state } }
     issueFieldValues(first: 20) { nodes {
       ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } }
@@ -110,6 +126,11 @@ ISSUE_QUERY = """query Issue($owner: String!, $name: String!, $number: Int!) { r
       fieldValues(first: 30) { nodes {
         ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2FieldCommon { name } } }
         ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { name } } } } } } } } } }"""
+
+# GitHub returns the comments oldest first.
+COMMENTS_QUERY = """query Comments($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) {
+  issue(number: $number) { comments(first: 100, after: $after) { pageInfo { hasNextPage endCursor }
+    nodes { author { login } createdAt body } } } } }"""
 
 ISSUE_ID_QUERY = """query IssueId($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
   issue(number: $number) { id number } } }"""
@@ -153,6 +174,11 @@ ITEMS_QUERY = """query Items($login: String!, $number: Int!, $after: String) { r
       fieldValues(first: 30) { nodes {
         ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2FieldCommon { name } } }
         ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { name } } } } } } } } } } }"""
+
+# The PRs whose merge closes the issue. GitHub links only a PR into the default branch by its `Closes` line.
+CLOSING_PRS_QUERY = """query ClosingPrs($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) {
+  issue(number: $number) { closedByPullRequestsReferences(first: 50, after: $after, includeClosedPrs: false) {
+    pageInfo { hasNextPage endCursor } nodes { number state isDraft repository { nameWithOwner } } } } } }"""
 
 OPEN_ISSUES_QUERY = """query OpenIssues($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {
   issues(first: 100, after: $after, states: OPEN) {
@@ -326,6 +352,9 @@ class Issue:
     title: str = ""
     url: str = ""
     state: str = "OPEN"
+    author: str | None = None
+    date: str = ""
+    body: str = ""
     type: str | None = None
     labels: list[str] = field(default_factory=list)
     milestone: str | None = None
@@ -344,12 +373,17 @@ class Issue:
         return any(label.casefold() == name.casefold() for label in self.labels)
 
 
-def read_issue(repo: Repo, project: tuple[str, int], number: int) -> Issue:
-    data = graphql(ISSUE_QUERY, {"owner": repo.owner, "name": repo.name, "number": number})
+def issue_node(data: dict[str, Any], repo: Repo, number: int) -> dict[str, Any]:
     node = repository(data, repo).get("issue")
     if not node:
         raise UsageError(f"no issue #{number} in {repo.full}")
+    return node
+
+
+def read_issue(repo: Repo, project: tuple[str, int], number: int) -> Issue:
+    node = issue_node(graphql(ISSUE_QUERY, {"owner": repo.owner, "name": repo.name, "number": number}), repo, number)
     issue = Issue(number=node["number"], id=node["id"], title=node["title"], url=node["url"], state=node["state"],
+                  author=(node.get("author") or {}).get("login"), date=node["createdAt"], body=node["body"],
                   type=(node.get("issueType") or {}).get("name"), labels=[n["name"] for n in node["labels"]["nodes"]],
                   milestone=(node.get("milestone") or {}).get("title"), parent=node.get("parent"),
                   blockers=list(node["blockedBy"]["nodes"]))
@@ -370,10 +404,14 @@ def read_issue(repo: Repo, project: tuple[str, int], number: int) -> Issue:
 
 
 def issue_id(repo: Repo, number: int) -> str:
-    node = repository(graphql(ISSUE_ID_QUERY, {"owner": repo.owner, "name": repo.name, "number": number}), repo).get("issue")
-    if not node:
-        raise UsageError(f"no issue #{number} in {repo.full}")
-    return node["id"]
+    return issue_node(graphql(ISSUE_ID_QUERY, {"owner": repo.owner, "name": repo.name, "number": number}), repo, number)["id"]
+
+
+def read_comments(repo: Repo, number: int) -> list[dict[str, Any]]:
+    """Every comment of the issue, oldest first."""
+    nodes = pages(COMMENTS_QUERY, {"owner": repo.owner, "name": repo.name, "number": number},
+                  lambda data: issue_node(data, repo, number)["comments"])
+    return [{"author": (n.get("author") or {}).get("login"), "date": n["createdAt"], "body": n["body"]} for n in nodes]
 
 
 # ---------- output ----------
@@ -388,16 +426,31 @@ def issue_ref(item: dict[str, Any] | None) -> str:
     return f"#{item['number']} ({str(item.get('state', '?')).lower()})" if item else "-"
 
 
+def other_fields(issue: Issue) -> dict[str, str]:
+    """The issue fields other than Priority and Effort (Target date): name -> value."""
+    return {name: value for name, value in issue.fields.items() if name not in (PRIORITY_FIELD, EFFORT_FIELD)}
+
+
 def print_issue(issue: Issue) -> None:
     print(f"#{issue.number} {issue.title} ({issue.state.lower()})")
     print(f"  {issue.url}")
-    extra = "".join(f" · {name} {value}" for name, value in issue.fields.items() if name not in (PRIORITY_FIELD, EFFORT_FIELD))
+    extra = "".join(f" · {name} {value}" for name, value in other_fields(issue).items())
     print(f"  type {issue.type or '-'} · {PRIORITY_FIELD} {issue.fields.get(PRIORITY_FIELD, '-')} · {EFFORT_FIELD} "
           f"{issue.fields.get(EFFORT_FIELD, '-')}{extra} · {SEQ_FIELD} {seq_text(issue.seq)} · {STATUS_FIELD} "
           f"{issue.status or '-'}{'' if issue.item_id else ' (not in the project)'}")
     blockers = ", ".join(issue_ref(b) for b in issue.blockers) or "-"
     print(f"  labels {', '.join(issue.labels) or '-'} · milestone {issue.milestone or '-'} · parent {issue_ref(issue.parent)}"
           f" · blocked by {blockers}")
+
+
+def issue_json(issue: Issue, comments: list[dict[str, Any]]) -> str:
+    """What print_issue prints, and the author, date, body and comments, as one JSON object."""
+    return json.dumps({
+        "number": issue.number, "title": issue.title, "url": issue.url, "state": issue.state, "author": issue.author, "date": issue.date,
+        "type": issue.type, "priority": issue.fields.get(PRIORITY_FIELD), "effort": issue.fields.get(EFFORT_FIELD),
+        "otherFields": other_fields(issue), "seq": issue.seq, "status": issue.status, "inProject": issue.item_id is not None,
+        "labels": issue.labels, "milestone": issue.milestone, "parent": issue.parent, "blockers": issue.blockers,
+        "body": issue.body, "comments": comments}, ensure_ascii=False, indent=2)
 
 
 def single_selects(content: dict[str, Any]) -> dict[str, str]:
@@ -614,8 +667,83 @@ class Context:
         return project["items"]
 
 
+def item_status(node: dict[str, Any]) -> str | None:
+    """A project item's Status, from a node of an item query."""
+    return next((v.get("name") for v in node["fieldValues"]["nodes"] if v and (v.get("field") or {}).get("name") == STATUS_FIELD), None)
+
+
+def is_maintainer_only(content: dict[str, Any]) -> bool:
+    return any(label["name"].casefold() == MAINTAINER_ONLY.casefold() for label in content["labels"]["nodes"])
+
+
+def slot_reason(content: dict[str, Any]) -> str | None:
+    """Why an In progress issue holds a slot, or None when a PR that closes it is ready for the maintainer: open, not a draft, without
+    a conflict with its base, green, without an open code-scanning alert."""
+    owner, _, name = content["repository"]["nameWithOwner"].partition("/")
+    repo, number = Repo(owner, name), content["number"]
+    reasons: list[str] = []
+    for pr in pages(CLOSING_PRS_QUERY, {"owner": owner, "name": name, "number": number},
+                    lambda data: issue_node(data, repo, number)["closedByPullRequestsReferences"]):
+        if pr["state"] != "OPEN":
+            continue
+        if pr["isDraft"]:
+            reasons.append(f"PR #{pr['number']} is a draft")
+            continue
+        where = (str(pr["number"]), pr["repository"]["nameWithOwner"])
+        details = pr_status.read_pr(*where)
+        if pr_status.conflicts(details):
+            reasons.append(f"PR #{pr['number']} conflicts with {details.get('baseRefName') or 'its base'}")
+            continue
+        if details.get("mergeable") != "MERGEABLE":  # UNKNOWN: GitHub works it out after a push to either branch, when it is asked
+            reasons.append(f"GitHub doesn't know yet whether PR #{pr['number']} conflicts with its base (try again in a minute)")
+            continue
+        checks = pr_status.read_checks(*where)
+        if not checks.green:
+            reasons.append(f"PR #{pr['number']} isn't green: {checks.progress()}")
+            continue
+        try:
+            alerts = pr_status.read_alerts(*where)
+        except GhError as error:
+            reasons.append(f"PR #{pr['number']}'s code-scanning alerts can't be read: {error}")
+            continue
+        if not alerts:
+            return None
+        reasons.append(f"PR #{pr['number']} has {len(alerts)} open code-scanning alert(s)")
+    return "; ".join(reasons) or "no open PR closes it"
+
+
+def refuse_over_limit(ctx: Context, wanted: str | None, current: str | None = None) -> None:
+    """Refuses to set In progress while MAX_IN_PROGRESS issues hold a slot; an issue already In progress (`current`) has its own."""
+    if not wanted:
+        return
+    assert ctx.project.status is not None
+    wanted = ctx.project.status.pick(wanted)[0]
+    if wanted != IN_PROGRESS or current == IN_PROGRESS:
+        return
+    variables = {"login": ctx.project.owner, "number": ctx.project.number}
+    items = [node.get("content") for node in pages(ITEMS_QUERY, variables, ctx.project_items) if item_status(node) == IN_PROGRESS]
+    # null is an item the token can't see: it may be an issue, so it counts. {} is a pull request or a draft issue.
+    items = [content for content in items
+             if content is None or ("number" in content and not is_maintainer_only(content))]
+    if len(items) < MAX_IN_PROGRESS:
+        return
+    held: list[str] = []
+    for content in items:
+        reason = slot_reason(content) if content else "gh can't see this item"
+        if reason:
+            held.append(f"  {issue_ref(content)} {content['title'] if content else ''}: {reason}")
+    if len(held) >= MAX_IN_PROGRESS:
+        raise Refused(f"{len(held)} issues {IN_PROGRESS} hold a slot, and the limit is {MAX_IN_PROGRESS}:\n" + "\n".join(held)
+                      + "\nA slot is free once an issue's PR is open, not a draft, without conflicts, green and without open "
+                      "code-scanning alerts; only the maintainer lifts the limit")
+
+
 def cmd_show(args: argparse.Namespace, ctx: Context) -> int:
-    print_issue(read_issue(ctx.repo, (ctx.project.owner, ctx.project.number), args.number))
+    issue = read_issue(ctx.repo, (ctx.project.owner, ctx.project.number), args.number)
+    if args.json:
+        print(issue_json(issue, read_comments(ctx.repo, args.number)))
+    else:
+        print_issue(issue)
     return 0
 
 
@@ -630,9 +758,8 @@ def cmd_ready(args: argparse.Namespace, ctx: Context) -> int:
         values = [v for v in node["fieldValues"]["nodes"] if v]
         # The item query filters on these too; checked again here, so a change of the query (or of GitHub's search) can't
         # list a closed, maintainer-only or not-Ready issue as one to start.
-        status = next((v.get("name") for v in values if (v.get("field") or {}).get("name") == STATUS_FIELD), None)
-        labels = [label["name"].casefold() for label in content["labels"]["nodes"]]
-        if content.get("state") != "OPEN" or status != READY or MAINTAINER_ONLY.casefold() in labels:
+        status = item_status(node)
+        if content.get("state") != "OPEN" or status != READY or is_maintainer_only(content):
             continue
         seq = next((v["number"] for v in values if (v.get("field") or {}).get("name") == SEQ_FIELD), None)
         priority = next((v["issueFieldValue"]["name"] for v in values if v.get("issueFieldValue")
@@ -660,7 +787,7 @@ def cmd_list(args: argparse.Namespace, ctx: Context) -> int:
     untriaged = not statuses or TRIAGE in statuses
 
     def shown(content: dict[str, Any]) -> bool:
-        return args.all or not any(n["name"].casefold() == MAINTAINER_ONLY.casefold() for n in content["labels"]["nodes"])
+        return args.all or not is_maintainer_only(content)
 
     def wanted(content: dict[str, Any]) -> bool:
         return content.get("state") == "OPEN" and shown(content)
@@ -675,7 +802,7 @@ def cmd_list(args: argparse.Namespace, ctx: Context) -> int:
             continue
         in_project.add(content["number"])
         values = [v for v in node["fieldValues"]["nodes"] if v]
-        status = next((v.get("name") for v in values if (v.get("field") or {}).get("name") == STATUS_FIELD), None)
+        status = item_status(node)
         if statuses and status not in statuses and not (status is None and untriaged):
             continue
         if content.get("state") != "OPEN":
@@ -717,6 +844,7 @@ def cmd_status(args: argparse.Namespace, ctx: Context, status: str | None = None
         if issue.open_blockers:
             raise Refused(f"#{issue.number} is blocked by " + ", ".join(issue_ref(b) for b in issue.open_blockers)
                           + ": start it only when they are closed, or when the maintainer decides it starts anyway")
+    refuse_over_limit(ctx, status or args.status, issue.status)
     triage = argparse.Namespace(**{**vars(blank_triage()), "status": status or args.status, "settle": args.settle})
     return apply(triage, ctx.repo, ctx.project, issue, ctx.writer)
 
@@ -730,6 +858,7 @@ def cmd_triage(args: argparse.Namespace, ctx: Context) -> int:
     if needs_repo(args):
         ctx.repo.load()
     issue = read_issue(ctx.repo, (ctx.project.owner, ctx.project.number), args.number)
+    refuse_over_limit(ctx, args.status, issue.status)
     return apply(args, ctx.repo, ctx.project, issue, ctx.writer)
 
 
@@ -752,6 +881,7 @@ def cmd_new(args: argparse.Namespace, ctx: Context) -> int:
     # Every name, the parent and the Status checked before the issue exists: a usage error after CreateIssue would leave an
     # issue behind, and a re-run would open a duplicate.
     plan(args, Issue(number=0, id=NEW_ISSUE_ID), ctx.repo, ctx.project)
+    refuse_over_limit(ctx, args.status)
     change = Change(f"issue {args.title!r} in {ctx.repo.full}", CREATE_ISSUE,
                     {"repositoryId": ctx.repo.id, "title": args.title, "body": body}, lambda i: True)
     data = ctx.writer.run(change, "create")
@@ -833,6 +963,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
     show = commands.add_parser("show", parents=[common], help="print the issue's fields")
     show.add_argument("number", type=issue_number)
+    show.add_argument("--json", action="store_true", help="one JSON object, with the author, body and every comment too")
     show.set_defaults(run=cmd_show)
     ready = commands.add_parser("ready", parents=[common], help="the Ready issues without maintainer-only, by Priority, then Seq")
     ready.set_defaults(run=cmd_ready)
@@ -841,10 +972,11 @@ def parse(argv: list[str]) -> argparse.Namespace:
                          "issues without a Status or outside the project")
     listing.add_argument("--all", action="store_true", help=f"also issues labelled {MAINTAINER_ONLY}")
     listing.set_defaults(run=cmd_list)
-    start = commands.add_parser("start", parents=[common, writes], help="Status In progress (refused unless Ready and unblocked)")
+    start = commands.add_parser("start", parents=[common, writes], help=f"Status In progress (refused unless Ready, unblocked "
+                                   f"and fewer than {MAX_IN_PROGRESS} issues In progress hold a slot)")
     start.add_argument("number", type=issue_number)
     start.set_defaults(run=cmd_start)
-    status = commands.add_parser("status", parents=[common, writes], help="set the Status")
+    status = commands.add_parser("status", parents=[common, writes], help="set the Status (In progress within the same limit as start)")
     status.add_argument("number", type=issue_number)
     status.add_argument("status")
     status.set_defaults(run=cmd_status)

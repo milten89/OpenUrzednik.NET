@@ -79,7 +79,8 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      # Nothing is published without release notes: /release-notes writes them on the release branch (docs/RELEASE-PROCESS.md).
+      # Nothing is published without finished release notes: /release-notes writes them on the release branch
+      # (docs/RELEASE-PROCESS.md) and removes the draft line. build.yml checks the same on the PR.
       - name: Check the release notes
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -87,6 +88,10 @@ jobs:
           notes="docs/release-notes/v$VERSION.md"
           if [ ! -f "$notes" ] || ! grep -q '[^[:space:]]' "$notes"; then
             echo "::error::$notes is missing or empty. Run /release-notes on the release branch and commit the file."
+            exit 1
+          fi
+          if grep -qxF '> **Draft:** the release PR completes these notes and removes this line.' "$notes"; then
+            echo "::error::$notes is still a draft. Run /release-notes on the release branch to complete it, remove the line starting with '> **Draft:**' and commit the file."
             exit 1
           fi
 

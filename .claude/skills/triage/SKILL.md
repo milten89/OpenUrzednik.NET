@@ -6,7 +6,7 @@ argument-hint: "[issue number ...]"
 
 # Triage new project items
 
-New issues land in the project [OpenUrzednik.NET](https://github.com/users/milten89/projects/2) with Status `Triage` ([`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#intake)). This skill sorts them: it checks each one against the code, proposes the project fields for all of them in one table, and writes nothing until the maintainer approves that table. CLAUDE.md lets agents change only an issue's Status to `In progress`; the approval in step 4 is what allows the other fields here.
+New issues land in the project [OpenUrzednik.NET](https://github.com/users/milten89/projects/2) with Status `Triage` ([`docs/GITHUB-SETUP.md`](../../../docs/GITHUB-SETUP.md#intake)). This skill sorts them: it checks each one against the code, proposes the project fields for all of them in one table, and writes nothing until the maintainer approves that table. CLAUDE.md lets agents change only an issue's Status; the approval in step 4 is what allows the other fields here.
 
 Guardrails, for every step:
 
@@ -23,13 +23,12 @@ With issue numbers as arguments, triage only those issues (whatever their Status
 uv run .github/scripts/project.py list --status Triage
 ```
 
-It pages through every item of the project and every open issue of the repository (no limit to outgrow: `gh project item-list --limit 200` left out #575 and #576 at 323 items, #583), leaves out `maintainer-only` issues, and prints each issue with its Seq, Status, Priority, Effort, labels, milestone and parent. An issue whose Status is `-`, or that is marked `not in the project`, was missed by the auto-add workflow; triage it too. If the list is empty (`no open issue with Status Triage …`), say so and stop. For an issue given as an argument, `uv run .github/scripts/project.py show <n>` prints its current fields; `(not in the project)` after its Status means step 5's `triage` adds it first.
+It pages through every item of the project and every open issue of the repository, leaves out `maintainer-only` issues, and prints each issue with its Seq, Status, Priority, Effort, labels, milestone and parent. An issue whose Status is `-`, or that is marked `not in the project`, was missed by the auto-add workflow; triage it too. If the list is empty (`no open issue with Status Triage …`), say so and stop. For an issue given as an argument, `uv run .github/scripts/project.py show <n>` prints its current fields; `(not in the project)` after its Status means step 5's `triage` adds it first.
 
 For each issue, read it in full, including the comments and the issues it links:
 
 ```bash
-gh issue view <n> -R milten89/OpenUrzednik.NET --json state,title,body,labels,milestone,author,createdAt,comments,blockedBy \
-  --jq '{state, title, author: .author.login, createdAt, labels: [.labels[].name], milestone: .milestone.title, blockedBy: [.blockedBy.nodes[] | "#\(.number) \(.state)"], body, comments: [.comments[] | "\(.author.login): \(.body)"]}'
+uv run .github/scripts/project.py show <n> --json
 ```
 
 Skip closed issues and report them: `list` leaves them out and names, in its last line (`closed, but Status isn't Done …`), each closed issue of the Statuses asked for that isn't `Done`, which means the project's "Item closed" workflow didn't run; an issue given as an argument shows its state in `show`.
@@ -38,7 +37,7 @@ Skip closed issues and report them: `list` leaves them out and names, in its las
 
 Work from the latest `origin/develop` (`git fetch origin`; read files with `git show origin/develop:<path>` when the checkout is on another branch). For each claim in the issue, check the code and docs it names:
 
-- **Still true?** A bug may be fixed already, or a snippet may have moved (an earlier run found a broken README snippet that had moved into the packed Core README).
+- **Still true?** A bug may be fixed already, or a snippet may have moved.
 - **Duplicate?** Search open issues: `gh issue list -R milten89/OpenUrzednik.NET --state open --search "<keywords>"`.
 - **Blocked?** Note issues it depends on; a blocked issue stays in `Backlog`.
 - **Against an ADR?** An issue that contradicts an accepted or released ADR needs `/adr` first; say so in the notes.
@@ -101,4 +100,4 @@ Report every failed write.
 
 ## Issues an agent opens for the maintainer
 
-When the maintainer asks an agent for work that needs a new issue (one issue per PR; a trivial fix the maintainer asks for may skip it, `/start-issue`), the agent opens it and triages it right away with the rules of step 3, without the table and approval: the request is the approval. `uv run .github/scripts/project.py new --title <title> --body-file <file> [the triage options]` creates the issue, triages it and prints its URL in one call. Status is `Ready`, or stays `In progress` if a linked PR already moved it there. The one exception is the milestone: a milestone gates the release, so set one only when the maintainer's request names the release; otherwise leave it out and say so in the report. A provider label the issue needs (step 3, **Provider labels**) is created and applied the same way, without approval: the request is the approval. Issues an agent opens on its own initiative (problems found in passing) stay in `Triage` for this skill.
+When the maintainer asks an agent for work that needs a new issue (one issue per PR; a trivial fix the maintainer asks for may skip it, `/start-issue`), the agent opens it and triages it right away with the rules of step 3, without the table and approval: the request is the approval. `uv run .github/scripts/project.py new --title <title> --body-file <file> [the triage options]` creates the issue, triages it and prints its URL in one call. Status is `Ready`, or stays `In progress` if a linked PR already moved it there. The one exception is the milestone: a milestone gates the release, so set one only when the maintainer's request names the release; otherwise leave it out and say so in the report. A provider label the issue needs (step 3, **Provider labels**) is created and applied the same way, without approval: the request is the approval. An issue for a problem an agent found outside its issue, which the maintainer chose over a fix in the PR (`/start-issue`), stays in `Triage` for this skill.

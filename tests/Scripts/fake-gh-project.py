@@ -1,5 +1,13 @@
-"""A fake `gh` for the section W edge tests of .github/scripts/project.py: it answers `gh repo view` and the GraphQL operations
-project.py sends (`gh api graphql --input -`, by operation name) from a state file, and applies the mutations to it.
+"""A fake `gh` for the section W edge tests of .github/scripts/project.py: it answers `gh repo view`, `gh pr view`, `gh pr checks`, a PR's open
+code-scanning alerts (`gh api --paginate`) and the GraphQL operations project.py sends (`gh api graphql --input -`, by operation name) from
+a state file, and applies the mutations to it.
+
+An issue's `prs` in the state file are the PRs that close it, each {"number", "checks"} and, when it isn't open, ready and free of
+conflicts, "state", "draft", "mergeable" or "merge_state" (GitHub's mergeable and mergeStateStatus). `checks` is a bucket per check, the
+first one CodeQL's (null: that check isn't registered). ClosingPrs answers them in pages of COMMENT_PAGE, whatever their state. A PR's
+`alerts` are the rules of its open code-scanning alerts (none when the key is missing); they are answered only for the PR's merge ref and
+state=open, and the switch fail with PrAlerts makes that call fail. `gh pr checks` exits as gh does: 1 without output for no checks, 1 when
+one failed, 8 on a pending one.
 
 Files in $WDIR: state.json (the repository, the project and the issues; edge-tests.sh writes it), calls (a line per call:
 `<operation> <variables as JSON>`, appended), and the switches: fail (an operation name: that call fails as gh does, exit 1 with
@@ -10,7 +18,9 @@ Status Triage once, as the project's "Item added to project" workflow sets it; N
 autoadd (CreateIssue also adds the new issue to the project, as the auto-add workflow may before project.py does), lateadd (the
 auto-add workflow adds the issue, with Status Triage, just before project.py's AddItem, which then fails as GitHub answers it;
 with the content "ghost", AddItem fails so but the issue stays outside the project), stuck (a Status write is accepted but never
-changes anything). Repo answers the first 100 labels and open milestones; Labels and Milestones the pages after them.
+changes anything). Repo answers the first 100 labels and open milestones; Labels and Milestones the pages after them. Comments
+answers an issue's comments in pages of COMMENT_PAGE: a comment in the state file is its body, or an object with its author and
+body; its date is its index in seconds. An issue's or a comment's author is me, unless the state file sets it (null: a deleted account).
 """
 
 from __future__ import annotations
@@ -24,6 +34,7 @@ from pathlib import Path
 WDIR = Path(os.environ["WDIR"])
 STATE = WDIR / "state.json"
 PAGE = 2  # the Ready query's page size here, so two pages are read
+COMMENT_PAGE = 2  # the page size of Comments and ClosingPrs here, so more than one page is read
 LIST_PAGE = 100  # the page size of Items, OpenIssues, Labels, Milestones and Repo's labels and milestones: GitHub's largest
 
 
@@ -52,6 +63,35 @@ def main() -> None:
     if args[:2] == ["repo", "view"]:
         print(state["repo"])
         return
+    if args[:2] in (["pr", "view"], ["pr", "checks"]):
+        with (WDIR / "calls").open("a", encoding="utf-8") as calls:
+            calls.write(f"Pr{args[1].capitalize()} {args[2]}\n")
+        pr = next(pr for issue in state["issues"].values() for pr in issue.get("prs", []) if str(pr["number"]) == args[2])
+        if args[1] == "view":
+            if switch("fail") == "PrView":
+                print("error connecting to api.github.com", file=sys.stderr)
+                sys.exit(1)
+            print(json.dumps({"number": pr["number"], "state": pr.get("state", "OPEN"), "isDraft": pr.get("draft", False), "baseRefName": "develop",
+                              "mergeable": pr.get("mergeable", "MERGEABLE"), "mergeStateStatus": pr.get("merge_state", "BLOCKED")}))
+            return
+        buckets = pr["checks"]
+        if not buckets or switch("fail") == "PrChecks":
+            print("no checks reported on the 'x' branch" if not buckets else "error connecting to api.github.com", file=sys.stderr)
+            sys.exit(1)
+        print(json.dumps([{"name": f"check {n}" if n else "CodeQL", "bucket": bucket} for n, bucket in enumerate(buckets) if bucket]))
+        sys.exit(8 if "pending" in buckets else 1 if "fail" in buckets else 0)
+    if args[:2] == ["api", "--paginate"]:
+        ref = re.fullmatch(rf"repos/{re.escape(state['repo'])}/code-scanning/alerts\?ref=refs/pull/(\d+)/merge&state=open&per_page=100", args[2])
+        if ref:
+            with (WDIR / "calls").open("a", encoding="utf-8") as calls:
+                calls.write(f"PrAlerts {ref[1]}\n")
+            if switch("fail") == "PrAlerts":
+                print("gh: Resource not accessible (HTTP 403)", file=sys.stderr)
+                sys.exit(1)
+            pr = next(pr for issue in state["issues"].values() for pr in issue.get("prs", []) if str(pr["number"]) == ref[1])
+            for number, rule in enumerate(pr.get("alerts", []), 1):
+                print(json.dumps({"number": number, "rule": {"id": rule, "severity": "warning"}, "tool": {"name": "CodeQL"}}))
+            return
     if args[:2] != ["api", "graphql"]:
         print(f"unexpected gh {' '.join(args)}", file=sys.stderr)
         sys.exit(9)
@@ -121,19 +161,37 @@ def main() -> None:
         chunk, info = page(list(state["milestones"].items()), LIST_PAGE)
         return {"pageInfo": info, "nodes": [{"id": i, "title": n} for n, i in chunk]}
 
-    repo_ops = ("Issue", "IssueId", "Repo", "OpenIssues", "Labels", "Milestones")
+    def author(post: dict) -> dict | None:
+        """The author of an issue or a comment: me, unless the state file names another or null (a deleted account)."""
+        login = post.get("author", "me")
+        return {"login": login} if login else None
+
+    def comments_page(issue: dict) -> dict:
+        comments = [c if isinstance(c, dict) else {"body": c} for c in issue.get("comments", [])]
+        chunk, info = page([{"author": author(c), "createdAt": f"2027-01-01T00:00:{n:02}Z",
+                             "body": c["body"]} for n, c in enumerate(comments)], COMMENT_PAGE)
+        return {"pageInfo": info, "nodes": chunk}
+
+    repo_ops = ("Issue", "IssueId", "Comments", "ClosingPrs", "Repo", "OpenIssues", "Labels", "Milestones")
     if op in repo_ops and f"{variables['owner']}/{variables['name']}" != state["repo"]:
         not_found("a Repository", {"repository": None})
     if op in ("Project", "Ready", "Items") and (variables["login"] != project["owner"] or variables["number"] != project["number"]):
         not_found("a ProjectV2", {"repositoryOwner": {"projectV2": None}})
 
-    if op in ("Issue", "IssueId"):
+    if op in ("Issue", "IssueId", "Comments", "ClosingPrs"):
         number = str(variables["number"])
         if number not in issues:
             not_found("an Issue", {"repository": {"issue": None}})
         issue = issues[number]
         if op == "IssueId":
             out({"data": {"repository": {"issue": {"id": f"I{number}", "number": int(number)}}}})
+        if op == "Comments":
+            out({"data": {"repository": {"issue": {"comments": comments_page(issue)}}}})
+        if op == "ClosingPrs":
+            chunk, info = page(issue.get("prs", []), COMMENT_PAGE)
+            out({"data": {"repository": {"issue": {"closedByPullRequestsReferences": {"pageInfo": info, "nodes": [
+                {"number": pr["number"], "state": pr.get("state", "OPEN"), "isDraft": pr.get("draft", False),
+                 "repository": {"nameWithOwner": state["repo"]}} for pr in chunk]}}}}})
         pending = state.get("pending_workflow")
         if pending and pending["number"] == number:
             pending["reads"] -= 1
@@ -150,7 +208,8 @@ def main() -> None:
                           "fieldValues": {"nodes": values}})
         node = {
             "id": f"I{number}", "number": int(number), "title": issue["title"], "url": f"https://github.com/{state['repo']}/issues/{number}",
-            "state": issue.get("state", "OPEN"), "issueType": {"name": issue["type"]} if issue.get("type") else None,
+            "state": issue.get("state", "OPEN"), "author": author(issue), "createdAt": "2026-12-31T00:00:00Z",
+            "body": issue.get("body", ""), "issueType": {"name": issue["type"]} if issue.get("type") else None,
             "labels": {"nodes": [{"name": label} for label in issue.get("labels", [])]},
             "milestone": {"title": issue["milestone"]} if issue.get("milestone") else None,
             "parent": ref(issue["parent"]) if issue.get("parent") else None,
@@ -200,12 +259,13 @@ def main() -> None:
 
     if op == "Items":
         # Every item of the project, whatever its state, Status, labels or repository: project.py must filter itself. The first
-        # page also has an item the token can't see (content null) and a pull request (content {}, as `... on Issue` gives).
+        # page also has an item the token can't see (content null, with the state's `unseen` as its Status) and a pull request (content {},
+        # as `... on Issue` gives, with the state's `pull_request` as its Status, else Triage).
         items = [(n, i) for n, i in issues.items() if i.get("item")]
         chunk, info = page(items, LIST_PAGE)
         nodes = [] if variables.get("after") else [
-            {"content": None, "fieldValues": {"nodes": []}},
-            {"content": {}, "fieldValues": {"nodes": [{"name": "Triage", "field": {"name": "Status"}}]}}]
+            {"content": None, "fieldValues": {"nodes": item_values({"status": state.get("unseen")})}},
+            {"content": {}, "fieldValues": {"nodes": item_values({"status": state.get("pull_request", "Triage")})}}]
         for number, issue in chunk:
             values = item_values(issue)
             nodes.append({"content": listed(number, issue), "fieldValues": {"nodes": values}})
