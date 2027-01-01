@@ -363,13 +363,13 @@ se() { python3 -I -B -c "import sys; sys.path.insert(0, sys.argv[1]); from check
 expect "I4 nuget: build metadata is ignored (1.0.0+abc equals 1.0.0)" 0 "" se 1.0.0+abc 1.0.0
 expect "I5 nuget: numeric identifiers sort below alphanumeric ones" 0 "" sv 1.0.0-1 1.0.0-alpha
 expect "I6 nuget: usage error for an unknown mode" nonzero "Usage" python3 "$cn_dir/check_nuget.py" during 1.0.0
-# later <tree> <version>: the ids later_packages of check_nuget.py finds in the tree, sorted, with their releases.
-later() { python3 -I -B -c "import sys; sys.path.insert(0, sys.argv[1] + '/.claude/skills/prepare-release/scripts'); from check_nuget import later_packages; from pathlib import Path; print(sorted(later_packages(sys.argv[2], Path(sys.argv[1])).items()))" "$1" "$2"; }
+# later <tree> <version>: "found:" and the id=release pairs later_packages of check_nuget.py finds in the tree's src/, sorted.
+later() { python3 -I -B -c "import sys; sys.path.insert(0, sys.argv[1]); from check_nuget import later_packages; from pathlib import Path; print('found:' + ''.join(f' {k}={v}' for k, v in sorted(later_packages(sys.argv[3], Path(sys.argv[2])).items())))" "$cn_dir" "$1" "$2"; }
 rtree "$work/i-tree" A B=2.0.0 C=1.0.0 D=10.0.0 E=2.0 F=v3.0.0
-expect "I7 nuget: only later releases, compared as versions; malformed markers ignored (#632)" 0 "\[('B', '2.0.0'), ('D', '10.0.0')\]" later "$work/i-tree" 1.0.0
-expect "I7b nuget: the marked release itself isn't later" 0 "\[('D', '10.0.0')\]" later "$work/i-tree" 2.0.0
+expect "I7 nuget: only later releases, compared as versions; malformed markers ignored (#632)" 0 "^found: B=2.0.0 D=10.0.0$" later "$work/i-tree" 1.0.0
+expect "I7b nuget: the marked release itself isn't later" 0 "^found: D=10.0.0$" later "$work/i-tree" 2.0.0
 mkdir -p "$work/i-nosrc"
-expect "I7c nuget: no src folder finds nothing" 0 "^\[\]$" later "$work/i-nosrc" 1.0.0
+expect "I7c nuget: no src folder finds nothing" 0 "^found:$" later "$work/i-nosrc" 1.0.0
 rtree "$work/i-skip" Q=2.0.0
 expect "I8 nuget: after skips a package its marker leaves for a later release, offline (#632)" 0 "Q: not in 1.0.0, its OpenUrzednikPackableFromRelease names 2.0.0" python3 -B "$work/i-skip/.claude/skills/prepare-release/scripts/check_nuget.py" after 1.0.0
 expect "I8b nuget: before skips it too" 0 "Q: not in 1.0.0" python3 -B "$work/i-skip/.claude/skills/prepare-release/scripts/check_nuget.py" before 1.0.0
