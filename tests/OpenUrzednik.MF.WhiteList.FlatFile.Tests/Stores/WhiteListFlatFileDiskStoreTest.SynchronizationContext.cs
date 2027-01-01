@@ -28,6 +28,21 @@ public sealed partial class WhiteListFlatFileDiskStoreTest
     }
 
     [Fact]
+    public async Task ReplaceAsync_InASynchronizationContext_NeverResumesOnIt()
+    {
+        // Arrange
+        var (store, _) = await DiskStoreWithAsync(await MinistryAsync());
+        using var day = await MinistryAsync();
+
+        // Act
+        var (posts, result) = await WhileWritesWaitAsync(store, () => store.ReplaceAsync(day, Token));
+
+        // Assert
+        posts.ShouldBe(0);
+        result.IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task ListDaysAsync_InASynchronizationContext_NeverResumesOnIt()
     {
         // Arrange

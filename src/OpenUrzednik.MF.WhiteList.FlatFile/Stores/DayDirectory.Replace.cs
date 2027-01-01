@@ -69,8 +69,8 @@ internal sealed partial class DayDirectory
         else if (Moved(day, temporary))
             day.Release(target);
 
-        // The lease maps the old file: it goes before the old file's delete, so that even an older Windows deletes the file at once. After
-        // a swap in one rename there is no such file, and the delete does nothing.
+        // The lease has the old file open: it goes before that file's delete. After a swap in one rename there is no such file, and the
+        // delete does nothing.
         RetireLease(date.DayNumber);
         TryDelete(tombstone);
         return OpenUrzednikResult.Success();
@@ -82,25 +82,9 @@ internal sealed partial class DayDirectory
     // renames, which the maintainer accepted (#554, D5). False when another process stored the day in that moment: its file stays.
     private bool Swap(string temporary, string target, string tombstone)
     {
-        try
-        {
-            MoveFile(temporary, target, true);
+        if (TryRenameOver(temporary, target))
             return true;
-        }
-        catch (IOException)
-        {
-            // The old file goes aside first, below; a failure that isn't the refusal above comes back there.
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // As above: .NET's File.Move reports Windows' refusal so.
-        }
 
-        return SwapAside(temporary, target, tombstone);
-    }
-
-    private bool SwapAside(string temporary, string target, string tombstone)
-    {
         try
         {
             Rename(target, tombstone);
@@ -128,6 +112,31 @@ internal sealed partial class DayDirectory
         {
             TryPutBack(tombstone, target);
             throw;
+        }
+    }
+
+    // The swap in one rename. False when the system refused it: a failure with another cause comes back when the old file goes aside.
+    private bool TryRenameOver(string temporary, string target)
+    {
+#if !NET
+        // netstandard2.0's replacing move is File.Replace (FilePolyfills), which on Windows opens the new file without sharing it for a
+        // moment: a lookup that opens the day then would throw an IOException instead of finding no day (seen with .NET Framework in #554).
+        if (System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows))
+            return false;
+#endif
+        try
+        {
+            MoveFile(temporary, target, true);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // How .NET's File.Move reports Windows' refusal.
+            return false;
         }
     }
 

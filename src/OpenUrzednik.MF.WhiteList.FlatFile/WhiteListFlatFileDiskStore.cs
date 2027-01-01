@@ -62,9 +62,9 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <see cref="ReplaceAsync"/> puts a whole day in the damaged one's place: <see cref="WhiteListFlatFileRefresher.RepairAsync"/> gets
 /// that day from the archives or the ministry. A replace never changes the stored file in place. It writes the new day under a hidden
 /// <c>.import-…</c> name, as an import does, and renames it over the stored file; lookups already running finish on the old file. On
-/// Windows a file that is open or mapped can't be renamed over, so there the store renames the old file to a <c>.deleted-…</c> name first,
-/// and between the two renames (microseconds) a lookup finds no day. Another process that shares the directory goes on reading the old
-/// file until its next <see cref="GetDayAsync"/>.
+/// Windows a file that is open or mapped can't be renamed over, so there the store renames the old file to a <c>.deleted-…</c> name
+/// first, and a lookup that opens the day between the two renames (a moment, usually microseconds) finds none. Another process that shares
+/// the directory goes on reading the old file until its next <see cref="GetDayAsync"/>.
 /// </para>
 /// <para>
 /// Writes in one process are serialized; the store is thread-safe. Dispose it to unmap or close its days.
@@ -78,8 +78,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <see cref="FileShare.Read"/> | <see cref="FileShare.Delete"/> on the mapped file keeps no other process out. On Windows that share
 /// mode makes the operating system refuse other writers, but it lets them delete or rename the file. On Linux a file that another process
 /// deletes or renames while it is mapped is harmless: the mapping stays valid until the store unmaps it. A file rewritten in place
-/// doesn't crash the app, but the lookups read whatever the file holds then. To restore a day from a backup, import it; don't copy over
-/// its file, or replace it with <see cref="ReplaceAsync"/>. The store never changes a stored file in place: it moves or copies the day
+/// doesn't crash the app, but the lookups read whatever the file holds then. To restore a day from a backup, import it, or
+/// replace the stored one with <see cref="ReplaceAsync"/>; don't copy over its file. The store never changes a stored file in place: it moves or copies the day
 /// into a hidden file that is already flushed, then renames it into place, and it deletes, renames or replaces a day's file, never edits
 /// it. With <see cref="WhiteListFlatFileReadMethod.RandomAccess"/>
 /// the store holds the file open instead of mapped, with the same sharing: another process that truncates it makes the next lookup that
@@ -163,8 +163,8 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IWhite
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The day's working file becomes the stored file, as in <see cref="ImportAsync"/>, in one rename; on Windows the stored file goes
-    /// aside first, so the day is missing for microseconds (see the class remarks). When another process stores the day in that moment, its
+    /// The day's working file becomes the stored file, as in <see cref="ImportAsync"/>, in one rename; while the stored file is open on
+    /// Windows, the day is missing for a moment (see the class remarks). When another process stores the day in that moment, its
     /// file stays and the call succeeds. A damage found before is forgotten, and the next lookup opens and checks the new file.
     /// A day with damaged blocks (#553) is refused with its first block's <see cref="WhiteListFlatFileBlockDamagedError"/>.
     /// </remarks>
