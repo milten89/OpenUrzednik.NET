@@ -91,6 +91,20 @@ public sealed class DayLeaseTest
     }
 
     [Fact]
+    public void TryReportDamagedIndex_CalledAgain_IsTrueOnlyTheFirstTime()
+    {
+        // Arrange
+        using var lookup = new CountingLookup();
+        var lease = new DayLease(lookup, DayPath, 10, LastWrite);
+
+        // Act
+        var reports = new[] { lease.TryReportDamagedIndex(), lease.TryReportDamagedIndex(), lease.TryReportDamagedIndex() };
+
+        // Assert
+        reports.ShouldBe([true, false, false]);
+    }
+
+    [Fact]
     public void Maps_SameLengthAndTime_IsTrueOtherwiseFalse()
     {
         // Arrange
