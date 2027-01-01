@@ -28,8 +28,8 @@ internal static class PackedFileList
     // The wrapper's plain header around the two numbers (the packed and the unpacked size, at most 3 bytes each, as both are at most
     // 1 MiB < 2^21): kHeader, kMainStreamsInfo, kPackInfo at position 0, one stream, kSize, the packed size, kEnd; kUnpackInfo,
     // kFolder, one folder, not external, one coder: LZMA with its 5 properties; kCodersUnpackSize, the unpacked size, kEnd;
-    // kSubStreamsInfo, kEnd (one stream; SharpCompress 0.50.12 needs it before kFilesInfo), kEnd; kFilesInfo, one file, kName of
-    // 5 bytes (not external, "h" and its terminator in UTF-16), kEnd, kEnd.
+    // kSubStreamsInfo, kEnd (one stream; SharpCompress 0.50.12 needed it before kFilesInfo, 0.51.0 reads a folder without it as one
+    // stream), kEnd; kFilesInfo, one file, kName of 5 bytes (not external, "h" and its terminator in UTF-16), kEnd, kEnd.
     private static ReadOnlySpan<byte> HeaderStart => [0x01, 0x04, 0x06, 0x00, 0x01, 0x09];
 
     private static ReadOnlySpan<byte> HeaderFolder => [0x00, 0x07, 0x0B, 0x01, 0x00, 0x01, 0x23, 0x03, 0x01, 0x01, 0x05];
@@ -55,8 +55,9 @@ internal static class PackedFileList
 
     /// <summary>
     /// Reads the packed file list as <see cref="ReadAsync(Stream, PackedHeader, CancellationToken)"/> does, unpacking the wrapper with
-    /// <paramref name="unpack"/> (the wrapper, its length, the file list to fill; returns the bytes it filled): SharpCompress 0.50.12
-    /// throws where the packed bytes end before the declared size, so only a test reaches a short file list.
+    /// <paramref name="unpack"/> (the wrapper, its length, the file list to fill; returns the bytes it filled): SharpCompress
+    /// throws where the packed bytes end before the declared size (<c>PackedFileListTest</c>'s <c>ReadAsync</c> tests), so only a test
+    /// reaches a short file list.
     /// </summary>
     internal static async Task<FileListResult> ReadAsync(Stream archive, PackedHeader header, Func<byte[], int, byte[], int> unpack,
         CancellationToken cancellationToken)

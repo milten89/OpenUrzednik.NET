@@ -93,7 +93,7 @@ public sealed partial class PackedFileListTest
     [Fact]
     public async Task ReadAsync_EndMarkerBeforeTheDeclaredSize_ThrowsArchiveReadException()
     {
-        // Arrange: an LZMA stream with an end marker after 100 bytes, declared as 101; SharpCompress 0.50.12 reports it.
+        // Arrange: an LZMA stream with an end marker after 100 bytes, declared as 101; SharpCompress reports it.
         var (archive, header) = Packed(new byte[100], endMarker: true);
 
         // Act
