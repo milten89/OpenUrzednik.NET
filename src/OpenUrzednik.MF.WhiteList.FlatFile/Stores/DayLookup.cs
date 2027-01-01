@@ -78,17 +78,7 @@ internal abstract class DayLookup(WhiteListFlatFileDayInfo info) : IDisposable
         // The verifier passes arrays: a span reads them without the interface's calls per candidate (#547). Any other list goes through
         // the interface.
         var array = hashes as WhiteListFlatFileHash[];
-        if (array is not null)
-            return Find(array.AsSpan());
-
-        for (var i = 0; i < hashes.Count; i++)
-        {
-            var found = Match(hashes[i], i);
-            if (IsAnswer(found))
-                return found;
-        }
-
-        return new(WhiteListFlatFileMatch.None);
+        return array is not null ? Find(array.AsSpan()) : FindInList(hashes);
     }
 
     /// <summary>Releases what the day holds (a mapping); a lookup must not run after it.</summary>
@@ -100,6 +90,11 @@ internal abstract class DayLookup(WhiteListFlatFileDayInfo info) : IDisposable
     /// </summary>
     protected abstract int Contains(WhiteListFlatFileList list, in WhiteListFlatFileHash hash, out long damagedOffset);
 
+    // The loops are kept out of the callers, so each store's FindAsync stays small: with them inlined it was one method of the whole
+    // lookup, where the .NET 10 JIT's inlining budget ran out and left calls on the exempt list's path (the exempt hits of #547's benchmark
+    // of 01.01.2027 were slower). Each loop inlines Match, so a candidate costs no call (a call per candidate made the memory store's
+    // 24-candidate batch slower in #547's second run).
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private OpenUrzednikResult<WhiteListFlatFileMatch> Find(ReadOnlySpan<WhiteListFlatFileHash> hashes)
     {
         for (var i = 0; i < hashes.Length; i++)
@@ -112,16 +107,26 @@ internal abstract class DayLookup(WhiteListFlatFileDayInfo info) : IDisposable
         return new(WhiteListFlatFileMatch.None);
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private OpenUrzednikResult<WhiteListFlatFileMatch> FindInList(IReadOnlyList<WhiteListFlatFileHash> hashes)
+    {
+        for (var i = 0; i < hashes.Count; i++)
+        {
+            var found = Match(hashes[i], i);
+            if (IsAnswer(found))
+                return found;
+        }
+
+        return new(WhiteListFlatFileMatch.None);
+    }
+
     // Whether Match's result ends the lookup: a match or a failure; None means neither list holds the candidate.
     private static bool IsAnswer(in OpenUrzednikResult<WhiteListFlatFileMatch> found)
         => found.IsFailure || found.Value.List != WhiteListFlatFileList.None;
 
     // Candidate `candidate`, in the active list first, then in the exempt list: the match, a failure, or None when neither list holds it.
-    // Kept out of the loops: inlined into both, and with them into each store's FindAsync, it made one method of the whole lookup, where the
-    // .NET 10 JIT's inlining budget ran out and left calls on the exempt list's path (the exempt hits of #547's benchmark of 01.01.2027 were
-    // slower). On its own it's compiled once, as Find was before #547. It returns its result: an out parameter took a write barrier for
-    // each store of the result's errors reference.
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    // It returns its result: an out parameter took a write barrier for each store of the result's errors reference.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private OpenUrzednikResult<WhiteListFlatFileMatch> Match(in WhiteListFlatFileHash hash, int candidate)
     {
         var active = Contains(WhiteListFlatFileList.Active, hash, out var damagedOffset);
