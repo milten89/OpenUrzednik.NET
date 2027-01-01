@@ -47,12 +47,12 @@ State a figure only with its source (an issue, a benchmark report, a measured pr
 
 ## Verify a proposal
 
-The brief gives the issue, the branch with its worktree path, the current design and one or more proposals. Read the same sources as for a note, the design note on the issue when there is one (without it, work from the issue and the code), and the branch's code (`git -C <path> diff origin/develop...<branch>`, the files under that path). Check each claimed gain in the code; a claim you can't confirm there doesn't count.
+The brief gives the issue, the branch with its worktree path, the current design and one or more proposals. Read the same sources as for a note, the design note on the issue when there is one (without it, work from the issue and the code), and the branch's code (`git -C <path> diff origin/develop...<branch>`, the files under that path). Check each claimed gain in the code; a claim you can't confirm there doesn't count. When a proposal concerns one part of the design, compare only that part.
 
 Return a comparison instead of the note, also at most 500 words:
 
 1. **Comparison**: a table with the current design and each proposal on the same points: correctness, simplicity, performance, security, maintenance. Each cell says what the code shows, with `path:line`, or "no difference".
-2. **Cost of switching now**: the reimplementation and the tests (files and lines), a new full review, and an ADR the proposal needs or contradicts.
+2. **Cost of switching now**: the reimplementation and the tests (files and lines) of what the proposal concerns and of what depends on it, a new full review, and an ADR the proposal needs or contradicts.
 3. **Recommendation**: one of the designs, with the reason that decides it. Weigh the gain against the cost of switching. "Keep the current design" is a normal result.
 
 ## Report
