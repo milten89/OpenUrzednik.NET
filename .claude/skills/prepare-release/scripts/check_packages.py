@@ -1,7 +1,8 @@
 """Check the packed .nupkg files of a release before its PR into main.
 
 Usage: python check_packages.py <folder with .nupkg files> <version>
-Prints one line per problem and exits with 1 if there is any.
+Prints one line per problem and exits with 1 if there is any. The folder holds exactly the packages of PACKAGES in
+check_nuget.py, without those whose OpenUrzednikPackableFromRelease names a later release (#632).
 """
 
 import re
@@ -9,6 +10,11 @@ import sys
 import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+# check_nuget.py beside this script holds the package list; no __pycache__ in the checkout.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_nuget import PACKAGES, later_packages
 
 REPO = "github.com/milten89/OpenUrzednik.NET"
 # Wording that belongs to a preview, not to a stable package page; "Not published yet:" starts the note of a package that stays
@@ -18,13 +24,14 @@ PREVIEW_WORDING = re.compile(r"\bpreview\b|may still change|not (yet )?stable|\b
 NON_MAIN_LINK = re.compile(re.escape(REPO) + r"/(?:blob|tree)/(?!main/)[^\s)\"'>]+")
 
 
-def check(nupkg: Path, version: str) -> list[str]:
+def check(nupkg: Path, version: str) -> tuple[str | None, list[str]]:
+    """The package's id (None without a nuspec) and its problems."""
     problems = []
     with zipfile.ZipFile(nupkg) as package:
         names = package.namelist()
         nuspec_name = next((n for n in names if n.endswith(".nuspec") and "/" not in n), None)
         if nuspec_name is None:
-            return [f"{nupkg.name}: no .nuspec"]
+            return None, [f"{nupkg.name}: no .nuspec"]
         root = ET.fromstring(package.read(nuspec_name))
         metadata = root.find("{*}metadata")
 
@@ -59,7 +66,17 @@ def check(nupkg: Path, version: str) -> list[str]:
                     problems.append(f"{readme}:{number}: preview wording: {line.strip()[:120]}")
                 for link in NON_MAIN_LINK.findall(line):
                     problems.append(f"{readme}:{number}: link not on main: {link}")
-    return [f"{package_id or nupkg.name}: {p}" for p in problems]
+    return package_id or None, [f"{package_id or nupkg.name}: {p}" for p in problems]
+
+
+def listing_problems(packed: list[str], version: str) -> list[str]:
+    """The packages of this release missing from the folder, and the packed ids that aren't one."""
+    later = later_packages(version)
+    expected = [package for package in PACKAGES if package not in later]
+    problems = [f"{package}: not packed" for package in expected if package not in packed]
+    problems += [f"{package}: not in PACKAGES of check_nuget.py" for package in sorted(set(packed)) if package not in PACKAGES]
+    problems += [f"{package}: packed, but its OpenUrzednikPackableFromRelease names {later[package]}" for package in sorted(set(packed)) if package in later]
+    return problems
 
 
 def main() -> int:
@@ -71,7 +88,9 @@ def main() -> int:
     if not packages:
         print(f"no .nupkg files in {folder}")
         return 1
-    problems = [problem for package in packages for problem in check(package, version)]
+    results = [check(package, version) for package in packages]
+    problems = [problem for _, found in results for problem in found]
+    problems += listing_problems([package_id for package_id, _ in results if package_id], version)
     for problem in problems:
         print(problem)
     print(f"{len(packages)} package(s), {len(problems)} problem(s)")

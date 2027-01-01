@@ -278,16 +278,40 @@ d=$(g latest-support)
 expect "G5 tag: a release from a support branch (release/1.x) isn't marked Latest" 0 "" bash -c "cd '$d' && PATH='$d/bin':\$PATH run-step --event push --base release/1.x --env VERSION=1.0.0 --env GITHUB_REF_NAME=release/1.x '$tag_step' && grep -q 'release create .* --latest=false' gh.log"
 
 # ---------- H: .claude/skills/prepare-release/scripts/check_packages.py, with generated .nupkg files ----------
-cp_py="$repo/.claude/skills/prepare-release/scripts/check_packages.py"
-mkpkg() { # mkpkg <file> [readme text, "-" = no nuspec] [readme path in nuspec] [icon path] [description]
+# rtree <dir> <id[=release]>...: a generated repository with copies of check_nuget.py and check_packages.py whose PACKAGES lists the
+# ids, and a src/<id>/<id>.csproj each; `=release` makes the project unpackable until that release (OpenUrzednikPackableFromRelease, #632).
+rtree() {
+  local d="$1"; shift; mkdir -p "$d/.claude/skills/prepare-release/scripts"
+  cp "$repo/.claude/skills/prepare-release/scripts/check_nuget.py" "$repo/.claude/skills/prepare-release/scripts/check_packages.py" "$d/.claude/skills/prepare-release/scripts/"
+  python3 -I -B - "$d" "$@" <<'EOF'
+import re, sys
+from pathlib import Path
+root = Path(sys.argv[1]); ids = []
+for arg in sys.argv[2:]:
+    name, _, release = arg.partition("=")
+    ids.append(name)
+    props = f"<IsPackable>false</IsPackable><OpenUrzednikPackableFromRelease>{release}</OpenUrzednikPackableFromRelease>" if release else ""
+    (root / "src" / name).mkdir(parents=True, exist_ok=True)
+    (root / "src" / name / f"{name}.csproj").write_text(f"<Project><PropertyGroup>{props}</PropertyGroup></Project>\n")
+script = root / ".claude/skills/prepare-release/scripts/check_nuget.py"
+text, count = re.subn(r"^PACKAGES = \[[^\]]*\]", lambda _: "PACKAGES = " + repr(ids), script.read_text(), count=1, flags=re.M)
+if count != 1:
+    sys.exit("rtree: no PACKAGES list in check_nuget.py")
+script.write_text(text)
+EOF
+}
+rtree "$work/h-tree" P
+cp_py="$work/h-tree/.claude/skills/prepare-release/scripts/check_packages.py"
+mkpkg() { # mkpkg <file> [readme text, "-" = no nuspec] [readme path in nuspec] [icon path] [description] [id]
   python3 - "$@" <<'EOF'
 import sys, zipfile
 f = sys.argv[1]; text = sys.argv[2] if len(sys.argv) > 2 else "# Pkg\nSee https://github.com/milten89/OpenUrzednik.NET/blob/main/README.md\n"
 readme = sys.argv[3] if len(sys.argv) > 3 else "README.md"; icon = sys.argv[4] if len(sys.argv) > 4 else "icon.png"
 desc = sys.argv[5] if len(sys.argv) > 5 else "Unofficial client."
+pid = sys.argv[6] if len(sys.argv) > 6 else "P"
 with zipfile.ZipFile(f, "w") as z:
     if text != "-":
-        z.writestr("P.nuspec", f'<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>P</id><version>1.0.0</version><description>{desc}</description><releaseNotes>https://github.com/milten89/OpenUrzednik.NET/releases/tag/v1.0.0</releaseNotes><icon>{icon}</icon><readme>{readme}</readme></metadata></package>')
+        z.writestr("P.nuspec", f'<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>{pid}</id><version>1.0.0</version><description>{desc}</description><releaseNotes>https://github.com/milten89/OpenUrzednik.NET/releases/tag/v1.0.0</releaseNotes><icon>{icon}</icon><readme>{readme}</readme></metadata></package>')
         z.writestr("README.md", text)
     z.writestr("icon.png", b"x")
     z.writestr("sub/README.md", "# nested")
@@ -315,6 +339,19 @@ d=$(h version); mkpkg "$d/P.1.0.0.nupkg" "# ok" README.md icon.png "OpenUrzednik
 expect "H7 packages: a wrong version is reported" nonzero "version is '1.0.0', expected '1.0.1'" python3 "$cp_py" "$d" 1.0.1
 expect "H7b packages: a Description without Unofficial is reported" nonzero "doesn't start with 'Unofficial'" python3 "$cp_py" "$d" 1.0.0
 expect "H8 packages: usage error without arguments" nonzero "Usage" python3 "$cp_py"
+ok="# Pkg"
+rtree "$work/h-later" P Q=2.0.0; later_py="$work/h-later/.claude/skills/prepare-release/scripts/check_packages.py"
+d=$(h later); mkpkg "$d/P.1.0.0.nupkg"
+expect "H9 packages: a package whose marker names a later release isn't expected (#632)" 0 "1 package\(s\), 0 problem" python3 "$later_py" "$d" 1.0.0
+expect "H9b packages: ... but it is in the release its marker names" 1 "Q: not packed" python3 "$later_py" "$d" 2.0.0
+rtree "$work/h-two" P Q; two_py="$work/h-two/.claude/skills/prepare-release/scripts/check_packages.py"
+d=$(h missing); mkpkg "$d/Q.1.0.0.nupkg" "$ok" README.md icon.png "Unofficial client." Q
+expect "H9c packages: a package of PACKAGES that wasn't packed is reported" 1 "P: not packed" python3 "$two_py" "$d" 1.0.0
+d=$(h extra); mkpkg "$d/P.1.0.0.nupkg"; mkpkg "$d/R.1.0.0.nupkg" "$ok" README.md icon.png "Unofficial client." R
+expect "H9d packages: a packed id PACKAGES lacks is reported" 1 "R: not in PACKAGES of check_nuget.py" python3 "$cp_py" "$d" 1.0.0
+d=$(h early); mkpkg "$d/P.1.0.0.nupkg"; mkpkg "$d/Q.1.0.0.nupkg" "$ok" README.md icon.png "Unofficial client." Q
+expect "H9e packages: a package packed before the release its marker names is reported" 1 "Q: packed, but its OpenUrzednikPackableFromRelease names 2.0.0" python3 "$later_py" "$d" 1.0.0
+expect "H9f packages: importing the package list leaves no __pycache__ beside the scripts" 0 "" test ! -e "$work/h-later/.claude/skills/prepare-release/scripts/__pycache__"
 
 # ---------- I: .claude/skills/prepare-release/scripts/check_nuget.py, SemVer order (offline) ----------
 cn_dir="$repo/.claude/skills/prepare-release/scripts"
@@ -326,6 +363,16 @@ se() { python3 -I -B -c "import sys; sys.path.insert(0, sys.argv[1]); from check
 expect "I4 nuget: build metadata is ignored (1.0.0+abc equals 1.0.0)" 0 "" se 1.0.0+abc 1.0.0
 expect "I5 nuget: numeric identifiers sort below alphanumeric ones" 0 "" sv 1.0.0-1 1.0.0-alpha
 expect "I6 nuget: usage error for an unknown mode" nonzero "Usage" python3 "$cn_dir/check_nuget.py" during 1.0.0
+# later <tree> <version>: the ids later_packages of check_nuget.py finds in the tree, sorted, with their releases.
+later() { python3 -I -B -c "import sys; sys.path.insert(0, sys.argv[1] + '/.claude/skills/prepare-release/scripts'); from check_nuget import later_packages; from pathlib import Path; print(sorted(later_packages(sys.argv[2], Path(sys.argv[1])).items()))" "$1" "$2"; }
+rtree "$work/i-tree" A B=2.0.0 C=1.0.0 D=10.0.0 E=2.0 F=v3.0.0
+expect "I7 nuget: only later releases, compared as versions; malformed markers ignored (#632)" 0 "\[('B', '2.0.0'), ('D', '10.0.0')\]" later "$work/i-tree" 1.0.0
+expect "I7b nuget: the marked release itself isn't later" 0 "\[('D', '10.0.0')\]" later "$work/i-tree" 2.0.0
+mkdir -p "$work/i-nosrc"
+expect "I7c nuget: no src folder finds nothing" 0 "^\[\]$" later "$work/i-nosrc" 1.0.0
+rtree "$work/i-skip" Q=2.0.0
+expect "I8 nuget: after skips a package its marker leaves for a later release, offline (#632)" 0 "Q: not in 1.0.0, its OpenUrzednikPackableFromRelease names 2.0.0" python3 -B "$work/i-skip/.claude/skills/prepare-release/scripts/check_nuget.py" after 1.0.0
+expect "I8b nuget: before skips it too" 0 "Q: not in 1.0.0" python3 -B "$work/i-skip/.claude/skills/prepare-release/scripts/check_nuget.py" before 1.0.0
 
 # ---------- J: mutation.yml "Select the shards" (tests/Mutation/run.py --changed-since) ----------
 sel=$(step mutation.yml shard "Select the shards")
