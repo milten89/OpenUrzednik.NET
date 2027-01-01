@@ -142,7 +142,7 @@ Release notes (`.github/release.yml`) group PRs by the **release labels**; every
 | `provider-proposal` | `#C5DEF5` | Proposal for a new provider (issue form) |
 | `question` | `#d876e3` | A question rather than a change (GitHub default); the question form applies it |
 
-GitHub's other default labels (`good first issue`, `help wanted`, `duplicate`, `invalid`, `wontfix`) were deleted on 2026-12-07: a duplicate or a rejected issue is closed as "not planned" with a comment instead.
+GitHub's other default labels (`good first issue`, `help wanted`, `duplicate`, `invalid`, `wontfix`) were deleted on 2026-12-07: a duplicate is closed with GitHub's own "Duplicate", which names the issue it duplicates, and a rejected issue as "not planned" with a comment.
 
 Every provider, and every variant package of one ([ADR-0016](adr/0016-next-providers-and-package-naming.md)), has a `provider:<name>` label (`<name>` in kebab case, color `#FBCA04`, "Affects `<package>`"), created when it is proposed (`/triage`), or by `/new-provider` if that was skipped. It goes on the proposal and on every issue and PR connected with it; a variant's items carry the base provider's label too.
 
