@@ -372,7 +372,19 @@
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-hosting.json",
       "strict": [
-        "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/**"
+        "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/RefreshLogValues.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/RefreshSchedule.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/WhiteListFlatFileDailyRefresh*.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/WhiteListFlatFileHostingServiceCollectionExtensions.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/WhiteListFlatFileSetupRefresher.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-hosting-repair": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-hosting-repair.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/WhiteListFlatFileRepairService.cs"
       ],
       "break": 100
     },
