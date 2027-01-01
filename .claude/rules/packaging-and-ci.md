@@ -44,7 +44,7 @@ bash tests/Scripts/edge-tests.sh                                # edge cases of 
 EDGE_TESTS_ONLY=NT bash tests/Scripts/edge-tests.sh            # only the sections of the scripts you changed (letters in the file's header)
 uv run .github/scripts/check.py --status                        # the state of the current or last run: step, shard, ETA (logs in artifacts/check/logs)
 uv run .github/scripts/pr_status.py <n> [--wait]                # a PR's checks, why the failed ones failed, and its open CodeQL/zizmor alerts; exit 4 at once on a conflict with the base
-uv run .github/scripts/project.py ready                         # project and issue fields by name: ready, list, show, start, status, triage, new, note (/start-issue, /triage)
+uv run .github/scripts/project.py ready                         # project and issue fields by name: ready, list, show, start, status, triage, new, note (/start-issue, /triage); In progress is refused while 3 issues hold a slot
 uv run .github/scripts/project.py show <n> --json               # an issue as one JSON object: its fields, author, body and every comment (how agents read an issue)
 dotnet run -c Release --project benchmarks/OpenUrzednik.Benchmarks -f net10.0 -- verify   # benchmarks: prepare, verify, pairs, memory, run, scenario; run needs the .NET 11 SDK (benchmarks/README.md)
 dotnet run -c Release --project benchmarks/OpenUrzednik.Benchmarks.ThirdParty -- run --data real --filter '*'   # the other library's side of the comparison (#465; benchmarks/README.md)

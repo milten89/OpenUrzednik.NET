@@ -196,7 +196,7 @@ gh project field-list 2 --owner milten89
 gh api graphql -f query='query{user(login:"milten89"){projectV2(number:2){views(first:20){nodes{name layout filter groupByFields(first:5){nodes{... on ProjectV2FieldCommon{name}}} verticalGroupByFields(first:5){nodes{... on ProjectV2FieldCommon{name}}} sortByFields(first:5){nodes{direction field{... on ProjectV2FieldCommon{name}}}}}} workflows(first:20){nodes{name enabled}}}}}'
 ```
 
-Reading or changing the project needs the `project` scope on the `gh` token (`gh auth refresh -s project`). Agents read and set an issue's project and issue fields with `.github/scripts/project.py` (`ready`, `list`, `show`, `start`, `status`, `triage`, `new`, `note`; `/start-issue` and `/triage`), which looks every id up by name, refuses a `maintainer-only` or closed issue and Status `Done`, and prints the mutations with `--dry-run`.
+Reading or changing the project needs the `project` scope on the `gh` token (`gh auth refresh -s project`). Agents read and set an issue's project and issue fields with `.github/scripts/project.py` (`ready`, `list`, `show`, `start`, `status`, `triage`, `new`, `note`; `/start-issue` and `/triage`), which looks every id up by name, refuses a `maintainer-only` or closed issue, Status `Done`, and `In progress` while 3 other issues hold a slot (`/start-issue`), and prints the mutations with `--dry-run`.
 
 ### Fields
 

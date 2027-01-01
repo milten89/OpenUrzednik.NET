@@ -18,7 +18,7 @@ You (the main session) brief, review and publish; the agents do the work, each w
 | 5 | `reviewer`, fresh | Opus, `xhigh` | step 4 fixed a blocking finding or a big should-fix: a clean review of the whole branch, then step 4 again |
 | 6 | `mutation-tester` | Sonnet, `high` | the last review left no blocking finding and no big should-fix to fix, and the branch changes `src/` files a mutation shard covers |
 | 7 | `reviewer`, fresh | Opus, `xhigh` | the mutation-tester committed something: a review of its changes only |
-| 8 | the PR, then `pr_status.py --wait` | | step 7 found nothing to fix, or steps 6 and 7 had nothing to do |
+| 8 | the PR as a draft, then `pr_status.py --wait`; ready once green | | step 7 found nothing to fix, or steps 6 and 7 had nothing to do |
 
 The `benchmarker` (Opus, `high`) runs when the issue needs numbers, while nothing else builds or tests.
 
@@ -26,6 +26,7 @@ Model and effort come from each agent's frontmatter. Since 15.12.2026, 95 merged
 
 ## Before you spawn
 
+- The issue is `In progress`, started with the maintainer's answer and within the limit of 3 (`/start-issue`).
 - `git fetch origin`, and base the work on a `develop` that contains every merged PR: merge `origin/develop` into a stale base branch first, so the implementer never solves conflicts that a merge you could have done already settled.
 - **Serialise PRs that touch the same area**: start the second one only after the first is merged into `develop` (then repeat the step above). The areas where two PRs conflict by construction: a package's options types, a package's `PublicAPI.Shipped.txt`/`PublicAPI.Unshipped.txt`, the flat-file code of ADR-0027, `tests/Mutation/shards.json`, `version.json`, `Directory.Packages.props`, `docs/adr/` (numbers), `.claude/` and `CLAUDE.md`. Issues in different areas may run side by side, each in its own worktree.
 
@@ -61,4 +62,5 @@ It runs `check.py --quiet`, the net472 tests, `codeql_local.py` for `.cs` change
   - This isn't the `mutation-runner` agent that #558 removed: that one re-ran CI's shards read-only and added no information. This one runs before CI and writes the tests. Local mutation testing stays limited to this scoped step; `check.py --full` and the full shards stay on CI.
 - A mutation survivor that a PR's CI still reports goes to the `mutation-tester` (not the implementer), with the report's file, line and mutation, on the same terms.
 - Benchmark runs (an optimisation's numbers, a spike's measurements) go to the `benchmarker` agent, only while nothing else builds or tests on the machine.
+- **The PR is a draft while an agent works on it.** Open it with `gh pr create --draft`, and mark it ready (`gh pr ready <n>`) once the reviews above left nothing to fix and `pr_status.py` exits 0. Before an agent fixes anything on a ready PR (a failed check, a survivor, a comment), turn it back into a draft (`gh pr ready <n> --undo`). Its issue holds one of the 3 slots until the PR is ready and green (`/start-issue`).
 - After opening the PR, run `uv run .github/scripts/pr_status.py <n> --wait` in the background: it waits for the checks, then prints the failed ones with the log lines that say why and the open code-scanning alerts of the PR's merge ref (the `Analyze (…)` jobs pass even when they find something; the alerts include zizmor's, category `zizmor`, from the `scripts` job). Fix them in the same PR. A PR that conflicts with its base gets no checks, so the script says so at once and exits 4: merge the base into the branch and push. Extend that script instead of writing `gh` queries of your own.
