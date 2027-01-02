@@ -49,8 +49,9 @@ The disk store checks a day as lookups read it. With its default, `DamagedDay` =
 
 - The repair starts at once after the report, one day at a time and never during the setup's daily refresh. The lookup that found the damage only queues the day, and returns its error.
 - A failed repair is retried with the daily refresh's `RetryDelay`, `MaxRetryDelay` and `MaxRefreshAttempts`, and a longer `Retry-After` is kept. No wait goes past the next day's `RefreshTime`, but the attempts go on counting then. After the last one the service logs an error, and the day stays damaged until the store reports it again: when a lookup finds another damaged part, or after a restart.
-- A day that is no longer in the hot store at the first attempt is dropped without a log entry: something else deleted it. At a later attempt the service logs a warning and ends the repair, since the failed attempt may have lost the day ([when that happens](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#a-damaged-hot-day)). `RefreshAsync` or `RestoreAsync` for that day brings it back; the daily refresh does only for today.
+- A day that is no longer in the hot store at the first attempt is dropped without a log entry: something else deleted it. At a later attempt the service logs a warning and ends the repair, since the failed attempt may have lost the day ([when that happens](https://github.com/milten89/OpenUrzednik.NET/blob/main/src/OpenUrzednik.MF.WhiteList.FlatFile/README.md#a-damaged-hot-day)). `RefreshAsync` or `RestoreAsync` for that day brings it back. The daily refresh does so only for today, and only while today's refresh is still to come or is being retried, or after a restart that day: once it has succeeded or given up, it waits for the next day, and checks for today find no data until you call one of these methods.
 - Each process repairs the damage its own lookups find. The reported days aren't kept over a restart; a lookup that reads the damaged part again reports it again.
+- Damage found before the repair service has started (e.g. by a lookup in the `StartAsync` of a hosted service registered earlier) is reported to nobody: the day is repaired only when the store reports it again, as above.
 
 ## Options
 
@@ -69,7 +70,7 @@ builder.Services.AddOpenUrzednikMFWhiteListFlatFileDailyRefresh(options =>
 });
 ```
 
-Invalid options throw an `OptionsValidationException` when the host starts. Retries end at midnight in Warsaw, when the new date takes over and starts its attempts anew, so a late `RefreshTime` leaves less time for them: with 23:30, a day has 30 minutes of retries. A `RefreshTime` the clocks skip when daylight saving time starts (02:00–02:59 on the last Sunday of March) runs one hour later; one they repeat when it ends (02:00–02:59 on the last Sunday of October) runs once, at its second occurrence. Calling the method again only adds its `configure` delegate to the options; the service is registered once.
+Invalid options throw an `OptionsValidationException` when the host starts. Retries end at midnight in Warsaw, when the new date takes over and starts its attempts anew, so a late `RefreshTime` leaves less time for them: with 23:30, a day has 30 minutes of retries. A `RefreshTime` the clocks skip when daylight saving time starts (02:00–02:59 on the last Sunday of March) runs one hour later; one they repeat when it ends (02:00–02:59 on the last Sunday of October) runs once, at its second occurrence. Calling the method again only adds its `configure` delegate to the options; each of the two services (the daily refresh and the repair) is registered once.
 
 ## Errors
 
