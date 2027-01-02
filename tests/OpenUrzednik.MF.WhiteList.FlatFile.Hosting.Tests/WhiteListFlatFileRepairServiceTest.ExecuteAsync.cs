@@ -400,9 +400,10 @@ public sealed partial class WhiteListFlatFileRepairServiceTest
     }
 
     [Fact]
-    public async Task ExecuteAsync_DailyRefreshInProgress_RepairsAfterIt()
+    public async Task ExecuteAsync_ReportedDuringTheDailyRefresh_RepairsOnceItEnds()
     {
-        // Arrange: the setup's refresh holds the gate that the repair waits for.
+        // Arrange: the setup's refresh holds the gate. That no repair starts before it ends is tested where the service's own timing
+        // doesn't matter: RunAsync_AnotherCallInProgress_StartsAfterIt and the registration's tests of the shared gate.
         await StartAsync();
         var refresh = _harness.Setup.RunAsync(static (refresher, day, token) => refresher.RefreshAsync(day, token), new DateOnly(2019, 11, 21), Token);
         var call = await _harness.TakeAsync(Refresher.Calls);
@@ -410,13 +411,11 @@ public sealed partial class WhiteListFlatFileRepairServiceTest
         // Act
         _store.Report(Day);
         _store.Report(OtherDay);
-        var repairsDuringTheRefresh = Refresher.Repairs.Count;
         call.Succeed();
         await refresh;
         var repair = await NextRepairAsync();
 
         // Assert
-        repairsDuringTheRefresh.ShouldBe(0);
         repair.Date.ShouldBe(Day);
     }
 

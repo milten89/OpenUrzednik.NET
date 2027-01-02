@@ -61,6 +61,18 @@ internal sealed class ScriptedRefresher : IWhiteListFlatFileRefresher
     }
 }
 
+/// <summary>The calls that the hosted services make through <see cref="WhiteListFlatFileSetupRefresher.RunAsync"/>.</summary>
+internal static class SetupCalls
+{
+    public static Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> Refresh(IWhiteListFlatFileRefresher refresher, DateTime date,
+        CancellationToken cancellationToken)
+        => refresher.RefreshAsync(date, cancellationToken);
+
+    public static Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> Repair(IWhiteListFlatFileRefresher refresher, DateTime date,
+        CancellationToken cancellationToken)
+        => refresher.RepairAsync(date, cancellationToken);
+}
+
 /// <summary>A refresher resolved per scope, which forwards to the scripted one and counts its disposals.</summary>
 internal sealed class DisposableRefresher(ScriptedRefresher inner, Action disposed) : IWhiteListFlatFileRefresher, IDisposable
 {

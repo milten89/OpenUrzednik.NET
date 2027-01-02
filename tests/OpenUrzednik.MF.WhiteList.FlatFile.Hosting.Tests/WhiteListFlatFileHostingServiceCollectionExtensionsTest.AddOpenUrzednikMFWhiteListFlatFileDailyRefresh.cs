@@ -198,35 +198,53 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
     }
 
     [Fact]
-    public async Task AddOpenUrzednikMFWhiteListFlatFileDailyRefresh_DamageReportedDuringTheRefresh_RepairsAfterIt()
+    public async Task AddOpenUrzednikMFWhiteListFlatFileDailyRefresh_DailyRefreshInProgress_HoldsTheRegisteredSetupRefresher()
+    {
+        // Arrange
+        var refresher = new ScriptedRefresher();
+        await using var provider = BuildScripted(refresher, new DamageReportingStore());
+        var setup = provider.GetRequiredService<WhiteListFlatFileSetupRefresher>();
+        var service = SingleDailyRefresh(provider);
+        await service.StartAsync(Token);
+        var refreshCall = await TakeAsync(refresher.Calls, service);
+
+        // Act: a repair through the setup's refresher reaches the scripted one before RunAsync returns, unless the refresh holds the gate.
+        var repair = setup.RunAsync(SetupCalls.Repair, DateOnly.FromDateTime(Day), Token);
+        var repairsDuringTheRefresh = refresher.Repairs.Count;
+        refreshCall.Succeed();
+        var repairCall = await ServiceSteps.TakeAsync(refresher.Repairs, repair);
+        repairCall.Succeed();
+        await repair;
+        await service.StopAsync(Token);
+
+        // Assert
+        repairsDuringTheRefresh.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task AddOpenUrzednikMFWhiteListFlatFileDailyRefresh_RepairInProgress_HoldsTheRegisteredSetupRefresher()
     {
         // Arrange
         var refresher = new ScriptedRefresher();
         var store = new DamageReportingStore();
-        var services = new ServiceCollection();
-        services.AddSingleton<TimeProvider>(new TimerRecordingTimeProvider(Noon));
-        services.AddOpenUrzednikMFWhiteListFlatFileDailyRefresh();
-        services.AddSingleton<IWhiteListFlatFileRefresher>(refresher);
-        services.AddSingleton<IWhiteListFlatFileStore>(store);
-        await using var provider = services.BuildServiceProvider();
-        var refresh = SingleDailyRefresh(provider);
-        var repair = RepairOf(provider);
-        await repair.StartAsync(Token);
-        await refresh.StartAsync(Token);
-        var refreshCall = await TakeAsync(refresher.Calls, refresh);
-
-        // Act
+        await using var provider = BuildScripted(refresher, store);
+        var setup = provider.GetRequiredService<WhiteListFlatFileSetupRefresher>();
+        var service = RepairOf(provider);
+        await service.StartAsync(Token);
         store.Report(Day.AddDays(-1));
-        store.Report(Day.AddDays(-2));
-        var repairsDuringTheRefresh = refresher.Repairs.Count;
+        var repairCall = await TakeAsync(refresher.Repairs, service);
+
+        // Act: as above, a refresh while the repair holds the gate.
+        var refresh = setup.RunAsync(SetupCalls.Refresh, DateOnly.FromDateTime(Day), Token);
+        var refreshesDuringTheRepair = refresher.Calls.Count;
+        repairCall.Succeed();
+        var refreshCall = await ServiceSteps.TakeAsync(refresher.Calls, refresh);
         refreshCall.Succeed();
-        var repairCall = await TakeAsync(refresher.Repairs, repair);
-        await refresh.StopAsync(Token);
-        await repair.StopAsync(Token);
+        await refresh;
+        await service.StopAsync(Token);
 
         // Assert
-        repairsDuringTheRefresh.ShouldBe(0);
-        repairCall.Date.ShouldBe(Day.AddDays(-1));
+        refreshesDuringTheRepair.ShouldBe(0);
     }
 
     [Fact]

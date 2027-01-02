@@ -31,6 +31,17 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    // The default setup at noon, with the scripted refresher and a store of the test's own.
+    private static ServiceProvider BuildScripted(ScriptedRefresher refresher, IWhiteListFlatFileStore store)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<TimeProvider>(new TimerRecordingTimeProvider(Noon));
+        services.AddOpenUrzednikMFWhiteListFlatFileDailyRefresh();
+        services.AddSingleton<IWhiteListFlatFileRefresher>(refresher);
+        services.AddSingleton(store);
+        return services.BuildServiceProvider();
+    }
+
     // The flat file on the built-in disk stores in the test's folder, with the fixture as the 2019-11-21 download.
     private IHttpClientBuilder OnTestFolders(IHttpClientBuilder builder)
         => builder.ConfigurePrimaryHttpMessageHandler(ArchiveHandler)
