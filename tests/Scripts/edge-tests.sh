@@ -453,6 +453,31 @@ expect "J34 mutation: a file in the project's root folder selects every shard, w
 jchange inbinary2 "jtest $jft/Binary/NewTest.cs $jns.Binary"
 expect "J35 mutation: the log names the test files a shard's filter ruled out" 0 "^mf-white-list-flat-file-day-directory: its test-case-filter runs no test these files can change: $jft/Binary/NewTest\.cs$" jsel pull_request develop "$jbase" "$jfilt"
 
+# Groups of `&` clauses joined by `|` (#554): `&` binds tighter, and an exclude clause that names a class or some of its tests
+# leaves the namespace's other tests.
+# jfilter <base branch> <filter>: a base whose -archive shard has that filter; sets jb5
+jfilter() {
+  jgit checkout -q -B "$1" "$jbase"
+  python3 -c "import json,sys; p,f=sys.argv[1:]; d=json.load(open(p)); d['stryker-config']['test-case-filter']=f; json.dump(d, open(p,'w'), indent=2)" "$mj/tests/Mutation/stryker-mf-white-list-flat-file-archive.json" "$2"
+  jgit add -A; jgit commit -qm "$1"; jb5=$(jgit rev-parse HEAD)
+}
+# jmixed <branch> <folder>: a new test file in that folder, from jb5
+jmixed() { jgit checkout -q -B "$1" "$jb5"; (cd "$mj" && jtest "$jft/$2/NewTest.cs" "$jns.$2"); jgit add -A; jgit commit -qm "$1"; }
+fqn=FullyQualifiedName; jarchive=mf-white-list-flat-file-archive
+jfilter jbase5 "$fqn~$jns.Json.|$fqn~$jns.Stores.ATest.&$fqn!~$jns.Stores.ATest.Replace_&$fqn!~$jns.Json."
+jmixed mixedstores Stores
+expect "J37 mutation: a filter that excludes only some tests of a class still selects its shard for the class's folder" 0 "^shards=$jarchive$" jsel pull_request develop "$jb5" "$jarchive"
+jmixed mixedjson Json
+expect "J38 mutation: ... an exclude clause counts only in its own group of & clauses" 0 "^shards=$jarchive$" jsel pull_request develop "$jb5" "$jarchive"
+jmixed mixedbinary Binary
+expect "J39 mutation: ... and a folder no group names selects no shard" 0 "^shards=$" jsel pull_request develop "$jb5" "$jarchive"
+jfilter jbase6 "$fqn~$jns.Json.|$fqn~$jns.Stores.&$fqn!~$jns.Stores."
+jmixed mixedout Stores
+expect "J40 mutation: a group whose exclude clause names the whole folder rules it out" 0 "^shards=$" jsel pull_request develop "$jb5" "$jarchive"
+jfilter jbase7 "($fqn~$jns.Json.|$fqn~$jns.Stores.)&$fqn!~$jns.Json.ATest."
+jmixed mixedparentheses Binary
+expect "J41 mutation: | and & mixed with parentheses isn't read, so any test file selects the shard" 0 "^shards=$jarchive$" jsel pull_request develop "$jb5" "$jarchive"
+
 # A C# file changed on both sides goes through the Roslyn comparison (it needs the .NET SDK, as on the runner image).
 if command -v dotnet >/dev/null 2>&1; then
   jgit checkout -q -B csbase "$jbase"; mkdir -p "$mj/src/Http/Infrastructure"

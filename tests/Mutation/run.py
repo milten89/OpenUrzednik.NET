@@ -202,36 +202,33 @@ def test_inputs(shard: Shard) -> list[tuple[Path, list[str]]]:
     return [(project, [f"{relative(project.parent)}/**", *project_globs(project)]) for project in projects]
 
 
-# A test-case-filter as our configs write it: `FullyQualifiedName~<namespace>.` clauses joined by `|`, or `FullyQualifiedName!~…`
-# clauses joined by `&` (VSTest syntax). Any other shape (parentheses, another property or operator, `|` and `&` mixed) runs
-# every test as far as the selection is concerned.
-FILTER_CLAUSE = re.compile(r"FullyQualifiedName(!?~)([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\.)")
+# A test-case-filter as our configs write it (VSTest syntax): `FullyQualifiedName~<namespace or class>.` and
+# `FullyQualifiedName!~<namespace, class or start of a test's name>` clauses, joined by `&` into groups and the groups by `|`. `&` binds
+# tighter than `|`, as in the parser of Stryker's MTP runner (TestCaseFilterExpression). Any other shape (parentheses, another property or
+# operator, a `~` value without the final dot) runs every test as far as the selection is concerned.
+FILTER_CLAUSE = re.compile(r"FullyQualifiedName(?:~(?P<include>(?:[A-Za-z_]\w*\.)+)|!~(?P<exclude>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\.?))")
 
-
-@dataclass
-class TestFilter:
-    every: bool  # True: the clauses are joined by `&` (a test must match all), False: by `|` (any)
-    clauses: list[tuple[bool, str]]  # (excluding, namespace prefix ending with a dot)
+# The groups joined by `|`, each a list of clauses joined by `&`: (excluding, value).
+TestFilter = list[list[tuple[bool, str]]]
 
 
 def parse_filter(text: str | None) -> TestFilter | None:
     """The shard's test-case-filter, or None when it runs every test or has a shape this script doesn't understand."""
-    text = (text or "").strip()
-    if not text or ("|" in text and "&" in text):
-        return None
-    every = "&" in text
-    clauses = []
-    for part in text.split("&" if every else "|"):
-        match = FILTER_CLAUSE.fullmatch(part.strip())
-        if match is None:
+    groups: TestFilter = []
+    for group in (text or "").split("|"):
+        matches = [FILTER_CLAUSE.fullmatch(clause.strip()) for clause in group.split("&")]
+        clauses = [(match["include"] is None, match["include"] or match["exclude"]) for match in matches if match is not None]
+        if len(clauses) < len(matches):
             return None
-        clauses.append((match.group(1) == "!~", match.group(2)))
-    return TestFilter(every, clauses)
+        groups.append(clauses)
+    return groups
 
 
 def may_run(test_filter: TestFilter, namespace: str, root: str) -> bool:
-    """Whether the filter can keep a test in `namespace` or below it. `~` is a substring match: an include clause counts as a
-    prefix only when it starts with the test project's root namespace, otherwise it may match anywhere and keeps the test."""
+    """Whether the filter can keep a test in `namespace` or below it: one of its groups can, when none of the group's clauses rules
+    out all of them. `~` is a substring match: an include clause counts as a prefix only when it starts with the test project's root
+    namespace, otherwise it may match anywhere and keeps the test. An exclude clause rules the tests out only when the namespace
+    itself starts with its value: one that names a class or some of its tests leaves the namespace's other tests."""
     prefix = namespace + "."
 
     def keeps(excluding: bool, value: str) -> bool:
@@ -239,8 +236,7 @@ def may_run(test_filter: TestFilter, namespace: str, root: str) -> bool:
             return not prefix.startswith(value)
         return not value.startswith(root + ".") or prefix.startswith(value) or value.startswith(prefix)
 
-    results = (keeps(excluding, value) for excluding, value in test_filter.clauses)
-    return all(results) if test_filter.every else any(results)
+    return any(all(keeps(excluding, value) for excluding, value in group) for group in test_filter)
 
 
 NAMESPACE = re.compile(r"^[ \t]*namespace[ \t]+([A-Za-z_][\w.]*)\s*(?:[;{]|$)", re.MULTILINE)
