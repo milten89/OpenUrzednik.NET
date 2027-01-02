@@ -50,12 +50,23 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> says. A removal or quarantine that the operating system refuses
 /// propagates, and the next lookup of the day tries only that again, without a new check. An
 /// <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> of the directory (a full disk, a missing permission) propagates
-/// after clean-up: no partial file stays, and a failed import leaves the stored days as they were.
-/// The day's own working file is never deleted: one that can't be moved back stays under its hidden import name, still the day's, and
-/// disposing the day deletes it. A day that <see cref="WhiteListFlatFileRefresher"/> imports from a damaged archive as a last resort
+/// after clean-up: no partial file stays, and a failed import leaves the stored days as they were
+/// (for a replace, see <see cref="ReplaceAsync"/>). The day's own working file is never deleted: one that can't be moved back stays under
+/// its hidden import name, still the day's, and disposing the day deletes it. A day that <see cref="WhiteListFlatFileRefresher"/> imports from a damaged archive as a last resort
 /// (#553) is stored with its damaged blocks when <see cref="WhiteListFlatFileDiskStoreOptions.DamagedDay"/> is
 /// <see cref="WhiteListFlatFileDamagedDay.Keep"/>, and the lookups find them as above; with the other values the import returns the
 /// <see cref="WhiteListFlatFileBlockDamagedError"/> of its first damaged block and stores nothing.
+/// </para>
+/// <para>
+/// With <see cref="WhiteListFlatFileDamagedDay.Keep"/> the store also raises <see cref="DayDamaged"/> for each damage it logs (#554), and
+/// <see cref="ReplaceAsync"/> puts a whole day in the damaged one's place: <see cref="WhiteListFlatFileRefresher.RepairAsync"/> gets
+/// that day from the archives or the ministry. A replace never changes the stored file in place. It writes the new day under a hidden
+/// <c>.import-…</c> name, as an import does, and renames it over the stored file; lookups already running finish on the old file. On
+/// Windows a file that is open or mapped can't be renamed over, so there the store renames the old file to a <c>.deleted-…</c> name
+/// first, and a lookup that opens the day between the two renames finds none. Another process that shares
+/// the directory goes on reading the old file until its next <see cref="GetDayAsync"/>.
+/// </para>
+/// <para>
 /// Writes in one process are serialized; the store is thread-safe. Dispose it to unmap or close its days.
 /// </para>
 /// <para>
@@ -67,16 +78,16 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 /// <see cref="FileShare.Read"/> | <see cref="FileShare.Delete"/> on the mapped file keeps no other process out. On Windows that share
 /// mode makes the operating system refuse other writers, but it lets them delete or rename the file. On Linux a file that another process
 /// deletes or renames while it is mapped is harmless: the mapping stays valid until the store unmaps it. A file rewritten in place
-/// doesn't crash the app, but the lookups read whatever the file holds then. To restore a day from a backup, import it; don't copy over
-/// its file. The store never changes a stored file in place: it moves or copies the day into a hidden file that is already flushed, then
-/// renames it into place, and it deletes or renames a day's file, never edits it. With <see cref="WhiteListFlatFileReadMethod.RandomAccess"/>
-/// the store holds the file open instead of mapped, with the same sharing: another process that truncates it makes the next lookup that
+/// doesn't crash the app, but the lookups read whatever the file holds then. To restore a day from a backup, import it, or replace the
+/// stored one with <see cref="ReplaceAsync"/>; don't copy over its file. The store never changes a stored file in place: it moves or
+/// copies the day into a hidden file that is already flushed, then renames it into place, and it deletes, renames or replaces a day's
+/// file, never edits it. With <see cref="WhiteListFlatFileReadMethod.RandomAccess"/> the store holds the file open instead of mapped, with the same sharing: another process that truncates it makes the next lookup that
 /// reads past the new end throw an <see cref="EndOfStreamException"/> (an <see cref="IOException"/>) instead of crashing the app, and a
 /// file rewritten in place is read as it is then. A block is checked against the block table the first time any lookup reads it, so a
 /// block rewritten after that isn't caught by later lookups; the prefix indexes are the ones the opening read and checked.
 /// </para>
 /// </remarks>
-public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDisposable
+public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IWhiteListFlatFileReplaceableStore, IWhiteListFlatFileDamageSource, IDisposable
 {
     private readonly DayDirectory _days;
 
@@ -108,8 +119,25 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDispo
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify)),
             options?.DamagedDay ?? WhiteListFlatFileDamagedDay.Keep,
             telemetry?.Logger ?? NullOpenUrzednikLogger.Instance,
-            options?.ReadMethod ?? WhiteListFlatFileReadMethod.MemoryMapped);
+            options?.ReadMethod ?? WhiteListFlatFileReadMethod.MemoryMapped)
+        {
+            Damaged = (day, error) => DayDamaged?.Invoke(this, new WhiteListFlatFileDayDamagedEventArgs(day.ToPublicDate(), error)),
+        };
     }
+
+    /// <summary>
+    /// Raised when the store finds a stored day damaged and keeps it (<see cref="WhiteListFlatFileDamagedDay.Keep"/>; with the other
+    /// values the store takes the day out and raises nothing), right after it logs
+    /// <see cref="WhiteListFlatFileLogEvents.StoredDayDamaged"/>: once for a file that fails its opening, once per opened file for a
+    /// prefix index that doesn't fit its list, and once per opened file for each damaged 4 KiB block. See
+    /// <see cref="IWhiteListFlatFileDamageSource.DayDamaged"/> for what a handler may do.
+    /// </summary>
+    /// <remarks>
+    /// A damaged block or index is found on the lookup's own thread, and a file that fails its opening on a thread of the thread pool,
+    /// which the day's first lookups wait for: an exception of a handler fails those lookups. The store reports what it finds itself: when
+    /// several processes share the directory, each hears only of the damage its own lookups read.
+    /// </remarks>
+    public event EventHandler<WhiteListFlatFileDayDamagedEventArgs>? DayDamaged;
 
     /// <summary>The days' directory and files; tests reach its paths and its delete through it.</summary>
     internal DayDirectory Days => _days;
@@ -130,6 +158,26 @@ public sealed class WhiteListFlatFileDiskStore : IWhiteListFlatFileStore, IDispo
         ArgumentNullException.ThrowIfNull(day);
 
         return _days.ImportAsync(day, cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The day's working file becomes the stored file, as in <see cref="ImportAsync"/>, in one rename; while the stored file is open on
+    /// Windows, the day is missing for a moment (see the class remarks). When another process stores the day in that moment, its
+    /// file stays and the call succeeds. A damage found before is forgotten, and the next lookup opens and checks the new file.
+    /// A day with damaged blocks (#553) is refused with its first block's <see cref="WhiteListFlatFileBlockDamagedError"/>.
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The store or <paramref name="day"/> was disposed.</exception>
+    /// <exception cref="IOException">The day can't be written to the directory (e.g. a full disk). The stored day stays, except when the
+    /// swap took two renames (see the class remarks), the second one failed and the old file couldn't be put back either: the day is then
+    /// missing, and a refresh or a restore brings it back.</exception>
+    /// <exception cref="UnauthorizedAccessException">The process may not write to the directory. The stored day stays, except in the case
+    /// above.</exception>
+    public Task<OpenUrzednikResult> ReplaceAsync(WhiteListFlatFileDay day, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(day);
+
+        return _days.ReplaceAsync(day, cancellationToken);
     }
 
     /// <inheritdoc/>

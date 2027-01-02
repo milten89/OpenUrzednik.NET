@@ -2,8 +2,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 
 /// <summary>
 /// How <see cref="WhiteListFlatFileDiskStore"/> reads a stored day file for lookups (ADR-0027,
-/// <see cref="WhiteListFlatFileDiskStoreOptions.ReadMethod"/>). The store's file, import and delete rules are the same for each, and
-/// so is every answer; minor versions may add values.
+/// <see cref="WhiteListFlatFileDiskStoreOptions.ReadMethod"/>). The store's file, import, replace and delete rules are the same for
+/// each, and so is every answer; minor versions may add values.
 /// </summary>
 public enum WhiteListFlatFileReadMethod
 {

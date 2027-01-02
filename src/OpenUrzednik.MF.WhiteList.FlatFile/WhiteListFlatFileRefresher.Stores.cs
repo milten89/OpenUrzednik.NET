@@ -9,8 +9,8 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile;
 // the import are in WhiteListFlatFileRefresher.Restore.cs, the class's description in WhiteListFlatFileRefresher.cs.
 public sealed partial class WhiteListFlatFileRefresher
 {
-    // Downloads the day, saves the ministry's original and the encoded archive, and imports the day.
-    private async Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> DownloadAsync(DateOnly day, CancellationToken cancellationToken)
+    // Downloads the day, saves the ministry's original and the encoded archive, and stores the day.
+    private async Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> DownloadAsync(DateOnly day, Call call, CancellationToken cancellationToken)
     {
         var date = day.ToPublicDate();
         using var kept = new KeptArchive();
@@ -19,13 +19,13 @@ public sealed partial class WhiteListFlatFileRefresher
             return OpenUrzednikResult.Failure<WhiteListFlatFileDayInfo>(downloaded.Errors);
 
         using var downloadedDay = downloaded.Value;
-        return await SaveAndImportAsync(downloadedDay, kept.Archive!, _coldCache, damage: null, cancellationToken).ConfigureAwait(false);
+        return await SaveAndImportAsync(downloadedDay, kept.Archive!, _coldCache, damage: null, call, cancellationToken).ConfigureAwait(false);
     }
 
     // Saves the downloaded day to the archive stores (replacing the archive in `archiveStore` that failed its check with `damage`, when
-    // there is one), then imports it.
+    // there is one), then stores it in the hot store.
     private async Task<OpenUrzednikResult<WhiteListFlatFileDayInfo>> SaveAndImportAsync(WhiteListFlatFileDay day, Stream archive,
-        IWhiteListFlatFileArchiveStore? archiveStore, OpenUrzednikError? damage, CancellationToken cancellationToken)
+        IWhiteListFlatFileArchiveStore? archiveStore, OpenUrzednikError? damage, Call call, CancellationToken cancellationToken)
     {
         var saved = await SaveAsync(day, archive, archiveStore, replace: damage is not null, cancellationToken).ConfigureAwait(false);
         if (saved.IsFailure)
@@ -37,7 +37,7 @@ public sealed partial class WhiteListFlatFileRefresher
             LogArchiveDamaged(DateOnly.FromDateTime(day.Date), damage, "download");
         }
 
-        return await ImportAsync(day, cancellationToken).ConfigureAwait(false);
+        return await StoreAsync(day, call, cancellationToken).ConfigureAwait(false);
     }
 
     // The ministry's original first: a failure there leaves the cold cache and the hot store as they were, so the next refresh

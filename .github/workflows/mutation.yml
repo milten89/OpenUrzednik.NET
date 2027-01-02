@@ -85,6 +85,8 @@ jobs:
             shards: mf-white-list-flat-file-day-directory
           - name: flat-file-day-opening
             shards: mf-white-list-flat-file-day-opening
+          - name: flat-file-day-replace
+            shards: mf-white-list-flat-file-day-replace
           - name: flat-file-disk-store
             shards: mf-white-list-flat-file-disk-store
           - name: flat-file-lookups
@@ -105,10 +107,14 @@ jobs:
             shards: mf-white-list-flat-file-refresh-stores
           - name: flat-file-refresh-restore
             shards: mf-white-list-flat-file-refresh-restore
+          - name: flat-file-refresh-repair
+            shards: mf-white-list-flat-file-refresh-repair
           - name: flat-file-di
             shards: mf-white-list-flat-file-di
           - name: flat-file-hosting
             shards: mf-white-list-flat-file-hosting
+          - name: flat-file-hosting-repair
+            shards: mf-white-list-flat-file-hosting-repair
           - name: http
             shards: http
           - name: http-netstandard

@@ -20,7 +20,7 @@ internal static class Late
             : Task.CompletedTask;
 
     /// <summary>A hot store that delegates to <c>inner</c>, each call counted on the schedule.</summary>
-    internal sealed class Store(IWhiteListFlatFileStore inner, YieldSchedule schedule) : IWhiteListFlatFileStore
+    internal class Store(IWhiteListFlatFileStore inner, YieldSchedule schedule) : IWhiteListFlatFileStore
     {
         public async Task<OpenUrzednikResult> ImportAsync(WhiteListFlatFileDay day, CancellationToken cancellationToken = default)
         {
@@ -51,6 +51,19 @@ internal static class Late
         {
             await Call(schedule, cancellationToken).ConfigureAwait(false);
             return await inner.DeleteDayAsync(day, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>A <see cref="Store"/> that also replaces a day, as <c>inner</c> does.</summary>
+    internal sealed class ReplaceableStore(IWhiteListFlatFileStore inner, YieldSchedule schedule) : Store(inner, schedule), IWhiteListFlatFileReplaceableStore
+    {
+        private readonly IWhiteListFlatFileReplaceableStore _replaceable = (IWhiteListFlatFileReplaceableStore)inner;
+        private readonly YieldSchedule _schedule = schedule;
+
+        public async Task<OpenUrzednikResult> ReplaceAsync(WhiteListFlatFileDay day, CancellationToken cancellationToken = default)
+        {
+            await Call(_schedule, cancellationToken).ConfigureAwait(false);
+            return await _replaceable.ReplaceAsync(day, cancellationToken).ConfigureAwait(false);
         }
     }
 

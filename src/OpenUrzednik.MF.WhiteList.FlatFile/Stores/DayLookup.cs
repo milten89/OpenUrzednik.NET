@@ -156,7 +156,11 @@ internal abstract class DayLookup(WhiteListFlatFileDayInfo info) : IDisposable
     private static OpenUrzednikResult<WhiteListFlatFileMatch> Failed(int outcome, string field, long damagedOffset)
         => new(outcome == Damaged
             ? new WhiteListFlatFileHeaderInvalidError("A list's prefix index in the hot store doesn't fit the list.", field)
-            : new WhiteListFlatFileBlockDamagedError(
-                "A block of the hot store's day file doesn't match its checksum: the day file is partially damaged, and lookups that don't read this block still work.",
-                damagedOffset));
+            : BlockDamagedError(damagedOffset));
+
+    /// <summary>The error of a lookup that reads a damaged block, and of the store's report of the block (#554).</summary>
+    /// <param name="offset">The block's offset in the file.</param>
+    internal static WhiteListFlatFileBlockDamagedError BlockDamagedError(long offset)
+        => new("A block of the hot store's day file doesn't match its checksum: the day file is partially damaged, and lookups that don't read this block still work.",
+            offset);
 }

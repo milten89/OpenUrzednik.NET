@@ -48,7 +48,7 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
     private readonly Dictionary<int, DayOpening> _openings = [];
 
     // The damaged files the store checked, by day: kept where they are (WhiteListFlatFileDamagedDay.Keep), or whose removal or
-    // quarantine failed or is in progress; an import or a delete of the day forgets its entry.
+    // quarantine failed or is in progress; an import, a replace or a delete of the day forgets its entry.
     private readonly ConcurrentDictionary<int, DamagedFile> _damaged = new();
     private readonly object _opening = new();
     private int _disposed;
@@ -76,7 +76,13 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
     /// </summary>
     internal Func<DateOnly, CancellationToken, Task>? AfterMapping { get; set; }
 
-    /// <summary>The lock of the writes (imports, lists and deletes); tests hold it to make a write wait.</summary>
+    /// <summary>
+    /// Called with a damaged day the store keeps and its error, right after the damage is logged: a failed opening, a prefix index that
+    /// doesn't fit its list (once per opened file) or a damaged block (once per block and opened file). Its exception fails that lookup.
+    /// </summary>
+    internal Action<DateOnly, OpenUrzednikError>? Damaged { get; set; }
+
+    /// <summary>The lock of the writes (imports, replaces, lists and deletes); tests hold it to make a write wait.</summary>
     internal SemaphoreSlim Writes => _writes;
 
     /// <summary>
@@ -201,10 +207,7 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
             var original = day.CurrentPath;
             try
             {
-                // The download client flushed the day's working file to the disk when it wrote it (BinaryDayWriter for an archive,
-                // OpenBinaryAsync's copy); a copy made here is flushed here (#498).
-                if (!day.TryMoveTo(temporary, Rename))
-                    CopyToDisk(original, temporary);
+                MoveOrCopy(day, original, temporary);
                 Rename(temporary, target);
             }
             catch (IOException) when (File.Exists(target))
@@ -410,31 +413,46 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
         }
     }
 
-    // A stored file that failed its check (unmapped by now): logged in the execution context of the lookup that started the first
-    // mapping, recorded, then kept, removed or quarantined. Each way, the lookups that waited for the check get its errors. It is
-    // recorded before the rename: a rename that fails propagates (ADR-0027) and leaves the file where it was, and the next lookup of the
-    // day tries only the rename again (HandleDamagedAsync), without a new check or log.
+    // A stored file that failed its check (unmapped by now): recorded, logged in the execution context of the lookup that started the first
+    // mapping and reported, then kept, removed or quarantined. Each way, the lookups that waited for the check get its errors. It is
+    // recorded first: an exception of the report's handler, or a rename that fails, propagates (ADR-0027) and leaves the file where it was,
+    // and the next lookup of the day tries only the rename again (HandleDamagedAsync), without a new check, log or report.
     private async Task DamagedAsync(DateOnly day, DamagedFile damaged, CancellationToken cancellationToken)
     {
-        FileDamaged(day, damaged.Errors[0]);
         _damaged[day.DayNumber] = damaged;
+        FileDamaged(day, damaged.Errors[0]);
 
         // Stryker disable once Boolean : equivalent, a first mapping runs on the thread pool (Task.Run), where no SynchronizationContext is captured
         await HandleDamagedAsync(day, damaged.Identity, cancellationToken).ConfigureAwait(false);
     }
 
     // A damaged file the opening found, or a prefix index that doesn't fit its list (LookupFailed), logged in the execution context of the
-    // lookup that started the opening or found the index first.
+    // lookup that started the opening or found the index first, then reported.
     private void FileDamaged(DateOnly day, OpenUrzednikError error)
-        => logger.Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.StoredDayDamaged, null,
+    {
+        logger.Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.StoredDayDamaged, null,
             "MF White List flat file of {date} in the disk store is damaged: {code}; handled by {damagedDay}",
             "date", day.ToIso8601String(), "code", error.Code, "damagedDay", damagedDay);
+        Report(day, error);
+    }
 
-    // A damaged block the first lookup that read it found, logged once per block in that lookup's execution context.
+    // A damaged block the first lookup that read it found, logged once per block in that lookup's execution context, then
+    // reported with the error that lookup returns.
     private void BlockDamaged(DateOnly day, long offset)
-        => logger.Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.StoredDayDamaged, null,
+    {
+        logger.Log(OpenUrzednikLogLevel.Warning, WhiteListFlatFileEvents.StoredDayDamaged, null,
             "MF White List flat file of {date} in the disk store has a damaged block at offset {offset}; handled by {damagedDay}",
             "date", day.ToIso8601String(), "offset", offset, "damagedDay", damagedDay);
+        Report(day, DayLookup.BlockDamagedError(offset));
+    }
+
+    // Tells the store's subscribers of a damage once it is logged, on the thread that found it, so that the app can repair the day (#554).
+    // Only with WhiteListFlatFileDamagedDay.Keep: the other values take the day out, and the next refresh or restore brings it back.
+    private void Report(DateOnly day, OpenUrzednikError error)
+    {
+        if (damagedDay == WhiteListFlatFileDamagedDay.Keep)
+            Damaged?.Invoke(day, error);
+    }
 
     // Keeps, removes or quarantines a damaged file, if it is still the one that was checked: another process may have replaced it
     // meanwhile, and the next lookup checks that one. A removed or quarantined file's record goes with its import or delete.
@@ -497,8 +515,8 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
 
     // Retires the day's lease under the lock of the mappings: a first mapping of the old file in progress no longer stores its lease
     // (its lookups open the day again), and one that stored it before is retired here, never left to answer from a day that is gone.
-    // A damage recorded for the day is forgotten too: an import or a delete of the day resets it, even for a file restored with the
-    // damaged one's length and last write time.
+    // A damage recorded for the day is forgotten too: an import, a replace or a delete of the day resets it, even for a file restored
+    // with the damaged one's length and last write time.
     private void RetireLease(int number)
     {
         lock (_opening)
@@ -555,6 +573,15 @@ internal sealed partial class DayDirectory(string directory, WhiteListFlatFileDa
 
     // Renames a file; an existing destination fails it.
     private void Rename(string source, string destination) => MoveFile(source, destination, false);
+
+    // The day's working file under the hidden name `temporary`, on the disk: moved, or copied when a store took the file over already. The
+    // download client flushed the working file to the disk when it wrote it (BinaryDayWriter for an archive, OpenBinaryAsync's copy); a copy
+    // made here is flushed here (#498).
+    private void MoveOrCopy(WhiteListFlatFileDay day, string original, string temporary)
+    {
+        if (!day.TryMoveTo(temporary, Rename))
+            CopyToDisk(original, temporary);
+    }
 
     // Copies a stored day to a new file and flushes the copy from the operating system's cache to the disk, so the rename that follows
     // never stores a day whose data a power loss could still lose (#498). A failure propagates with the copy closed: UndoImport deletes it.

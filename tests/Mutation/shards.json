@@ -83,6 +83,7 @@
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileArchive*.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDateOnlyExtensions.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDay.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDayDamagedEventArgs.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileDecodeMethod.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileList.cs",
         "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileLogEvents.cs",
@@ -252,6 +253,14 @@
       ],
       "break": 100
     },
+    "mf-white-list-flat-file-day-replace": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-day-replace.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/Stores/DayDirectory.Replace.cs"
+      ],
+      "break": 100
+    },
     "mf-white-list-flat-file-lookups": {
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-lookups.json",
@@ -318,6 +327,14 @@
       ],
       "break": 100
     },
+    "mf-white-list-flat-file-refresh-repair": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-refresh-repair.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile/WhiteListFlatFileRefresher.Repair.cs"
+      ],
+      "break": 100
+    },
     "mf-white-list-flat-file-download-client": {
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-download-client.json",
@@ -355,7 +372,19 @@
       "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting",
       "config": "tests/Mutation/stryker-mf-white-list-flat-file-hosting.json",
       "strict": [
-        "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/**"
+        "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/RefreshLogValues.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/RefreshSchedule.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/WhiteListFlatFileDailyRefresh*.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/WhiteListFlatFileHostingServiceCollectionExtensions.cs",
+        "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/WhiteListFlatFileSetupRefresher.cs"
+      ],
+      "break": 100
+    },
+    "mf-white-list-flat-file-hosting-repair": {
+      "workdir": "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting",
+      "config": "tests/Mutation/stryker-mf-white-list-flat-file-hosting-repair.json",
+      "strict": [
+        "src/OpenUrzednik.MF.WhiteList.FlatFile.Hosting/WhiteListFlatFileRepairService.cs"
       ],
       "break": 100
     },

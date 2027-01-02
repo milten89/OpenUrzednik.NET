@@ -11,7 +11,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Hosting.Tests;
 public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsTest
 {
     [Fact]
-    public void AddKeyedOpenUrzednikMFWhiteListFlatFileDailyRefresh_Key_RegistersOneHostedServiceAndTheKeysFlatFile()
+    public void AddKeyedOpenUrzednikMFWhiteListFlatFileDailyRefresh_Key_RegistersTheRepairAndTheRefreshAndTheKeysFlatFile()
     {
         // Arrange
         var services = new ServiceCollection();
@@ -22,13 +22,13 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
         // Assert
         returned.ShouldBeSameAs(services);
         using var provider = services.BuildServiceProvider();
-        SingleHostedService(provider);
+        SingleDailyRefresh(provider);
         provider.GetRequiredKeyedService<IWhiteListFlatFileRefresher>("tenant").ShouldBeOfType<WhiteListFlatFileRefresher>();
         provider.GetService<IWhiteListFlatFileRefresher>().ShouldBeNull();
     }
 
     [Fact]
-    public void AddKeyedOpenUrzednikMFWhiteListFlatFileDailyRefresh_TwoKeysAndTheDefault_RegisterAServiceEach()
+    public void AddKeyedOpenUrzednikMFWhiteListFlatFileDailyRefresh_TwoKeysAndTheDefault_RegisterTheirServicesEach()
     {
         // Arrange
         var services = new ServiceCollection();
@@ -41,10 +41,11 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
         // Assert
         using var provider = services.BuildServiceProvider();
         provider.GetServices<IHostedService>().Count(service => service is WhiteListFlatFileDailyRefreshService).ShouldBe(3);
+        provider.GetServices<IHostedService>().Count(service => service is WhiteListFlatFileRepairService).ShouldBe(3);
     }
 
     [Fact]
-    public void AddKeyedOpenUrzednikMFWhiteListFlatFileDailyRefresh_SameKeyTwice_RegistersOneServiceAndAppliesBothConfigurations()
+    public void AddKeyedOpenUrzednikMFWhiteListFlatFileDailyRefresh_SameKeyTwice_RegistersTheServicesOnceAndAppliesBothConfigurations()
     {
         // Arrange
         var services = new ServiceCollection();
@@ -55,7 +56,7 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
 
         // Assert
         using var provider = services.BuildServiceProvider();
-        SingleHostedService(provider);
+        SingleDailyRefresh(provider);
         var options = provider.GetRequiredService<IOptionsMonitor<WhiteListFlatFileDailyRefreshOptions>>().Get("tenant");
         options.MaxRefreshAttempts.ShouldBe(3);
         options.RefreshTime.ShouldBe(TimeSpan.FromHours(1));
@@ -120,7 +121,7 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
         services.AddSingleton<IWhiteListFlatFileRefresher>(defaultRefresher);
         services.AddKeyedSingleton<IWhiteListFlatFileRefresher>("tenant", refresher);
         await using var provider = services.BuildServiceProvider();
-        var service = provider.GetServices<IHostedService>().ElementAt(1);
+        var service = provider.GetServices<IHostedService>().OfType<WhiteListFlatFileDailyRefreshService>().ElementAt(1);
 
         // Act
         await service.StartAsync(Token);

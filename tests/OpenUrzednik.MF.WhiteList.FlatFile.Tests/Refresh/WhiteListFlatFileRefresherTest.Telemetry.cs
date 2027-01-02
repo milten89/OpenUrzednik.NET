@@ -18,16 +18,23 @@ public sealed partial class WhiteListFlatFileRefresherTest
 
     private static (IOpenUrzednikTraceSource Tracer, IOpenUrzednikSpan Refresh, IOpenUrzednikSpan Restore, IOpenUrzednikSpan Import) Spans()
     {
+        var (tracer, spans) = SpansOf(SpanNames);
+        return (tracer, spans[0], spans[1], spans[2]);
+    }
+
+    // A tracer that returns a recording span of its own for each of the refresher's span names, and another one for every other name.
+    private static (IOpenUrzednikTraceSource Tracer, IOpenUrzednikSpan[] Spans) SpansOf(params string[] names)
+    {
         var tracer = Substitute.For<IOpenUrzednikTraceSource>();
         tracer.ReturnsSpan(Substitute.For<IOpenUrzednikSpan>());
-        var spans = SpanNames.Select(name =>
+        var spans = names.Select(name =>
         {
             var span = Substitute.For<IOpenUrzednikSpan>();
             span.IsRecording.Returns(true);
             tracer.ReturnsSpan("mf_white_list_flat_file.refresh." + name, span);
             return span;
         }).ToArray();
-        return (tracer, spans[0], spans[1], spans[2]);
+        return (tracer, spans);
     }
 
     [Fact]

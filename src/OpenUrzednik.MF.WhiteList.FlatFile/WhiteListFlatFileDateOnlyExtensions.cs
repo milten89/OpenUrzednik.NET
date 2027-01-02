@@ -72,5 +72,14 @@ public static class WhiteListFlatFileDateOnlyExtensions
 
         return refresher.RestoreAsync(date.ToPublicDate(), cancellationToken);
     }
+
+    /// <inheritdoc cref="IWhiteListFlatFileRefresher.RepairAsync(DateTime, CancellationToken)"/>
+    /// <exception cref="ArgumentNullException"><paramref name="refresher"/> is <see langword="null"/>.</exception>
+    public static Task<OpenUrzednikResult<WhiteListFlatFileRefreshResult>> RepairAsync(this IWhiteListFlatFileRefresher refresher, DateOnly date, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(refresher);
+
+        return refresher.RepairAsync(date.ToPublicDate(), cancellationToken);
+    }
 }
 #endif

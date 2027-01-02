@@ -3,6 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using OpenUrzednik.Core.Telemetry;
 using OpenUrzednik.Extensions.Logging;
 using OpenUrzednik.MF.WhiteList.FlatFile;
 using OpenUrzednik.MF.WhiteList.FlatFile.Hosting;
@@ -11,7 +12,7 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Registers the daily refresh of the MF White List flat file (ADR-0027): a hosted service that brings each day into the hot store
-/// after the ministry publishes it.
+/// after the ministry publishes it, and one that repairs the days the hot store reports as damaged.
 /// </summary>
 public static class WhiteListFlatFileHostingServiceCollectionExtensions
 {
@@ -38,9 +39,18 @@ public static class WhiteListFlatFileHostingServiceCollectionExtensions
     /// ids 2007–2010 of <see cref="WhiteListFlatFileLogEvents"/>).
     /// </para>
     /// <para>
+    /// A second hosted service repairs the days the hot store reports as damaged (#554), when the store is an
+    /// <see cref="IWhiteListFlatFileDamageSource"/>, as the default <see cref="WhiteListFlatFileDiskStore"/> is with
+    /// <see cref="WhiteListFlatFileDamagedDay.Keep"/>: it replaces each day through <see cref="IWhiteListFlatFileRefresher.RepairAsync"/>,
+    /// one at a time and never during the daily refresh. A failed repair is retried with the same delays and number of attempts as a failed
+    /// refresh; then the service logs an error and forgets the day until the store reports it again. It treats exceptions as the daily
+    /// refresh does, and logs in the category <c>OpenUrzednik.MF.WhiteList.FlatFile.Hosting.WhiteListFlatFileRepairService</c> (ids
+    /// 2012–2016).
+    /// </para>
+    /// <para>
     /// Run one refresh per set of directories: two processes refreshing the same stores both download the day. Invalid options throw an
     /// <see cref="OptionsValidationException"/> when the host starts. Calling this method again only applies <paramref name="configure"/>;
-    /// the service is registered once.
+    /// each service is registered once.
     /// </para>
     /// </remarks>
     /// <param name="services">The service collection.</param>
@@ -63,8 +73,8 @@ public static class WhiteListFlatFileHostingServiceCollectionExtensions
     /// <see cref="AddOpenUrzednikMFWhiteListFlatFileDailyRefresh"/>.
     /// </summary>
     /// <remarks>
-    /// Each key gets a hosted service of its own, which refreshes the key's stores; its options are named <paramref name="serviceKey"/>.
-    /// Calling this method again with the same key only applies <paramref name="configure"/>.
+    /// Each key gets hosted services of its own, which refresh the key's stores and repair its damaged days; their options are named
+    /// <paramref name="serviceKey"/>. Calling this method again with the same key only applies <paramref name="configure"/>.
     /// </remarks>
     /// <param name="services">The service collection.</param>
     /// <param name="serviceKey">The key of the flat-file setup to refresh; also the name of the options.</param>
@@ -101,14 +111,25 @@ public static class WhiteListFlatFileHostingServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<WhiteListFlatFileDailyRefreshOptions>, WhiteListFlatFileDailyRefreshOptionsValidation>());
         options.ValidateOnStart();
 
-        // A factory registration per setup: AddHostedService adds through TryAddEnumerable, which would keep only the first setup's.
-        services.AddSingleton<IHostedService>(provider => new WhiteListFlatFileDailyRefreshService(
-            provider.GetRequiredService<IServiceScopeFactory>(),
-            serviceKey,
+        // A null key registers it without one. The repair starts first, so it hears of a damage that the daily refresh's first attempt finds.
+        services.AddKeyedSingleton(serviceKey, (provider, _) => new WhiteListFlatFileSetupRefresher(
+            provider.GetRequiredService<IServiceScopeFactory>(), serviceKey));
+        AddHostedService(services, serviceKey, static (refresher, settings, timeProvider, logger)
+            => new WhiteListFlatFileRepairService(refresher, settings, timeProvider, logger));
+        AddHostedService(services, serviceKey, static (refresher, settings, timeProvider, logger)
+            => new WhiteListFlatFileDailyRefreshService(refresher, settings, timeProvider, logger));
+        return services;
+    }
+
+    // A factory registration per setup: AddHostedService<T> adds through TryAddEnumerable, which would keep only the first setup's.
+    private static void AddHostedService<TService>(IServiceCollection services, string? serviceKey,
+        Func<WhiteListFlatFileSetupRefresher, WhiteListFlatFileDailyRefreshOptions, TimeProvider, IOpenUrzednikLogger, TService> create)
+        where TService : class, IHostedService
+        => services.AddSingleton<IHostedService>(provider => create(
+            // A null key is the registration without one (above), so no branch for it: its mutant would be equivalent (ADR-0028).
+            provider.GetRequiredKeyedService<WhiteListFlatFileSetupRefresher>(serviceKey),
             provider.GetRequiredService<IOptionsMonitor<WhiteListFlatFileDailyRefreshOptions>>().Get(serviceKey),
             provider.GetService<TimeProvider>() ?? TimeProvider.System,
             // AddHttpClient, which the flat file's registration calls, registers logging, so the factory is always there.
-            provider.GetRequiredService<ILoggerFactory>().CreateOpenUrzednikLogger<WhiteListFlatFileDailyRefreshService>()));
-        return services;
-    }
+            provider.GetRequiredService<ILoggerFactory>().CreateOpenUrzednikLogger<TService>()));
 }

@@ -31,6 +31,17 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    // The default setup at noon, with the scripted refresher and a store of the test's own.
+    private static ServiceProvider BuildScripted(ScriptedRefresher refresher, IWhiteListFlatFileStore store)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<TimeProvider>(new TimerRecordingTimeProvider(Noon));
+        services.AddOpenUrzednikMFWhiteListFlatFileDailyRefresh();
+        services.AddSingleton<IWhiteListFlatFileRefresher>(refresher);
+        services.AddSingleton(store);
+        return services.BuildServiceProvider();
+    }
+
     // The flat file on the built-in disk stores in the test's folder, with the fixture as the 2019-11-21 download.
     private IHttpClientBuilder OnTestFolders(IHttpClientBuilder builder)
         => builder.ConfigurePrimaryHttpMessageHandler(ArchiveHandler)
@@ -43,26 +54,30 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
             ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Archive) }
             : new HttpResponseMessage(HttpStatusCode.NotFound)));
 
-    private static IHostedService SingleHostedService(IServiceProvider provider)
+    // The daily refresh of the only setup registered: its repair starts before it, and there is no other hosted service.
+    private static WhiteListFlatFileDailyRefreshService SingleDailyRefresh(IServiceProvider provider)
     {
-        var service = provider.GetServices<IHostedService>().ShouldHaveSingleItem();
-        service.ShouldBeOfType<WhiteListFlatFileDailyRefreshService>();
-        return service;
+        var services = provider.GetServices<IHostedService>().ToList();
+        services.Count.ShouldBe(2);
+        services[0].ShouldBeOfType<WhiteListFlatFileRepairService>();
+        return services[1].ShouldBeOfType<WhiteListFlatFileDailyRefreshService>();
     }
 
-    // The next item of the queue, or the service's own exception when it ends first.
-    private static async Task<T> TakeAsync<T>(Signals<T> queue, IHostedService service)
-    {
-        var take = queue.TakeAsync();
-        var cancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var registration = Token.Register(() => cancelled.TrySetCanceled(Token));
-        var executeTask = ((BackgroundService)service).ExecuteTask ?? throw new InvalidOperationException("The service hasn't started.");
-        var first = await Task.WhenAny(take, executeTask, cancelled.Task);
-        if (first == take)
-            return await take;
+    private static WhiteListFlatFileRepairService RepairOf(IServiceProvider provider)
+        => provider.GetServices<IHostedService>().OfType<WhiteListFlatFileRepairService>().ShouldHaveSingleItem();
 
-        await first;
-        throw new InvalidOperationException("The service ended while the test waited for its next step.");
+    private static Task<T> TakeAsync<T>(Signals<T> queue, BackgroundService service)
+        => ServiceSteps.TakeAsync(queue, service.ExecuteTask ?? throw new InvalidOperationException("The service hasn't started."));
+
+    // Changes one byte of the header of the only stored day's file, which its opening checks.
+    private void DamageTheHotDay()
+    {
+        var path = Directory.GetFiles(_root.File("hot"), "*.bin").ShouldHaveSingleItem();
+        using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+        file.Position = 16;
+        var value = file.ReadByte();
+        file.Position = 16;
+        file.WriteByte((byte)(value ^ 0xFF));
     }
 
     private static byte[] ReadArchive()
@@ -74,10 +89,12 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
         return copy.ToArray();
     }
 
-    /// <summary>A logger provider that hands each entry of the daily refresh's category to the test as it is written.</summary>
-    private sealed class SignallingLoggerProvider : ILoggerProvider
+    /// <summary>
+    /// A logger provider that hands each entry of one service's category, the daily refresh's by default, to the test as it is written.
+    /// </summary>
+    private sealed class SignallingLoggerProvider(string service = "WhiteListFlatFileDailyRefreshService") : ILoggerProvider
     {
-        public const string Category = "OpenUrzednik.MF.WhiteList.FlatFile.Hosting.WhiteListFlatFileDailyRefreshService";
+        private readonly string _category = "OpenUrzednik.MF.WhiteList.FlatFile.Hosting." + service;
 
         public Signals<LogEntry> Entries { get; } = new();
 
@@ -94,7 +111,7 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
 
             public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
             {
-                if (string.Equals(category, Category, StringComparison.Ordinal))
+                if (string.Equals(category, provider._category, StringComparison.Ordinal))
                     provider.Entries.Add(new LogEntry(category, logLevel, eventId, formatter(state, exception)));
             }
 

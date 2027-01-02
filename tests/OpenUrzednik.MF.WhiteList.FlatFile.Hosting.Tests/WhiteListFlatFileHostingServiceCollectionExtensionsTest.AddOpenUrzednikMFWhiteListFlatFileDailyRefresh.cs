@@ -14,7 +14,7 @@ namespace OpenUrzednik.MF.WhiteList.FlatFile.Hosting.Tests;
 public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsTest
 {
     [Fact]
-    public void AddOpenUrzednikMFWhiteListFlatFileDailyRefresh_Default_RegistersOneHostedServiceAndTheFlatFile()
+    public void AddOpenUrzednikMFWhiteListFlatFileDailyRefresh_Default_RegistersTheRepairAndTheRefreshAndTheFlatFile()
     {
         // Arrange
         var services = new ServiceCollection();
@@ -25,13 +25,13 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
         // Assert
         returned.ShouldBeSameAs(services);
         using var provider = services.BuildServiceProvider();
-        SingleHostedService(provider);
+        SingleDailyRefresh(provider);
         provider.GetRequiredService<IWhiteListFlatFileRefresher>().ShouldBeOfType<WhiteListFlatFileRefresher>();
         provider.GetRequiredService<IWhiteListFlatFileVerifier>().ShouldNotBeNull();
     }
 
     [Fact]
-    public void AddOpenUrzednikMFWhiteListFlatFileDailyRefresh_CalledTwice_RegistersOneServiceAndAppliesBothConfigurations()
+    public void AddOpenUrzednikMFWhiteListFlatFileDailyRefresh_CalledTwice_RegistersTheServicesOnceAndAppliesBothConfigurations()
     {
         // Arrange
         var services = new ServiceCollection();
@@ -42,7 +42,7 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
 
         // Assert
         using var provider = services.BuildServiceProvider();
-        SingleHostedService(provider);
+        SingleDailyRefresh(provider);
         var options = provider.GetRequiredService<IOptionsMonitor<WhiteListFlatFileDailyRefreshOptions>>().Get(Options.DefaultName);
         options.MaxRefreshAttempts.ShouldBe(3);
         options.RefreshTime.ShouldBe(TimeSpan.FromHours(1));
@@ -100,7 +100,7 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
 
         // Act
         await host.StartAsync(Token);
-        var call = await TakeAsync(refresher.Calls, SingleHostedService(host.Services));
+        var call = await TakeAsync(refresher.Calls, SingleDailyRefresh(host.Services));
         await host.StopAsync(Token);
 
         // Assert
@@ -132,7 +132,7 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
         services.AddOpenUrzednikMFWhiteListFlatFileDailyRefresh(options => options.RefreshTime = TimeSpan.Zero);
         services.AddSingleton<IWhiteListFlatFileRefresher>(refresher);
         await using var provider = services.BuildServiceProvider();
-        var service = SingleHostedService(provider);
+        var service = SingleDailyRefresh(provider);
         var before = WarsawCalendar.Today(TimeProvider.System).ToPublicDate();
 
         // Act
@@ -161,7 +161,7 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
             options.RetryDelay = TimeSpan.FromMinutes(2);
         });
         await using var provider = services.BuildServiceProvider();
-        var service = SingleHostedService(provider);
+        var service = SingleDailyRefresh(provider);
         var verifier = provider.GetRequiredService<IWhiteListFlatFileVerifier>();
 
         // Act: 12:00 on 2019-11-21, then 06:00 on 2019-11-22, 18 hourly timers later. The clock moves only once the service waits on
@@ -195,5 +195,87 @@ public sealed partial class WhiteListFlatFileHostingServiceCollectionExtensionsT
         secondDay.Message.ShouldContain("2019-11-22T05:02:00Z");
         published.Value.VatStatus.ShouldBe(VatStatus.Exempt);
         notPublished.Errors.ShouldHaveSingleItem().ShouldBeOfType<WhiteListFlatFileDayNotFoundError>();
+    }
+
+    [Fact]
+    public async Task AddOpenUrzednikMFWhiteListFlatFileDailyRefresh_DailyRefreshInProgress_HoldsTheRegisteredSetupRefresher()
+    {
+        // Arrange
+        var refresher = new ScriptedRefresher();
+        await using var provider = BuildScripted(refresher, new DamageReportingStore());
+        var setup = provider.GetRequiredService<WhiteListFlatFileSetupRefresher>();
+        var service = SingleDailyRefresh(provider);
+        await service.StartAsync(Token);
+        var refreshCall = await TakeAsync(refresher.Calls, service);
+
+        // Act: a repair through the setup's refresher reaches the scripted one before RunAsync returns, unless the refresh holds the gate.
+        var repair = setup.RunAsync(SetupCalls.Repair, DateOnly.FromDateTime(Day), Token);
+        var repairsDuringTheRefresh = refresher.Repairs.Count;
+        refreshCall.Succeed();
+        var repairCall = await ServiceSteps.TakeAsync(refresher.Repairs, repair);
+        repairCall.Succeed();
+        await repair;
+        await service.StopAsync(Token);
+
+        // Assert
+        repairsDuringTheRefresh.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task AddOpenUrzednikMFWhiteListFlatFileDailyRefresh_RepairInProgress_HoldsTheRegisteredSetupRefresher()
+    {
+        // Arrange
+        var refresher = new ScriptedRefresher();
+        var store = new DamageReportingStore();
+        await using var provider = BuildScripted(refresher, store);
+        var setup = provider.GetRequiredService<WhiteListFlatFileSetupRefresher>();
+        var service = RepairOf(provider);
+        await service.StartAsync(Token);
+        store.Report(Day.AddDays(-1));
+        var repairCall = await TakeAsync(refresher.Repairs, service);
+
+        // Act: as above, a refresh while the repair holds the gate.
+        var refresh = setup.RunAsync(SetupCalls.Refresh, DateOnly.FromDateTime(Day), Token);
+        var refreshesDuringTheRepair = refresher.Calls.Count;
+        repairCall.Succeed();
+        var refreshCall = await ServiceSteps.TakeAsync(refresher.Calls, refresh);
+        refreshCall.Succeed();
+        await refresh;
+        await service.StopAsync(Token);
+
+        // Assert
+        refreshesDuringTheRepair.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task AddOpenUrzednikMFWhiteListFlatFileDailyRefresh_RealFlatFileWithADamagedDay_RepairsItFromTheArchive()
+    {
+        // Arrange: a refreshed day, then one changed byte in its stored file, which the verifier's next lookup finds.
+        using var logging = new SignallingLoggerProvider("WhiteListFlatFileRepairService");
+        var services = new ServiceCollection();
+        services.AddSingleton<TimeProvider>(new TimerRecordingTimeProvider(Noon));
+        services.AddLogging(builder => builder.AddProvider(logging));
+        OnTestFolders(services.AddOpenUrzednikMFWhiteListFlatFile(options => options.WorkDirectory = _root.File("work")));
+        services.AddOpenUrzednikMFWhiteListFlatFileDailyRefresh();
+        await using var provider = services.BuildServiceProvider();
+        var refreshed = await provider.GetRequiredService<IWhiteListFlatFileRefresher>().RefreshAsync(Day, Token);
+        refreshed.IsSuccess.ShouldBeTrue();
+        DamageTheHotDay();
+        var verifier = provider.GetRequiredService<IWhiteListFlatFileVerifier>();
+        var service = RepairOf(provider);
+        await service.StartAsync(Token);
+
+        // Act
+        var damaged = await verifier.CheckNipBankAccountAsync(Nip, Account, Day, Token);
+        var entry = await TakeAsync(logging.Entries, service);
+        var repaired = await verifier.CheckNipBankAccountAsync(Nip, Account, Day, Token);
+        await service.StopAsync(Token);
+
+        // Assert
+        damaged.Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<IntegrityCheckFailedError>();
+        entry.EventId.ShouldBe(new EventId(WhiteListFlatFileLogEvents.RepairSucceeded, nameof(WhiteListFlatFileLogEvents.RepairSucceeded)));
+        entry.Message.ShouldContain("2019-11-21");
+        entry.Message.ShouldContain("from archive");
+        repaired.Value.VatStatus.ShouldBe(VatStatus.Exempt);
     }
 }

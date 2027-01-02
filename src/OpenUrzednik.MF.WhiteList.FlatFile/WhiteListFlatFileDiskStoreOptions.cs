@@ -23,8 +23,8 @@ public sealed class WhiteListFlatFileDiskStoreOptions
     /// the directory until the app deletes it. A kept file with a damaged block or index entry fails only the
     /// lookups that read it. A kept file whose opening failed answers with the same error until its length or last write time changes; a
     /// good copy restored with the damaged file's length and last write time is checked again after
-    /// <see cref="WhiteListFlatFileDiskStore.ImportAsync"/> or <see cref="WhiteListFlatFileDiskStore.DeleteDayAsync"/> of the day, or in
-    /// a new store (a restart).
+    /// <see cref="WhiteListFlatFileDiskStore.ImportAsync"/>, <see cref="WhiteListFlatFileDiskStore.ReplaceAsync"/> or
+    /// <see cref="WhiteListFlatFileDiskStore.DeleteDayAsync"/> of the day, or in a new store (a restart).
     /// </summary>
     public WhiteListFlatFileDamagedDay DamagedDay { get; set; }
 

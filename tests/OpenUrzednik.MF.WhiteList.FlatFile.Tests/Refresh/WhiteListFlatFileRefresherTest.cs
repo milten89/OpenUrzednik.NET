@@ -173,10 +173,21 @@ public sealed partial class WhiteListFlatFileRefresherTest : IDisposable
         return result.Errors.ShouldHaveSingleItem().ShouldBeAssignableTo<TError>()!;
     }
 
-    // A hot store that has the day or not, lists the given days, and imports and deletes successfully.
+    // A hot store that has the day or not, lists the given days, and imports and deletes successfully; it can't replace a day.
     private static IWhiteListFlatFileStore HotStore(bool hasDay, params DateTime[] listed)
+        => Configured(Substitute.For<IWhiteListFlatFileStore>(), hasDay, listed);
+
+    // A hot store that has the day and replaces it in one swap (#554).
+    private static IWhiteListFlatFileStore ReplaceableHotStore()
     {
-        var store = Substitute.For<IWhiteListFlatFileStore>();
+        var store = Configured(Substitute.For<IWhiteListFlatFileStore, IWhiteListFlatFileReplaceableStore>(), hasDay: true, Day);
+        ((IWhiteListFlatFileReplaceableStore)store).ReplaceAsync(Arg.Any<WhiteListFlatFileDay>(), Arg.Any<CancellationToken>())
+            .Returns(OpenUrzednikResult.Success());
+        return store;
+    }
+
+    private static IWhiteListFlatFileStore Configured(IWhiteListFlatFileStore store, bool hasDay, params DateTime[] listed)
+    {
         store.GetDayAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(hasDay
             ? OpenUrzednikResult.Success(new WhiteListFlatFileDayInfo(Day, 5000, [], 1, 2))
             : OpenUrzednikResult.Failure<WhiteListFlatFileDayInfo>(new NotFoundError("No day.")));
